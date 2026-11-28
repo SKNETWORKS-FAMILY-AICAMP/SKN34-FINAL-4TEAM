@@ -16,7 +16,7 @@
 <text x="258" y="241" font-size="13" fill="#1f2937" text-anchor="end" font-weight="normal">그래프 + BM25 합산</text>
 <rect x="270" y="226" width="279.0" height="22" rx="4" fill="#60a5fa"/>
 <text x="557.0" y="242" font-size="13" fill="#1f2937" text-anchor="start" font-weight="bold">55.8%</text>
-<text x="258" y="275" font-size="13" fill="#1f2937" text-anchor="end" font-weight="normal">인물 거르기 없는 구성(작가용 구성)</text>
+<text x="258" y="275" font-size="13" fill="#1f2937" text-anchor="end" font-weight="normal">인물 거르기 없는 구성</text>
 <rect x="270" y="260" width="226.5" height="22" rx="4" fill="#60a5fa"/>
 <text x="504.5" y="276" font-size="13" fill="#1f2937" text-anchor="start" font-weight="bold">45.3%</text>
 <text x="258" y="309" font-size="13" fill="#1f2937" text-anchor="end" font-weight="normal">한 다리 연결 + PPR 순위</text>

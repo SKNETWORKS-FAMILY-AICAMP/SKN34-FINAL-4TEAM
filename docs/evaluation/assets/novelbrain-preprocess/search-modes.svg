@@ -9,8 +9,8 @@
 <text x="48" y="178" font-size="12" fill="#6b7280" text-anchor="start" font-weight="bold">찾는 범위</text>
 <text x="166" y="178" font-size="13" fill="#1f2937" text-anchor="start" font-weight="normal">세계관 전체 + 원고</text>
 <text x="48" y="208" font-size="12" fill="#6b7280" text-anchor="start" font-weight="bold">방식</text>
-<text x="166" y="208" font-size="13" fill="#1f2937" text-anchor="start" font-weight="normal">그래프(PPR) + 원고 벡터</text>
-<text x="166" y="228" font-size="13" fill="#1f2937" text-anchor="start" font-weight="normal">+ BM25 합산</text>
+<text x="166" y="208" font-size="13" fill="#1f2937" text-anchor="start" font-weight="normal">원고 벡터 + BM25 합산</text>
+<text x="166" y="228" font-size="13" fill="#1f2937" text-anchor="start" font-weight="normal">(그래프 PPR 제외)</text>
 <text x="48" y="258" font-size="12" fill="#6b7280" text-anchor="start" font-weight="bold">인물 시점 거르기</text>
 <text x="166" y="258" font-size="13" fill="#1f2937" text-anchor="start" font-weight="normal">없음</text>
 <text x="48" y="288" font-size="12" fill="#6b7280" text-anchor="start" font-weight="bold">이유</text>
@@ -29,8 +29,8 @@
 <text x="626" y="268" font-size="13" fill="#1f2937" text-anchor="start" font-weight="normal">인물은 그 시점에</text>
 <text x="626" y="288" font-size="13" fill="#1f2937" text-anchor="start" font-weight="normal">아는 것만 말해야 한다.</text>
 <rect x="30" y="366" width="880" height="100" rx="10" fill="#f9fafb" stroke="#d1d5db" stroke-width="1.5"/>
-<text x="46" y="392" font-size="14" fill="#1f2937" text-anchor="start" font-weight="bold">작가용 구성을 인물에게 그대로 쓰면 (V2 세계관 52편, 3,328문항 중 해당 문항 수)</text>
+<text x="46" y="392" font-size="14" fill="#1f2937" text-anchor="start" font-weight="bold">인물 시점으로 거르지 않고 인물에게 그대로 쓰면 (V2 세계관 52편, 3,328문항 중 해당 문항 수)</text>
 <text x="46" y="416" font-size="13" fill="#1f2937" text-anchor="start" font-weight="normal">기준 회차 뒤 항목 922 · 다른 인물의 기억 201 · 그 인물이 못 본 장면의 원고 375</text>
 <text x="46" y="436" font-size="13" fill="#1f2937" text-anchor="start" font-weight="normal">인물 검색은 같은 순서로 16 · 0 · 0이다.</text>
-<text x="46" y="456" font-size="12" fill="#6b7280" text-anchor="start" font-weight="normal">이 평가가 잰 것은 인물 검색뿐이다. 작가용 검색의 품질은 재지 않았다.</text>
+<text x="46" y="456" font-size="12" fill="#6b7280" text-anchor="start" font-weight="normal">위 수치는 그래프까지 합친 거르기 없는 구성으로 잰 값이다. 작가용 검색의 품질은 따로 쟀다(본문 4.7).</text>
 </svg>

@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="860" height="624" viewBox="0 0 860 624" font-family="'Apple SD Gothic Neo','Noto Sans KR','Malgun Gothic',sans-serif">
+<rect width="860" height="624" fill="#ffffff"/>
+<defs><marker id="arr" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#6b7280"/></marker></defs>
+<text x="30" y="40" font-size="20" fill="#1f2937" text-anchor="start" font-weight="bold">결과 ④ 작가용 검색은 원고 벡터 + BM25가 가장 낫다</text>
+<text x="30" y="66" font-size="14" fill="#6b7280" text-anchor="start" font-weight="normal">V2 세계관 52편 · 상위 8건 · 인물 시점 거르기 없음</text>
+<text x="30" y="106" font-size="14" fill="#1f2937" text-anchor="start" font-weight="bold">검색 · 사건 하나를 묻는 질문 (606문항) · 정답 근거를 찾은 비율</text>
+<text x="258" y="139" font-size="13" fill="#1f2937" text-anchor="end" font-weight="normal">원고 벡터 + BM25 (채택)</text>
+<rect x="270" y="124" width="363.0" height="22" rx="4" fill="#16a34a"/>
+<text x="641.0" y="140" font-size="13" fill="#1f2937" text-anchor="start" font-weight="bold">72.6%</text>
+<text x="258" y="173" font-size="13" fill="#1f2937" text-anchor="end" font-weight="normal">그래프(PPR) + 원고 벡터 + BM25</text>
+<rect x="270" y="158" width="315.0" height="22" rx="4" fill="#60a5fa"/>
+<text x="593.0" y="174" font-size="13" fill="#1f2937" text-anchor="start" font-weight="bold">63.0%</text>
+<text x="30" y="204" font-size="14" fill="#1f2937" text-anchor="start" font-weight="bold">검색 · 고유명사 없이 묻는 질문 (211문항)</text>
+<text x="258" y="237" font-size="13" fill="#1f2937" text-anchor="end" font-weight="normal">원고 벡터 + BM25 (채택)</text>
+<rect x="270" y="222" width="298.5" height="22" rx="4" fill="#16a34a"/>
+<text x="576.5" y="238" font-size="13" fill="#1f2937" text-anchor="start" font-weight="bold">59.7%</text>
+<text x="258" y="271" font-size="13" fill="#1f2937" text-anchor="end" font-weight="normal">그래프(PPR) + 원고 벡터 + BM25</text>
+<rect x="270" y="256" width="275.0" height="22" rx="4" fill="#60a5fa"/>
+<text x="553.0" y="272" font-size="13" fill="#1f2937" text-anchor="start" font-weight="bold">55.0%</text>
+<text x="30" y="302" font-size="14" fill="#1f2937" text-anchor="start" font-weight="bold">검색 · 두 사건을 모두 알아야 하는 질문 (311문항) · 둘 다 찾은 비율</text>
+<text x="258" y="335" font-size="13" fill="#1f2937" text-anchor="end" font-weight="normal">원고 벡터 + BM25 (채택)</text>
+<rect x="270" y="320" width="90.0" height="22" rx="4" fill="#16a34a"/>
+<text x="368.0" y="336" font-size="13" fill="#1f2937" text-anchor="start" font-weight="bold">18.0%</text>
+<text x="258" y="369" font-size="13" fill="#1f2937" text-anchor="end" font-weight="normal">그래프(PPR) + 원고 벡터 + BM25</text>
+<rect x="270" y="354" width="67.5" height="22" rx="4" fill="#60a5fa"/>
+<text x="345.5" y="370" font-size="13" fill="#1f2937" text-anchor="start" font-weight="bold">13.5%</text>
+<text x="30" y="400" font-size="14" fill="#1f2937" text-anchor="start" font-weight="bold">검색 · 설정 카드를 묻는 질문 (211문항)</text>
+<text x="258" y="433" font-size="13" fill="#1f2937" text-anchor="end" font-weight="normal">원고 벡터 + BM25 (채택)</text>
+<rect x="270" y="418" width="474.0" height="22" rx="4" fill="#16a34a"/>
+<text x="752.0" y="434" font-size="13" fill="#1f2937" text-anchor="start" font-weight="bold">94.8%</text>
+<text x="258" y="467" font-size="13" fill="#1f2937" text-anchor="end" font-weight="normal">그래프(PPR) + 원고 벡터 + BM25</text>
+<rect x="270" y="452" width="469.0" height="22" rx="4" fill="#60a5fa"/>
+<text x="747.0" y="468" font-size="13" fill="#1f2937" text-anchor="start" font-weight="bold">93.8%</text>
+<text x="30" y="498" font-size="14" fill="#1f2937" text-anchor="start" font-weight="bold">답변 · 기준 답과 뜻이 같은 비율 (네 유형 260문항)</text>
+<text x="258" y="531" font-size="13" fill="#1f2937" text-anchor="end" font-weight="normal">원고 벡터 + BM25 (채택)</text>
+<rect x="270" y="516" width="352.0" height="22" rx="4" fill="#16a34a"/>
+<text x="630.0" y="532" font-size="13" fill="#1f2937" text-anchor="start" font-weight="bold">70.4%</text>
+<text x="258" y="565" font-size="13" fill="#1f2937" text-anchor="end" font-weight="normal">그래프(PPR) + 원고 벡터 + BM25</text>
+<rect x="270" y="550" width="313.5" height="22" rx="4" fill="#60a5fa"/>
+<text x="591.5" y="566" font-size="13" fill="#1f2937" text-anchor="start" font-weight="bold">62.7%</text>
+<text x="30" y="608" font-size="12" fill="#6b7280" text-anchor="start" font-weight="normal">그래프(PPR)를 더한 쪽이 유의하게 나은 조건은 없었다(유형 4 × 상위 4·8·12·20건, 본문 4.7).</text>
+</svg>
