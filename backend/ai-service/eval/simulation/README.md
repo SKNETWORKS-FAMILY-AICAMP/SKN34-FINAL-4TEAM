@@ -35,6 +35,26 @@
 `.data/`(git 무시)에는 TimeChara 원문·표본(`sample.json`)·질문별 기록(`runs/*.jsonl`: 응답 본문 포함)·채점 캐시·비용 장부·해리 포터 번역본(`hp/raw`)과 거기서 만든 장 나눈 글·`world.json`·`preview.md`가 있다. **저장소에 커밋하지 않는다.**
 통합 평가(`pipe_*`)의 세계관 캐시·실행 기록·장부는 `.data/pipeline/`(`PIPELINE_EVAL_DATA`로 바꾼다)에 있고 공개 세트 원문·문항은 `.data/orig`를 읽는다.
 
+### NovelBrain 검색 짝 비교
+
+이미 만든 V2 세계관과 공개 세트가 필요하다. `service`는 기존 검색이고 `proposed`는 인물에 BM25와 서비스 필터, 전지적 서술에 원고 발췌와 BM25를 쓴다. `--all-hand`는 손라벨도 전체 문항을 돌리고 태그별 장부를 분리한다. `--reuse-tag`는 모델 입력 JSON 해시가 같고 기준 응답·채점이 성공한 문항만 재사용한다. 서비스 반복은 새 응답을 만든다.
+
+```sh
+cd backend/ai-service
+mkdir -p eval/simulation/.data
+ln -s /path/to/public-eval/.data/orig eval/simulation/.data/orig
+export PIPELINE_EVAL_DATA=/path/to/pipeline-eval-v2world/.data
+unset LANGFUSE_PUBLIC_KEY LANGFUSE_SECRET_KEY LANGFUSE_HOST LANGFUSE_BASE_URL OPENAI_BASE_URL SIMULATION_ACT_BASE_URL SIMULATION_ACT_API_KEY SIMULATION_ACT_MODEL SIMULATION_ACT_THINKING
+export OPENAI_API_KEY=ocx OPENAI_MODEL=gpt-6-luna SIMULATION_REASONING_EFFORT=low NO_PROXY=127.0.0.1,localhost no_proxy=127.0.0.1,localhost
+pipe() { uv run --locked --extra dev python eval/simulation/pipe_cli.py "$@"; }
+pipe run --via ocx --ocx-act --worlds v2,hand --all-hand --recall service --tag nbswap-service --workers 8
+pipe run --via ocx --ocx-act --worlds v2,hand --all-hand --recall proposed --reuse-tag nbswap-service --tag nbswap-proposed --workers 8
+pipe run --via ocx --ocx-act --worlds v2,hand --all-hand --recall service --tag nbswap-service-b --workers 8
+pipe report-swap
+```
+
+결과 `results/pipeline-eval-nbswap-proposed.json`은 문항 본문 없이 집계만 담는다. 이 평가의 V2·손라벨 세계관은 원고 발췌가 없어 전지적 서술의 권고 검색은 BM25만 시험한다. Jaccard는 서비스가 조회한 전체 항목의 ref 집합, 입력 변화는 실제 모델 user JSON의 해시로 센다. 토큰은 응답 사용량 기준이며 채점 호출의 지연은 기존 장부에 없어 생성 호출의 p50만 보고한다. 정가 환산은 `kt_exec.GEN_RATES`를 사용하고 채점 모델 단가는 가정값이다.
+
 ## 재현
 
 명령 전체(`prepare`·`estimate`·`run`·`report`)는 [결과 문서 §5](../../../../docs/evaluation/simulation.md#5-재현)에 있다. `prepare`는 HuggingFace 로그인·약관 동의가 필요하다(비상업 연구 한정, 토큰은 `~/.cache/huggingface/token`).

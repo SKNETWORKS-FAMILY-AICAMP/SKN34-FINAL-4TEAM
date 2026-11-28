@@ -28,6 +28,7 @@ import orig_judge
 import orig_run as rn
 import pipe_build as pb
 import pipe_score as ps
+import pipe_swap as swap
 import pipe_v2 as v2
 import pipe_world as pw
 import sim_via
@@ -151,6 +152,8 @@ def claim_run(folder: Path, meta: dict) -> None:
         path.write_text(json.dumps(meta, ensure_ascii=False, sort_keys=True))
         return
     saved = json.loads(path.read_text())
+    if 'recall' in meta and 'recall' not in saved:
+        saved['recall'] = 'service'   # 이전 기본 검색 실행도 이어 받을 수 있다
     if diff := sorted(k for k in {*saved, *meta} if saved.get(k) != meta.get(k)):
         raise SystemExit(f"{folder.name}의 기존 기록은 설정이 다르다({', '.join(diff)}). --tag로 다른 이름을 쓴다.")
 
@@ -344,6 +347,7 @@ def cmd_run(args) -> None:
     act = oc.act_provider()   # act가 OPENAI_MODEL이 아닌 모델(서비스 기본 gpt-6.1-terra)이면 기록에 밝히고 그 단가로 센다
     if args.via == 'ocx':
         sim_via.use_ocx(keep=ocx_keep(act, args.ocx_act))
+    swap.install(args.recall)
     cost, hand, works = cost_for(args.via), oc.corpus_of('public'), chosen_works(args)
     corpora = {'pipeline': pw.PipelineCorpus(hand, load_worlds(works, args.reveal)[1])} if 'pipeline' in kinds or kinds == ['hand'] else {}   # 손라벨은 파이프라인 계열 세계관 중 하나라도 돌 수 있는 문항만 돈다(--worlds hand뿐이면 pipeline 기준)
     if 'v2' in kinds:
@@ -356,16 +360,38 @@ def cmd_run(args) -> None:
     if args.via == 'openai' and cost.spent() + total > args.limit_usd:
         raise SystemExit('예상 금액이 남은 상한을 넘어 호출 없이 멈춘다.')
     folder = RUNS / args.tag
-    claim_run(folder, {'via': args.via, 'judge': args.judge, 'judgeModel': args.judge_model, 'reveal': args.reveal, 'act': act, 'model': model_name(), **({'v2Soul': args.v2_soul} if 'v2' in kinds else {})})
+    meta = {'via': args.via, 'judge': args.judge, 'judgeModel': args.judge_model, 'reveal': args.reveal, 'act': act, 'model': model_name(),
+            'recall': args.recall, **({'allHand': True} if args.all_hand else {}), **({'v2Soul': args.v2_soul} if 'v2' in kinds else {})}
+    claim_run(folder, meta)
+    if args.reuse_tag:
+        if args.recall != 'proposed':
+            raise SystemExit('--reuse-tag는 proposed 검색에서만 쓴다.')
+        prior = json.loads((RUNS / args.reuse_tag / 'meta.json').read_text())
+        if prior.get('recall', 'service') != 'service' or {k: v for k, v in prior.items() if k != 'recall'} != {k: v for k, v in meta.items() if k != 'recall'}:
+            raise SystemExit('재사용할 실행의 검색 외 설정이 현재 실행과 다르다.')
+    if args.all_hand and args.via == 'ocx':
+        cost = sim_via.OcxCostLog(folder / 'cost-ocx.jsonl')
     grader = orig_judge.grader_name(args.judge_model)
-    judge_llm = (sim_via.ocx_llm(PIPE / f'cache-judge-{grader}', COST_OCX, args.judge_model) if args.judge == 'ocx' else usd_llm(PIPE / 'cache-judge-openai', COST_PIPE, args.limit_usd))
+    cost_path = folder / 'cost-ocx.jsonl' if args.all_hand and args.via == 'ocx' else COST_OCX
+    judge_llm = (sim_via.ocx_llm(PIPE / f'cache-judge-{grader}', cost_path, args.judge_model) if args.judge == 'ocx' else usd_llm(PIPE / 'cache-judge-openai', COST_PIPE, args.limit_usd))
     for key, items in picked.items():
         runnable = [i for i in items if any(c.status(i) == 'ok' for c in corpora.values())]
         for kind in kinds:
             corpus = corpora.get(kind)   # 손라벨(hand)은 없다
-            via = {'sut': args.via, 'judge': args.judge, 'judgeModel': args.judge_model, 'world': kind, **({'act': act} if act and key == '1' else {})}
-            evaluate = lambda item, k=key, s=corpus or hand, v=via, n=kind: {**EVALUATE[k](item, s, judge_llm, cost, None, n), 'via': v}  # noqa: E731
-            records = rn.run_items(items if corpus else runnable, evaluator(corpus, evaluate, corpus is not None), cost, args.limit_usd, args.workers, rn.run_path(folder, key, kind), rows[key]['itemMaxUsd'])
+            via = {'sut': args.via, 'judge': args.judge, 'judgeModel': args.judge_model, 'world': kind, 'recall': args.recall, **({'act': act} if act and key == '1' else {})}
+            previous = rn.load_done(rn.run_path(RUNS / args.reuse_tag, key, kind)) if args.reuse_tag else {}
+
+            def evaluate(item, k=key, s=corpus or hand, v=via, n=kind, previous=previous):
+                inspected = swap.inspect_input(k, item, s)
+                record = swap.reused(previous.get(item['id']), inspected, args.reuse_tag) if args.reuse_tag else None
+                if record is None:
+                    record = EVALUATE[k](item, s, judge_llm, cost, None, n)
+                    record['inputTokens'] = next((c.get('inputTokens') for c in record.get('usage', []) if c['name'] in ('act', 'narrate')), None)
+                return {**record, **inspected, 'recall': args.recall, 'via': v}
+
+            evaluate_one = evaluator(corpus, evaluate, corpus is not None)
+            wrapped = lambda item: {**evaluate_one(item), 'recall': args.recall}  # noqa: E731
+            records = rn.run_items(items if corpus or args.all_hand else runnable, wrapped, cost, args.limit_usd, args.workers, rn.run_path(folder, key, kind), rows[key]['itemMaxUsd'])
             print(f"{oc.NAMES[key]} {kind} 끝: {len(records)}문항 · 건너뜀 {skipped_by(records) or 0} · 장부 {cost.spent():.3f}달러 / 상한 {args.limit_usd:.2f}달러", flush=True)
 
 
@@ -400,17 +426,57 @@ def cmd_report(args) -> None:
     print(f'→ {path.name}')
 
 
+def cmd_report_swap(args) -> None:
+    """세 검색 실행을 세계관·세트별로 짝지은 집계만 저장한다."""
+    tags = {'service': args.base_tag, 'proposed': args.candidate_tag, 'service-b': args.noise_tag}
+    folders = {kind: RUNS / tag for kind, tag in tags.items()}
+    configs = {kind: json.loads((folder / 'meta.json').read_text()) for kind, folder in folders.items()}
+    if [configs[k].get('recall', 'service') for k in tags] != ['service', 'proposed', 'service']:
+        raise SystemExit('세 기록의 검색 설정이 service/proposed/service가 아니다.')
+    comparable = [{k: v for k, v in config.items() if k != 'recall'} for config in configs.values()]
+    if not all(config == comparable[0] for config in comparable):
+        raise SystemExit('검색 외 실행 설정이 같지 않다.')
+    results = {'tags': tags, 'configs': configs, 'sets': {}, 'cost': {},
+               'priceNote': 'USD/백만 토큰, 캐시 할인 없이 환산. gpt-6.2-sol 단가는 미확인으로 terra의 10배 가정. 실지출 0.',
+               'inputNote': '해시는 agent의 user JSON 전체, 회상 종류와 Jaccard는 조회 결과 전체 기준. leak으로 건너뛴 입력도 포함.',
+               'noiseNote': '잡음은 proposed와 service가 모두 채점된 문항으로 제한하고 changedOnly는 그중 입력이 달라진 문항만 사용.'}
+    for kind, folder in folders.items():
+        read = lambda name: [json.loads(line) for line in (folder / name).read_text().splitlines()] if (folder / name).exists() else []  # noqa: E731
+        calls = [call for key in SETS for world in WORLDS
+                 for record in rn.load_done(rn.run_path(folder, key, world)).values() for call in record.get('usage', [])]
+        results['cost'][kind] = swap.cost_summary(read('cost-ocx.jsonl'), read('calls.jsonl'), calls)
+    for key in args.sets.split(','):
+        expected = len(oc.load_items('public', key))
+        results['sets'][key] = {}
+        for world in args.worlds.split(','):
+            rows = {kind: list(rn.load_done(rn.run_path(folder, key, world)).values()) for kind, folder in folders.items()}
+            changed = swap.changed_ids(rows['service'], rows['proposed'])
+            graded = [{r['id'] for r in rows[kind] if r.get('grade') and not r.get('skipped') and not r.get('error')}
+                      for kind in ('service', 'proposed')]
+            results['sets'][key][world] = {
+                'conditions': {kind: swap.condition(key, records, expected) for kind, records in rows.items()},
+                'proposedMinusService': swap.compare(key, rows['service'], rows['proposed']),
+                'serviceBMinusService': swap.compare(key, rows['service'], rows['service-b'], changed_subset=changed, paired_subset=graded[0] & graded[1]),
+            }
+    RESULTS.mkdir(exist_ok=True)
+    path = RESULTS / f'pipeline-eval-{args.candidate_tag}.json'
+    path.write_text(json.dumps(results, ensure_ascii=False, indent=2, sort_keys=True))
+    print(f'→ {path.name}')
+
+
 def parser() -> argparse.ArgumentParser:
     top = argparse.ArgumentParser(description='원문 → 세계관 → 인물 시뮬레이션 통합 평가(공개 세트)')
     sub = top.add_subparsers(dest='command', required=True)
     for name, handler, help_ in (('estimate', cmd_estimate, '호출 수·금액 어림(호출 없음)'), ('build', cmd_build, '① 세계관 만들기(모델 호출, 캐시)'),
                                  ('build-v2', cmd_build_v2, '① v2 세계관 만들기(전처리 시제품 kt_world2, ocx 모델 호출, 캐시)'),
-                                 ('run', cmd_run, '② 시뮬레이션 문항 실행(모델 호출, 세계관은 캐시에서)'), ('report', cmd_report, '3단 점수 표와 results/pipeline-eval-<태그>.json(호출 없음)')):
+                                 ('run', cmd_run, '② 시뮬레이션 문항 실행(모델 호출, 세계관은 캐시에서)'), ('report', cmd_report, '3단 점수 표와 results/pipeline-eval-<태그>.json(호출 없음)'),
+                                 ('report-swap', cmd_report_swap, '세 검색 실행의 짝 비교 집계(호출 없음)')):
         p = sub.add_parser(name, help=help_)
         p.set_defaults(handler=handler)
-        p.add_argument('--works', default=None, help='작품 id(쉼표, 기본: 고른 세트에 문항이 있는 작품 전부)')
+        if name != 'report-swap':
+            p.add_argument('--works', default=None, help='작품 id(쉼표, 기본: 고른 세트에 문항이 있는 작품 전부)')
         p.add_argument('--sets', default=','.join(SETS), help='세트(쉼표): 1 대사 · 3n 나레이션 · 3m 독백')
-        if name != 'report':
+        if name not in ('report', 'report-swap'):
             p.add_argument('--limit-usd', type=float, default=5.0, help='pipeline 장부 누적 상한(달러, OpenAI 경로)')
         if name in ('run', 'report'):
             p.add_argument('--v2-soul', choices=('all', 'first'), default='all', help='v2 세계관의 SOUL: all = 모든 회차 칸의 성격·말투 줄을 쌓는다(기본), first = 첫 등장 회차 칸의 줄만(뒤 회차 노출 민감도 실험)')
@@ -429,8 +495,16 @@ def parser() -> argparse.ArgumentParser:
         if name == 'run':
             p.add_argument('--judge-model', default=JUDGE, help='ocx 채점 모델(기본 gpt-6.2-sol)')
             p.add_argument('--ocx-act', action='store_true', help='--via ocx에서 act를 OPENAI_MODEL이 아닌 서비스 기본 모델(gpt-6.1-terra, SIMULATION_ACT_MODEL을 비운다)로 게이트웨이에 보낸다')
+            p.add_argument('--recall', choices=('service', 'proposed'), default='service', help='평가 프로세스에서만 서비스 검색 또는 권고 검색을 쓴다')
+            p.add_argument('--reuse-tag', default=None, help='proposed에서 입력 해시가 같은 서비스 실행의 응답과 채점을 재사용한다')
+            p.add_argument('--all-hand', action='store_true', help='손라벨을 다른 세계관의 가용성과 무관하게 전체 문항으로 평가한다')
         if name == 'report':
             p.add_argument('--vs-tag', default=None, help='다른 태그의 기록과 같은 문항 짝 비교(예: --reveal이 다른 실행): 파이프라인끼리와 손라벨끼리(재현 잡음). 이 태그가 후보, 그 태그가 기준선')
+        if name == 'report-swap':
+            p.add_argument('--worlds', default='v2,hand')
+            p.add_argument('--base-tag', default='nbswap-service')
+            p.add_argument('--candidate-tag', default='nbswap-proposed')
+            p.add_argument('--noise-tag', default='nbswap-service-b')
     return top
 
 
