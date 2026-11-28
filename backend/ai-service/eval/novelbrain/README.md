@@ -23,6 +23,18 @@
 
 `.data/`(git 무시)에는 원문·번역·색인·모델 응답 원본·장부·캐시가 있다. **저장소에 커밋하지 않는다.**
 
+## 작가용 검색 평가
+
+V2 세계관을 고정하고 작가 질문의 검색·답변 품질을 잰다. 문항·원고 발췌·응답은 `.data/ko_timechara/author/`, 집계만 `results/ko-timechara-author.json`에 둔다. 응답 실행은 8문항 연기 시험 후 45분 초과가 예상되면 작품당 2문항으로 줄인다. Ragas가 게이트웨이의 sol에서 실행되지 않으면 오류를 남기고 정답 일치만 잰다. 첫 생성에 참여자의 추가 근거 문장이 포함되어 그 실행은 폐기했고 비용은 별도로 보존한다.
+
+```sh
+cd backend/ai-service
+uv run --locked --extra dev --extra manuscript --extra eval python eval/novelbrain/ko_timechara/kt_author.py build --model=gpt-6.1-terra --limit-usd=3
+uv run --locked --extra dev --extra manuscript --extra eval python eval/novelbrain/ko_timechara/kt_author.py retrieval
+uv run --locked --extra dev --extra manuscript --extra eval python eval/novelbrain/ko_timechara/kt_author.py answer --limit-usd=2
+uv run --locked --extra dev --extra manuscript --extra eval python eval/novelbrain/ko_timechara/kt_author.py report
+```
+
 ## 재현
 
 명령 전체는 [결과 문서 §8](../../../../docs/evaluation/novelbrain.md#8-재현)에 있다. TimeChara는 HuggingFace 로그인·약관 동의가 필요하다(비상업 연구 한정, 토큰은 `~/.cache/huggingface/token`).
