@@ -5,6 +5,7 @@ from types import SimpleNamespace as NS
 import pytest
 
 import pipe_cli as pc
+import pipe_v2 as v2
 from app.manuscript_extraction.models import Card, CharacterDocs, LoadPayload, Relation
 
 
@@ -133,3 +134,105 @@ def test_parser_defaults_follow_the_cheap_safe_choices():
     args = pc.parser().parse_args(['run'])
     assert (args.sets, args.worlds, args.via, args.judge, args.reveal, args.tag, args.limit_usd) == ('1,3n,3m', 'pipeline,hand', 'openai', 'ocx', 'none', 'run', 5.0)
     assert pc.parser().parse_args(['estimate', '--works', 'm01', '--limit', '2']).limit == 2
+
+
+# ---- 세 번째 세계관 v2(전처리 시제품) ----
+
+def test_assemble_adds_the_v2_world_and_compares_it_with_the_others_on_the_items_all_three_graded():
+    pipeline = [graded(0, 4, 3), graded(1, 3, 2), graded(2, 2, 2), graded(3, 0, 0, skipped='docs_missing')]
+    hand = [graded(0, 3, 3), graded(1, 3, 2), graded(2, 3, 3), graded(3, 3, 3)]
+    v2 = [graded(0, 4, 4), graded(1, 2, 2), graded(2, 0, 0, skipped='docs_missing'), graded(3, 4, 4)]
+    got = pc.assemble('1', pipeline, hand, v2=v2)
+    assert got['v2']['summary']['n'] == 4 and got['v2']['skippedBy'] == {'docs_missing': 1}
+    common = got['common']
+    assert common['n'] == 2 and set(common['means']) == {'pipeline', 'hand', 'v2'}   # 공통 문항 = 세 세계관이 모두 채점까지 끝낸 문항(0·1번)
+    assert common['means']['v2']['voice']['mean'] == 3.0 and common['means']['pipeline']['voice']['mean'] == 3.5 and common['means']['hand']['voice']['mean'] == 3.0
+    assert common['v2VsPipeline']['metrics']['voice'] == {'n': 2, 'up': 0, 'down': 1, 'tie': 1, 'p': 1.0, 'meanDiff': -0.5}   # 후보 = v2, 기준선 = 앞 세계관
+    assert common['v2VsHand']['metrics']['voice'] == {'n': 2, 'up': 1, 'down': 1, 'tie': 0, 'p': 1.0, 'meanDiff': 0.0}
+    assert common['pipelineVsHand']['metrics']['voice']['meanDiff'] == 0.5 and 'noise' not in common
+    assert got['v2VsHand']['metrics']['voice']['n'] == 3 and got['v2VsPipeline']['metrics']['voice'] == {'n': 2, 'up': 0, 'down': 1, 'tie': 1, 'p': 1.0, 'meanDiff': -0.5}   # 공통 문항이 아니라 둘이 함께 돈 모든 문항(손라벨은 v2가 도는 문항 모두를 돈다), 후보 = v2
+    assert 'v2' not in pc.assemble('1', pipeline, hand) and 'common' not in pc.assemble('1', pipeline, hand)
+
+
+def test_assemble_measures_the_noise_floor_of_every_world_on_the_common_items_when_another_tag_is_given():
+    pipeline, hand, v2 = ([graded(0, 4, 3), graded(1, 3, 2)], [graded(0, 3, 3), graded(1, 3, 2)], [graded(0, 4, 4), graded(1, 2, 2)])
+    other = {'pipeline': [graded(0, 4, 3), graded(1, 3, 2)], 'hand': [graded(0, 3, 3), graded(1, 2, 2)], 'v2': [graded(0, 2, 4), graded(1, 2, 2)]}   # 같은 조건을 두 번 돌린 다른 태그(기준선)
+    got = pc.assemble('1', pipeline, hand, other, v2)
+    noise = got['common']['noise']
+    assert noise['hand']['metrics']['voice'] == {'n': 2, 'up': 1, 'down': 0, 'tie': 1, 'p': 1.0, 'meanDiff': 0.5}   # 이 태그가 후보, 다른 태그가 기준선
+    assert noise['v2']['metrics']['voice']['meanDiff'] == 1.0 and noise['pipeline']['metrics']['voice']['meanDiff'] == 0.0
+
+
+def test_soul_exposure_counts_with_the_future_counter_of_the_world_it_is_given():
+    work = {'id': 'a', 'episodes': [{'number': 1, 'text': 'x'}]}
+    who = card('k', '갑', '본문', 1, soul='가' + chr(10) + '나')
+    corpus = NS(status=lambda it: 'ok', worlds={'a': NS(payload=NS(cards=[who]))})
+    rows = {'1': [{**item('p', 'a', 1), 'speaker': '갑'}]}
+    assert pc.soul_exposure(corpus, {'a': work}, rows, future=lambda card, sources, base: (2, base)) == {'items': 1, 'withFuture': 1, 'lines': 2, 'futureLines': 1}
+
+
+def test_ocx_keeps_the_act_model_only_when_the_run_asks_for_it_and_the_act_model_really_differs():
+    terra = {'provider': 'openai', 'model': 'gpt-6.1-terra', 'thinking': 'default'}
+    assert pc.ocx_keep(None, False) == () and pc.ocx_keep(terra, True) == ('gpt-6.1-terra',)
+    with pytest.raises(SystemExit, match='act'):
+        pc.ocx_keep(terra, False)   # 예전 규칙: ocx는 게이트웨이 모델 하나(act 모델이 OPENAI_MODEL과 같아야 한다)
+    with pytest.raises(SystemExit, match='ocx-act'):
+        pc.ocx_keep(None, True)   # 끌 모델이 없는데 지키라고 하면 설정 실수다
+
+
+def test_parser_takes_v2_as_a_world_the_build_v2_command_and_the_ocx_act_flag():
+    parser = pc.parser()
+    assert parser.parse_args(['run', '--worlds', 'pipeline,hand,v2', '--ocx-act']).ocx_act is True and parser.parse_args(['run']).ocx_act is False
+    assert parser.parse_args(['report', '--worlds', 'pipeline,hand,v2']).worlds == 'pipeline,hand,v2' and parser.parse_args(['report']).worlds == 'pipeline,hand'
+    build = parser.parse_args(['build-v2', '--works', 'm01', '--workers', '8', '--limit-usd', '3'])
+    assert (build.works, build.workers, build.limit_usd, build.handler) == ('m01', 8, 3.0, pc.cmd_build_v2)
+    assert parser.parse_args(['build-v2']).workers == 8   # 게이트웨이 동시 호출 한도(합계 8)
+
+
+def v2_world_result():
+    payload, lost = v2.v2_payload(v2_fixture())
+    stats = {'episodes': 3, 'cards': {}, 'counts': {'event_quote_checked': 4, 'event_quote_ok': 3}, 'failed': {'chars': 0}, 'merge': {'failed': 0}, 'learn': {'failed': 0}}
+    return v2.world_section([({'id': 'a'}, payload, stats, {'철수', '없는이'}, lost)])
+
+
+def v2_fixture():
+    cell = chr(10).join(['[성격] 과묵하다.', '[말투] 짧게 말한다.'])
+    cards = [{'id': 'c1', 'cardType': 'character', 'title': '철수', 'text': '검객이다.', 'soul': '', 'goal': '', 'episodes': {'1': cell}, 'revealFromEpisode': 1},
+             {'id': 'c2', 'cardType': 'character', 'title': '영희', 'text': '', 'soul': '', 'goal': '', 'episodes': {}, 'revealFromEpisode': 1}]
+    return {'series': 'a', 'cards': cards, 'relations': [], 'when': {}, 'aliases': {}, 'identity': []}
+
+
+def test_render_shows_the_v2_world_availability_and_pairs_next_to_the_pipeline_ones():
+    pipeline, hand, v2_runs = [graded(0, 4, 3), graded(1, 3, 2)], [graded(0, 3, 3), graded(1, 3, 2)], [graded(0, 4, 4), graded(1, 2, 2)]
+    result = {'tag': 't', 'vsTag': None, 'world': pc.world_section([entry('a', '갑', True)]), 'items': {'1': {'ok': 1, 'docs_missing': 3}}, 'docGaps': {}, 'soulFuture': {},
+              'worldV2': v2_world_result(), 'itemsV2': {'1': {'ok': 3, 'docs_missing': 1}}, 'docGapsV2': {'1': {'SOUL': 1}}, 'soulFutureV2': {'items': 3, 'withFuture': 1, 'lines': 6, 'futureLines': 2},
+              'simulation': {'1': pc.assemble('1', pipeline, hand, v2=v2_runs)}}
+    text = pc.render(result)
+    assert '[v2] 작품 1편 · 카드 2(인물 2) · 관계 0 · 실패한 호출 0' in text
+    assert '인물 카드 2장 중 SOUL 없음 1장(50.0%) · IDENTITY 빔 1장(50.0%)' in text and '세계관(v2): 인용 통과율 75.0%(확인 4)' in text and '평가 인물 포함률 50.0%(1/2)' in text
+    assert '문항 ① 대사(v2): ok 3(75.0%) · IDENTITY·SOUL 없음(운영이 시작 거절) 1(25.0%)' in text and '  없는 문서(① 대사, v2): SOUL만 1' in text
+    assert '  SOUL 뒤 회차 노출(v2): 돌 수 있는 인물 문항 3개 중 1개(33.3%)' in text
+    assert '시뮬레이션 ① 대사 v2: 문항 2' in text and '짝 비교(v2 − 손라벨): voice 1↑1↓0=' in text
+    assert '공통 문항 2개 voice: pipeline 3.50 · hand 3.00 · v2 3.00' in text and '공통 짝 비교(v2 − 파이프라인): voice 0↑1↓1=' in text
+
+
+def test_parser_takes_the_v2_soul_choice_for_run_and_report_with_all_as_the_default():
+    parser = pc.parser()
+    assert parser.parse_args(['run']).v2_soul == 'all' and parser.parse_args(['run', '--v2-soul', 'first']).v2_soul == 'first'
+    assert parser.parse_args(['report']).v2_soul == 'all' and parser.parse_args(['report', '--v2-soul', 'first']).v2_soul == 'first'
+    with pytest.raises(SystemExit):
+        parser.parse_args(['run', '--v2-soul', 'none'])
+
+
+def test_report_refuses_a_v2_soul_different_from_the_one_the_run_folder_saved():
+    pc.check_v2_soul({'v2Soul': 'first', 'via': 'ocx'}, 'first')   # 같은 설정은 그대로 허용한다
+    pc.check_v2_soul({'v2Soul': 'all'}, 'all')
+    pc.check_v2_soul({'via': 'ocx'}, 'first')   # v2를 안 돌린 기록(저장된 값 없음)과 설정 파일이 없는 폴더는 따지지 않는다
+    pc.check_v2_soul(None, 'first')
+    with pytest.raises(SystemExit, match='v2-soul'):
+        pc.check_v2_soul({'v2Soul': 'first'}, 'all')   # 점수는 first인데 세계관 통계는 all인 보고서를 막는다
+
+
+def test_assemble_refuses_v2_records_without_pipeline_records_instead_of_dropping_them():
+    with pytest.raises(SystemExit, match='pipeline'):
+        pc.assemble('1', [], [graded(0, 3, 3)], v2=[graded(0, 4, 4)])

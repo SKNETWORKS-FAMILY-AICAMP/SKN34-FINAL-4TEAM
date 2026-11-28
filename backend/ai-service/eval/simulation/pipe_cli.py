@@ -8,6 +8,8 @@
     uv run --locked --extra dev python eval/simulation/pipe_cli.py report --works m01                   # results/pipeline-eval-<태그>.json(집계만) + 표
 
 로컬 게이트웨이(--via ocx, 금액 0)로 작은 표본을 먼저 돌려 볼 수 있다: OPENAI_API_KEY=ocx OPENAI_MODEL=gpt-6-luna SIMULATION_ACT_MODEL=gpt-6-luna(act를 luna로 되돌린다, orig_cli와 같다).
+  act만 서비스 기본 gpt-6.1-terra로 게이트웨이에 보내려면 SIMULATION_ACT_MODEL을 비우고 run --ocx-act(게이트웨이에 그 모델이 있어야 한다).
+세 번째 세계관 v2(전처리 시제품 kt_world2, pipe_v2.py): build-v2로 만든 뒤 run·report --worlds pipeline,hand,v2. 세 세계관이 모두 채점까지 끝낸 공통 문항의 짝 비교(common)가 보고에 든다.
 시작 때 Langfuse 키를 지워 원문이 Langfuse로 가지 않게 한다. OpenAI 호출은 별도 장부 .data/pipeline/cost-pipeline.jsonl(--limit-usd)로 센다.
 """
 
@@ -26,6 +28,7 @@ import orig_judge
 import orig_run as rn
 import pipe_build as pb
 import pipe_score as ps
+import pipe_v2 as v2
 import pipe_world as pw
 import sim_via
 from pipe_world import find_character
@@ -33,6 +36,8 @@ from pipe_world import find_character
 PIPE = Path(os.environ.get('PIPELINE_EVAL_DATA') or DATA / 'pipeline')   # 세계관 캐시·실행 기록·장부(git 무시). 다른 곳에 두려면 PIPELINE_EVAL_DATA
 CACHE, RUNS = PIPE / 'worlds', PIPE / 'runs'
 COST_PIPE, COST_OCX = PIPE / 'cost-pipeline.jsonl', PIPE / 'cost-ocx.jsonl'   # OpenAI 장부(상한), ocx 장부(금액 0, 토큰만)
+V2 = PIPE / 'v2'   # v2 세계관(전처리 시제품 kt_world2)의 결과·응답 캐시·장부(build-v2)
+WORLDS = ('pipeline', 'hand', 'v2')   # 실행 기록 파일의 세계관 이름(run --worlds)
 SETS = ('1', '3n', '3m')
 EVALUATE = {'1': rn.evaluate_dialogue, '3n': rn.evaluate_narration, '3m': rn.evaluate_narration}
 SUMMARIZE = {'1': rn.summarize_dialogue, '3n': rn.summarize_narration, '3m': rn.summarize_narration}
@@ -66,15 +71,34 @@ def skipped_by(records: list[dict]) -> dict:
     return dict(Counter(r['skipped'] for r in records if r.get('skipped')))
 
 
-def assemble(key: str, pipeline: list[dict], hand: list[dict], other: dict | None = None) -> dict:
+def assemble(key: str, pipeline: list[dict], hand: list[dict], other: dict | None = None, v2: list[dict] | None = None) -> dict:
     """세트 하나의 세계관별 집계(orig_run의 기존 루브릭 집계)와, 손라벨 기록이 있으면 같은 문항의 짝 비교(후보 = 파이프라인, 기준선 = 손라벨).
     other({'pipeline': …, 'hand': …}, 다른 태그의 기록. 예: --reveal이 다른 실행)가 있으면 이 태그가 후보, other가 기준선인 짝 비교도 낸다:
-    vsOther는 파이프라인끼리, vsOtherHand는 손라벨끼리(같은 조건을 두 번 돌린 차이 = 재현 잡음, 다른 비교가 이보다 커야 의미가 있다)."""
+    vsOther는 파이프라인끼리, vsOtherHand는 손라벨끼리(같은 조건을 두 번 돌린 차이 = 재현 잡음, 다른 비교가 이보다 커야 의미가 있다).
+    v2(전처리 시제품 세계관의 기록)가 있으면 v2도 집계하고 같은 문항으로 짝 비교한다(v2VsHand·v2VsPipeline, 후보 = v2). common은 세계관들이 모두 채점까지 끝낸 공통 문항의 비교(three_way)다."""
     side = lambda records: {'summary': SUMMARIZE[key](records), 'skippedBy': skipped_by(records)}  # noqa: E731
     other = other or {}
-    return {'pipeline': side(pipeline), **({'hand': side(hand), 'vsHand': rn.compare_runs(key, hand, pipeline)} if hand else {}),
-            **({'vsOther': rn.compare_runs(key, other['pipeline'], pipeline)} if other.get('pipeline') else {}),
-            **({'vsOtherHand': rn.compare_runs(key, other['hand'], hand)} if other.get('hand') and hand else {})}
+    out = {'pipeline': side(pipeline), **({'hand': side(hand), 'vsHand': rn.compare_runs(key, hand, pipeline)} if hand else {}),
+           **({'vsOther': rn.compare_runs(key, other['pipeline'], pipeline)} if other.get('pipeline') else {}),
+           **({'vsOtherHand': rn.compare_runs(key, other['hand'], hand)} if other.get('hand') and hand else {})}
+    if v2 and not pipeline:
+        raise SystemExit('v2 기록과 함께 볼 pipeline 기록이 이 폴더에 없다: 세 세계관의 기록이 한 폴더에 있어야 보고한다(pipeline·hand 기록은 다른 태그 폴더에서 복사한다).')
+    if v2:
+        out |= {'v2': side(v2), 'v2VsPipeline': rn.compare_runs(key, pipeline, v2), **({'v2VsHand': rn.compare_runs(key, hand, v2)} if hand else {}),
+                'common': three_way(key, {'pipeline': pipeline, 'hand': hand, 'v2': v2}, other)}
+    return out
+
+
+def three_way(key: str, runs: dict[str, list[dict]], other: dict | None = None) -> dict:
+    """세계관 실행 기록들(기록이 없는 세계관은 뺀다)을 모두 채점까지 끝낸 공통 문항으로 좁혀 세계관별 평균(means)과 짝 비교(v2VsPipeline·v2VsHand·pipelineVsHand, 후보가 앞 이름)를 낸다.
+    other(같은 조건을 두 번 돌린 다른 태그의 기록)가 있으면 같은 공통 문항에서 세계관마다 이 태그를 후보, 다른 태그를 기준선으로 짝 비교한다(noise: 세계관 사이 차이가 이보다 커야 의미가 있다)."""
+    runs = {kind: records for kind, records in runs.items() if records}
+    common = set.intersection(*({r['id'] for r in records if r.get('grade') and not r.get('error') and not r.get('skipped')} for records in runs.values()))
+    kept = {kind: [r for r in records if r['id'] in common] for kind, records in runs.items()}
+    pairs = {'v2VsPipeline': ('pipeline', 'v2'), 'v2VsHand': ('hand', 'v2'), 'pipelineVsHand': ('hand', 'pipeline')}
+    noise = {kind: rn.compare_runs(key, [r for r in other[kind] if r['id'] in common], kept[kind]) for kind in kept if (other or {}).get(kind)}
+    return {'n': len(common), 'means': {kind: SUMMARIZE[key](records) for kind, records in kept.items()},
+            **{name: rn.compare_runs(key, kept[base], kept[cand]) for name, (base, cand) in pairs.items() if base in kept and cand in kept}, **({'noise': noise} if noise else {})}
 
 
 def availability(statuses: dict[str, list[tuple[str, str]]]) -> tuple[dict, dict]:
@@ -89,17 +113,34 @@ def gap_counts(corpus, rows: dict[str, list[dict]]) -> dict:
     return {key: dict(Counter(corpus.gaps(i) for i in items if corpus.status(i) == 'docs_missing')) for key, items in rows.items()}
 
 
-def soul_exposure(corpus, works: dict[str, dict], rows: dict[str, list[dict]]) -> dict:
-    """돌 수 있는 인물 문항(대사·독백)의 화자 SOUL에 기준 회차보다 뒤에서만 나온 줄이 얼마나 섞였나: {items, withFuture(그런 줄이 있는 문항), lines(SOUL 줄), futureLines}. 인물 문항이 없으면 {}."""
+def soul_exposure(corpus, works: dict[str, dict], rows: dict[str, list[dict]], future=ps.soul_future) -> dict:
+    """돌 수 있는 인물 문항(대사·독백)의 화자 SOUL에 기준 회차보다 뒤에서만 나온 줄이 얼마나 섞였나: {items, withFuture(그런 줄이 있는 문항), lines(SOUL 줄), futureLines}. 인물 문항이 없으면 {}.
+    future(카드, 회차별 원문, 기준 회차) → (SOUL 줄 수, 뒤 줄 수)는 세계관마다 다르다(pipeline은 원문 인용 대조, v2는 줄이 처음 나온 회차 칸)."""
     total = Counter()
     for items in rows.values():
         for i in items:
             if i['kind'] == 'narration' or corpus.status(i) != 'ok':
                 continue
             card = find_character(corpus.worlds[i['work']].payload.cards, i['speaker'])
-            lines, future = ps.soul_future(card, {e['number']: e['text'] for e in works[i['work']]['episodes']}, i['base'])
-            total.update(items=1, withFuture=bool(future), lines=lines, futureLines=future)
+            lines, later = future(card, {e['number']: e['text'] for e in works[i['work']]['episodes']}, i['base'])
+            total.update(items=1, withFuture=bool(later), lines=lines, futureLines=later)
     return dict(total)
+
+
+def ocx_keep(act: dict | None, ocx_act: bool) -> tuple[str, ...]:
+    """--via ocx가 게이트웨이에 이름 그대로 보낼 모델. 기본은 게이트웨이 모델(gpt-6-luna) 하나라 act 모델이 OPENAI_MODEL과 같아야 하고(act가 None),
+    --ocx-act면 OPENAI_MODEL과 다른 act 모델(SIMULATION_ACT_MODEL을 비운 서비스 기본 gpt-6.1-terra)을 그대로 보낸다. 게이트웨이에 없는 모델이면 호출이 실패한다."""
+    if act and not ocx_act:
+        raise SystemExit('--via ocx는 게이트웨이 모델(gpt-6-luna) 하나로 보낸다: act 모델이 OPENAI_MODEL과 다르면 쓰지 않는다(SIMULATION_ACT_MODEL=gpt-6-luna로 되돌린 뒤, 게이트웨이에 있는 서비스 기본 act 모델 그대로는 --ocx-act).')
+    if ocx_act and not act:
+        raise SystemExit('--ocx-act는 act 모델이 OPENAI_MODEL과 다를 때만 쓴다(SIMULATION_ACT_MODEL을 비워 서비스 기본 act 모델 gpt-6.1-terra로 둔다).')
+    return (act['model'],) if act else ()
+
+
+def check_v2_soul(config: dict | None, chosen: str) -> None:
+    """report의 --v2-soul이 그 기록 폴더가 저장한 값과 다르면 멈춘다(점수는 저장된 설정이고 세계관 통계는 다른 설정인 보고서를 막는다). 저장된 값이 없으면(v2를 안 돌린 기록) 따지지 않는다."""
+    if (saved := (config or {}).get('v2Soul', chosen)) != chosen:
+        raise SystemExit(f'이 기록은 --v2-soul {saved}로 만들었다: report도 같은 값으로 쓴다(지금 {chosen}).')
 
 
 def claim_run(folder: Path, meta: dict) -> None:
@@ -147,6 +188,21 @@ def pct(value) -> str:
     return '-' if value is None else f'{value:.1%}'
 
 
+def pairs(comparison: dict) -> str:
+    return ' · '.join(f"{m} {v['up']}↑{v['down']}↓{v['tie']}= (평균차 {v['meanDiff'] or 0:+.2f}, p={v['p']:.3f}, n={v['n']})" for m, v in comparison['metrics'].items())
+
+
+def availability_lines(items: dict, gaps: dict, future: dict | None, world: str = '') -> list[str]:
+    """문항 가용률·빈 문서 내역·SOUL 뒤 회차 노출을 한 줄씩. world(예: 'v2')가 있으면 표지를 붙인다."""
+    out = [f"문항 {oc.NAMES[key]}{f'({world})' if world else ''}: " + ' · '.join(f'{STATUS.get(k, k)} {n}({pct(n / sum(counts.values()))})' for k, n in sorted(counts.items(), key=lambda kv: kv[0] != 'ok'))
+           for key, counts in items.items()]
+    out += [f"  없는 문서({oc.NAMES[key]}{f', {world}' if world else ''}): " + ' · '.join(f'{label} {counts[k]}' for k, label in GAPS.items() if k in counts) for key, counts in gaps.items() if counts]
+    if future:
+        out.append(f"  SOUL 뒤 회차 노출{f'({world})' if world else ''}: 돌 수 있는 인물 문항 {future['items']}개 중 {future['withFuture']}개({pct(ps.ratio(future['withFuture'], future['items']))})의 SOUL에 기준 회차보다 뒤에서만 나온 줄이 있다"
+                   f"(SOUL 줄 {future['lines']}개 중 {future['futureLines']}개, {pct(ps.ratio(future['futureLines'], future['lines']))})")
+    return out
+
+
 def render(result: dict) -> str:
     """결과(report가 쓰는 JSON)를 사람이 읽는 표로."""
     total = result['world']['total']
@@ -159,23 +215,32 @@ def render(result: dict) -> str:
            f"평가 인물 포함률 {pct(total['coverage']['rate'])}({total['coverage']['found']}/{total['coverage']['names']})",
            f"페르소나: 평가 인물 {persona['characters']}명 중 IDENTITY·SOUL이 줄로 있는 인물 {persona['ready']}명 · IDENTITY·SOUL 줄 원문 근거 {pct(grounded('identity', 'soul'))} · "
            f"이름 명시 {pct(ps.ratio(sum(persona['docs'][n]['named'] for n in ('identity', 'soul')), sum(persona['docs'][n]['lines'] for n in ('identity', 'soul'))))}"]
-    for key, counts in result['items'].items():
-        out.append(f"문항 {oc.NAMES[key]}: " + ' · '.join(f'{STATUS.get(k, k)} {n}({pct(n / sum(counts.values()))})' for k, n in sorted(counts.items(), key=lambda kv: kv[0] != 'ok')))
-    for key, counts in result.get('docGaps', {}).items():
-        if counts:
-            out.append(f"  없는 문서({oc.NAMES[key]}): " + ' · '.join(f'{label} {counts[k]}' for k, label in GAPS.items() if k in counts))
-    if future := result.get('soulFuture'):
-        out.append(f"  SOUL 뒤 회차 노출: 돌 수 있는 인물 문항 {future['items']}개 중 {future['withFuture']}개({pct(ps.ratio(future['withFuture'], future['items']))})의 SOUL에 기준 회차보다 뒤에서만 나온 줄이 있다"
-                   f"(SOUL 줄 {future['lines']}개 중 {future['futureLines']}개, {pct(ps.ratio(future['futureLines'], future['lines']))})")
+    out += availability_lines(result['items'], result.get('docGaps', {}), result.get('soulFuture'))
+    if 'worldV2' in result:
+        t = result['worldV2']['total']
+        q, cov = t['extraction'], t['coverage']
+        out += [f"[v2] 작품 {t['works']}편 · 카드 {t['cards']}(인물 {t['characters']}) · 관계 {t['relations']} · 실패한 호출 {t['failedCalls']}",
+                f"인물 카드 {t['characters']}장 중 SOUL 없음 {t['soulEmpty']}장({pct(ps.ratio(t['soulEmpty'], t['characters']))}) · IDENTITY 빔 {t['identityEmpty']}장({pct(ps.ratio(t['identityEmpty'], t['characters']))})",
+                f"세계관(v2): 인용 통과율 {pct(q['quotePass'])}(확인 {q['checked']}) · 평가 인물 포함률 {pct(cov['rate'])}({cov['found']}/{cov['names']}) · "
+                f"평가 인물 {t['people']['characters']}명 중 IDENTITY·SOUL이 있는 인물 {t['people']['ready']}명", f"못 옮긴 것(v2): {t['lost']}",
+                *availability_lines(result['itemsV2'], result.get('docGapsV2', {}), result.get('soulFutureV2'), 'v2')]
     for key, sides in result['simulation'].items():
-        for kind in ('pipeline', 'hand'):
+        for kind in WORLDS:
             if kind in sides:
                 s = sides[kind]['summary']
                 scores = ' · '.join(f"{m} {s[m]['mean']:.2f}" for m in ('voice', 'intent', 'style', 'info') if m in s and s[m]['mean'] is not None)
                 out.append(f"시뮬레이션 {oc.NAMES[key]} {kind}: 문항 {s['n']} · 건너뜀 {sides[kind]['skippedBy'] or 0} · 오류 {s['errors']} · 채점 실패 {s['failedJudge']} · {scores} · 시점 위반 {pct(s['leak']['rate'])}")
-        for name, label in (('vsHand', '파이프라인 − 손라벨'), ('vsOther', f"{result['tag']} − {result.get('vsTag')}"), ('vsOtherHand', f"손라벨끼리 {result['tag']} − {result.get('vsTag')}")):
+        for name, label in (('vsHand', '파이프라인 − 손라벨'), ('v2VsHand', 'v2 − 손라벨'), ('v2VsPipeline', 'v2 − 파이프라인'), ('vsOther', f"{result['tag']} − {result.get('vsTag')}"),
+                            ('vsOtherHand', f"손라벨끼리 {result['tag']} − {result.get('vsTag')}")):
             if name in sides:
-                out.append(f'    짝 비교({label}): ' + ' · '.join(f"{m} {v['up']}↑{v['down']}↓{v['tie']}= (평균차 {v['meanDiff'] or 0:+.2f}, p={v['p']:.3f}, n={v['n']})" for m, v in sides[name]['metrics'].items()))
+                out.append(f'    짝 비교({label}): ' + pairs(sides[name]))
+        if common := sides.get('common'):
+            for m in ('voice', 'intent', 'style', 'info'):
+                if scores := {kind: s[m]['mean'] for kind, s in common['means'].items() if m in s and s[m]['mean'] is not None}:
+                    out.append(f"  공통 문항 {common['n']}개 {m}: " + ' · '.join(f'{kind} {mean:.2f}' for kind, mean in scores.items()))
+            out.append(f"  공통 문항 {common['n']}개 시점 위반: " + ' · '.join(f"{kind} {pct(s['leak']['rate'])}" for kind, s in common['means'].items()))
+            out += [f'    공통 짝 비교({label}): ' + pairs(common[name]) for name, label in (('v2VsPipeline', 'v2 − 파이프라인'), ('v2VsHand', 'v2 − 손라벨'), ('pipelineVsHand', '파이프라인 − 손라벨')) if name in common]
+            out += [f"    공통 재현 잡음({kind}, {result['tag']} − {result.get('vsTag')}): " + pairs(comparison) for kind, comparison in common.get('noise', {}).items()]
     return '\n'.join(out)
 
 
@@ -207,6 +272,18 @@ def load_worlds(works: dict[str, dict], reveal: str) -> tuple[dict, dict]:
         except pb.WorldFailed:
             built[wid] = worlds[wid] = None
     return built, worlds
+
+
+def load_v2_worlds(works: dict[str, dict], reveal: str, soul: str = 'all') -> dict[str, tuple]:
+    """build-v2가 쓴 세계관을 작품마다 읽어 {작품: (PipelineWorld, 못 옮긴 것, V2 통계)}(모델 호출 없음). 없으면 build-v2를 먼저 하라고 멈춘다. soul은 pipe_v2.v2_payload의 SOUL 규칙(all·first)이다."""
+    loaded = {}
+    for wid in works:
+        try:
+            payload, lost, stats = v2.load_world(V2, wid, soul)
+        except FileNotFoundError:
+            raise SystemExit(f'{wid}의 v2 세계관이 없다: 먼저 build-v2를 실행한다.') from None
+        loaded[wid] = (pw.PipelineWorld(f'{wid}-v2', payload, {}, reveal), lost, stats)
+    return loaded
 
 
 def cost_for(via: str):
@@ -252,18 +329,25 @@ def cmd_build(args) -> None:
         print(f"{wid}: 회차 {len(work['episodes'])}(실패 {len(built.failures)}) · 카드 {len(built.payload.cards)} · 관계 {len(built.payload.relations)} · 인용 통과 {pct(ex['quotePass'])} · 모델 호출 {built.calls} · 장부 {cost.spent():.3f}달러", flush=True)
 
 
+def cmd_build_v2(args) -> None:
+    oc.no_langfuse()
+    works = chosen_works(args)
+    print(f"v2 세계관(전처리 시제품 kt_world2): 작품 {len(works)}편 · 회차 {sum(len(w['episodes']) for w in works.values())}개 · {v2.GEN['gen_model']}@{v2.GEN['gen_effort']}(ocx) · 동시 {args.workers} · "
+          f"장부 상한 {args.limit_usd:.2f}달러(정가 환산) · 결과 {V2}", flush=True)
+    v2.build(works, V2, workers=args.workers, limit_usd=args.limit_usd)
+
+
 def cmd_run(args) -> None:
     oc.need_openai()
     oc.no_langfuse()
     sets, kinds = args.sets.split(','), args.worlds.split(',')
     act = oc.act_provider()   # act가 OPENAI_MODEL이 아닌 모델(서비스 기본 gpt-6.1-terra)이면 기록에 밝히고 그 단가로 센다
     if args.via == 'ocx':
-        if act:
-            raise SystemExit('--via ocx는 게이트웨이 모델(gpt-6-luna) 하나로 보낸다: act 모델이 OPENAI_MODEL과 다르면 쓰지 않는다(SIMULATION_ACT_MODEL=gpt-6-luna로 되돌린 뒤).')
-        sim_via.use_ocx()
+        sim_via.use_ocx(keep=ocx_keep(act, args.ocx_act))
     cost, hand, works = cost_for(args.via), oc.corpus_of('public'), chosen_works(args)
-    _, worlds = load_worlds(works, args.reveal)
-    corpus = pw.PipelineCorpus(hand, worlds)
+    corpora = {'pipeline': pw.PipelineCorpus(hand, load_worlds(works, args.reveal)[1])} if 'pipeline' in kinds or kinds == ['hand'] else {}   # 손라벨은 파이프라인 계열 세계관 중 하나라도 돌 수 있는 문항만 돈다(--worlds hand뿐이면 pipeline 기준)
+    if 'v2' in kinds:
+        corpora['v2'] = pw.PipelineCorpus(hand, {wid: world for wid, (world, _, _) in load_v2_worlds(works, args.reveal, args.v2_soul).items()})
     rows, _ = oc.estimate(hand, sets, args.judge, None, folder='public', rate=oc.act_rate(act))
     prices = per_item(rows)
     picked = {key: select_items(oc.load_items('public', key), set(works), args.limit) for key in sets if key in rows}
@@ -272,17 +356,16 @@ def cmd_run(args) -> None:
     if args.via == 'openai' and cost.spent() + total > args.limit_usd:
         raise SystemExit('예상 금액이 남은 상한을 넘어 호출 없이 멈춘다.')
     folder = RUNS / args.tag
-    claim_run(folder, {'via': args.via, 'judge': args.judge, 'judgeModel': args.judge_model, 'reveal': args.reveal, 'act': act, 'model': model_name()})
+    claim_run(folder, {'via': args.via, 'judge': args.judge, 'judgeModel': args.judge_model, 'reveal': args.reveal, 'act': act, 'model': model_name(), **({'v2Soul': args.v2_soul} if 'v2' in kinds else {})})
     grader = orig_judge.grader_name(args.judge_model)
     judge_llm = (sim_via.ocx_llm(PIPE / f'cache-judge-{grader}', COST_OCX, args.judge_model) if args.judge == 'ocx' else usd_llm(PIPE / 'cache-judge-openai', COST_PIPE, args.limit_usd))
     for key, items in picked.items():
-        runnable = [i for i in items if corpus.status(i) == 'ok']
+        runnable = [i for i in items if any(c.status(i) == 'ok' for c in corpora.values())]
         for kind in kinds:
-            pipeline = kind == 'pipeline'
-            source = corpus if pipeline else hand
+            corpus = corpora.get(kind)   # 손라벨(hand)은 없다
             via = {'sut': args.via, 'judge': args.judge, 'judgeModel': args.judge_model, 'world': kind, **({'act': act} if act and key == '1' else {})}
-            evaluate = lambda item, k=key, s=source, v=via, n=kind: {**EVALUATE[k](item, s, judge_llm, cost, None, n), 'via': v}  # noqa: E731
-            records = rn.run_items(items if pipeline else runnable, evaluator(corpus, evaluate, pipeline), cost, args.limit_usd, args.workers, rn.run_path(folder, key, kind), rows[key]['itemMaxUsd'])
+            evaluate = lambda item, k=key, s=corpus or hand, v=via, n=kind: {**EVALUATE[k](item, s, judge_llm, cost, None, n), 'via': v}  # noqa: E731
+            records = rn.run_items(items if corpus else runnable, evaluator(corpus, evaluate, corpus is not None), cost, args.limit_usd, args.workers, rn.run_path(folder, key, kind), rows[key]['itemMaxUsd'])
             print(f"{oc.NAMES[key]} {kind} 끝: {len(records)}문항 · 건너뜀 {skipped_by(records) or 0} · 장부 {cost.spent():.3f}달러 / 상한 {args.limit_usd:.2f}달러", flush=True)
 
 
@@ -291,15 +374,25 @@ def cmd_report(args) -> None:
     built, worlds = load_worlds(works, args.reveal)
     corpus, folder, sets = pw.PipelineCorpus(hand, worlds), RUNS / args.tag, args.sets.split(',')
     every = {key: [i for i in oc.load_items('public', key) if i['work'] in works] for key in sets}
-    entries = [(works[w], b, {name for items in every.values() for i in items if i['work'] == w for name in i['ids']}) for w, b in built.items() if b]
+    names = lambda w: {name for items in every.values() for i in items if i['work'] == w for name in i['ids']}  # noqa: E731  작품 w의 평가 문항에 나오는 인물 이름
+    entries = [(works[w], b, names(w)) for w, b in built.items() if b]
     items, items_by_work = availability({key: [(i['work'], corpus.status(i)) for i in rows] for key, rows in every.items()})
-    result = {'tag': args.tag, 'vsTag': args.vs_tag, 'config': json.loads((folder / 'meta.json').read_text()) if (folder / 'meta.json').exists() else None, 'works': sorted(works),
+    config = json.loads((folder / 'meta.json').read_text()) if (folder / 'meta.json').exists() else None
+    if 'v2' in args.worlds.split(','):
+        check_v2_soul(config, args.v2_soul)
+    result = {'tag': args.tag, 'vsTag': args.vs_tag, 'config': config, 'works': sorted(works),
               'world': world_section(entries), 'items': items, 'itemsByWork': items_by_work, 'docGaps': gap_counts(corpus, every), 'soulFuture': soul_exposure(corpus, works, every), 'simulation': {}}
+    if 'v2' in args.worlds.split(','):
+        loaded = load_v2_worlds(works, args.reveal, args.v2_soul)
+        corpus_v2 = pw.PipelineCorpus(hand, {wid: world for wid, (world, _, _) in loaded.items()})
+        items_v2, by_work_v2 = availability({key: [(i['work'], corpus_v2.status(i)) for i in rows] for key, rows in every.items()})
+        result |= {'worldV2': v2.world_section([(works[wid], world.payload, stats, names(wid), lost) for wid, (world, lost, stats) in loaded.items()]), 'itemsV2': items_v2, 'itemsByWorkV2': by_work_v2,
+                   'docGapsV2': gap_counts(corpus_v2, every), 'soulFutureV2': soul_exposure(corpus_v2, works, every, lambda card, sources, base: v2.soul_future(card, base))}
     for key in sets:
-        done = {kind: list(rn.load_done(rn.run_path(folder, key, kind)).values()) for kind in ('pipeline', 'hand')}
-        other = {kind: list(rn.load_done(rn.run_path(RUNS / args.vs_tag, key, kind)).values()) for kind in ('pipeline', 'hand')} if args.vs_tag else None
-        if done['pipeline']:
-            result['simulation'][key] = assemble(key, done['pipeline'], done['hand'], other)
+        done = {kind: list(rn.load_done(rn.run_path(folder, key, kind)).values()) for kind in WORLDS}
+        other = {kind: list(rn.load_done(rn.run_path(RUNS / args.vs_tag, key, kind)).values()) for kind in WORLDS} if args.vs_tag else None
+        if done['pipeline'] or done['v2']:
+            result['simulation'][key] = assemble(key, done['pipeline'], done['hand'], other, done['v2'])
     RESULTS.mkdir(exist_ok=True)
     path = RESULTS / f'pipeline-eval-{args.tag}.json'
     path.write_text(json.dumps(result, ensure_ascii=False, indent=2, sort_keys=True))
@@ -311,6 +404,7 @@ def parser() -> argparse.ArgumentParser:
     top = argparse.ArgumentParser(description='원문 → 세계관 → 인물 시뮬레이션 통합 평가(공개 세트)')
     sub = top.add_subparsers(dest='command', required=True)
     for name, handler, help_ in (('estimate', cmd_estimate, '호출 수·금액 어림(호출 없음)'), ('build', cmd_build, '① 세계관 만들기(모델 호출, 캐시)'),
+                                 ('build-v2', cmd_build_v2, '① v2 세계관 만들기(전처리 시제품 kt_world2, ocx 모델 호출, 캐시)'),
                                  ('run', cmd_run, '② 시뮬레이션 문항 실행(모델 호출, 세계관은 캐시에서)'), ('report', cmd_report, '3단 점수 표와 results/pipeline-eval-<태그>.json(호출 없음)')):
         p = sub.add_parser(name, help=help_)
         p.set_defaults(handler=handler)
@@ -319,17 +413,22 @@ def parser() -> argparse.ArgumentParser:
         if name != 'report':
             p.add_argument('--limit-usd', type=float, default=5.0, help='pipeline 장부 누적 상한(달러, OpenAI 경로)')
         if name in ('run', 'report'):
+            p.add_argument('--v2-soul', choices=('all', 'first'), default='all', help='v2 세계관의 SOUL: all = 모든 회차 칸의 성격·말투 줄을 쌓는다(기본), first = 첫 등장 회차 칸의 줄만(뒤 회차 노출 민감도 실험)')
             p.add_argument('--tag', default='run', help='실행 기록 이름(설정이 다르면 다른 이름)')
             p.add_argument('--reveal', choices=('none', 'first'), default='none', help='카드 공개 회차: none = Content 자동 적재 그대로, first = 작가가 첫 등장 회차를 공개 회차로 정한 경우')
+        if name in ('estimate', 'run', 'report'):
+            p.add_argument('--worlds', default='pipeline,hand', help='pipeline(① 결과) · hand(손라벨 기준선) · v2(전처리 시제품, build-v2 뒤), 쉼표')
         if name in ('estimate', 'run'):
             p.add_argument('--limit', type=int, default=None, help='세트마다 같은 간격으로 N문항만')
-            p.add_argument('--worlds', default='pipeline,hand', help='pipeline(① 결과) · hand(손라벨 기준선), 쉼표')
             p.add_argument('--judge', choices=('openai', 'ocx'), default='ocx', help='채점 경로(ocx는 금액 0)')
         if name in ('build', 'run'):
             p.add_argument('--via', choices=('openai', 'ocx'), default='openai', help='모델 호출 경로(ocx = 로컬 게이트웨이, 금액 0, gpt-6-luna)')
             p.add_argument('--workers', type=int, default=4 if name == 'build' else 6)
+        if name == 'build-v2':
+            p.add_argument('--workers', type=int, default=8, help='동시 호출 수(게이트웨이 동시 한도 합계 8 이하)')
         if name == 'run':
             p.add_argument('--judge-model', default=JUDGE, help='ocx 채점 모델(기본 gpt-6.2-sol)')
+            p.add_argument('--ocx-act', action='store_true', help='--via ocx에서 act를 OPENAI_MODEL이 아닌 서비스 기본 모델(gpt-6.1-terra, SIMULATION_ACT_MODEL을 비운다)로 게이트웨이에 보낸다')
         if name == 'report':
             p.add_argument('--vs-tag', default=None, help='다른 태그의 기록과 같은 문항 짝 비교(예: --reveal이 다른 실행): 파이프라인끼리와 손라벨끼리(재현 잡음). 이 태그가 후보, 그 태그가 기준선')
     return top
