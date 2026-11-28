@@ -207,7 +207,7 @@ it('수정한 뒤 회차 제목이 있으면 확인하고, 취소하거나 Esc�
 
 it('합칠 수 있는 회차에만 뒤 회차 제목이 본문에 남는다고 안내한다', async () => {
   await toPreview()
-  const notice = '합치면 앞 회차 제목을 기본으로 쓰고, 뒤 회차 제목은 본문에 남아요.'
+  const notice = '합치면 앞 회차 제목을 기본으로 쓰고, 뒤 회차 제목(EPUB은 원본 머리글이 있으면 그 머리글)은 본문에 남아요.'
   const merge = (number: number) => screen.getByRole('button', { name: `${number}번째 회차를 다음 회차와 합치기` })
 
   const explanation = screen.getByText(notice)
