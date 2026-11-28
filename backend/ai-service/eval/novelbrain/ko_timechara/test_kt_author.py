@@ -208,6 +208,13 @@ def test_report_includes_cost_of_discarded_run(tmp_path, monkeypatch):
     assert result['discarded_run']['metric_errors'] == {'InstructorRetryException': 1}
     assert result['cost']['by_stage']['discarded_build']['attempts'] == 1
     assert result['cost']['total_usd_estimate'] == 0.001
+    (author.RESULTS / 'ko-timechara-author.json').write_text(json.dumps({**result, 'round2': {'dataset': {'passed': 1}}}))
+    author.report()
+    result = json.loads((author.RESULTS / 'ko-timechara-author.json').read_text())
+    assert result['round2'] == {'dataset': {'passed': 1}}
+    (tmp_path / 'build.json').write_text(json.dumps({'passed': 1}))
+    with pytest.raises(SystemExit, match='2차'):
+        author.report()
 
 
 def test_answer_rerun_reuses_scored_results(tmp_path, monkeypatch):
@@ -242,3 +249,140 @@ def test_answer_rerun_reuses_scored_results(tmp_path, monkeypatch):
     assert gen.calls == judge.calls == len(ragas_calls) == 4
     author.answer(2)
     assert gen.calls == judge.calls == len(ragas_calls) == 4
+
+
+def test_second_round_selection_is_seeded_and_only_eligible():
+    rows = [{'id': f'w-{i}', 'work': 'w'} for i in range(9)]
+    picked = author.pick_noname(rows, 'w', 6)
+    assert len(picked) == 6 and picked == author.pick_noname(rows, 'w', 6)
+    events = [{'id': 'a', 'episode': 1, 'participants': [{'name': 'A'}]},
+              {'id': 'b', 'episode': 2, 'participants': [{'name': 'A'}]},
+              {'id': 'c', 'episode': 1, 'participants': [{'name': 'A'}]},
+              {'id': 'd', 'episode': 3, 'participants': [{'name': 'B'}]}]
+    pairs = author.pick_multi(events, 'w', 6)
+    assert {tuple(e['id'] for e in pair) for pair in pairs} == {('a', 'b'), ('b', 'c')}
+    assert pairs == author.pick_multi(events, 'w', 6)
+    from app.novelbrain.models import Card
+    cards = [Card(id='a', cardType='character', title='A', text='body'),
+             Card(id='b', cardType='location', title='B', text='body'),
+             Card(id='c', cardType='event', title='C', text='')]
+    assert [c.id for c in author.pick_settings(cards, 'w', 6)] == ['b']
+
+
+def test_noname_validation_catches_titles_aliases_and_participants():
+    assert author.contains_name('The Captain walked home', ['captain'])
+    assert author.contains_name('달빛숲에서 무슨 일이 일어났나?', ['달빛숲'])
+    assert not author.contains_name('그 인물은 어떻게 행동했나요?', ['달빛숲', '철수'])
+
+
+def test_multi_ranks_require_both_evidence_items_and_setting_card_children():
+    items = [{'ref': 'card:first', 'text': 'a'}, {'ref': 'card:place#ep01', 'text': 'b'},
+             {'ref': 'manuscript:one', 'text': '오래된 문지기가 황금 열쇠를 발견했다.'}]
+    gold = [{'gold_card': 'card:first', 'evidence': '다른 문장입니다.'},
+            {'gold_card': None, 'evidence': '오래된 문지기가 황금 열쇠를 발견했다.'}]
+    both, any_ = author.multi_ranks(items, gold, 3)
+    assert both['combined'] == 3 and any_['combined'] == 1
+    assert both['card'] is None and both['manuscript'] is None
+    assert author.multi_ranks(items, gold, 2)[0]['combined'] is None
+    assert author.setting_rank(items, 'card:place', 3)['combined'] == 2
+    assert author.setting_rank(items, 'card:plac', 3)['combined'] is None
+
+
+def test_seven_config_fusion_and_k_aggregate():
+    variants = author.assemble_rankings(['card:a', 'card:c'], ['manuscript:b'], ['card:c', 'card:a'])
+    assert len(variants) == 7
+    assert variants['ppr_bm25'] == author.fuse([['card:a', 'card:c'], ['card:c', 'card:a']])
+    assert variants['ppr_vector'] == author.fuse([['card:a', 'card:c'], ['manuscript:b']])
+    records = [{'id': '1', 'config': c, 'ranks': {'combined': rank, 'card': None, 'manuscript': None}}
+               for c, rank in [('author', 5), ('vector_bm25', 3)]]
+    at4 = author.aggregate_at_k(records, 4)
+    at8 = author.aggregate_at_k(records, 8)
+    assert at4['configs']['author']['combined']['recall'] == 0
+    assert at8['configs']['author']['combined']['recall'] == 1
+    assert at4['paired']['author|vector_bm25']['down'] == 1
+
+
+def test_answer_sign_test_uses_only_successful_paired_grades():
+    records = [{'id': '1', 'config': 'author', 'correct': 1},
+               {'id': '1', 'config': 'vector_bm25', 'correct': 0},
+               {'id': '2', 'config': 'author', 'correct': None},
+               {'id': '2', 'config': 'vector_bm25', 'correct': 1}]
+    result = author.answer_pair(records)
+    assert result['n'] == 1 and result['up'] == 1 and result['down'] == 0
+
+
+def test_old_world_matches_cards_by_text_when_quotes_are_unavailable():
+    from app.novelbrain.models import Card, Relation
+    knowledge = [{'events': [{'id': 'g', 'episode': 1, 'summary': '문지기가 황금 열쇠를 찾았다',
+                              'evidence': '문지기가 황금 열쇠를 찾았다',
+                              'participants': [{'name': '문지기'}], 'witnesses': []}]}]
+    world = {'cards': [Card(id='c', cardType='character', title='문지기', text='수호자'),
+                       Card(id='e', cardType='event', title='열쇠', text='문지기가 황금 열쇠를 찾았다', revealFromEpisode=1)],
+             'relations': [Relation(id='r', source='c', target='e', label='참여')], 'when': {'r': 1}}
+    assert author.gold_cards_for_world(knowledge, world, 'old') == {'g': 'card:e'}
+
+
+def test_second_round_contexts_check_service_for_all_k(monkeypatch):
+    from app.novelbrain.models import Card
+    cards = [Card(id='a', cardType='event', title='열쇠', text='문지기가 열쇠를 찾았다.')]
+    world = {'series': 'w', 'cards': cards, 'relations': [], 'when': {}}
+    chunks = [{'id': 'a', 'episode': 1, 'text': '문지기가 오래된 열쇠를 찾았다.'}]
+    monkeypatch.setattr(author, 'knn', lambda matrix, query, k: [0])
+    contexts = author.contexts_second('문지기가 찾은 것은 무엇인가요?',
+                                      {'world': world, 'chunks': chunks, 'vectors': None, 'last': 1}, None)
+    assert set(contexts) == {'vector', 'bm25', 'vector_bm25', 'author', 'ppr', 'ppr_bm25', 'ppr_vector'}
+    assert contexts['author'] and contexts['vector']
+    recall = author.recall
+    def wrong_recall(*args, **kwargs):
+        result = recall(*args, **kwargs)
+        if kwargs.get('stage') == 2:
+            result.items = []
+        return result
+    monkeypatch.setattr(author, 'recall', wrong_recall)
+    with pytest.raises(AssertionError, match='서비스 recall'):
+        author.contexts_second('문지기가 찾은 것은 무엇인가요?',
+                               {'world': world, 'chunks': chunks, 'vectors': None, 'last': 1}, None)
+
+
+def test_ppr_pair_comparisons_use_the_same_questions_and_k():
+    records = [{'id': '1', 'config': c, 'ranks': {'combined': r, 'card': None, 'manuscript': None}}
+               for c, r in [('ppr_bm25', 4), ('bm25', 5), ('ppr_vector', 9), ('vector', 2)]]
+    result = author.ppr_comparisons(records, 4)
+    assert result['ppr_bm25|bm25']['up'] == 1
+    assert result['ppr_vector|vector']['down'] == 1
+    assert result['ppr_vector|vector']['difference']['mean'] == -1
+
+
+def test_second_round_preserves_first_round_embedding_batch(monkeypatch, tmp_path):
+    calls = []
+    def fake(path, questions, kind):
+        calls.append((path.name, questions, kind))
+        return questions
+    monkeypatch.setattr(author, 'AUTHOR', tmp_path)
+    monkeypatch.setattr(author, 'cached_embeddings', fake)
+    vectors = author.query_vectors_second([{'question': 'old1'}, {'question': 'old2'}], [{'question': 'new'}])
+    assert vectors == ['old1', 'old2', 'new']
+    assert [call[1] for call in calls] == [['old1', 'old2'], ['new']]
+
+
+def test_old_world_requires_round_two(monkeypatch):
+    import sys
+    monkeypatch.setattr(sys, 'argv', ['kt_author.py', 'retrieval', '--world=old'])
+    monkeypatch.setattr(author, 'retrieval', lambda: pytest.fail('요청한 old 세계관을 무시해서는 안 된다'))
+    monkeypatch.setenv('LANGFUSE_PUBLIC_KEY', 'test')
+    monkeypatch.setenv('LANGFUSE_SECRET_KEY', 'test')
+    monkeypatch.setenv('RAGAS_DO_NOT_TRACK', 'true')
+    with pytest.raises(SystemExit):
+        author.main()
+
+
+def test_paired_difference_intervals_resample_signed_pairs():
+    answers = [{'id': str(i), 'config': config, 'correct': int(i == 0 and config == 'author')}
+               for i in range(20) for config in ('author', 'vector_bm25')]
+    paired = author.answer_pair(answers)
+    assert paired['p'] == 1 and paired['difference']['ci'][0] == 0
+    records = [{'id': str(i), 'config': config, 'ranks': {'combined': 1 if i == 0 and config in ('author', 'ppr_bm25') else None,
+                                                           'card': None, 'manuscript': None}}
+               for i in range(20) for config in ('author', 'vector_bm25', 'ppr_bm25', 'bm25')]
+    assert author.aggregate_at_k(records, 4)['paired']['author|vector_bm25']['difference']['ci'][0] == 0
+    assert author.ppr_comparisons(records, 4)['ppr_bm25|bm25']['difference']['ci'][0] == 0

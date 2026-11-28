@@ -14,6 +14,7 @@ import time
 import uuid
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
+from itertools import combinations
 
 from pydantic import BaseModel
 
@@ -58,6 +59,94 @@ class Grade(BaseModel):
     abstain: bool
 
 
+class GeneratedMulti(BaseModel):
+    skip: bool
+    question: str = ''
+    answer: str = ''
+
+
+def pick_noname(rows: list[dict], work: str, count: int = 6) -> list[dict]:
+    candidates = sorted((r for r in rows if r['work'] == work), key=lambda r: r['id'])
+    return random.Random(f'{SEED}-{work}-noname').sample(candidates, min(count, len(candidates)))
+
+
+def pick_multi(events: list[dict], work: str, count: int = 6) -> list[tuple[dict, dict]]:
+    events = sorted(events, key=lambda e: e['id'])
+    pairs = [(a, b) for a, b in combinations(events, 2) if a['episode'] != b['episode'] and
+             {p['name'] for p in a['participants']} & {p['name'] for p in b['participants']}]
+    return random.Random(f'{SEED}-{work}-multi').sample(pairs, min(count, len(pairs)))
+
+
+def pick_settings(cards: list, work: str, count: int = 6) -> list:
+    cards = sorted((c for c in cards if c.cardType != 'character' and c.text.strip()), key=lambda c: c.id)
+    return random.Random(f'{SEED}-{work}-setting').sample(cards, min(count, len(cards)))
+
+
+def contains_name(question: str, names: list[str]) -> bool:
+    asked = squash(question).casefold()
+    return any(squash(name).casefold() in asked for name in names if name.strip())
+
+
+def assemble_rankings(graph: list[str], vector: list[str], bm25: list[str]) -> dict:
+    return {'vector': vector, 'bm25': bm25, 'vector_bm25': fuse([vector, bm25]),
+            'author': fuse([graph, vector, bm25]), 'ppr': graph,
+            'ppr_bm25': fuse([graph, bm25]), 'ppr_vector': fuse([graph, vector])}
+
+
+def multi_ranks(items: list[dict], gold: list[dict], k: int) -> tuple[dict, dict]:
+    individual = [ranks_extended(items[:k], entry) for entry in gold]
+    both = {key: max((r[key] for r in individual), default=None) if all(r[key] is not None for r in individual) else None
+            for key in ('combined', 'card', 'manuscript')}
+    any_ = {key: min((r[key] for r in individual if r[key] is not None), default=None)
+            for key in ('combined', 'card', 'manuscript')}
+    return both, any_
+
+
+def ranks_extended(items: list[dict], row: dict) -> dict:
+    result = {'combined': None, 'card': None, 'manuscript': None}
+    for n, item in enumerate(items, 1):
+        card = bool(row.get('gold_card')) and item['ref'] == row['gold_card']
+        manuscript = item['ref'].startswith('manuscript:') and overlaps(squash(item['text']), squash(row['evidence']))
+        for key, hit in (('card', card), ('manuscript', manuscript), ('combined', card or manuscript)):
+            if hit and result[key] is None:
+                result[key] = n
+    return result
+
+
+def setting_rank(items: list[dict], gold_card: str, k: int) -> dict:
+    rank = next((n for n, item in enumerate(items[:k], 1)
+                 if item['ref'] == gold_card or item['ref'].startswith(gold_card + '#')), None)
+    return {'combined': rank, 'card': rank, 'manuscript': None}
+
+
+def aggregate_at_k(records: list[dict], k: int) -> dict:
+    clipped = [{**r, 'ranks': {key: rank if rank is not None and rank <= k else None
+                                for key, rank in r['ranks'].items()}} for r in records]
+    return aggregate_retrieval(clipped, CONFIGS + ('ppr_bm25', 'ppr_vector'), paired_intervals=True)
+
+
+def answer_pair(records: list[dict]) -> dict:
+    a = {r['id']: r['correct'] for r in records if r['config'] == 'author' and r.get('correct') is not None}
+    b = {r['id']: r['correct'] for r in records if r['config'] == 'vector_bm25' and r.get('correct') is not None}
+    ids = sorted(a.keys() & b.keys())
+    av, bv = [a[i] for i in ids], [b[i] for i in ids]
+    return {'n': len(ids), **sign_test(av, bv), 'difference': mean_interval([x - y for x, y in zip(av, bv)], paired=True)}
+
+
+def ppr_comparisons(records: list[dict], k: int) -> dict:
+    out = {}
+    for a, b in (('author', 'vector_bm25'), ('ppr_bm25', 'bm25'), ('ppr_vector', 'vector')):
+        left = {r['id']: r['ranks']['combined'] for r in records if r['config'] == a}
+        right = {r['id']: r['ranks']['combined'] for r in records if r['config'] == b}
+        ids = sorted(left.keys() & right.keys())
+        if ids:
+            av = [int(left[i] is not None and left[i] <= k) for i in ids]
+            bv = [int(right[i] is not None and right[i] <= k) for i in ids]
+            out[f'{a}|{b}'] = {'n': len(ids), **sign_test(av, bv),
+                               'difference': mean_interval([x - y for x, y in zip(av, bv)], paired=True)}
+    return out
+
+
 def generation_payload(event: dict) -> dict:
     return {'summary': event['summary'], 'evidence': event['evidence'], 'episode': event['episode'],
             'participants': [p['name'] for p in event['participants']]}
@@ -100,14 +189,7 @@ def validate(question: str, answer: str, evidence: str, text: str, seen: set[str
 
 def ranks(items: list[dict], row: dict) -> dict:
     """실제로 전달된 상위 8개 텍스트에서 카드·원고의 최초 순위를 센다."""
-    result = {'combined': None, 'card': None, 'manuscript': None}
-    for n, item in enumerate(items[:K], 1):
-        card = bool(row.get('gold_card')) and item['ref'] == row['gold_card']
-        manuscript = item['ref'].startswith('manuscript:') and overlaps(squash(item['text']), squash(row['evidence']))
-        for key, hit in (('card', card), ('manuscript', manuscript), ('combined', card or manuscript)):
-            if hit and result[key] is None:
-                result[key] = n
-    return result
+    return ranks_extended(items[:K], row)
 
 
 def sample_rows(rows: list[dict], per_work: int) -> list[dict]:
@@ -121,11 +203,11 @@ def sample_rows(rows: list[dict], per_work: int) -> list[dict]:
     return [r for r in rows if r['id'] in chosen]
 
 
-def mean_interval(values: list[float]) -> dict:
+def mean_interval(values: list[float], *, paired: bool = False) -> dict:
     if not values:
         return {'n': 0, 'mean': None, 'ci': None}
     mean = sum(values) / len(values)
-    if all(v in (0, 1) for v in values):
+    if not paired and all(v in (0, 1) for v in values):
         ci = list(wilson_interval(int(sum(values)), len(values)))
     else:
         rng = random.Random(SEED)
@@ -134,9 +216,9 @@ def mean_interval(values: list[float]) -> dict:
     return {'n': len(values), 'mean': mean, 'ci': ci}
 
 
-def aggregate_retrieval(records: list[dict]) -> dict:
+def aggregate_retrieval(records: list[dict], configs_to_use=CONFIGS, *, paired_intervals: bool = False) -> dict:
     configs = {}
-    for config in CONFIGS:
+    for config in configs_to_use:
         mine = [r for r in records if r['config'] == config]
         if not mine:
             continue
@@ -154,11 +236,11 @@ def aggregate_retrieval(records: list[dict]) -> dict:
         if ids:
             av, bv = [int(a[i] is not None) for i in ids], [int(b[i] is not None) for i in ids]
             paired[f'author|{config}'] = {'n': len(ids), **sign_test(av, bv),
-                                         'difference': mean_interval([x - y for x, y in zip(av, bv)])}
+                                         'difference': mean_interval([x - y for x, y in zip(av, bv)], paired=paired_intervals)}
             av = [1 / a[i] if a[i] else 0 for i in ids]
             bv = [1 / b[i] if b[i] else 0 for i in ids]
             paired_mrr[f'author|{config}'] = {'n': len(ids), **sign_test(av, bv),
-                                             'difference': mean_interval([x - y for x, y in zip(av, bv)])}
+                                             'difference': mean_interval([x - y for x, y in zip(av, bv)], paired=paired_intervals)}
     return {'configs': configs, 'paired': paired, 'paired_mrr': paired_mrr}
 
 
@@ -197,17 +279,104 @@ def contexts_for_author(question: str, data: dict, query_vector) -> dict:
             'ppr': [{'ref': i.ref, 'text': i.text} for i in graph[:K]]}
 
 
-def world_name(work: str) -> str:
+def world_name(work: str, set_name: str = 'v2') -> str:
     group = next(group for group, works in NB_GROUPS.items() if work in works)
-    return NB_SETS['v2'][group]
+    return NB_SETS[set_name][group]
 
 
-def gold_cards(knowledge: list[dict], world: dict) -> dict[str, str]:
+def gold_cards(knowledge: list[dict], world: dict, rule: str = 'quote') -> dict[str, str]:
     gold = [event for ep in knowledge for event in ep['events']]
     present = {e['id']: gold_people(e) for e in gold}
     _, gold_of = person_cards({name for names in present.values() for name in names}, world)
-    matches = match_events(gold, world_events(world), 'quote', present, gold_of)
+    matches = match_events(gold, world_events(world), rule, present, gold_of)
     return {gid: f"card:{event['id']}" for gid, event in matches.items()}
+
+
+def gold_cards_for_world(knowledge: list[dict], world: dict, set_name: str) -> dict[str, str]:
+    return gold_cards(knowledge, world, 'quote' if set_name == 'v2' else 'text')
+
+
+def contexts_second(question: str, data: dict, query_vector) -> dict:
+    episode = data['last']
+    world = _visible(snapshot(data['world'], episode), episode)
+    excerpts = excerpts_for(question, data, query_vector)
+    graph = recall(world, None, episode, question, stage=0, k=BIG).items
+    documents = _documents(world.cards)
+    bm25 = [ref for ref, _ in bm25_rank(question, [(ref, f'{title} {text}') for ref, (title, text) in documents.items()])]
+    vector = [f'manuscript:{e.id}' for e in excerpts]
+    variants = assemble_rankings([i.ref for i in graph], vector, bm25)
+    texts = {ref: text for ref, (_, text) in documents.items()} | {f'manuscript:{e.id}': e.quote for e in excerpts}
+    texts.update({i.ref: i.text for i in graph})
+    result = {config: [{'ref': ref, 'text': texts[ref]} for ref in refs[:20]] for config, refs in variants.items()}
+    for k in (4, 8, 12, 20):
+        actual = recall(world, None, episode, question, stage=2, manuscript=excerpts, k=k).items
+        assert result['author'][:k] == [{'ref': i.ref, 'text': i.text} for i in actual], 'RRF와 서비스 recall 결과 불일치'
+    return result
+
+
+def query_vectors_second(single: list[dict], new: list[dict]) -> list:
+    first = cached_embeddings(AUTHOR / 'queries-single.npy', [r['question'] for r in single], 'query')
+    extra = cached_embeddings(AUTHOR / 'queries-new.npy', [r['question'] for r in new], 'query') if new else []
+    return list(first) + list(extra)
+
+
+def retrieval_second(set_name: str) -> None:
+    if set_name not in ('v2', 'old'):
+        raise SystemExit('세계관은 v2 또는 old여야 한다.')
+    single = json.loads((AUTHOR / 'questions.json').read_text(encoding='utf-8'))
+    new = json.loads((AUTHOR / 'questions2.json').read_text(encoding='utf-8'))
+    rows = [{**r, 'type': 'single', 'events': [{'event_id': r['event_id'], 'evidence': r['evidence']}]} for r in single] + new
+    works = load_works(sorted({r['work'] for r in rows}))
+    vectors = query_vectors_second(single, new)
+    indexed = defaultdict(list)
+    for n, row in enumerate(rows):
+        if set_name == 'v2' or row['type'] != 'setting':
+            indexed[row['work']].append((n, row))
+    records, contexts = [], {}
+    folder = AUTHOR / 'retrieval2'
+    folder.mkdir(exist_ok=True)
+    for number, (wid, group) in enumerate(sorted(indexed.items()), 1):
+        work = works[wid]
+        work_folder = KT / 'works' / wid
+        world_path = work_folder / f'{world_name(wid, set_name)}.json'
+        knowledge = load_knowledge(wid)
+        inputs = ['retrieval2-v2', [r for _, r in group], work['episodes'], knowledge]
+        fingerprint = hashlib.sha256(world_path.read_bytes() + json.dumps(inputs, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
+        out_path = folder / f'{set_name}-{wid}.json'
+        saved = json.loads(out_path.read_text(encoding='utf-8')) if out_path.exists() else {}
+        if saved.get('fingerprint') != fingerprint:
+            chunks = [{'id': f"{wid}:{ep['number']}:{i}", 'episode': ep['number'], 'text': text}
+                      for ep in work['episodes'] for i, text in enumerate(chunk_episode(ep['text']))]
+            texts = [c['text'] for c in chunks]
+            existing = work_folder / 'vectors.npy'
+            if passage_cache_matches(existing, texts):
+                import numpy as np
+                passage_vectors = np.load(existing)
+            else:
+                passage_vectors = cached_embeddings(AUTHOR / f'vectors-{wid}.npy', texts, 'passage')
+            data = {'chunks': chunks, 'vectors': passage_vectors, 'world': load_world(world_path),
+                    'last': max(ep['number'] for ep in work['episodes'])}
+            gold = gold_cards_for_world(knowledge, data['world'], set_name)
+            saved = {'fingerprint': fingerprint, 'records': [], 'contexts': {}}
+            for index, row in group:
+                variants = contexts_second(row['question'], data, vectors[index])
+                if set_name == 'v2' and row['type'] != 'single':
+                    saved['contexts'][row['id']] = {c: variants[c][:K] for c in ('vector_bm25', 'author')}
+                gold_events = [{**e, 'gold_card': gold.get(e['event_id'])} for e in row.get('events', [])]
+                for config, items in variants.items():
+                    if row['type'] == 'setting':
+                        rs, any_ = setting_rank(items, row['gold_card'], 20), None
+                    elif row['type'] == 'multi':
+                        rs, any_ = multi_ranks(items, gold_events, 20)
+                    else:
+                        rs, any_ = ranks_extended(items, gold_events[0]), None
+                    saved['records'].append({'id': row['id'], 'type': row['type'], 'config': config, 'ranks': rs,
+                                             'any_ranks': any_, 'matched': bool(gold_events and gold_events[0]['gold_card'])})
+            out_path.write_text(json.dumps(saved, ensure_ascii=False), encoding='utf-8')
+        records.extend(saved['records'])
+        contexts.update(saved['contexts'])
+        print(f'{set_name} 검색 {number}/{len(indexed)} 작품 · {len(records) // 7}문항', flush=True)
+    (AUTHOR / f'retrieval2-{set_name}.json').write_text(json.dumps({'records': records, 'contexts': contexts}, ensure_ascii=False), encoding='utf-8')
 
 
 def passage_fingerprint(texts: list[str]) -> str:
@@ -286,7 +455,7 @@ def answer_one(row: dict, config: str, items: list[dict], gen, judge, ragas=None
     return record
 
 
-async def ragas_scores(question: str, contexts: list[str], response: str) -> tuple[dict, dict]:
+async def ragas_scores(question: str, contexts: list[str], response: str, *, suffix: str = '') -> tuple[dict, dict]:
     """Ragas 0.4의 두 지표를 구독 게이트웨이 sol로 채점한다. 로그에는 토큰·상태만 남긴다."""
     import httpx
     from openai import AsyncOpenAI
@@ -302,7 +471,7 @@ async def ragas_scores(question: str, contexts: list[str], response: str) -> tup
     async def request_log(request):
         call_id = uuid.uuid4().hex
         request.extensions['author_call_id'] = call_id
-        append_log('calls-ragas.jsonl', {'id': call_id})
+        append_log(f'calls-ragas{suffix}.jsonl', {'id': call_id})
 
     async def ledger(reply):
         await reply.aread()
@@ -312,7 +481,7 @@ async def ragas_scores(question: str, contexts: list[str], response: str) -> tup
             usage = {}
         entry = {'id': reply.request.extensions.get('author_call_id'), 'model': JUDGE_MODEL, 'via': 'ocx', 'status': reply.status_code,
                  'in': usage.get('prompt_tokens', usage.get('input_tokens')), 'out': usage.get('completion_tokens', usage.get('output_tokens'))}
-        append_log('cost-ragas.jsonl', entry)
+        append_log(f'cost-ragas{suffix}.jsonl', entry)
 
     scores, errors = {}, {}
     async with httpx.AsyncClient(event_hooks={'request': [request_log], 'response': [ledger]}, timeout=120) as http:
@@ -412,6 +581,48 @@ def answer(limit_usd: float) -> None:
         'elapsed_seconds': time.monotonic() - started_answer}, ensure_ascii=False), encoding='utf-8')
 
 
+def answer_second(limit_usd: float) -> None:
+    if not 0 < limit_usd <= 2:
+        raise SystemExit('응답 금액 상한은 0보다 크고 2달러 이하여야 한다.')
+    started = time.monotonic()
+    logging.disable(logging.CRITICAL)
+    rows = json.loads((AUTHOR / 'questions2.json').read_text(encoding='utf-8'))
+    contexts = json.loads((AUTHOR / 'retrieval2-v2.json').read_text(encoding='utf-8'))['contexts']
+    chosen = [r for kind in ('noname', 'multi', 'setting') for r in sample_rows([r for r in rows if r['type'] == kind], 1)]
+    if not chosen:
+        raise SystemExit('응답 표본이 없다.')
+    gen = isolated_gen(ANSWER_MODEL, 'answer2', limit_usd)
+    judge = make_judge_llm(JUDGE_MODEL, AUTHOR / 'cost-judge2.jsonl')
+    judge.cache_dir = AUTHOR / 'cache-judge'
+    judge.ledger.path = AUTHOR / 'calls-judge2.jsonl'
+    cache = AUTHOR / 'answer-cache'
+    cache.mkdir(exist_ok=True)
+
+    def run_one(task):
+        row, config = task
+        content = [row, config, contexts[row['id']][config], ANSWER_MODEL, JUDGE_MODEL, ANSWER_INSTRUCTIONS, JUDGE_INSTRUCTIONS]
+        key = hashlib.sha256(json.dumps(content, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
+        path = cache / f'{key}.json'
+        if path.exists():
+            return json.loads(path.read_text(encoding='utf-8'))
+        result = answer_one(row, config, contexts[row['id']][config], gen, judge,
+                            lambda q, c, a: asyncio.run(ragas_scores(q, c, a, suffix='2')))
+        if result['error'] is None:
+            path.write_text(json.dumps(result, ensure_ascii=False), encoding='utf-8')
+        return result
+
+    tasks = [(row, config) for row in chosen for config in ('vector_bm25', 'author')]
+    output = []
+    print(f'2차 응답 {len(chosen)}문항 · {len(tasks)}과제', flush=True)
+    with ThreadPoolExecutor(max_workers=12) as pool:
+        for index, result in enumerate(pool.map(run_one, tasks), 1):
+            output.append(result)
+            if index % 32 == 0:
+                print(f'2차 응답 과제 {index}/{len(tasks)}', flush=True)
+    (AUTHOR / 'answers2.json').write_text(json.dumps({'records': output, 'elapsed_seconds': time.monotonic() - started},
+                                                      ensure_ascii=False), encoding='utf-8')
+
+
 def cost_summary(rows: list[dict], attempts: int, rate: tuple[float, float] | None = None) -> dict:
     usage = [r for r in rows if isinstance(r.get('in'), int) and isinstance(r.get('out'), int)]
     tokens_in = sum(r['in'] for r in usage)
@@ -468,8 +679,85 @@ def report() -> None:
                                    'answers_cached': len(discarded_answers), 'metric_errors': dict(discarded_errors)}
     RESULTS.mkdir(exist_ok=True)
     path = RESULTS / 'ko-timechara-author.json'
+    if path.exists():
+        previous = json.loads(path.read_text(encoding='utf-8'))
+        if 'round2' in previous:
+            if {key: value for key, value in previous.items() if key != 'round2'} != result:
+                raise SystemExit('1차 결과가 달라 2차 집계를 보존할 수 없다.')
+            result['round2'] = previous['round2']
     path.write_text(json.dumps(result, ensure_ascii=False, indent=2, sort_keys=True), encoding='utf-8')
     print(f"문항 {build_stats['passed']} · 검색 {len(retrieved['records']) // len(CONFIGS)} · 응답 {result['answer']['questions']} · 환산 금액 ${result['cost']['total_usd_estimate']:.4f}")
+
+
+def report_second() -> None:
+    path = RESULTS / 'ko-timechara-author.json'
+    result = json.loads(path.read_text(encoding='utf-8'))
+    build_stats = json.loads((AUTHOR / 'build2.json').read_text(encoding='utf-8'))
+    new_rows = json.loads((AUTHOR / 'questions2.json').read_text(encoding='utf-8'))
+    retrieved = {name: json.loads((AUTHOR / f'retrieval2-{name}.json').read_text(encoding='utf-8'))['records']
+                 for name in ('v2', 'old')}
+    old_records = json.loads((AUTHOR / 'retrieval.json').read_text(encoding='utf-8'))['records']
+    recalculated = {(r['id'], r['config']): r for r in retrieved['v2'] if r['type'] == 'single'}
+    mismatches = 0
+    for previous in old_records:
+        current = recalculated[(previous['id'], previous['config'])]['ranks']
+        clipped = {key: rank if rank is not None and rank <= 8 else None for key, rank in current.items()}
+        mismatches += clipped != previous['ranks']
+    retrieval_out = {}
+    split = {}
+    for world, records in retrieved.items():
+        retrieval_out[world] = {}
+        for kind in ('single', 'noname', 'multi', 'setting'):
+            mine = [r for r in records if r['type'] == kind]
+            if not mine:
+                continue
+            retrieval_out[world][kind] = {}
+            for k in (4, 8, 12, 20):
+                block = aggregate_at_k(mine, k)
+                block['ppr_comparisons'] = ppr_comparisons(mine, k)
+                if kind == 'multi':
+                    any_records = [{**r, 'ranks': r['any_ranks']} for r in mine]
+                    block['any'] = aggregate_at_k(any_records, k)
+                    block['any']['ppr_comparisons'] = ppr_comparisons(any_records, k)
+                retrieval_out[world][kind][str(k)] = block
+        singles = [r for r in records if r['type'] == 'single']
+        split[world] = {label: aggregate_at_k([r for r in singles if r['matched'] == matched], 8)
+                        for label, matched in (('matched', True), ('unmatched', False))}
+    first_answers = json.loads((AUTHOR / 'answers.json').read_text(encoding='utf-8'))['records']
+    new_answers = json.loads((AUTHOR / 'answers2.json').read_text(encoding='utf-8'))
+    types = {r['id']: r['type'] for r in new_rows}
+    answer_records = [{**r, 'type': types[r['id']]} for r in new_answers['records']]
+    answer_out = {}
+    for kind in ('single', 'noname', 'multi', 'setting', 'overall_new', 'overall_including_single'):
+        records = (first_answers if kind == 'single' else answer_records if kind == 'overall_new' else
+                   first_answers + answer_records if kind == 'overall_including_single' else
+                   [r for r in answer_records if r['type'] == kind])
+        answer_out[kind] = {'configs': aggregate_answers(records), 'paired': answer_pair(records),
+                            'questions': len({r['id'] for r in records}),
+                            'errors': dict(Counter(r['error'] for r in records if r['error'])),
+                            'metric_errors': dict(Counter(e for r in records for e in r.get('ragas_errors', {}).values()))}
+    costs = {}
+    for label, cost_file, calls_file in (('build', 'cost-build2.jsonl', 'calls-build2.jsonl'),
+                                          ('answer', 'cost-answer2.jsonl', 'calls-answer2.jsonl'),
+                                          ('judge', 'cost-judge2.jsonl', 'calls-judge2.jsonl'),
+                                          ('ragas', 'cost-ragas2.jsonl', 'calls-ragas2.jsonl')):
+        costs[label] = cost_summary(read_jsonl(AUTHOR / cost_file), len(read_jsonl(AUTHOR / calls_file)),
+                                    GEN_RATES[JUDGE_MODEL] if label in ('judge', 'ragas') else None)
+    result['round2'] = {'dataset': build_stats, 'retrieval': retrieval_out, 'single_by_matched_card_at_8': split,
+                        'single_v2_rank_mismatches_at_8_vs_first': mismatches,
+                        'answer': answer_out, 'answer_elapsed_seconds': new_answers['elapsed_seconds'],
+                        'settings': {'seed': SEED, 'k': [4, 8, 12, 20], 'worlds': ['v2', 'old'],
+                                     'answer_k': K, 'answer_per_work_per_type': 1, 'confidence_level': 0.95, 'bootstrap_draws': 1000,
+                                     'paired_difference_ci': 'paired_bootstrap',
+                                     'build_model': BUILD_MODEL, 'build_effort': 'low', 'answer_model': ANSWER_MODEL,
+                                     'answer_effort': 'low', 'judge_model': JUDGE_MODEL, 'judge_effort': None,
+                                     'old_card_matching': 'summary_bigrams_and_participants',
+                                     'multi_both_rank': 'last_of_two_first_hits', 'multi_any_rank': 'first_hit'},
+                        'cost': {'by_stage': costs, 'total_usd_estimate': sum(c['usd_estimate'] for c in costs.values()),
+                                 'sol_rate_assumed_usd_per_million': list(GEN_RATES[JUDGE_MODEL]),
+                                 'sim_via_429_retries_may_be_unlogged': True}}
+    path.write_text(json.dumps(result, ensure_ascii=False, indent=2, sort_keys=True), encoding='utf-8')
+    print(f"2차 집계 완료 · 1차 검색 순위 차이 {mismatches}건 · 환산 ${result['round2']['cost']['total_usd_estimate']:.4f}", flush=True)
 
 
 def build(model: str, limit_usd: float) -> None:
@@ -530,6 +818,100 @@ def build(model: str, limit_usd: float) -> None:
     print(json.dumps(stats, ensure_ascii=False), flush=True)
 
 
+def build_second(model: str, limit_usd: float) -> None:
+    if model != BUILD_MODEL or not 0 < limit_usd <= 3:
+        raise SystemExit('문항 생성은 gpt-6.1-terra 및 0 초과 3달러 이하만 허용한다.')
+    single = json.loads((AUTHOR / 'questions.json').read_text(encoding='utf-8'))
+    work_ids = sorted({r['work'] for r in single})
+    works = load_works(work_ids)
+    llm = isolated_gen(model, 'build2', limit_usd)
+    specs = []
+    for wid in work_ids:
+        knowledge = load_knowledge(wid)
+        events = [e for ep in knowledge for e in ep['events']]
+        events_by_id = {e['id']: e for e in events}
+        texts = {ep['number']: ep['text'] for ep in works[wid]['episodes']}
+        world = load_world(KT / 'works' / wid / f'{world_name(wid)}.json')
+        names = [c.title for c in world['cards']] + [a for aliases in world.get('aliases', {}).values() for a in aliases]
+        for row in pick_noname(single, wid):
+            e = events_by_id[row['event_id']]
+            specs.append(('noname', wid, [e], texts, names + [p['name'] for p in e['participants']]))
+        for pair in pick_multi(events, wid):
+            specs.append(('multi', wid, list(pair), texts, []))
+        for card in pick_settings(world['cards'], wid):
+            specs.append(('setting', wid, [card], texts, []))
+
+    instructions = {
+        'noname': BUILD_INSTRUCTIONS + ' 인물·장소·조직 등 고유명사를 한 글자도 쓰지 말고 역할이나 관계로 지칭하라.',
+        'multi': BUILD_INSTRUCTIONS + ' 반드시 서로 다른 두 사건을 모두 알아야 완전히 답할 질문과 두 사건을 모두 포함한 기준 답을 쓰라. 자연스러운 질문이 없으면 skip=true로 두고 질문과 답은 비워라.',
+        'setting': BUILD_INSTRUCTIONS + ' 주어진 설정 카드의 제목은 질문에 써도 된다. 기준 답은 카드 본문에서 글자 그대로 발췌하라.',
+    }
+
+    def generate(spec):
+        kind, _, entries, texts, _ = spec
+        if kind != 'setting' and any(not evidence_ok(texts[e['episode']], e['evidence']) for e in entries):
+            return spec, None, 'bad_evidence'
+        payload = ([generation_payload(e) for e in entries] if kind != 'setting'
+                   else {'title': entries[0].title, 'text': entries[0].text})
+        try:
+            result = llm.ask('build2', instructions[kind], json.dumps(payload, ensure_ascii=False),
+                             schema=GeneratedMulti if kind == 'multi' else Generated, max_output_tokens=1200)
+            return spec, result, None
+        except Exception as error:
+            return spec, None, f'call_{type(error).__name__}'
+
+    stats = {kind: {'selected': 0, 'generated': 0, 'skipped': 0, 'passed': 0, 'dropped': {}} for kind in instructions}
+    drops = {kind: Counter() for kind in instructions}
+    seen = defaultdict(set)
+    for row in single:
+        seen[row['work']].add(row['question'])
+    rows = []
+    for spec in specs:
+        stats[spec[0]]['selected'] += 1
+    print(f'2차 생성 대상 {len(specs)}문항 · 작품 {len(work_ids)}편', flush=True)
+    with ThreadPoolExecutor(max_workers=12) as pool:
+        for index, (spec, generated, error) in enumerate(pool.map(generate, specs), 1):
+            kind, wid, entries, texts, names = spec
+            if generated is not None:
+                stats[kind]['generated'] += 1
+                if kind == 'multi' and generated.skip:
+                    stats[kind]['skipped'] += 1
+                    continue
+                question, answer = ' '.join(generated.question.split()), ' '.join(generated.answer.split())
+                if kind == 'setting':
+                    card = entries[0]
+                    error = validate(question, answer, card.text, card.text, seen[wid])
+                    if not error and squash(answer) not in squash(card.text):
+                        error = 'answer_not_in_card'
+                    row = {'id': f'{wid}-setting-{card.id}', 'work': wid, 'type': kind,
+                           'question': question, 'answer': answer, 'gold_card': f'card:{card.id}'}
+                else:
+                    for event in entries:
+                        error = validate(question, answer, event['evidence'], texts[event['episode']], seen[wid])
+                        if error:
+                            break
+                    if not error and kind == 'noname' and contains_name(question, names):
+                        error = 'proper_name'
+                    row = {'id': f"{wid}-{kind}-{'-'.join(e['id'] for e in entries)}", 'work': wid, 'type': kind,
+                           'question': question, 'answer': answer,
+                           'events': [{'event_id': e['id'], 'evidence': e['evidence']} for e in entries]}
+                if not error:
+                    seen[wid].add(question)
+                    rows.append(row)
+                    stats[kind]['passed'] += 1
+            if error:
+                drops[kind][error] += 1
+            if index % 50 == 0:
+                print(f'생성 처리 {index}/{len(specs)} · 통과 {len(rows)}', flush=True)
+    for kind in stats:
+        stats[kind]['dropped'] = dict(drops[kind])
+        stats[kind]['works_passed'] = len({r['work'] for r in rows if r['type'] == kind})
+    (AUTHOR / 'questions2.json').write_text(json.dumps(rows, ensure_ascii=False), encoding='utf-8')
+    (AUTHOR / 'build2.json').write_text(json.dumps({'types': stats, 'model': llm.model, 'via': llm.via, 'seed': SEED,
+                                                    'works_target': len(work_ids)}, ensure_ascii=False, indent=2), encoding='utf-8')
+    print(json.dumps(stats, ensure_ascii=False), flush=True)
+
+
 def main():
     # 평가 문항과 원문은 외부 추적·텔레메트리에 남기지 않는다.
     os.environ.pop('LANGFUSE_PUBLIC_KEY', None)
@@ -540,19 +922,26 @@ def main():
     build_ = sub.add_parser('build')
     build_.add_argument('--model', default=BUILD_MODEL)
     build_.add_argument('--limit-usd', type=float, required=True)
-    sub.add_parser('retrieval')
+    build_.add_argument('--round2', action='store_true')
+    retrieval_ = sub.add_parser('retrieval')
+    retrieval_.add_argument('--round2', action='store_true')
+    retrieval_.add_argument('--world', choices=('v2', 'old'), default='v2')
     answer_ = sub.add_parser('answer')
     answer_.add_argument('--limit-usd', type=float, required=True)
-    sub.add_parser('report')
+    answer_.add_argument('--round2', action='store_true')
+    report_ = sub.add_parser('report')
+    report_.add_argument('--round2', action='store_true')
     args = parser.parse_args()
     if args.command == 'build':
-        build(args.model, args.limit_usd)
+        (build_second if args.round2 else build)(args.model, args.limit_usd)
     elif args.command == 'retrieval':
-        retrieval()
+        if not args.round2 and args.world != 'v2':
+            raise SystemExit('old 세계관 검색에는 --round2가 필요하다.')
+        retrieval_second(args.world) if args.round2 else retrieval()
     elif args.command == 'answer':
-        answer(args.limit_usd)
+        (answer_second if args.round2 else answer)(args.limit_usd)
     else:
-        report()
+        report_second() if args.round2 else report()
 
 
 if __name__ == '__main__':

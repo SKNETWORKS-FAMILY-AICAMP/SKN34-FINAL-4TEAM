@@ -35,6 +35,16 @@ uv run --locked --extra dev --extra manuscript --extra eval python eval/novelbra
 uv run --locked --extra dev --extra manuscript --extra eval python eval/novelbrain/ko_timechara/kt_author.py report
 ```
 
+2차는 기존 single 문항·집계와 캐시를 보존하고 noname·multi·setting을 추가한다. single의 질문 벡터는 기존 606개 묶음 그대로 계산한다. 1차 `report`를 다시 실행할 때 1차 값이 같으면 2차 집계를 보존하고, 달라졌으면 중단한다. V2와 기존 세계관에서 k=4·8·12·20을 비교하며, setting은 V2 카드 본문으로 질문을 만들어 카드 BM25에 유리하다. multi는 두 사건을 모두 찾은 순위와 하나 이상 찾은 순위를 따로 센다. 기존 세계관에는 사건 인용이 없어 요약과 참여자를 사용해 카드를 짝짓는다.
+
+```sh
+uv run --locked --extra dev --extra manuscript --extra eval python eval/novelbrain/ko_timechara/kt_author.py build --round2 --model=gpt-6.1-terra --limit-usd=3
+uv run --locked --extra dev --extra manuscript --extra eval python eval/novelbrain/ko_timechara/kt_author.py retrieval --round2 --world=v2
+uv run --locked --extra dev --extra manuscript --extra eval python eval/novelbrain/ko_timechara/kt_author.py retrieval --round2 --world=old
+uv run --locked --extra dev --extra manuscript --extra eval python eval/novelbrain/ko_timechara/kt_author.py answer --round2 --limit-usd=2
+uv run --locked --extra dev --extra manuscript --extra eval python eval/novelbrain/ko_timechara/kt_author.py report --round2
+```
+
 ## 재현
 
 명령 전체는 [결과 문서 §8](../../../../docs/evaluation/novelbrain.md#8-재현)에 있다. TimeChara는 HuggingFace 로그인·약관 동의가 필요하다(비상업 연구 한정, 토큰은 `~/.cache/huggingface/token`).
