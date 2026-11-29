@@ -84,7 +84,7 @@ function ImportPreview({ vm, plan }: { vm: VM; plan: Plan }) {
       <p className="small muted">회차 번호는 이 목록의 순서예요. 제외한 회차도 번호를 차지하고, 앞 회차가 없으면 뒤 회차는 등록되지 않아요.</p>
       <fieldset disabled={!!vm.busy}>
         <legend className="sr-only">회차 조정</legend>
-        {plan.episodes.some((_, index) => canMergeNext(index)) && <p id={mergeNoticeId} className="small muted">합치면 앞 회차 제목을 기본으로 쓰고, 뒤 회차 제목은 본문에 남아요.</p>}
+        {plan.episodes.some((_, index) => canMergeNext(index)) && <p id={mergeNoticeId} className="small muted">합치면 앞 회차 제목을 기본으로 쓰고, 뒤 회차 제목(EPUB은 원본 머리글이 있으면 그 머리글)은 본문에 남아요.</p>}
         <ol className="mi-list">{plan.episodes.map((episode, index) => {
           const number = index + 1
           const canMerge = canMergeNext(index)
