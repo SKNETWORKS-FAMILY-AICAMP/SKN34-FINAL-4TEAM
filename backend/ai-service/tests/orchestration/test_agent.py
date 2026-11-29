@@ -187,6 +187,21 @@ def test_a_main_model_failure_keeps_the_finished_steps_with_a_fixed_message(monk
     assert [(s.feature, s.status) for s in result.steps] == [('story_context', 'completed')]
 
 
+@pytest.mark.parametrize(('source', 'message'), [(None, agent.MAIN_FAILED_MESSAGE), (tools.PREVIOUS_TURN, agent.MAIN_FAILED_NOTHING_MESSAGE)])
+def test_main_failure_counts_only_this_turns_completed_review(source, message):
+    request = SimpleNamespace(
+        state={'steps': [{'feature': 'manuscript_review', 'status': 'completed', 'source': source}]},
+        model=SimpleNamespace(model_name='test'),
+        runtime=SimpleNamespace(stream_writer=lambda event: None),
+    )
+
+    async def failed(_request):
+        raise OpenAIError('down')
+
+    result = asyncio.run(agent.MainModelMiddleware().awrap_model_call(request, failed))
+    assert result.result[-1].text == message
+
+
 def test_a_main_model_failure_before_any_step_does_not_point_at_results_below(monkeypatch):
     fake_agents(monkeypatch, plan('story_context'))
     fake_main(monkeypatch, answer=OpenAIError('rate limited'))

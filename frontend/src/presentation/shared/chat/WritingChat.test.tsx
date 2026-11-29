@@ -553,6 +553,7 @@ it('같은 응답에 복사본과 이번 턴 검수가 함께 있으면 입력 �
   const form = (await screen.findByRole('heading', { name: '작업에 필요한 내용을 알려 주세요' })).closest('form') as HTMLElement
   const group = within(form).getByRole('group', { name: '고칠 지적 · 2화 초안' })
   expect(within(group).getAllByRole('checkbox').map((r) => r.closest('label')?.textContent)).toEqual(['"날씨가" — 날씨가 오류', '"바람이" — 바람이 오류'])
+  expect(within(form).queryByLabelText('같이 끝난 작업')).toBeNull()
 })
 
 it('진행 중 이번 턴 검수 결과가 와도 이전 턴 복사본 줄을 덮지 않는다(#924)', async () => {
@@ -570,7 +571,9 @@ it('진행 중 이번 턴 검수 결과가 와도 이전 턴 복사본 줄을 �
   const review = { check: 'mechanical' as const, episode: 2, revision: 4, findings: [], gaps: [] }
   await act(async () => { emit({ type: 'plan', steps: [{ feature: 'manuscript_review', status: 'completed', source: 'previous_turn', manuscriptReview: review }, { feature: 'writing_editing', status: 'failed', error: '실패' }] }) })
   await act(async () => { emit({ type: 'step', step: { feature: 'manuscript_review', status: 'completed', manuscriptReview: review } }) })
-  expect(within(screen.getByRole('status', { name: 'AI 진행 상황' })).getAllByText('원고 검수', { selector: '.chat-step-name' })).toHaveLength(2)
+  const progress = within(screen.getByRole('status', { name: 'AI 진행 상황' }))
+  expect(progress.getByText('지난 턴 원고 검수', { selector: '.chat-step-name' })).toBeTruthy()
+  expect(progress.getByText('원고 검수', { selector: '.chat-step-name' })).toBeTruthy()
 })
 
 it('건너뛴 조건부 수정 단계는 진행 표시에서 대기가 아니라 건너뜀으로 보인다(#370)', async () => {

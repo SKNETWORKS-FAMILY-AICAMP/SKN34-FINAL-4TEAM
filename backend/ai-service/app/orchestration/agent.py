@@ -296,7 +296,7 @@ class MainModelMiddleware(AgentMiddleware):
         self.prompt = prompt
 
     async def awrap_model_call(self, request, handler):
-        done = any(s['status'] == 'completed' for s in request.state.get('steps') or [])
+        done = any(s['status'] == 'completed' for s in tools.current(request.state.get('steps') or []))
         text = MAIN_FAILED_MESSAGE if done else MAIN_FAILED_NOTHING_MESSAGE
         failed = ModelResponse(result=[AIMessage(content=text, name=FAILED)])
         with tracing.observe('main_agent', as_type='generation', model=request.model.model_name, prompt=self.prompt) as generation:

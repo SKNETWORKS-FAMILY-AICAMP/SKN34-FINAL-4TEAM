@@ -583,6 +583,9 @@ describe('cancelNotice', () => {
   it('끝난 작업이 없으면(대기·실패·건너뜀뿐이면) 아무 작업도 실행하지 않는다고 알린다', () => {
     const none = '취소하면 아무 작업도 실행하지 않아요.'
     expect(cancelNotice(waiting())).toBe(none)
+    const shown: ChatStep = { feature: 'manuscript_review', status: 'completed', source: 'previous_turn' }
+    expect(cancelNotice(waiting(shown))).toBe(none)
+    expect(stepName(shown)).toBe('지난 턴 원고 검수')
     expect(cancelNotice(waiting({ feature: 'research', status: 'not_started' }, { feature: 'rating', status: 'failed' }, { feature: 'writing_editing', status: 'skipped' }))).toBe(none)
   })
   it('끝난 작업이 있으면 남은 작업만 멈추고 끝난 작업은 그대로라고 알린다', () => {

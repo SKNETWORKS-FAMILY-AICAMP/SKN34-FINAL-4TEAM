@@ -119,10 +119,11 @@ function SceneWait({ reply, onOpenStage }: { reply: ChatReply; onOpenStage?: () 
 
 /** 승인·입력 대기 카드 안의 같은 턴에 먼저 끝난 단계 목록(#493·#587·#661). */
 function FinishedSteps({ steps }: { steps: ChatStep[] }) {
-  if (!steps.length) return null
+  const finished = steps.filter((s) => !s.source)
+  if (!finished.length) return null
   return <>
     <p className="chat-note" aria-hidden="true">같이 끝난 작업</p>
-    <ul className="chat-hitl-others" tabIndex={0} aria-label="같이 끝난 작업">{steps.map((s, i) => <li key={`${s.feature}-${i}`}>
+    <ul className="chat-hitl-others" tabIndex={0} aria-label="같이 끝난 작업">{finished.map((s, i) => <li key={`${s.feature}-${i}`}>
       <span className="chat-step-name">{stepName(s)}</span>
       {/* AI가 정한 계획·확인 못 함 알림은 긴 원고 제안이 160px 창을 채워도 가려지지 않게 본문 앞에 둔다(replyText와 같은 줄). */}
       {s.status === 'completed' && [usedPlan(s), draftNotice(s)].filter(Boolean).map((line) => <p key={line}>{line}</p>)}
