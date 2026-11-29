@@ -90,10 +90,10 @@ NO_PLAN_CHANGE = '요청대로 바꿀 내용이 없어요. 고칠 방향을 더 
 PLAN_EPISODE_MISSING = '연결한 회차가 삭제됐어요. 계획 패널에서 회차 연결을 해제한 뒤 다시 요청해 주세요.'
 PLAN_CANDIDATES = 5  # 되묻기에 보이는 후보 계획 제목 수
 # 요청이 쓰라고 한 회차(#967): 번호나 '다음' 뒤에 회차 단위와 (글 이름·조사) 쓰기 동사가 바로 이어질 때만 대상으로 본다.
-# '1화 설정을 참고해서'의 1화는 참조라 걸리지 않는다. shortcut: 정형 문구만 인식한다. 그 밖의 말은 모델이 넘긴 requested_episode(요청에 적힌 번호만)로 잇고,
+# '1화 설정을 참고해서'의 1화는 참조라 걸리지 않는다. shortcut: 정형 문구만 인식한다. 그 밖의 말은 모델이 넘긴 requested_episode(요청에 대상을 가리키는 'N화로'가 있을 때)로 잇고,
 # 둘 다 없으면 열린 회차에 쓴다. 새 표현을 놓치면 이 식을 넓힌다.
-EPISODE_TARGET = re.compile(r'(\d+|다음)\s*(?:화|회차|회)(?:의|로)?\s*(?:(?:초안|원고|본문|글)\s*)?(?:[을를은는도]\s*)?(?:새로\s*|처음부터\s*)?'
-                            r'(?:써|쓰|쓸|작성|집필|만들|고쳐|고치|수정|다듬|이어\s*서?\s*[써쓰])')
+EPISODE_TARGET = re.compile(r'(\d+|다음)\s*(?:화|회차|회)(?:의|로)?\s*(?:(?:새(?:로운)?\s+)?(?:초안|원고|본문|글)\s*)?(?:[을를은는도]\s*)?(?:새로\s*|처음부터\s*)?'
+                            r'(?:써|쓰|쓸|작성|집필|완성|만들|고쳐|고치|수정|다듬|이어\s*서?\s*[써쓰])')
 AMBIGUOUS_EPISODE = '어느 회차에 쓸지 정할 수 없어요. 지금은 {open}화가 열려 있어요. 쓸 회차를 열고 한 회차만 말해서 다시 요청해 주세요.'
 EPISODE_EXISTS = '{want}화는 지금 열린 {open}화가 아니라서 쓰지 않았어요. {want}화를 연 뒤 다시 요청해 주세요.'
 EPISODE_MISSING = '{want}화는 아직 없어요. 지금 열린 {open}화에는 쓰지 않았어요. 새 회차를 만들어 연 뒤 다시 요청해 주세요.'
@@ -477,7 +477,7 @@ def _only_open_episode(turn: dict, argument: int | None) -> None:
         return
     text = task(turn)
     wanted = {target['episode'] + 1 if n == '다음' else int(n) for n in EPISODE_TARGET.findall(text)}
-    if not wanted and argument and re.search(rf'(?<!\d){argument}\s*(?:화|회)', text):  # 모델이 지어낸 번호는 근거가 아니다
+    if not wanted and argument and re.search(rf'(?<!\d){argument}\s*(?:화|회차|회)로', text):  # 참고 회차의 번호만으로 막지 않는다
         wanted = {argument}
     if not wanted or wanted == {target['episode']}:
         return
@@ -514,7 +514,8 @@ def ask_writing(request: Request, task: Literal['plan', 'draft', 'patch', 'revis
     if fixing:
         earlier = reviewed is not None and not reviewed_now
         # 다음 턴 모델은 지난 검수의 fix 번호를 받지 못해 추측하므로 작가가 고른 번호만 쓴다. 화면이 체크박스를 그리도록 그 검수 단계를 이번 턴 앞에 싣는다.
-        return _fix(runtime, reviewed, None if earlier else fix, shown=[{**reviewed, 'source': PREVIOUS_TURN}] if earlier else [])
+        return _fix(runtime, reviewed, None if earlier else fix, shown=[{**reviewed, 'source': PREVIOUS_TURN}] if earlier else [],
+                    requested_episode=requested_episode)
 
     base, recipe = None, {}
 
@@ -546,15 +547,14 @@ def ask_writing(request: Request, task: Literal['plan', 'draft', 'patch', 'revis
             return writing.plan(planned).model_copy(update={'gaps': gaps})
         return _recorded(recipe, 'plan_and_draft', planned, gaps)
 
-    # 부분 수정은 Content·작가가 주는 선택 구간이 있어야 한다. 기획·바로 집필은 요청과 반영 대상으로 실행한다(#387).
-    needs = lambda inputs, scope: task == 'patch' and not selected and not {'patch', 'draft'} & set(inputs.get('writing_editing') or {})  # noqa: E731
-
-    def guarded(inputs, scope):  # 열린 회차가 아닌 회차에 쓰라는 요청은 입력 대기·실행·승인 전에 멈춘다(#967)
-        if task != 'plan':
+    def needs(inputs, scope):
+        given = inputs.get('writing_editing') or {}
+        manuscript_input = 'patch' in given or 'draft' in given
+        if task != 'plan' or manuscript_input:
             _only_open_episode(turn, requested_episode)
-        return needs(inputs, scope)
+        return task == 'patch' and not selected and not manuscript_input
 
-    return _written(_ask(runtime, 'writing_editing', run, needs=guarded, task_kind=task), recipe, base)
+    return _written(_ask(runtime, 'writing_editing', run, needs=needs, task_kind=task), recipe, base)
 
 
 def _written(command: Command, recipe: dict, base: dict | None) -> Command:
@@ -601,7 +601,7 @@ def _revise_plan(runtime: ToolRuntime, request: str) -> Command:
     return _ask(runtime, 'writing_editing', run, task_kind='revise_plan')
 
 
-def _fix(runtime: ToolRuntime, reviewed: dict | None, fix: int | None, shown: list[dict]) -> Command:
+def _fix(runtime: ToolRuntime, reviewed: dict | None, fix: int | None, shown: list[dict], requested_episode: int | None) -> Command:
     """조건부 수정(#370): 이번 턴 또는 가장 최근 턴 Review의 확정 지적을 부분 수정한다. 메인 에이전트의 판단만으로 수정 입력을 만들지 않는다.
 
     확정 지적(위치가 하나로 정해진 지적)만 고친다. 작가가 고른 번호(inputs.writing_editing.fix, 하나 또는 여럿 #795) > 메인 에이전트의 fix > 유일한 확정 지적 순이며,
@@ -612,6 +612,7 @@ def _fix(runtime: ToolRuntime, reviewed: dict | None, fix: int | None, shown: li
     pick = lambda inputs: (inputs.get('writing_editing') or {}).get('fix', fix)  # noqa: E731
 
     def needs(inputs, scope):
+        _only_open_episode(turn, requested_episode)
         if reviewed is None or reviewed['result'].get('candidate') is not None:
             raise WritingFailure(422, BAD_FIX)
         findings = reviewed['result']['findings']

@@ -379,6 +379,7 @@ def listed(monkeypatch, numbers=None, fail=None):
     ('다음 화 초안을 써줘', [1, 2], '2화를 연 뒤'),
     ('1화 설정을 참고해서 2화 초안을 써줘', [1], '2화는 아직 없어요'),                      # 참조한 1화가 아니라 쓸 2화가 대상
     ('3화를 새로 써줘', [1, 2, 3], '3화를 연 뒤'),
+    ('3화로 새 초안 써줘', [1, 2, 3], '3화를 연 뒤'),
 ])
 def test_writing_a_different_episode_than_the_open_one_stops_with_guidance_and_runs_nothing(monkeypatch, request_text, episodes, guide):
     # 모델이 request에 번호를 옮기지 않아도(FakeMain은 작가 요청 문장을 그대로 넘긴다) 원래 요청에서 결정적으로 막는다.
@@ -400,7 +401,14 @@ def test_the_missing_episode_guidance_says_to_create_it_and_the_existing_one_say
 def test_the_tool_argument_names_the_target_only_when_the_request_says_so(monkeypatch):
     fake_agents(monkeypatch, plan(Step('writing_editing', task='draft', episode=3)))
     listed(monkeypatch, [1, 2])
-    assert run('3화로 새 초안 써줘', target=OPEN).status == 'clarify'  # 정형 문구 밖의 말도 모델이 번호를 넘기면 막는다
+    assert run('3화로 장면을 긴 문장으로 풀어줘', target=OPEN).status == 'clarify'  # 정형 문구 밖의 말도 모델이 번호를 넘기면 막는다
+
+
+def test_a_reference_episode_from_the_model_does_not_block_writing_in_the_open_episode(monkeypatch):
+    calls = fake_agents(monkeypatch, plan(Step('writing_editing', task='draft', episode=1)))
+    reads = listed(monkeypatch, [1, 2])
+    result = run('1화 설정을 참고해서 이어서 써줘', target={'workId': 'w1', 'episode': 2})
+    assert result.status == 'completed' and not reads and 'plan_and_draft' in names(calls)
 
 
 def test_a_tool_argument_the_request_never_mentions_is_ignored(monkeypatch):
@@ -473,6 +481,18 @@ def test_a_plan_request_is_not_gated_by_the_requested_episode(monkeypatch):
     calls = fake_agents(monkeypatch, plan(Step('writing_editing', task='plan')))
     reads = listed(monkeypatch, [1])
     assert run('3화 기획을 해줘', target=OPEN).steps[0].status == 'completed' and reads == [] and 'writing_plan' in names(calls)
+
+
+@pytest.mark.parametrize(('step', 'inputs'), [
+    (Step('writing_editing', task='patch', fix=0), {}),
+    (Step('writing_editing', task='plan'), {'writing_editing': {'draft': {**DRAFT['draft'], 'episodeNumber': 1}}}),
+])
+def test_episode_check_also_covers_fix_and_plan_calls_with_a_manuscript_input(monkeypatch, step, inputs):
+    calls = fake_agents(monkeypatch, plan(step))
+    reads = listed(monkeypatch, [1, 3])
+    result = run('3화 초안을 새로 써줘', target=OPEN, inputs=inputs)
+    assert result.status == 'clarify' and '3화를 연 뒤' in result.message
+    assert result.awaitingApproval is None and reads == [{'id': 'w1'}] and not WRITES & set(names(calls))
 
 
 def test_boundary_a_fix_needs_this_turns_review(monkeypatch):
