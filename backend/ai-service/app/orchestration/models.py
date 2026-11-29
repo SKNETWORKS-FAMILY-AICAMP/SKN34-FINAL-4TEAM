@@ -264,6 +264,7 @@ class StepResult(BaseModel):
     error: str | None = None  # 실패 사유, skipped면 건너뛴 이유
     approval: Literal['approved', 'declined'] | None = None  # Writing 결과·시뮬레이션 장면·World 보강 제안·계획 수정안 반영에 대한 작가의 답
     selected: list[int] | None = None  # World 보강 제안 중 작가가 골라 반영한 수정안 번호(#795). 없으면 모두다
+    source: Literal['previous_turn'] | None = None  # 화면에 보이려고 이전 턴에서 복사한 단계(#924). 이번 턴 판단(가드·검수 허용·지난 검수 찾기)에서 뺀다. 없으면 이번 턴에 실행한 단계다
     applied: AppliedDraft | None = None  # World 보강 제안·계획 수정이면 episode는 채팅 대상 회차를 그대로 싣고 revision은 반영 뒤 세계관 초안·계획 revision이다
 
 

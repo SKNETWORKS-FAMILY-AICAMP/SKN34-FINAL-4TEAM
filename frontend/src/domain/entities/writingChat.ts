@@ -86,6 +86,8 @@ export type ChatStep = {
   applied?: { episode: number; revision: number } | null
   /** World 보강 제안 중 작가가 골라 반영한 수정안 번호(#795). 없으면 모두 반영했다. */
   selected?: number[] | null
+  /** 화면에 보이려고 이전 턴에서 복사한 단계(#924). 이번 턴에 실행한 단계가 아니다. 없거나 null이면 이번 턴 단계다. */
+  source?: 'previous_turn' | null
 }
 /** 작가의 승인을 기다리는 Content 쓰기 도구(#554). 모델의 요약이 아니라 실제로 실행할 도구와 인자다. label은 서버의 도구별 고정 문구다. */
 export type PendingAction = { tool: string; label: string; args: Record<string, unknown> }

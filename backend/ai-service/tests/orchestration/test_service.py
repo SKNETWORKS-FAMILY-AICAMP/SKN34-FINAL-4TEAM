@@ -1052,6 +1052,50 @@ def test_the_models_fix_number_is_ignored_for_a_review_of_an_earlier_turn(monkey
     assert 'patch' not in names(calls)
 
 
+def test_the_review_shown_from_an_earlier_turn_is_marked_and_the_stored_one_is_untouched(monkeypatch):
+    """#924: 화면용 복사본에만 source=previous_turn을 달고, 이번 턴 단계와 저장된 원본에는 달지 않는다."""
+    result, _ = review_then_fix(monkeypatch, found('서윤은 웃엇다.'), found('바람이 차가왔다.'))
+    assert [(s.feature, s.source) for s in result.steps] == [('manuscript_review', 'previous_turn'), ('writing_editing', None)]
+    assert 'source' not in result.model_dump(mode='json', exclude_none=True)['steps'][1]
+
+
+def test_a_failed_fix_of_an_earlier_review_still_lets_the_guard_run_the_requested_review(monkeypatch):
+    """#924: 지난 턴 검수의 지적을 고치다 DRAFT_CHANGED로 실패해도 가드가 요청한 이번 턴 검수는 저장 초안으로 한 번 실행한다."""
+    thread, reviews = str(uuid4()), []
+    fake_agents(monkeypatch, plan('manuscript_review'))
+
+    def review(data):
+        reviews.append(data.check)
+        return ReviewResponse(workId=data.workId, episode=data.episode, revision=4, check=data.check, gaps=[], model='m', providerResponseId='r',
+                              usage=None, findings=[found('서윤은 웃엇다.'), found('바람이 차가왔다.')])
+
+    monkeypatch.setattr(tools.manuscript_review, 'review', review)
+    write_turn(thread, request='검수해줘', target=TARGET, inputs={'manuscript_review': REVIEW})
+    planned = plan(Step('writing_editing', 'if_issues_found'), Step('manuscript_review', check='mechanical'))
+    (name, args), check = planned.calls
+    fake_agents(monkeypatch, planned._replace(calls=[(name, {**args, 'from_review': True}), check]))
+    monkeypatch.setattr(tools.manuscript_review, 'review', review)  # fake_agents가 바꾼 검수 대역을 세는 대역으로 되돌린다
+    monkeypatch.setattr(tools.content_mcp, 'call', lambda tool, args: {'draft': {'title': '3화', 'body': BODY, 'revision': 5}})
+    result = write_turn(thread, request='확정된 문제 고치고 다시 검수해줘', target=TARGET, inputs={'writing_editing': {'fix': [0]}})
+    assert [(s.feature, s.status, s.source) for s in result.steps] == [
+        ('manuscript_review', 'completed', 'previous_turn'), ('writing_editing', 'failed', None), ('manuscript_review', 'completed', None)]
+    assert result.steps[1].error == tools.DRAFT_CHANGED and reviews == ['mechanical', 'mechanical']
+
+
+def test_a_turn_with_only_the_shown_copy_is_not_the_review_turn_for_the_guard_or_the_next_fix():
+    done = {'feature': 'manuscript_review', 'status': 'completed', 'result': {'workId': 'work', 'episode': 3, 'findings': []}}
+    copy = {**done, 'source': 'previous_turn'}
+    turns = [{'request': '검수', 'reply': {'steps': [done]}}, {'request': '고쳐', 'reply': {'steps': [copy, {'feature': 'writing_editing', 'status': 'failed'}]}}]
+    assert tools.last_review({'target': TARGET, 'turns': turns}, []) is done  # 복사본이 든 턴이 아니라 실제 검수를 한 턴을 찾는다
+    assert tools.last_review({'target': TARGET, 'turns': turns[1:]}, [copy]) is None  # 이번 턴 복사본도 이번 턴 검수가 아니다
+    assert [t['features'] for t in tools.guard_history({'turns': turns})] == [['manuscript_review'], ['writing_editing']]
+
+
+def test_a_stored_review_without_the_field_is_still_read_as_the_last_review():
+    done = {'feature': 'manuscript_review', 'status': 'completed', 'result': {'workId': 'work', 'episode': 3, 'findings': []}}
+    assert tools.last_review({'target': TARGET, 'turns': [{'reply': {'steps': [done]}}]}, []) is done
+
+
 def test_a_review_outside_the_turns_the_model_sees_is_not_used():
     done = {'feature': 'manuscript_review', 'status': 'completed', 'result': {'workId': 'work', 'episode': 3, 'findings': []}}
     other = {'request': '다른 일', 'reply': {'steps': []}}

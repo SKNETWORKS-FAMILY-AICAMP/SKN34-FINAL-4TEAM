@@ -56,6 +56,7 @@ from app.writing.errors import WritingFailure
 from app.writing.models import DraftRequest, PatchRequest, PlanBrief, PlanPickRequest, PlanRequest, PlanReviseRequest
 
 Request = Annotated[str, Field(max_length=REQUEST_MAX, description='서브 에이전트에게 줄 작업 지시. 작가 요청과 이번 턴 앞선 결과의 요약을 담을 수 있다.')]
+PREVIOUS_TURN = 'previous_turn'  # 화면에 보이려고 복사한 지난 턴 단계의 source 값(#924)
 # shortcut: 최근 5턴만 넘기고 요약하지 않는다. 긴 대화의 앞부분 지칭이 필요해지면 요약을 검토한다.
 HISTORY_TURNS = 5
 GUARD_TURNS, GUARD_REPLY = 3, 300  # Decision Guard가 받는 이전 턴 수와 답변 앞부분 글자 수(#781). 판정 입력을 짧게 두어 끌려감·지연을 줄인다
@@ -174,9 +175,15 @@ def previous(turn: dict) -> list[dict]:
     return [] if turn.get('replaceHistory') else turn.get('turns', [])
 
 
+def current(steps: list[dict]) -> list[dict]:
+    """그 턴에 실제 실행한 단계. 화면에 보이려고 이전 턴에서 복사한 단계(source=previous_turn, #924)는 뺀다."""
+    return [s for s in steps if s.get('source') != PREVIOUS_TURN]
+
+
 def last_review(turn: dict, steps: list[dict]) -> dict | None:
-    """조건부 수정(#370·#873)이 고칠 검수: 이번 턴에 완료된 마지막 검수, 없으면 메인이 보는 최근 HISTORY_TURNS턴 중 가장 최근 검수. 이번 대상(작품·회차)과 다르면 없다."""
-    reviews = lambda items: [s for s in items if s['feature'] in ('manuscript_review', 'review') and s['status'] == 'completed']  # noqa: E731
+    """조건부 수정(#370·#873)이 고칠 검수: 이번 턴에 완료된 마지막 검수, 없으면 메인이 보는 최근 HISTORY_TURNS턴 중 가장 최근 검수. 이번 대상(작품·회차)과 다르면 없다.
+    복사본(#924)은 검수를 실행한 턴이 아니라서 건너뛰고 원래 검수를 찾는다."""
+    reviews = lambda items: [s for s in current(items) if s['feature'] in ('manuscript_review', 'review') and s['status'] == 'completed']  # noqa: E731
     found = reviews(steps)[-1:] or next((r[-1:] for t in reversed(previous(turn)[-HISTORY_TURNS:]) if (r := reviews((t.get('reply') or {}).get('steps', [])))), [])
     target = turn.get('target') or {}
     return found[0] if found and (found[0]['result']['workId'], found[0]['result']['episode']) == (target.get('workId'), target.get('episode')) else None
@@ -195,7 +202,7 @@ def guard_history(turn: dict) -> list[dict]:
     """
     kept = [t for t in previous(turn) if (t.get('reply') or {}).get('status') != 'rejected']
     return [{'request': t['request'], 'reply': ((t.get('reply') or {}).get('message') or '')[:GUARD_REPLY],
-             'features': [f for f in dict.fromkeys(current_feature(s['feature']) for s in (t.get('reply') or {}).get('steps') or []) if f in FEATURES]}
+             'features': [f for f in dict.fromkeys(current_feature(s['feature']) for s in current((t.get('reply') or {}).get('steps') or [])) if f in FEATURES]}
             for t in kept[-GUARD_TURNS:]]
 
 
@@ -468,14 +475,14 @@ def ask_writing(request: Request, task: Literal['plan', 'draft', 'patch', 'revis
     turn, steps = runtime.context, runtime.state.get('steps', [])
     selected = (turn.get('page') or {}).get('selection')  # 작가가 편집기에서 고른 글(#554, Content가 확인한 화면 정보)
     reviewed = last_review(turn, steps)
-    reviewed_now = any(s['feature'] in ('manuscript_review', 'review') and s['status'] == 'completed' for s in steps)  # 초안 읽기(writingBase)는 이번 턴 검수만 본다
+    reviewed_now = any(s['feature'] in ('manuscript_review', 'review') and s['status'] == 'completed' for s in current(steps))  # 초안 읽기(writingBase)는 이번 턴 검수만 본다
     given = (runtime.state.get('inputs') or {}).get('writing_editing') or {}
     # 지난 턴 검수는 고치라고 밝힌 호출(fix·from_review)에만 쓴다. 아니면 검수한 회차의 '3문단 고쳐줘'까지 지적 고치기로 바뀐다(#873).
     fixing = 'fix' in given or fix is not None or (task == 'patch' and (from_review or ('patch' not in given and reviewed_now and not selected)))
     if fixing:
         earlier = reviewed is not None and not reviewed_now
         # 다음 턴 모델은 지난 검수의 fix 번호를 받지 못해 추측하므로 작가가 고른 번호만 쓴다. 화면이 체크박스를 그리도록 그 검수 단계를 이번 턴 앞에 싣는다.
-        return _fix(runtime, reviewed, None if earlier else fix, shown=[reviewed] if earlier else [])
+        return _fix(runtime, reviewed, None if earlier else fix, shown=[{**reviewed, 'source': PREVIOUS_TURN}] if earlier else [])
 
     base, recipe = None, {}
 

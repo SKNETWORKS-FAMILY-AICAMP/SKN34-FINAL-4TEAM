@@ -163,7 +163,7 @@ export function ApprovalCard({ reply, pending, unsaved = false, compare, onResum
   const notice = draft ? draftNotice(draft) : ''
   // 같은 턴에 끝난 다른 단계(심의 등급 등). 승인을 기다리는 동안 대기 응답은 메시지 목록에 없어 여기서만 보인다(#493).
   // 같은 턴의 후보 검수(#538)는 반영 여부를 정할 근거라 부가 작업 목록에 묻지 않고 미리보기 바로 아래에 따로 보인다.
-  const candidateReview = reply.steps.find((s) => s.feature === 'manuscript_review' && s.status === 'completed' && s.manuscriptReview?.candidate)
+  const candidateReview = reply.steps.find((s) => s.feature === 'manuscript_review' && s.status === 'completed' && !s.source && s.manuscriptReview?.candidate)
   const others = reply.steps.filter((s) => (s.status === 'completed' || s.status === 'failed') && s !== draft && s !== candidateReview)
   // World 제안이 여럿이면 칸마다 반영할지 고른다(#795). 모두 고르면 번호 없이 승인한다(전체 반영과 같다).
   const proposals = world && draft?.world?.task === 'enrich' ? draft.world.fixes : []
@@ -242,7 +242,8 @@ function Waiting({ workId, request, reply, pending, onResume, onOpenStage, onOpe
     if (view && onOpenProposal) return <ProposalLine view={view} onOpen={onOpenProposal} />
     return <ApprovalCard reply={reply} pending={pending} onResume={onResume} onRefreshProposal={onRefreshProposal} />
   }
-  const reviewed = reply.steps.find((s) => s.feature === 'manuscript_review')
+  // 이번 턴 검수가 있으면 그것, 없으면 이전 턴에서 복사해 보인 검수(#924)
+  const reviewed = reply.steps.find((s) => s.feature === 'manuscript_review' && !s.source) ?? reply.steps.find((s) => s.feature === 'manuscript_review')
   // 조건부 수정은 검수 결과를 아래에 따로 보이므로 끝난 작업 목록에서 뺀다.
   const preview = needs.includes('writing_editing') && fixing ? reviewed : undefined
   const confirmed = (reviewed?.manuscriptReview?.findings ?? [])
