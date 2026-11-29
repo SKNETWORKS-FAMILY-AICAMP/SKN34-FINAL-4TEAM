@@ -404,17 +404,22 @@ def ask_manuscript_review(request: Request, runtime: ToolRuntime, check: Literal
 
     check는 mechanical(맞춤법·표기), semantic(설정·개연성), both 중 요청에서 알 수 있는 것이며 모르면 비운다(작가가 고른다).
     """
-    turn = runtime.context
+    turn, saved = runtime.context, {}
 
     def run(inputs, scope):
         target = _target(turn, ReviewFailure, NO_REVIEW_TARGET)
         data = ReviewRequest(workId=target['workId'], episode=target['episode'], check=_check(inputs, check))
         if base := runtime.state.get('writingBase'):
             written = next(s['result'] for s in runtime.state['steps'] if s['feature'] == 'writing_editing' and s['status'] == 'completed')
-            return manuscript_review.review_candidate(data, base, written)
+            result = manuscript_review.review_candidate(data, base, written)
+            if result.check != data.check and not _check(inputs, None):  # 다시 쓰기에도 최초 검수 요청을 유지한다(#984)
+                saved['inputs'] = {**inputs, 'manuscript_review': {'check': data.check}}
+            return result
         return manuscript_review.review(data)
 
-    return _ask(runtime, 'manuscript_review', run, needs=lambda inputs, scope: WAITS['ask_manuscript_review'](turn, inputs, scope, {'check': check}))
+    command = _ask(runtime, 'manuscript_review', run, needs=lambda inputs, scope: WAITS['ask_manuscript_review'](turn, inputs, scope, {'check': check}))
+    command.update.update(saved)
+    return command
 
 
 @tool
