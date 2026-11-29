@@ -380,6 +380,7 @@ def listed(monkeypatch, numbers=None, fail=None):
     ('1화 설정을 참고해서 2화 초안을 써줘', [1], '2화는 아직 없어요'),                      # 참조한 1화가 아니라 쓸 2화가 대상
     ('3화를 새로 써줘', [1, 2, 3], '3화를 연 뒤'),
     ('3화로 새 초안 써줘', [1, 2, 3], '3화를 연 뒤'),
+    ('2화에 이어서 써줘', [1, 2], '2화를 연 뒤'),
     ('1화는 쓰지 말고 2화로 새 초안 써줘', [1, 2], '2화를 연 뒤'),
 ])
 def test_writing_a_different_episode_than_the_open_one_stops_with_guidance_and_runs_nothing(monkeypatch, request_text, episodes, guide):
@@ -405,10 +406,11 @@ def test_the_tool_argument_names_the_target_only_when_the_request_says_so(monkey
     assert run('3화로 장면을 긴 문장으로 풀어줘', target=OPEN).status == 'clarify'  # 정형 문구 밖의 말도 모델이 번호를 넘기면 막는다
 
 
-def test_a_reference_episode_from_the_model_does_not_block_writing_in_the_open_episode(monkeypatch):
+@pytest.mark.parametrize('request_text', ['1화 설정을 참고해서 이어서 써줘', '1화에 나온 설정을 참고해서 이어서 써줘'])
+def test_a_reference_episode_from_the_model_does_not_block_writing_in_the_open_episode(monkeypatch, request_text):
     calls = fake_agents(monkeypatch, plan(Step('writing_editing', task='draft', episode=1)))
     reads = listed(monkeypatch, [1, 2])
-    result = run('1화 설정을 참고해서 이어서 써줘', target={'workId': 'w1', 'episode': 2})
+    result = run(request_text, target={'workId': 'w1', 'episode': 2})
     assert result.status == 'completed' and not reads and 'plan_and_draft' in names(calls)
 
 
