@@ -91,9 +91,9 @@ PLAN_EPISODE_MISSING = '연결한 회차가 삭제됐어요. 계획 패널에서
 PLAN_CANDIDATES = 5  # 되묻기에 보이는 후보 계획 제목 수
 # 요청이 쓰라고 한 회차(#967): 번호나 '다음' 뒤에 회차 단위와 (글 이름·조사) 쓰기 동사가 바로 이어질 때만 대상으로 본다.
 # '1화 설정을 참고해서'의 1화는 참조라 걸리지 않는다. shortcut: 정형 문구만 인식한다. 그 밖의 말은 모델이 넘긴 requested_episode(요청에 대상을 가리키는 'N화로'가 있을 때)로 잇고,
-# 둘 다 없으면 열린 회차에 쓴다. 새 표현을 놓치면 이 식을 넓힌다.
+# 둘 다 없고 열린 회차를 쓰지 말라는 지시도 없으면 열린 회차에 쓴다. 새 표현을 놓치면 이 식을 넓힌다.
 EPISODE_TARGET = re.compile(r'(\d+|다음)\s*(?:화|회차|회)(?:의|로)?\s*(?:(?:새(?:로운)?\s+)?(?:초안|원고|본문|글)\s*)?(?:[을를은는도]\s*)?(?:새로\s*|처음부터\s*)?'
-                            r'(?:써|쓰|쓸|작성|집필|완성|만들|고쳐|고치|수정|다듬|이어\s*서?\s*[써쓰])')
+                            r'(?:써|쓰|쓸|작성|집필|완성|만들|고쳐|고치|수정|다듬|이어\s*서?\s*[써쓰])((?:하)?지\s*(?:말|마|않))?')
 AMBIGUOUS_EPISODE = '어느 회차에 쓸지 정할 수 없어요. 지금은 {open}화가 열려 있어요. 쓸 회차를 열고 한 회차만 말해서 다시 요청해 주세요.'
 EPISODE_EXISTS = '{want}화는 지금 열린 {open}화가 아니라서 쓰지 않았어요. {want}화를 연 뒤 다시 요청해 주세요.'
 EPISODE_MISSING = '{want}화는 아직 없어요. 지금 열린 {open}화에는 쓰지 않았어요. 새 회차를 만들어 연 뒤 다시 요청해 주세요.'
@@ -475,14 +475,16 @@ def _only_open_episode(turn: dict, argument: int | None) -> None:
     """
     if not (target := turn.get('target')):
         return
-    text = task(turn)
-    wanted = {target['episode'] + 1 if n == '다음' else int(n) for n in EPISODE_TARGET.findall(text)}
-    if not wanted and argument and re.search(rf'(?<!\d){argument}\s*(?:화|회차|회)로', text):  # 참고 회차의 번호만으로 막지 않는다
+    text, opened = task(turn), target['episode']
+    mentions = [(opened + 1 if n == '다음' else int(n), negated) for n, negated in EPISODE_TARGET.findall(text)]
+    wanted = {n for n, negated in mentions if not negated}
+    forbidden = {n for n, negated in mentions if negated}
+    if not wanted and argument and argument not in forbidden and re.search(rf'(?<!\d){argument}\s*(?:화|회차|회)로', text):
         wanted = {argument}
-    if not wanted or wanted == {target['episode']}:
+    if len(wanted) > 1 or wanted & forbidden or (not wanted and opened in forbidden):
+        raise Clarify(AMBIGUOUS_EPISODE.format(open=opened))
+    if not wanted or wanted == {opened}:
         return
-    if len(wanted) > 1:
-        raise Clarify(AMBIGUOUS_EPISODE.format(open=target['episode']))
     (want,) = wanted
     raise Clarify((EPISODE_EXISTS if want in content_mcp.episode_numbers(target['workId']) else EPISODE_MISSING).format(want=want, open=target['episode']))
 

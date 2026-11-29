@@ -380,6 +380,7 @@ def listed(monkeypatch, numbers=None, fail=None):
     ('1화 설정을 참고해서 2화 초안을 써줘', [1], '2화는 아직 없어요'),                      # 참조한 1화가 아니라 쓸 2화가 대상
     ('3화를 새로 써줘', [1, 2, 3], '3화를 연 뒤'),
     ('3화로 새 초안 써줘', [1, 2, 3], '3화를 연 뒤'),
+    ('1화는 쓰지 말고 2화로 새 초안 써줘', [1, 2], '2화를 연 뒤'),
 ])
 def test_writing_a_different_episode_than_the_open_one_stops_with_guidance_and_runs_nothing(monkeypatch, request_text, episodes, guide):
     # 모델이 request에 번호를 옮기지 않아도(FakeMain은 작가 요청 문장을 그대로 넘긴다) 원래 요청에서 결정적으로 막는다.
@@ -438,6 +439,15 @@ def test_writing_on_the_open_episode_runs_without_reading_the_episode_list(monke
     result = run(request_text, target=target)
     assert (result.status, result.steps[0].status) == ('completed', 'completed')
     assert reads == [] and 'plan_and_draft' in names(calls)
+
+
+@pytest.mark.parametrize('request_text', ['1화는 쓰지 말고 그냥 이어 써줘', '1화는 쓰지 말고 1화 초안을 써줘'])
+def test_an_explicitly_forbidden_open_episode_never_receives_a_manuscript_proposal(monkeypatch, request_text):
+    calls = fake_agents(monkeypatch, plan(Step('writing_editing', task='draft')))
+    reads = listed(monkeypatch, [1, 2])
+    result = run(request_text, target=OPEN)
+    assert (result.status, result.steps, result.awaitingApproval) == ('clarify', [], None)
+    assert '쓸 회차를 열고' in result.message and not reads and not WRITES & set(names(calls))
 
 
 def test_an_ambiguous_target_asks_again_without_reading_the_episode_list(monkeypatch):
