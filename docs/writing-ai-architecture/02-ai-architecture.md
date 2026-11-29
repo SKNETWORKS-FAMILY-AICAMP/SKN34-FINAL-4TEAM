@@ -359,6 +359,8 @@ Decision Guard가 `manuscript_review`와 `writing_editing`을 함께 판정하�
 
   로컬 compose의 Content는 원고 Q&A(색인)가 꺼져 있어 Retrieval 경로는 실패로 끝났고, 실패 뒤 남은 호출이 막혔다. 이 경로를 켜는 방법은 #484다. 사용량은 generation 41회·입력 80,217·출력 9,882 토큰이다(Decision Guard 호출 제외).
 - 추론 강도(2026-11-22 사용자 결정, #619): 메인 에이전트 모델의 `reasoning_effort`를 기본값(`medium`)에서 `high`로 올린다. effort별 비교 실험은 하지 않았고 위 확인은 기본값에서 한 것이다. Responses API에서 추론 토큰은 `max_tokens`에 포함되므로 추론 몫을 두려고 4000에서 8000으로 올렸고, 그래도 잘린 응답은 `MainModelMiddleware`가 고정 실패 문구로 끝낸다. Decision Guard(Decisions API, 기본값에서 81/81)는 바꾸지 않는다.
+- **작업 요청 없는 대화의 추론 강도(#831, 2026-11-29 사용자 결정):** 메인은 현행 `reasoning_effort=high`를 유지한다. 로컬 Langfuse에서 2026-11-24 00:00~11-29 15:38 KST의 `decision_guard` 관측 128건 중 허용·기능 없음인 trace 4건을 찾았다. 성공한 오케스트레이션 루트 하나와 `main_agent` generation 하나, 도구 호출·업무 단계 없음으로 제한해 `clarify` 경로에 해당하는 3건을 집계했다. Langfuse 루트는 `clarify`를 `success`로 기록하므로 실행 조건으로 구분했다.
+  - `gpt-6-luna` 표본 기간은 11-24 17:57~11-26 09:19 KST다. Main 지연 p50/p95는 **3.920/4.725초**, 입력 토큰은 **5,176/5,330**, 출력 토큰은 **366/546**이었다. Langfuse 기록 비용은 합계 **$0.0020105**, 평균 **$0.000670**이다. 표본이 3건이라 p95는 표본의 최댓값이다.
 
 ## 업무 Agent와 공통 Simulation의 경계
 
