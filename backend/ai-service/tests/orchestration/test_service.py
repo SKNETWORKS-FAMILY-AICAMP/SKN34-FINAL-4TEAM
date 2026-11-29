@@ -4,7 +4,6 @@ import contextlib
 import json
 import re
 import threading
-import time
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -109,11 +108,15 @@ def test_router_failure_propagates(monkeypatch):
         run(inputs={'story_context': QA})
 
 
-def stream(request='요청', activities=False, **body):
-    """SSE 이벤트 (이름, data). 진행 목록(activity, #784)은 activities=True일 때만 남긴다."""
+def stream(request='요청', activities=False, on_event=None, **body):
+    """SSE 이벤트 (이름, data). 진행 목록(activity, #784)은 activities=True일 때만 남긴다. on_event(이름, data)는 이벤트를 받는 즉시 부른다."""
     async def collect():
-        return [(e.event, e.data) async for e in service.stream(OrchestrationRequest(request=request, **body))
-                if activities or e.event != 'activity']
+        events = []
+        async for e in service.stream(OrchestrationRequest(request=request, **body)):
+            on_event and on_event(e.event, e.data)
+            if activities or e.event != 'activity':
+                events.append((e.event, e.data))
+        return events
     return asyncio.run(collect())
 
 
@@ -158,15 +161,20 @@ def test_stream_stops_starting_steps_after_failure(monkeypatch):
     assert events[-1][1]['status'] == 'failed'
 
 
-def slow_qa(monkeypatch, seconds=0.3):
-    real = tools.story_qa.answer
-    monkeypatch.setattr(tools.story_qa, 'answer', lambda data: (time.sleep(seconds), real(data))[1])
-
-
 def test_stream_of_a_batch_sends_steps_as_they_finish_and_done_in_call_order(monkeypatch):
     fake_agents(monkeypatch, plan(['story_context', 'research']))
-    slow_qa(monkeypatch)
-    events = stream(inputs={'story_context': QA, 'research': WEB})
+    research_sent, qa = threading.Event(), tools.story_qa.answer
+
+    def qa_after_research_step(data):  # Q&A는 research step을 소비자가 받은 뒤에야 끝난다. 5초 안에 못 받으면 실패한다
+        assert research_sent.wait(5)
+        return qa(data)
+
+    monkeypatch.setattr(tools.story_qa, 'answer', qa_after_research_step)
+    try:
+        events = stream(inputs={'story_context': QA, 'research': WEB},
+                        on_event=lambda name, data: name == 'step' and data['feature'] == 'research' and research_sent.set())
+    finally:
+        research_sent.set()  # 실패해도 Q&A 스레드가 남지 않게 한다
     assert [name for name, _ in events] == ['plan', 'started', 'started', 'step', 'step', 'done']
     assert [data['feature'] for name, data in events if name == 'step'] == ['research', 'story_context']  # 먼저 끝난 결과가 먼저
     assert [s['feature'] for s in events[-1][1]['steps']] == ['story_context', 'research']  # 모델이 부른 순서
@@ -174,15 +182,19 @@ def test_stream_of_a_batch_sends_steps_as_they_finish_and_done_in_call_order(mon
 
 def test_batched_steps_are_overlapping_spans_of_the_same_trace(monkeypatch, spans):
     fake_agents(monkeypatch, plan(['story_context', 'research']))
-    slow_qa(monkeypatch)
-    # 웹 조사도 시간이 걸려야 두 단계가 겹친다. 즉시 끝나면 Q&A 스레드가 늦게 시작할 때 겹치지 않아 흔들린다.
-    web = tools.research.research
-    monkeypatch.setattr(tools.research, 'research', lambda data: (time.sleep(0.3), web(data))[1])
+    both_running = threading.Barrier(2)  # 두 단계가 모두 실행에 들어와야 풀린다. 5초 안에 못 모이면 실패한다
+
+    def meet(module, name):
+        real = getattr(module, name)
+        monkeypatch.setattr(module, name, lambda data: (both_running.wait(5), real(data))[1])
+
+    meet(tools.story_qa, 'answer')
+    meet(tools.research, 'research')
     run(inputs={'story_context': QA, 'research': WEB})
     found = {s.name: s for s in spans()}
     qa, web, root = found['step.story_context'], found['step.research'], found['orchestration']
     assert qa.parent.span_id == web.parent.span_id == root.context.span_id
-    assert web.start_time < qa.end_time and qa.start_time < web.end_time
+    assert web.start_time <= qa.end_time and qa.start_time <= web.end_time  # 동시 실행은 Barrier가 보장한다. 바로 끝나는 두 구간은 시계 해상도 때문에 같은 시각일 수 있다
 
 
 def test_stream_without_execution_ends_with_done_status(monkeypatch):
