@@ -16,6 +16,8 @@ from app.writing.prompt import (DRAFT_INSTRUCTIONS, PATCH_INSTRUCTIONS, PICK_PLA
 
 BAD_PLAN = '기획 모델 응답을 확인할 수 없습니다.'
 BAD_REVISION = '계획 수정 모델 응답을 확인할 수 없습니다.'
+BAD_PATCH = '수정 결과가 구간 바로 뒤의 닫는 따옴표를 되풀이해 사용할 수 없습니다.'
+CLOSING_QUOTES = {'"': '"', '”': '“”'}  # 닫는 따옴표 → 같은 쌍의 따옴표 글자(작은따옴표는 아포스트로피와 구별되지 않아 다루지 않는다)
 
 
 def draft(data: DraftRequest) -> DraftResponse:
@@ -46,7 +48,18 @@ def plan_and_draft(data: PlanRequest) -> DraftResponse:
 def patch(data: PatchRequest) -> PatchResponse:
     """선택 구간 하나를 수정 지시대로 고친 before/after 제안을 만든다."""
     after, meta = _write('patch', 2000, PATCH_INSTRUCTIONS, data)
+    if _repeats_closing_quote(data, after):  # 반영은 구간만 바꾸므로 바로 뒤에 같은 따옴표가 이미 있으면 둘이 된다(#925). 자르지 않고 막는다.
+        raise agent_runtime.output_problem(WritingFailure(502, BAD_PATCH))
     return PatchResponse(before=data.selection, after=after, **meta)
+
+
+def _repeats_closing_quote(data: PatchRequest, after: str) -> bool:
+    """after가 구간에 없던 닫는 따옴표를 새로 덧붙였는데 followingText가 그 따옴표로 시작하는가. 쌍을 이루는 따옴표 수가 홀수 늘었을 때만 덧붙인 것으로 본다."""
+    quote = after[-1:]
+    if quote not in CLOSING_QUOTES or data.selection.endswith(quote) or not data.followingText.startswith(quote):
+        return False
+    pairs = lambda text: sum(text.count(c) for c in CLOSING_QUOTES[quote])  # noqa: E731
+    return (pairs(after) - pairs(data.selection)) % 2 == 1
 
 
 def pick_plan(data: PlanPickRequest) -> str | None:

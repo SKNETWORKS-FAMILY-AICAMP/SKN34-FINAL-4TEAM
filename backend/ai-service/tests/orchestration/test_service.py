@@ -41,6 +41,7 @@ from app.writing.models import PatchResponse
 from .stubs import (BEAT, CLOSING, CONTEXT, COVERAGE, DRAFT, FORM, LINE, OPENING, PATCH, PLAN_READ, PLAN_REVISION, QA, RANGE_PATCH, REVIEW, SCENE_TEXT, SCOPE,
                     WEB, NO_WORLD, WORLD, WORLD_ENRICH, WORLD_PLANS, WORLD_REVIEW, WORLD_REVIEW_REQUEST, Step, fake_agents, fake_main, fake_scene, plan)
 
+REAL_PATCH = tools.writing.patch  # fake_agents가 바꾸기 전의 실제 부분 수정
 REAL_WORLD = {name: getattr(world_review, name) for name in ('linked_request', 'review', 'linked_world', 'enrich', 'impact')}  # fake_agents가 바꾸기 전의 실제 함수
 
 
@@ -3295,6 +3296,18 @@ def test_a_pick_list_with_a_finding_that_is_not_confirmed_fails_the_edit(monkeyp
     write_turn(thread, request='검수하고 틀리면 고쳐줘', target=TARGET, inputs={'manuscript_review': REVIEW})
     done = write_turn(thread, resume={'approved': True, 'inputs': {'writing_editing': {'fix': [0, 2]}}})
     assert done.status == 'failed' and done.steps[1].error == tools.BAD_FIX and 'patch' not in names(calls)
+
+
+def test_picked_findings_whose_patch_repeats_the_closing_quote_are_retried_once_and_fail_without_a_proposal(monkeypatch):
+    # #925: 구간(대사 안쪽) 바로 뒤에 이미 닫는 따옴표가 있는데 모델이 또 덧붙이면 제안으로 올리지 않는다
+    thread, calls = picked(monkeypatch, '서윤은 웃엇다.', '바람이 차가왔다.', body='"비가 왔다. 서윤은 웃엇다. 바람이 차가왔다."')
+    written = []
+    monkeypatch.setattr(tools.writing, 'patch', REAL_PATCH)
+    monkeypatch.setattr(tools.writing, '_write', lambda *args: written.append(args) or ('서윤은 웃었다. 바람이 차가웠다."', {'model': 'm', 'providerResponseId': 'r', 'usage': None}))
+    done = write_turn(thread, resume={'approved': True, 'inputs': {'writing_editing': {'fix': [0, 1]}}})
+    assert done.status == 'failed' and done.steps[1].error == tools.writing.BAD_PATCH and done.awaitingApproval is None
+    assert len(written) == 2  # 출력 문제라 같은 입력으로 한 번 더 부른다(DEC-61)
+    assert written[0][3].followingText == '"'
 
 
 def versions(monkeypatch):
