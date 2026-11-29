@@ -1,6 +1,6 @@
 """메인 에이전트의 서브 에이전트 도구 `ask_*` 7종(#473)과 작가에게 선택지로 되묻는 `ask_author`(#794). 각 서브 에이전트 도구는 기존 업무 Agent 서비스를 그대로 감싼다.
 
-모델이 정하는 인자는 작업 지시 `request`(2,000자 이하)와 열거형(`check`·`task`·`fix`)뿐이다. 작품·회차·revision·scope 토큰·선택 구간·
+모델이 정하는 인자는 작업 지시 `request`(2,000자 이하)와 열거형(`check`·`task`·`fix`), 집필의 선택 번호 `requested_episode`(요청에 적힌 회차만 인정, #967)뿐이다. 작품·회차·revision·scope 토큰·선택 구간·
 외부 전송 동의는 도구가 Content가 확인한 상태(바깥 그래프 상태 = 실행 context, 메인 에이전트 상태의 inputs·retrievalScope)에서 읽는다.
 모델이 만든 ID·문구는 인가 근거가 아니다. 결과는 단계(steps[])에 기능·상태·원본 결과로 남기고, ToolMessage의 content는 메인 에이전트가
 읽을 요약 JSON, artifact는 원본 결과다. 기능 실패는 `[실패] <기능>: <고정 문구>`와 단계 failed, 조건이 거짓이면 skipped다.
@@ -14,6 +14,7 @@ resume마다 계획 모델 호출이 interrupt 앞에서 다시 일어나기 때
 """
 
 import json
+import re
 from collections.abc import Callable
 from typing import Annotated, Literal
 from uuid import uuid4
@@ -88,6 +89,14 @@ NO_SAVED_PLANS = '저장된 플롯·장면 계획이 없어 고칠 수 없어요
 NO_PLAN_CHANGE = '요청대로 바꿀 내용이 없어요. 고칠 방향을 더 구체적으로 알려 주세요.'
 PLAN_EPISODE_MISSING = '연결한 회차가 삭제됐어요. 계획 패널에서 회차 연결을 해제한 뒤 다시 요청해 주세요.'
 PLAN_CANDIDATES = 5  # 되묻기에 보이는 후보 계획 제목 수
+# 요청이 쓰라고 한 회차(#967): 번호나 '다음' 뒤에 회차 단위와 (글 이름·조사) 쓰기 동사가 바로 이어질 때만 대상으로 본다.
+# '1화 설정을 참고해서'의 1화는 참조라 걸리지 않는다. shortcut: 정형 문구만 인식한다. 그 밖의 말은 모델이 넘긴 requested_episode(요청에 적힌 번호만)로 잇고,
+# 둘 다 없으면 열린 회차에 쓴다. 새 표현을 놓치면 이 식을 넓힌다.
+EPISODE_TARGET = re.compile(r'(\d+|다음)\s*(?:화|회차|회)(?:의|로)?\s*(?:(?:초안|원고|본문|글)\s*)?(?:[을를은는도]\s*)?(?:새로\s*|처음부터\s*)?'
+                            r'(?:써|쓰|쓸|작성|집필|만들|고쳐|고치|수정|다듬|이어\s*서?\s*[써쓰])')
+AMBIGUOUS_EPISODE = '어느 회차에 쓸지 정할 수 없어요. 지금은 {open}화가 열려 있어요. 쓸 회차를 열고 한 회차만 말해서 다시 요청해 주세요.'
+EPISODE_EXISTS = '{want}화는 지금 열린 {open}화가 아니라서 쓰지 않았어요. {want}화를 연 뒤 다시 요청해 주세요.'
+EPISODE_MISSING = '{want}화는 아직 없어요. 지금 열린 {open}화에는 쓰지 않았어요. 새 회차를 만들어 연 뒤 다시 요청해 주세요.'
 # 판정 기능 → 메인에 노출할 도구 이름. 판정 기능마다 도구가 있어 미구현으로 끝내는 기능이 없다.
 TOOL_NAMES = {'story_context': 'ask_story_qa', 'manuscript_review': 'ask_manuscript_review', 'world': 'ask_world', 'writing_editing': 'ask_writing',
               'research': 'ask_research', 'rating': 'ask_rating', 'character_simulation': 'ask_character_simulation'}
@@ -458,9 +467,29 @@ def ask_research(task: Literal['web', 'platform'], runtime: ToolRuntime, request
     return _ask(runtime, 'research', run, needs=lambda inputs, scope: WAITS['ask_research'](runtime.context, inputs, scope, {'task': task}), task_kind=task)
 
 
+def _only_open_episode(turn: dict, argument: int | None) -> None:
+    """원고를 쓰거나 고치라는 원래 요청(task(turn))이 열린 회차(turn.target.episode)가 아닌 회차를 가리키면 Clarify로 멈춘다(#967).
+
+    가리킨 회차가 하나로 정해지지 않으면 되묻고, 하나면 Content 회차 목록에서 있는 회차는 열라고, 없는 회차는 만들고 열라고 안내한다.
+    목록을 읽지 못한 오류는 회차가 없다는 안내로 바꾸지 않고 단계 실패로 둔다.
+    """
+    if not (target := turn.get('target')):
+        return
+    text = task(turn)
+    wanted = {target['episode'] + 1 if n == '다음' else int(n) for n in EPISODE_TARGET.findall(text)}
+    if not wanted and argument and re.search(rf'(?<!\d){argument}\s*(?:화|회)', text):  # 모델이 지어낸 번호는 근거가 아니다
+        wanted = {argument}
+    if not wanted or wanted == {target['episode']}:
+        return
+    if len(wanted) > 1:
+        raise Clarify(AMBIGUOUS_EPISODE.format(open=target['episode']))
+    (want,) = wanted
+    raise Clarify((EPISODE_EXISTS if want in content_mcp.episode_numbers(target['workId']) else EPISODE_MISSING).format(want=want, open=target['episode']))
+
+
 @tool
 def ask_writing(request: Request, task: Literal['plan', 'draft', 'patch', 'revise_plan'], runtime: ToolRuntime, fix: int | None = None,
-                from_review: bool = False) -> Command:
+                from_review: bool = False, requested_episode: int | None = None) -> Command:
     """기획·집필·수정(Writing & Editing): plan은 전개 기획만(저장하지 않는다), draft는 계획을 세워 새 원고까지, patch는 기존 문장 수정안이다.
 
     revise_plan은 작가가 이미 저장한 플롯·장면 계획의 제목·내용을 고치는 수정안이다(request에 고칠 계획과 방향을 적는다). 원고 문장은 고치지 않는다.
@@ -469,6 +498,9 @@ def ask_writing(request: Request, task: Literal['plan', 'draft', 'patch', 'revis
     이번 턴 ask_manuscript_review 결과의 확정 지적을 고칠 때는 task=patch에 fix(그 지적의 fix 번호)를 더한다. 선택한 글이 없고 확정 지적이 하나면 fix를 비워도 된다.
     이전 턴 검수의 확정 지적을 고칠 때는 task=patch에 from_review=true를 더하고 fix는 비운다(확정 지적이 여럿이면 작가가 고른다).
     선택한 글이 남아 있어도 요청이 검수에서 나온 문제를 고치라는 것이면 확정 지적이 있을 때만 부르고 fix를 꼭 넣는다(fix를 비우면 선택한 글을 고친다).
+
+    draft·patch는 시스템이 정한 열린 회차에만 쓴다. 작가가 쓸 회차를 번호로 말했으면(참고만 하는 회차 말고) requested_episode에 그 번호를 넣는다.
+    열린 회차와 다르면 쓰지 않고 시스템이 그 회차를 열거나 만든 뒤 다시 요청하라고 안내한다. 번호를 말하지 않았으면 비운다.
     """
     if task == 'revise_plan':
         return _revise_plan(runtime, request)
@@ -516,7 +548,13 @@ def ask_writing(request: Request, task: Literal['plan', 'draft', 'patch', 'revis
 
     # 부분 수정은 Content·작가가 주는 선택 구간이 있어야 한다. 기획·바로 집필은 요청과 반영 대상으로 실행한다(#387).
     needs = lambda inputs, scope: task == 'patch' and not selected and not {'patch', 'draft'} & set(inputs.get('writing_editing') or {})  # noqa: E731
-    return _written(_ask(runtime, 'writing_editing', run, needs=needs, task_kind=task), recipe, base)
+
+    def guarded(inputs, scope):  # 열린 회차가 아닌 회차에 쓰라는 요청은 입력 대기·실행·승인 전에 멈춘다(#967)
+        if task != 'plan':
+            _only_open_episode(turn, requested_episode)
+        return needs(inputs, scope)
+
+    return _written(_ask(runtime, 'writing_editing', run, needs=guarded, task_kind=task), recipe, base)
 
 
 def _written(command: Command, recipe: dict, base: dict | None) -> Command:

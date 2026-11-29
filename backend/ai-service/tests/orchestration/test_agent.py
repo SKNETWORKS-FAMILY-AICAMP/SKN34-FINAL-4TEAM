@@ -14,6 +14,7 @@ from openai import OpenAIError
 from pydantic import ValidationError
 
 from app import agent_runtime, tracing
+from app.content_mcp.errors import ContentMcpFailure
 from app.intent.errors import IntentFailure
 from app.intent.models import DecisionResult
 from app.intent.prompt import CLARIFY_MESSAGE, REJECT_MESSAGES
@@ -267,7 +268,7 @@ def test_the_model_only_sets_the_request_and_enumerated_arguments():
     assert set(schemas) == {'ask_story_qa', 'ask_manuscript_review', 'ask_world', 'ask_writing', 'ask_research', 'ask_rating', 'ask_character_simulation'}
     for name, schema in schemas.items():
         properties = schema.get('properties', {})
-        assert set(properties) <= {'request', 'check', 'task', 'fix', 'from_review'}, name
+        assert set(properties) <= {'request', 'check', 'task', 'fix', 'from_review', 'requested_episode'}, name
         if 'request' in properties:
             assert properties['request']['maxLength'] == 2000
     # 고증 조사 web은 작업 지시(request)를 쓰지 않는다. 외부로 나가는 것은 작가가 동의한 질문뿐이다. platform만 request를 찾을 설정 주제로 쓴다.
@@ -275,6 +276,8 @@ def test_the_model_only_sets_the_request_and_enumerated_arguments():
     assert schemas['ask_research']['required'] == ['task']
     assert set(schemas['ask_manuscript_review']['properties']['check']['anyOf'][0]['enum']) == {'mechanical', 'semantic', 'both'}
     assert set(schemas['ask_writing']['properties']['task']['enum']) == {'plan', 'draft', 'patch', 'revise_plan'}
+    # #967: 쓸 회차 번호는 선택 인자다(기존 호출·체크포인트는 비워서 부른다). 다른 도구에는 없다.
+    assert 'requested_episode' not in schemas['ask_writing']['required'] and not any('requested_episode' in v.get('properties', {}) for k, v in schemas.items() if k != 'ask_writing')
     # World의 작업은 열거형 인자 task로 고르고 반드시 정해야 한다(고르지 않은 호출은 인자 오류로 단계 실패다).
     assert set(schemas['ask_world']['properties']['task']['enum']) == {'check', 'enrich', 'impact'} and 'task' in schemas['ask_world']['required']
 
@@ -347,6 +350,129 @@ def test_boundary_writing_gets_the_allowed_context_and_never_retrieval_or_simula
     assert result.steps[0].status == 'completed'
     assert [args[0] for name, args, _ in calls if name == 'mcp'] == ['work_context_read', 'world_studio_list', 'work_inherited_world']
     assert not {'retrieval', 'sim_plan'} & set(names(calls))
+
+
+OPEN = {'workId': 'w1', 'episode': 1}  # 집필실에서 지금 열린 1화(#967)
+WRITES = {'plan_and_draft', 'draft', 'patch'}
+
+
+def listed(monkeypatch, numbers=None, fail=None):
+    """episode_list만 가로채 조회 기록을 돌려준다. 나머지 Content 호출은 fake_agents의 대역이 받는다."""
+    reads, other = [], tools.content_mcp.call
+
+    def call(tool, args):
+        if tool != 'episode_list':
+            return other(tool, args)
+        reads.append(args)
+        if fail:
+            raise fail
+        return [{'number': n, 'title': f'{n}화'} for n in numbers] if numbers and all(isinstance(n, int) for n in numbers) else numbers  # 그 밖의 값은 깨진 응답 그대로
+
+    monkeypatch.setattr(tools.content_mcp, 'call', call)
+    return reads
+
+
+@pytest.mark.parametrize('request_text, episodes, guide', [
+    ('다음 회차인 3화 초안을 새로 써줘', [1, 2], '3화는 아직 없어요'),                     # #967 원문: 없는 회차 → 만들고 열기
+    ('다음 회차인 3화 초안을 새로 써줘', [1, 2, 3], '3화를 연 뒤'),                       # 있는 회차 → 열기
+    ('다음 회차 초안을 써줘', [1], '2화는 아직 없어요'),                                  # 정형 상대 표현은 열린 회차 + 1
+    ('다음 화 초안을 써줘', [1, 2], '2화를 연 뒤'),
+    ('1화 설정을 참고해서 2화 초안을 써줘', [1], '2화는 아직 없어요'),                      # 참조한 1화가 아니라 쓸 2화가 대상
+    ('3화를 새로 써줘', [1, 2, 3], '3화를 연 뒤'),
+])
+def test_writing_a_different_episode_than_the_open_one_stops_with_guidance_and_runs_nothing(monkeypatch, request_text, episodes, guide):
+    # 모델이 request에 번호를 옮기지 않아도(FakeMain은 작가 요청 문장을 그대로 넘긴다) 원래 요청에서 결정적으로 막는다.
+    calls = fake_agents(monkeypatch, plan(Step('writing_editing', task='draft')))
+    reads = listed(monkeypatch, episodes)
+    result = run(request_text, target=OPEN)
+    assert (result.status, result.steps, result.awaitingApproval) == ('clarify', [], None)
+    assert guide in result.message and '1화' in result.message
+    assert reads == [{'id': 'w1'}] and not WRITES & set(names(calls))
+
+
+def test_the_missing_episode_guidance_says_to_create_it_and_the_existing_one_says_to_open_it(monkeypatch):
+    fake_agents(monkeypatch, plan(Step('writing_editing', task='draft')))
+    listed(monkeypatch, [1, 2])
+    assert '새 회차를 만들' in run('3화 초안을 써줘', target=OPEN).message
+    assert '새 회차를 만들' not in run('2화 초안을 써줘', target=OPEN).message
+
+
+def test_the_tool_argument_names_the_target_only_when_the_request_says_so(monkeypatch):
+    fake_agents(monkeypatch, plan(Step('writing_editing', task='draft', episode=3)))
+    listed(monkeypatch, [1, 2])
+    assert run('3화로 새 초안 써줘', target=OPEN).status == 'clarify'  # 정형 문구 밖의 말도 모델이 번호를 넘기면 막는다
+
+
+def test_a_tool_argument_the_request_never_mentions_is_ignored(monkeypatch):
+    calls = fake_agents(monkeypatch, plan(Step('writing_editing', task='draft', episode=3)))
+    reads = listed(monkeypatch, [1, 2])
+    assert run('이어서 써줘', target=OPEN).status == 'completed'  # 모델이 지어낸 번호는 근거가 아니다
+    assert reads == [] and 'plan_and_draft' in names(calls)
+
+
+def test_the_regex_target_wins_over_a_confused_tool_argument(monkeypatch):
+    calls = fake_agents(monkeypatch, plan(Step('writing_editing', task='draft', episode=1)))
+    reads = listed(monkeypatch, [1])
+    assert run('1화 설정을 참고해서 2화 초안을 써줘', target=OPEN).status == 'clarify'
+    assert reads == [{'id': 'w1'}] and not WRITES & set(names(calls))
+
+
+@pytest.mark.parametrize('request_text, target', [
+    ('1화 초안을 새로 써줘', OPEN),                                  # 같은 회차
+    ('이어서 써줘', OPEN),                                           # 번호 없음 = 열린 회차
+    ('1화 설정을 참고해서 이어서 써줘', OPEN),                       # 참조 회차는 대상이 아니다
+    ('1화 설정을 참고해서 2화 초안을 써줘', {'workId': 'w1', 'episode': 2}),
+    ('다음 회차인 2화 초안을 새로 써줘', {'workId': 'w1', 'episode': 2}),
+])
+def test_writing_on_the_open_episode_runs_without_reading_the_episode_list(monkeypatch, request_text, target):
+    calls = fake_agents(monkeypatch, plan(Step('writing_editing', task='draft')))
+    reads = listed(monkeypatch, [1, 2])
+    result = run(request_text, target=target)
+    assert (result.status, result.steps[0].status) == ('completed', 'completed')
+    assert reads == [] and 'plan_and_draft' in names(calls)
+
+
+def test_an_ambiguous_target_asks_again_without_reading_the_episode_list(monkeypatch):
+    calls = fake_agents(monkeypatch, plan(Step('writing_editing', task='draft')))
+    reads = listed(monkeypatch, [1, 2, 3])
+    result = run('2화 초안을 쓰고 3화 초안도 써줘', target=OPEN)
+    assert (result.status, result.steps) == ('clarify', []) and '한 회차' in result.message
+    assert reads == [] and not WRITES & set(names(calls))
+
+
+def test_a_patch_of_another_episode_also_stops(monkeypatch):
+    calls = fake_agents(monkeypatch, plan(Step('writing_editing', task='patch')))
+    listed(monkeypatch, [1, 2])
+    result = run('2화 초안을 고쳐줘', target=OPEN, page={'kind': 'studio', 'path': '/studio', 'selection': '그는 웃었다.'})
+    assert result.status == 'clarify' and '2화를 연 뒤' in result.message
+    assert 'patch' not in names(calls)
+
+
+@pytest.mark.parametrize('numbers, fail, error', [
+    ([], ContentMcpFailure(503, '조회 실패'), '조회 실패'),
+    ('not a list', None, tools.content_mcp.BAD_EPISODE_LIST),
+    ([{'title': '번호 없음'}], None, tools.content_mcp.BAD_EPISODE_LIST),
+])
+def test_an_episode_list_failure_is_a_failed_step_never_a_missing_episode(monkeypatch, numbers, fail, error):
+    calls = fake_agents(monkeypatch, plan(Step('writing_editing', task='draft')))
+    listed(monkeypatch, numbers, fail=fail)
+    result = run('3화 초안을 써줘', target=OPEN)
+    assert (result.status, result.steps[0].status, result.steps[0].error) == ('failed', 'failed', error)
+    assert not WRITES & set(names(calls)) and '아직 없어요' not in (result.message or '')
+
+
+def test_an_earlier_completed_review_stays_when_the_writing_target_differs(monkeypatch):
+    calls = fake_agents(monkeypatch, plan(Step('manuscript_review', check='mechanical'), Step('writing_editing', task='draft')))
+    listed(monkeypatch, [1])
+    result = run('검수하고 3화 초안을 써줘', target=OPEN)
+    assert result.status == 'clarify' and [(s.feature, s.status) for s in result.steps] == [('manuscript_review', 'completed')]
+    assert result.awaitingApproval is None and not WRITES & set(names(calls))
+
+
+def test_a_plan_request_is_not_gated_by_the_requested_episode(monkeypatch):
+    calls = fake_agents(monkeypatch, plan(Step('writing_editing', task='plan')))
+    reads = listed(monkeypatch, [1])
+    assert run('3화 기획을 해줘', target=OPEN).steps[0].status == 'completed' and reads == [] and 'writing_plan' in names(calls)
 
 
 def test_boundary_a_fix_needs_this_turns_review(monkeypatch):
