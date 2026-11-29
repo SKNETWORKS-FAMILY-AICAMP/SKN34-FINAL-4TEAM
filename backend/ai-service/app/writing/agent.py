@@ -54,12 +54,16 @@ def patch(data: PatchRequest) -> PatchResponse:
 
 
 def _repeats_closing_quote(data: PatchRequest, after: str) -> bool:
-    """after가 구간에 없던 닫는 따옴표를 새로 덧붙였는데 followingText가 그 따옴표로 시작하는가. 쌍을 이루는 따옴표 수가 홀수 늘었을 때만 덧붙인 것으로 본다."""
+    """교체 구간의 새 닫는 따옴표가 바로 뒤에 남는 닫는 따옴표와 겹치는가."""
     quote = after[-1:]
     if quote not in CLOSING_QUOTES or data.selection.endswith(quote) or not data.followingText.startswith(quote):
         return False
-    pairs = lambda text: sum(text.count(c) for c in CLOSING_QUOTES[quote])  # noqa: E731
-    return (pairs(after) - pairs(data.selection)) % 2 == 1
+    if quote == '"':
+        # shortcut: 같은 줄에서 바로 이어지는 온전한 대사를 여는 따옴표로 본다. 복합 인용까지 구별해야 하면 문맥 파서를 쓴다.
+        dialogue, closing, _ = data.followingText[1:].partition('\n')[0].partition(quote)
+        if closing and dialogue and dialogue == dialogue.strip():
+            return False
+    return sum(after.count(c) - data.selection.count(c) for c in CLOSING_QUOTES[quote]) % 2 == 1
 
 
 def pick_plan(data: PlanPickRequest) -> str | None:
