@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { OperationsError } from '../entities/operations'
 import {
-  WRITING_ROLES, activeRun, latestCompleted, metricLabel, observedText, officialText, passText, runLabel, type WritingRun,
+  WRITING_ROLES, activeRun, latestCompleted, metricLabel, observedText, officialText, orderedMetrics, passText, runLabel, type WritingMetric, type WritingRun,
 } from '../entities/writingEvaluation'
 import type { WritingEvaluationRepository } from '../repositories/WritingEvaluationRepository'
 import { WritingEvaluationUseCase } from '../usecases/WritingEvaluationUseCase'
@@ -44,6 +44,12 @@ describe('집필 v3 평가 표시', () => {
     expect(observedText({ zeroRoles: [], contract: true, error: null, http: null })).toBe('필수 경로·결과 계약 불일치')
     expect(observedText({ zeroRoles: [], contract: false, error: 'ContentCallFailed', http: 502 })).toBe('실행·채점 누락 · ContentCallFailed · HTTP 502')
     expect(observedText(null)).toBe('')
+  })
+
+  it('펼친 지표는 공통 G-Eval을 맨 앞에, 필수 지표·진단 다음에 S를 둔다', () => {
+    const m = (mode: 'G' | 'S', metric: string): WritingMetric => ({ mode, metric, mean: 1, scored: 1, planned: 1, productFailures: 0, unscored: 0, notApplicable: 0 })
+    const got = orderedMetrics([m('S', 'recall_at_8'), m('G', 'answer_correct'), m('G', 'faithfulness'), m('G', 'geval'), m('G', 'trajectory')])
+    expect(got.map((x) => x.metric)).toEqual(['geval', 'faithfulness', 'trajectory', 'answer_correct', 'recall_at_8'])
   })
 
   it('지표 이름은 한국어로, 모르는 지표는 그대로 보인다', () => {

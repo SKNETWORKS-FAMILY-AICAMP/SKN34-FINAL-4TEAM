@@ -19,6 +19,13 @@ const METRICS: Record<string, string> = {
 }
 export const metricLabel = (metric: string) => METRICS[metric] ?? metric
 
+const FIRST = ['geval', 'faithfulness', 'trajectory']
+/** 펼친 지표 순서: G의 공통 G-Eval·필수 지표(근거 충실도·기대 경로) → G 진단 → S. 서버는 이름순으로 준다. */
+export const orderedMetrics = (metrics: WritingMetric[]) => [...metrics].sort((a, b) => {
+  const rank = (m: WritingMetric) => (m.mode === 'S' ? 10 : FIRST.includes(m.metric) ? FIRST.indexOf(m.metric) : 5)
+  return rank(a) - rank(b) || a.metric.localeCompare(b.metric)
+})
+
 export type WritingMetric = {
   mode: 'G' | 'S'; metric: string; mean: number | null; scored: number; planned: number; productFailures: number; unscored: number; notApplicable: number
 }

@@ -3,7 +3,7 @@ import { Link } from 'react-router'
 
 import { promptViewHref, type PipelineFlowKey } from '../../../../domain/entities/admin'
 import {
-  RUN_STATUS, WRITING_ROLES, metricLabel, runDay, observedText, officialText, passText, percent, roleLabel, runLabel,
+  RUN_STATUS, WRITING_ROLES, metricLabel, orderedMetrics, runDay, observedText, officialText, passText, percent, roleLabel, runLabel,
   type WritingMetric, type WritingPromptUsed, type WritingRepetition, type WritingRole, type WritingRun, type WritingScenario,
 } from '../../../../domain/entities/writingEvaluation'
 import { LLM_FORBIDDEN } from '../../../../domain/entities/llmOps'
@@ -91,7 +91,7 @@ export function WritingRoles({ vm }: { vm: VM }) {
                       <td colSpan={5} className="weval-detail">
                         {!run ? <p className="admin-empty">이 역할은 완료된 평가가 없어요. 실행하면 여기에 지표가 보여요.</p> : (
                           <>
-                            <ul className="weval-metrics" aria-label={`${label} 지표`}>{metrics.map((m) => <MetricRow key={`${m.mode}:${m.metric}`} m={m} />)}</ul>
+                            <ul className="weval-metrics" aria-label={`${label} 지표`}>{orderedMetrics(metrics).map((m) => <MetricRow key={`${m.mode}:${m.metric}`} m={m} />)}</ul>
                             <p className="small muted">사용한 프롬프트: {prompts(run.prompts[role])} · 채점 모델 {run.judge ?? '모름'}</p>
                           </>
                         )}
