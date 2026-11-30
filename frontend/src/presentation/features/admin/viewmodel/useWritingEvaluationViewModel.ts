@@ -28,9 +28,11 @@ export function useWritingEvaluationViewModel(mutate: AdminMutate, useCase: Writ
 
   const chosen = params.get('wrun')
   // 역할 표: 고른 실행이 있으면 그 실행, 없으면 역할마다 가장 최근 완료 실행(G 또는 S가 있는)
-  const roleRuns = useMemo(() => new Map(WRITING_ROLES.map(({ role }) => [role, chosen
-    ? list.find((r) => r.id === chosen)
-    : latestCompleted(list, (r) => r.roles.includes(role) && (r.modes.includes('G') || r.modes.includes('S')))])), [list, chosen])
+  // 고른 실행이 그 역할의 G·S를 담지 않으면(P만 돈 실행 등) 그 행은 결과 없음이다.
+  const roleRuns = useMemo(() => new Map(WRITING_ROLES.map(({ role }) => {
+    const graded = (r: WritingRun) => r.roles.includes(role) && (r.modes.includes('G') || r.modes.includes('S'))
+    return [role, chosen ? list.find((r) => r.id === chosen && graded(r)) : latestCompleted(list, graded)]
+  })), [list, chosen])
   const pipelineRun = (chosen && list.find((r) => r.id === chosen && r.modes.includes('P'))) || latestCompleted(list, (r) => r.modes.includes('P'))
   const ids = [...new Set([...roleRuns.values(), pipelineRun].flatMap((r) => (r ? [r.id] : [])))]
   const details = useAsyncData(async () => Object.fromEntries(await Promise.all(ids.map(async (id) => [id, await useCase.run(id)] as const))), [useCase, ids.join(',')])
