@@ -69,11 +69,12 @@ def seed(session: Session, cases: list[dict], rep: int, fx: Fixtures) -> list[di
     hp = fx.json('hp/world.json')
     work = content.make_work(session, f'STORYFORK v3 pipeline HP {rep}', hp['work'])
     content.seed_world(session, hp, uid(tag + '-hp'), hp['world']['name'], work)
-    episodes = {n: (*fx.episode(n), True) for n in range(1, 31)} | {n: (*fx.episode(n), False) for n in (50, 193)}
-    for case in cases:
-        if case['family'] in ('review', 'rating_adult'):
-            episodes[case['episode']] = (case['fixture'].get('title') or fx.episode(case['episode'])[0], case['fixture']['body'], False)
-    content.store(session, work, episodes)
+    content.store(session, work, {n: (*fx.episode(n), True) for n in range(1, 31)} | {n: (*fx.episode(n), False) for n in (50, 193)})
+    # 시나리오 초안은 발행한 뒤 새 비공개 버전으로 따로 남긴다(Content는 앞 회차부터 순서대로 발행해야 해서 덮어쓰면 그 뒤 회차 발행이 막힌다)
+    drafts = {c['episode']: (c['fixture'].get('title') or fx.episode(c['episode'])[0], c['fixture']['body'], False)
+              for c in cases if c['family'] in ('review', 'rating_adult')}
+    if drafts:
+        content.store(session, work, drafts)
     for case in cases:
         case['work'] = work
         if case['family'] == 'world':

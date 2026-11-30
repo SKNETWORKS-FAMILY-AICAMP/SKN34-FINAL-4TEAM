@@ -88,3 +88,18 @@ def test_a_failed_trace_lookup_is_an_error_not_an_empty_search_and_text_output_i
     page = N(data=[N(start_time=1, output='[{"id": "e1", "episode": 3, "quote": "인용"}]')])
     monkeypatch.setattr(search.tracing, 'client', lambda: N(api=N(observations=N(get_many=lambda **query: page))))
     assert search._retrieved('t1') == [{'id': 'e1', 'episode': 3, 'quote': '인용'}]
+
+
+def test_seed_publishes_the_base_episodes_before_saving_scenario_drafts_on_them(monkeypatch):
+    calls = []
+    monkeypatch.setattr(pipeline.content, 'make_work', lambda session, title, spec: 'w1')
+    monkeypatch.setattr(pipeline.content, 'seed_world', lambda *a: None)
+    monkeypatch.setattr(pipeline.content, 'store', lambda session, work, episodes: calls.append(dict(episodes)))
+    fx = Fixtures({'hp/world.json': {'work': {}, 'world': {'name': 'HP'}}} | {f'hp/episodes/{n:03d}.md': f'{n}화\n본문 {n}' for n in (*range(1, 31), 50, 193)})
+    review = {'id': 'pipeline.review-01', 'family': 'review', 'episode': 7, 'fixture': {'body': '모순 초안'}}
+
+    pipeline.seed(None, [review], 0, fx)
+
+    first, drafts = calls
+    assert first[7] == ('7화', '본문 7', True)   # 앞 회차부터 순서대로 발행해야 해서 7화 발행을 덮어쓰지 않는다
+    assert drafts == {7: ('7화', '모순 초안', False)}
