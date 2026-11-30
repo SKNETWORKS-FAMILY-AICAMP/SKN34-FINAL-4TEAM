@@ -71,3 +71,21 @@ def test_world_cards_and_relations_follow_the_demo_seed_ids():
     assert [r['label'] for r in content.relations_at(world, 2, 'w:')] == ['신뢰']
     assert [r['label'] for r in content.relations_at(world, 3, 'w:')] == ['경계']
     assert content.relations_at(world, 3, 'w:')[0]['sourceCardId'] == content.card_id('harry', 'w:')
+
+
+def test_an_expired_token_logs_in_again_once_and_retries(monkeypatch):
+    monkeypatch.setenv('WRITING_EVAL_PASSWORD', 'pw')
+    logins, works = [], []
+
+    def handle(request: httpx.Request):
+        if request.url.path == '/api/v1/auth/csrf':
+            return httpx.Response(200, json={'csrfToken': 'c'})
+        if request.url.path == '/api/v1/auth/login':
+            logins.append(1)
+            return httpx.Response(200, json={'accessToken': f'token-{len(logins)}'})
+        works.append(request.headers['authorization'])
+        return httpx.Response(401 if request.headers['authorization'] == 'Bearer token-1' else 200, json=[])
+    session = content.Session(httpx.Client(base_url='http://web', transport=httpx.MockTransport(handle)))
+
+    assert session.call('GET', '/api/v1/works') == []
+    assert works == ['Bearer token-1', 'Bearer token-2'] and len(logins) == 2

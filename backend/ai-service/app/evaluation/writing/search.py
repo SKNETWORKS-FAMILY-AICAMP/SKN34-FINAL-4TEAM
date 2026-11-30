@@ -29,9 +29,9 @@ def run(run_id: str, role: str, fx: Fixtures, session: Session) -> list[dict]:
     cases = [c for c in _cases(fx) if c['role'] == role]
     questions = {q['id']: q['question'] for q in fx.json('main/questions-frozen.json')}
     seeded = seed(session, role, fx)
-    _authorize(session)
     rows = []
     for case in cases:
+        _authorize(session)   # 프로세스 안 MCP 읽기도 지금 토큰으로(토큰은 실행 도중 다시 받을 수 있다)
         try:
             result = _search(session, case, questions[case['id']], seeded, fx)
         except Exception as error:   # 제품이 실패로 끝낸 것은 0점, 그 밖(연결·제공사)은 미채점

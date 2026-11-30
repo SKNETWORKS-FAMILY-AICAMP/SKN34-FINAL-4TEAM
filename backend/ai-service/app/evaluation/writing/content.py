@@ -37,13 +37,17 @@ class Session:
     def __init__(self, http: httpx.Client | None = None):
         base = os.environ.get('WRITING_EVAL_BASE_URL', 'http://web').rstrip('/')
         self.http = http or httpx.Client(base_url=base, timeout=300, trust_env=False)
+        self.login()
+
+    def login(self) -> None:
+        """작가로 로그인한다. 토큰은 30분 뒤 끝나므로 실행 도중 401이면 request가 한 번 다시 부른다."""
         email, password = os.environ.get('WRITING_EVAL_EMAIL', 'writer@example.test'), os.environ.get('WRITING_EVAL_PASSWORD', '')
         if not password:
             raise ContentCallFailed('POST', '/api/v1/auth/login', None)   # 비밀번호가 없으면 로그인하지 않고 실행을 실패로 끝낸다
         self.token = None
         self.token = self.call('POST', '/api/v1/auth/login', {'email': email, 'password': password})['accessToken']
 
-    def request(self, method: str, path: str, body=None):
+    def request(self, method: str, path: str, body=None, retry: bool = True):
         headers = {'Accept': 'application/json'}
         if self.token:
             headers['Authorization'] = 'Bearer ' + self.token
@@ -53,6 +57,9 @@ class Session:
             response = self.http.request(method, path, json=body, headers=headers)
         except httpx.HTTPError:
             raise ContentCallFailed(method, path, None) from None
+        if response.status_code == 401 and self.token and retry:   # 만료된 토큰: 다시 로그인해 한 번만 다시 보낸다
+            self.login()
+            return self.request(method, path, body, retry=False)
         try:
             return response.status_code, response.json() if response.content else None
         except ValueError:
