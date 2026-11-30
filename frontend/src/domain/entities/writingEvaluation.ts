@@ -62,8 +62,11 @@ export const latestCompleted = (runs: WritingRun[], match: (run: WritingRun) => 
   runs.filter((r) => r.status === 'completed' && match(r)).sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt))[0]
 
 /** 그 대상(역할 하나, null이면 전체 파이프라인)의 대기·실행 중인 실행: 버튼 자리에 실제 상태를 보인다. */
-export const activeRun = (runs: WritingRun[], role: WritingRole | null) =>
-  runs.find((r) => r.source === 'run' && (r.status === 'queued' || r.status === 'running') && (role ? r.roles.length === 1 && r.roles[0] === role : r.modes.includes('P')))
+const target = (r: WritingRun, role: WritingRole | null) => r.source === 'run' && (role ? r.roles.length === 1 && r.roles[0] === role : r.modes.includes('P'))
+export const activeRun = (runs: WritingRun[], role: WritingRole | null) => runs.find((r) => target(r, role) && (r.status === 'queued' || r.status === 'running'))
+/** 그 대상을 화면에서 실행한 마지막 실행(상태 무관): 버튼 자리에 직전 완료·실패를 날짜와 함께 보인다. */
+export const lastRun = (runs: WritingRun[], role: WritingRole | null) =>
+  runs.filter((r) => target(r, role)).sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt))[0]
 
 export const officialText = (p: Pick<WritingPipeline, 'official' | 'held'>) => (p.official === null ? '산출 보류' : p.official.toFixed(2))
 export const passText = ({ passed, total }: Pick<WritingPipeline, 'passed' | 'total'>) => (total ? `${passed} / ${total}회 (${(passed / total * 100).toFixed(1)}%)` : `${passed} / ${total}회`)

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef } from 'react'
 import { useSearchParams } from 'react-router'
 
 import { appContainer } from '../../../../app/appContainer'
-import { WRITING_ROLES, activeRun, latestCompleted, type WritingRole, type WritingRun } from '../../../../domain/entities/writingEvaluation'
+import { WRITING_ROLES, activeRun, lastRun, latestCompleted, type WritingRole, type WritingRun } from '../../../../domain/entities/writingEvaluation'
 import type { WritingEvaluationUseCase } from '../../../../domain/usecases/WritingEvaluationUseCase'
 import { useAsyncData } from '../../../shared/useAsyncData'
 import type { AdminMutate } from './useAdminViewModel'
@@ -51,6 +51,7 @@ export function useWritingEvaluationViewModel(mutate: AdminMutate, useCase: Writ
     choices: list.filter((r) => r.status === 'completed'),
     chosen, roleRun: (role: WritingRole) => roleRuns.get(role), pipelineRun,
     active: (role: WritingRole | null) => activeRun(list, role),
+    last: (role: WritingRole | null) => lastRun(list, role),
     detail: (run?: WritingRun) => (run ? details.data?.[run.id] : undefined),
     choose: (id: string) => set({ wrun: id || null }),
     openRole: WRITING_ROLES.find((r) => r.role === params.get('wrole'))?.role ?? null,   // 주소 값은 역할 목록으로만 받는다

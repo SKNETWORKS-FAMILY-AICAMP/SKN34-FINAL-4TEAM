@@ -25,9 +25,14 @@ function Meter({ value, label }: { value: number | null; label: string }) {
 
 /** 버튼 자리: 그 대상의 대기·실행 중 실행이 있으면 실제 상태, 없으면 실행 버튼. */
 function RunButton({ vm, w, role, label }: { vm: VM; w: WritingVM; role: WritingRole | null; label: string }) {
-  const going = w.active(role), key = `writing:${role ?? 'pipeline'}`
+  const going = w.active(role), last = w.last(role), key = `writing:${role ?? 'pipeline'}`
   if (going) return <span className={`weval-state ${going.status}`} role="status">{RUN_STATUS[going.status]} · {runDay(going.startedAt)}</span>
-  return <button type="button" className="btn sm" disabled={!!vm.actions[key]?.pending} onClick={() => void w.start(role)}>{label}</button>
+  return (
+    <span className="weval-run">
+      <button type="button" className="btn sm" disabled={!!vm.actions[key]?.pending} onClick={() => void w.start(role)}>{label}</button>
+      {last && <span className={`weval-state ${last.status}`} title={last.error ?? undefined}>직전 {RUN_STATUS[last.status]} · {runDay(last.finishedAt ?? last.startedAt)}</span>}
+    </span>
+  )
 }
 
 function prompts(used?: WritingPromptUsed) {

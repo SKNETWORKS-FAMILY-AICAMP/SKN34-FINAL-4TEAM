@@ -253,6 +253,9 @@
 .adm .weval-mode { display: inline-grid; place-items: center; width: 1.6em; height: 1.6em; border-radius: 6px; background: var(--pri-soft); color: var(--pri-ink); font-size: 12px; font-weight: 800; }
 .adm .weval-mode.S { background: var(--acc-soft); color: var(--acc-ink); }
 .adm .weval-state { font-size: 12.5px; font-weight: 700; color: var(--acc-ink); white-space: nowrap; }
+.adm .weval-state.completed { color: var(--sub); font-weight: 600; }
+.adm .weval-state.failed { color: var(--danger); }
+.adm .weval-run { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
 .adm .weval-summary { display: flex; flex-wrap: wrap; gap: 12px 32px; margin: 0 0 12px; }
 .adm .weval-summary dt { color: var(--sub); font-size: 12.5px; }
 .adm .weval-summary dd { margin: 2px 0 0; font-variant-numeric: tabular-nums; }

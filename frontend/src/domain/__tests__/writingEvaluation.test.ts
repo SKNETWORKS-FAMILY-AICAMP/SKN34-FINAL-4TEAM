@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { OperationsError } from '../entities/operations'
 import {
-  WRITING_ROLES, activeRun, latestCompleted, metricLabel, observedText, officialText, orderedMetrics, passText, runLabel, type WritingMetric, type WritingRun,
+  WRITING_ROLES, activeRun, lastRun, latestCompleted, metricLabel, observedText, officialText, orderedMetrics, passText, runLabel, type WritingMetric, type WritingRun,
 } from '../entities/writingEvaluation'
 import type { WritingEvaluationRepository } from '../repositories/WritingEvaluationRepository'
 import { WritingEvaluationUseCase } from '../usecases/WritingEvaluationUseCase'
@@ -30,6 +30,8 @@ describe('집필 v3 평가 표시', () => {
     expect(latestCompleted(runs, (r) => r.modes.includes('P'))?.id).toBe('old')
     expect(activeRun(runs, 'qa')?.id).toBe('busy')
     expect(activeRun(runs, null)).toBeUndefined()
+    expect(lastRun(runs, null)?.id).toBe('p')   // 버튼 자리의 직전 결과: 전체 P의 마지막 실행은 실패
+    expect(lastRun(runs, 'qa')?.id).toBe('busy')
   })
 
   it('공식 점수는 보류를 0으로 보이지 않고 통과는 분모와 비율을 함께 보인다', () => {
