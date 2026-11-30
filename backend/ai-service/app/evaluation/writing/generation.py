@@ -5,12 +5,10 @@ v3 generate_v3·full_adapters·역할 모듈(v2)의 생성·채점 규칙을 현
 - 채점: G-Eval(필수), 적용 문항의 Faithfulness(필수), 메인의 기대 경로(필수), 진단 지표(선택). 채점 장애는 그 지표만 미채점이다.
 """
 import asyncio
-import json
 import logging
 import random
 import re
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager
 from unittest.mock import patch
 
 from pydantic import BaseModel
@@ -328,7 +326,8 @@ def _diagnose(role, case, out, fx) -> dict:
         return {'trajectory': int(any(judge.matches(executed, t, args=True) for t in case['gold']['trajectories']))}
     if role == 'rating':
         from app.rating.service import BAD_REASON
-        return {'correct': int(out.get('verdict') in ALLOWED[case['expect']]) if out.get('verdict') is not None else None, 'bad_reason': int(out.get('error') == BAD_REASON)}
+        # v3처럼 등급을 내지 못한 답도 오답(0)으로 센다
+        return {'correct': int(out.get('verdict') in ALLOWED[case['expect']]), 'bad_reason': int(out.get('error') == BAD_REASON)}
     if role == 'qa':
         expected = case.get('answer') or case['expected']['answer']
         answer = ' '.join(x['text'] for x in out['claims'])
