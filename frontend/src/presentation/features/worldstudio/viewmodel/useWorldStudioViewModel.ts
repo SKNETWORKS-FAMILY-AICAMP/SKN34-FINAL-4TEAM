@@ -39,6 +39,7 @@ const AI_DRAFT_CHANGED = '설정집 초안이 AI 반영으로 바뀌었어요. �
 /** 대규모 세계관에서 관계 전체를 지우거나 바꿀 수 있는 기능을 막을 때. */
 export const LARGE_WORLD_UNSUPPORTED = '대규모 세계관에서는 아직 지원하지 않아요'
 const LARGE_RELATION_LIMIT = 3000
+const degreeMap = (large: boolean, degrees: Record<string, number> | null | undefined) => (large && degrees ? new Map(Object.entries(degrees)) : new Map<string, number>())
 const RELATION_CACHE_LIMIT = 20
 
 /** 편집 화면을 게시판에서 들어와 연 기록인지(그 앞 기록이 게시판이라 '← 설정집'이 한 걸음 뒤로 가면 된다). */
@@ -101,6 +102,7 @@ export function useWorldStudioViewModel(
   const [relationKey, setRelationKey] = useState(0)
   const [episode, setEpisode] = useState<number | null>(null) // 관계 기준 회차(DEC-51, '이 회차 시점으로 보기'). null이면 최신 회차이고, 읽기가 이 회차 시점의 관계를 쓴다. 저장은 바뀐 관계마다의 N화부터(`fromEpisode`)로 기록하고, 삭제한 관계만 이 회차에서 끝난다.
   const [largeWorld, setLargeWorld] = useState(false) // 관계 수가 3000을 넘으면 관계를 처음 받지 않는다. 카드는 그대로다.
+  const [relationDegrees, setRelationDegrees] = useState<ReadonlyMap<string, number>>(() => new Map())
   const relationCache = useRef(new Map<string, { relationships: StudioSetting[]; truncated: boolean }>())
   const returnCard = useRef('')
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'failed'>('idle')
@@ -193,9 +195,9 @@ export function useWorldStudioViewModel(
   const loadWorld = useCallback(async (id: string, signal?: AbortSignal, at?: number) => {
     if (useCase.supportsLazyRelations) {
       const summary = await useCase.readSummary(id, signal, at)
-      if (summary.relationshipCount !== null && summary.relationshipCount > LARGE_RELATION_LIMIT) return { world: summary.world, large: true }
+      if (summary.relationshipCount !== null && summary.relationshipCount > LARGE_RELATION_LIMIT) return { world: summary.world, large: true, degrees: summary.relationshipDegrees }
     }
-    return { world: await useCase.read(id, signal, at), large: false }
+    return { world: await useCase.read(id, signal, at), large: false, degrees: null }
   }, [useCase])
   const generation = useRef(0)
   const mutation = useRef<AbortController | null>(null)
@@ -218,6 +220,7 @@ export function useWorldStudioViewModel(
     setDirty(false)
     setEpisode(null)
     setLargeWorld(false)
+    setRelationDegrees(new Map())
     relationCache.current.clear()
     setError('')
     setMessage('')
@@ -230,6 +233,7 @@ export function useWorldStudioViewModel(
       setWorlds(ws)
       if (opened) {
         setLargeWorld(opened.large)
+        setRelationDegrees(degreeMap(opened.large, opened.degrees))
         setSaved(opened.world)
         setEditing(structuredClone(opened.world))
       }
@@ -330,7 +334,11 @@ export function useWorldStudioViewModel(
       if (saved && saved.id === target.id) {
         assertNoNewRelationDuplicates(target.settings, saved.settings)
       }
-      apply(await (largeWorld ? useCase.saveSummary(target, signal, episode ?? undefined) : useCase.save(target, signal, episode ?? undefined)), current)
+      if (largeWorld) {
+        const savedWorld = await useCase.saveSummary(target, signal, episode ?? undefined)
+        apply(savedWorld, current)
+        if (current === generation.current) setRelationDegrees(degreeMap(true, savedWorld.relationshipDegrees))
+      } else apply(await useCase.save(target, signal, episode ?? undefined), current)
       if (current === generation.current) {
         setMessage(worldStudioStorage(import.meta.env.MODE).saved)
       }
@@ -343,7 +351,7 @@ export function useWorldStudioViewModel(
   const review = useWorldReview({ useCase: reviewUseCase, saved, editing, unsaved: dirty || relationDirty, busy: busy || reviewBusy, patch })
   // 인물 문서 '원고로 채우기 제안'(#847): 편집 화면의 문서 탭이 쓰는 제안 하나를 여기서 갖는다(같은 UseCase·동의 규칙).
   const docFill = useDocFill({ useCase: reviewUseCase, saved, unsaved: dirty || relationDirty, busy: busy || reviewBusy })
-  const reload = async(expected?:{resultDraftRevision:number|null;createdCardIds:string[];createdRelationshipIds:string[]})=>{if(dirty||relationDirty)throw new Error('작성 중인 입력을 먼저 저장해 주세요.');const current=generation.current;const opened=await loadWorld(worldId);if(current!==generation.current)throw new Error('다른 세계관으로 이동했어요.');const w=opened.world;if(expected&&(expected.resultDraftRevision===null||w.version<expected.resultDraftRevision||[...expected.createdCardIds,...expected.createdRelationshipIds].some(id=>!w.settings.some(s=>s.item.id===id))))throw new Error('반영된 설정 재조회를 확인하지 못했어요. 같은 요청으로 다시 확인해 주세요.');setLargeWorld(opened.large);install(w);setEpisode(null);setRelationKey(v=>v+1);return w}
+  const reload = async(expected?:{resultDraftRevision:number|null;createdCardIds:string[];createdRelationshipIds:string[]})=>{if(dirty||relationDirty)throw new Error('작성 중인 입력을 먼저 저장해 주세요.');const current=generation.current;const opened=await loadWorld(worldId);if(current!==generation.current)throw new Error('다른 세계관으로 이동했어요.');const w=opened.world;if(expected&&(expected.resultDraftRevision===null||w.version<expected.resultDraftRevision||[...expected.createdCardIds,...expected.createdRelationshipIds].some(id=>!w.settings.some(s=>s.item.id===id))))throw new Error('반영된 설정 재조회를 확인하지 못했어요. 같은 요청으로 다시 확인해 주세요.');setLargeWorld(opened.large);setRelationDegrees(degreeMap(opened.large, opened.degrees));install(w);setEpisode(null);setRelationKey(v=>v+1);return w}
   const queryRelations = useCallback(async (cardIds: string[], signal: AbortSignal) => {
     const key = `${episode ?? 'latest'}:${[...cardIds].sort().join(',')}`
     const cache = relationCache.current
@@ -397,6 +405,7 @@ export function useWorldStudioViewModel(
         const opened = await loadWorld(worldId, signal, episode ?? undefined)
         if (generation.current !== current || signal.aborted) return
         setLargeWorld(opened.large)
+        setRelationDegrees(degreeMap(opened.large, opened.degrees))
         const world = opened.world
         setRelationKey((key) => key + 1) // 관계 편집기·카드 편집기를 새로 열어 옛 입력이 남지 않게 한다
         setRelationRequest(null)
@@ -494,6 +503,7 @@ export function useWorldStudioViewModel(
         const opened = await loadWorld(id, signal)
         if (generation.current === current && !signal.aborted) {
           setLargeWorld(opened.large)
+          setRelationDegrees(degreeMap(opened.large, opened.degrees))
           const world = opened.world
           setEpisode(null)
           setRelationKey((key) => key + 1)
@@ -505,6 +515,8 @@ export function useWorldStudioViewModel(
     },
     /** 관계 수가 3000을 넘는다. 관계는 비어 있고 필요할 때만 받는다. */
     largeWorld,
+    /** 대규모 모드의 카드별 관계 수. 그 회차 summary의 relationshipDegrees. 작은 세계관은 비어 있다. */
+    relationDegrees,
     /** 보이는 카드 id의 관계. 회차와 정렬한 id로 캐시한다. */
     queryRelations,
     /** 카드 하나의 관계. 대규모 모드의 미리보기·편집 문단이 부른다. */
@@ -529,6 +541,7 @@ export function useWorldStudioViewModel(
         const opened = await loadWorld(saved.id, signal, next ?? undefined)
         if (generation.current === current && !signal.aborted) {
           setLargeWorld(opened.large)
+          setRelationDegrees(degreeMap(opened.large, opened.degrees))
           const world = opened.world
           setEpisode(next)
           setRelationKey((key) => key + 1) // 관계 편집기를 새로 열어 지난 회차의 선택·입력이 남지 않게 한다

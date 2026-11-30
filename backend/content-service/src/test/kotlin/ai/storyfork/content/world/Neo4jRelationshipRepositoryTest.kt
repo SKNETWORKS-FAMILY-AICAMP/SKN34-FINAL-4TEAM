@@ -265,19 +265,86 @@ class Neo4jRelationshipRepositoryTest {
         `when`(row["version"]).thenReturn(Values.value(4));`when`(row["key"]).thenReturn(Values.value("request"));`when`(row["hash"]).thenReturn(Values.value("hash"))
         `when`(row["countOk"]).thenReturn(Values.value(true));`when`(row["bad"]).thenReturn(Values.value(0));`when`(row["n"]).thenReturn(Values.value(3))
         `when`(row["page"]).thenReturn(Values.value(emptyList<Map<String,Any?>>()))
+        `when`(row["degrees"]).thenReturn(Values.value(emptyList<Map<String,Any?>>()))
         val counted=repository.countAsOf(world,null)
         assertEquals(3,counted.activeCount);assertTrue(counted.relationships.isEmpty())
         repository.touching(world,a,2);repository.among(world,listOf(a,b),null)
         assertTrue(queries.all { q ->
             val beforeHist=q.substringBefore("AS hist")
             "collect(e)" in beforeHist && "payload" !in beforeHist && "e.payload" !in q && "payload:tip.payload" in q &&
-                "startNode(tip).id" in q && "IN \$ids" in q && "anyEdge" in q && "tips[0..\$limit + 1]" in q
+                "startNode(tip).id" in q && "IN \$ids" in q && "anyEdge" in q && "tips[0.." !in q && "\$rank" in q
         })
         assertTrue(queries.none { "AS edges" in it })
-        val rows=(1..5001).map { relation(a,b,id=UUID(0,it.toLong())) }
-        `when`(row["page"]).thenReturn(Values.value(rows.map { mapOf("rid" to it.id.toString(),"from" to 1,"payload" to mapper.writeValueAsString(it)) }))
-        val page=repository.among(world,listOf(a,b),null)
-        assertTrue(page.truncated);assertEquals(5000,page.relationships.size);assertEquals(rows.first().id,page.relationships.first().id)
+    }
+    @Test fun `viewport truncation keeps a relation for every card and the hub edge over a smaller id`() {
+        val queries=mutableListOf<String>()
+        `when`(driver.session(any(SessionConfig::class.java))).thenReturn(session)
+        doAnswer { it.getArgument<TransactionCallback<RelationshipStateResult>>(0).execute(tx) }.`when`(session).executeRead<RelationshipStateResult>(any(),any(TransactionConfig::class.java))
+        val leaf=UUID(0,1);val hub=UUID(0,2);val other=UUID(0,3)
+        val fillers=(1..5000).map { relation(hub,other,id=UUID(0,it.toLong())) }
+        val leafEdge=relation(leaf,hub,id=UUID(0,6000))
+        val rows=fillers+leafEdge
+        val byId=rows.associateBy { it.id.toString() }
+        val row=mock(org.neo4j.driver.Record::class.java)
+        `when`(row["version"]).thenReturn(Values.value(4));`when`(row["key"]).thenReturn(Values.value("request"));`when`(row["hash"]).thenReturn(Values.value("hash"))
+        `when`(row["countOk"]).thenReturn(Values.value(true));`when`(row["bad"]).thenReturn(Values.value(0))
+        `when`(row["page"]).thenReturn(Values.value(rows.map { mapOf("rid" to it.id.toString(),"from" to 1,"source" to it.sourceCardId.toString(),"target" to it.targetCardId.toString()) }))
+        `when`(row["degrees"]).thenReturn(Values.value(listOf(mapOf("id" to leaf.toString(),"n" to 1),mapOf("id" to hub.toString(),"n" to 100),mapOf("id" to other.toString(),"n" to 100))))
+        `when`(tx.run(anyString(),anyMap<String,Any>())).thenAnswer { call ->
+            val q=call.getArgument<String>(0);queries+=q
+            val result=mock(Result::class.java)
+            if("e.payload" in q) {
+                val asked=call.getArgument<Map<String,Any>>(1)["keys"] as List<*>
+                val page=asked.map { item -> val id=(item as String).substringBefore(':');mapOf("rid" to id,"payload" to mapper.writeValueAsString(byId.getValue(id))) }
+                val payloadRow=mock(org.neo4j.driver.Record::class.java)
+                `when`(payloadRow["page"]).thenReturn(Values.value(page))
+                `when`(result.hasNext()).thenReturn(true);`when`(result.single()).thenReturn(payloadRow)
+            } else { `when`(result.hasNext()).thenReturn(true);`when`(result.single()).thenReturn(row) }
+            result
+        }
+        val page=repository.among(world,listOf(leaf,hub,other),null)
+        assertTrue(page.truncated);assertEquals(5000,page.relationships.size)
+        assertTrue(leafEdge.id in page.relationships.map { it.id })
+        assertEquals(setOf(leaf,hub,other),page.relationships.flatMap { listOf(it.sourceCardId,it.targetCardId) }.toSet())
+        assertTrue(queries.any { "e.payload" in it });assertTrue(queries.any { "tips[0.." !in it && "source:source" in it })
+        val few=listOf(relation(leaf,hub,id=UUID(0,1)),relation(hub,other,id=UUID(0,2)))
+        val fewById=few.associateBy { it.id.toString() }
+        `when`(row["page"]).thenReturn(Values.value(few.map { mapOf("rid" to it.id.toString(),"from" to 4,"source" to it.sourceCardId.toString(),"target" to it.targetCardId.toString()) }))
+        `when`(tx.run(anyString(),anyMap<String,Any>())).thenAnswer { call ->
+            val q=call.getArgument<String>(0)
+            val result=mock(Result::class.java)
+            if("e.payload" in q) {
+                val asked=call.getArgument<Map<String,Any>>(1)["keys"] as List<*>
+                val payload=asked.map { item -> val id=(item as String).substringBefore(':');mapOf("rid" to id,"payload" to mapper.writeValueAsString(fewById.getValue(id))) }
+                val payloadRow=mock(org.neo4j.driver.Record::class.java)
+                `when`(payloadRow["page"]).thenReturn(Values.value(payload))
+                `when`(result.hasNext()).thenReturn(true);`when`(result.single()).thenReturn(payloadRow)
+            } else { `when`(result.hasNext()).thenReturn(true);`when`(result.single()).thenReturn(row) }
+            result
+        }
+        val whole=repository.among(world,listOf(leaf,hub,other),4)
+        assertFalse(whole.truncated);assertEquals(few.map { it.id }.sortedBy { it.toString() },whole.relationships.map { it.id })
+    }
+    @Test fun `summary count returns each card endpoint degree from the same query without reading payloads`() {
+        val queries=mutableListOf<String>()
+        `when`(driver.session(any(SessionConfig::class.java))).thenReturn(session)
+        doAnswer { it.getArgument<TransactionCallback<RelationshipStateResult>>(0).execute(tx) }.`when`(session).executeRead<RelationshipStateResult>(any(),any(TransactionConfig::class.java))
+        val row=mock(org.neo4j.driver.Record::class.java)
+        `when`(tx.run(anyString(),anyMap<String,Any>())).thenAnswer { call ->
+            queries+=call.getArgument<String>(0)
+            mock(Result::class.java).also { `when`(it.hasNext()).thenReturn(true);`when`(it.single()).thenReturn(row) }
+        }
+        `when`(row["version"]).thenReturn(Values.value(4));`when`(row["key"]).thenReturn(Values.value("request"));`when`(row["hash"]).thenReturn(Values.value("hash"))
+        `when`(row["countOk"]).thenReturn(Values.value(true));`when`(row["bad"]).thenReturn(Values.value(0));`when`(row["n"]).thenReturn(Values.value(2))
+        `when`(row["page"]).thenReturn(Values.value(emptyList<Map<String,Any?>>()))
+        `when`(row["degrees"]).thenReturn(Values.value(listOf(mapOf("id" to a.toString(),"n" to 2),mapOf("id" to c.toString(),"n" to 1))))
+        val counted=repository.countAsOf(world,4)
+        assertEquals(2,counted.activeCount);assertEquals(mapOf(a to 2,c to 1),counted.degrees);assertTrue(counted.relationships.isEmpty())
+        val q=queries.single()
+        val beforeEnds=q.substringBefore("AS ends");val countedIn=q.substringAfter("CALL (pairs)").substringBefore("RETURN w.version")
+        assertTrue("e.fromEpisode <= \$episode" in beforeEnds && "tip.ended = false" in beforeEnds && "[source, target]" in beforeEnds)
+        assertTrue("count(*)" in countedIn && "AS degrees" in countedIn);assertFalse("payload" in countedIn)
+        assertNull(repository.touching(world,a,4).degrees)
     }
     @Test fun `driver failures never expose URI credentials query or payload`() {
         `when`(driver.session(any(SessionConfig::class.java))).thenThrow(ServiceUnavailableException("bolt://secret private manuscript"))

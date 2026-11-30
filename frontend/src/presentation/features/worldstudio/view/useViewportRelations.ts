@@ -51,11 +51,13 @@ type Snap = { relationships: StudioSetting[]; note: string; alert: boolean }
 const idle: Snap = { relationships: [], note: '', alert: false }
 
 /**
- * 대규모 관계도: 뷰포트에 보이는 카드끼리의 관계만 묻는다.
+ * 대규모 관계도: 뷰포트에 보이는 카드끼리의 관계만 묻는다. [everyNode]면 화면과 상관없이 노드 전부(상위 N장)를 묻는다.
  * 이동·확대가 멈춘 뒤 300ms, 이전 요청은 취소, 2000개 초과는 호출하지 않음, AbortError·언마운트는 실패·setState가 아니다.
  */
-export function useViewportRelations(enabled: boolean, nodes: RefObject<readonly PlacedNode[]>, query: ViewportQuery) {
+export function useViewportRelations(enabled: boolean, nodes: RefObject<readonly PlacedNode[]>, query: ViewportQuery, everyNode = false) {
   const queryRef = useRef(query)
+  const everyRef = useRef(everyNode)
+  everyRef.current = everyNode
   queryRef.current = query
   const enabledRef = useRef(enabled)
   enabledRef.current = enabled
@@ -79,7 +81,8 @@ export function useViewportRelations(enabled: boolean, nodes: RefObject<readonly
     const mine = ++gen.current
     timer.current = setTimeout(() => {
       if (!mounted.current || mine !== gen.current || !enabledRef.current) return
-      const ids = nodesInView(nodes.current, view)
+      // 상위 N장 모드(N≤2000)는 그 카드끼리의 관계를 한 번에 묻는다. 같은 id 목록이라 이동·확대 뒤에는 vm 캐시가 답한다.
+      const ids = everyRef.current ? nodes.current.map((n) => n.id) : nodesInView(nodes.current, view)
       if (ids.length > VIEWPORT_NODE_CAP) {
         setSnap({ relationships: [], note: VIEWPORT_TOO_MANY, alert: false })
         return

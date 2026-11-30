@@ -1,7 +1,7 @@
 package ai.storyfork.content.world.relationship
 
 import ai.storyfork.content.world.domain.WorldStudioFailure
-import ai.storyfork.content.world.service.dto.RelationshipPayload
+import java.util.LinkedHashSet
 import java.util.UUID
 
 /**
@@ -55,9 +55,32 @@ internal fun edgesAfterSave(edges:List<RelationEdge>,rows:List<RelationEdge>,epi
  * 이력의 모든 항목이 지금 보이는 두 카드 사이의 것이다. [upto] 뒤의 연결도 담지 않는다(공개 응답이 뒤 회차를 알리지 않게 서버가 거른다).
  * 그 시점에 끝나 있는 관계와 연결이 하나뿐(바뀐 적 없는) 관계는 없다. 같은 회차에 연결이 둘이면 뒤의 것만 남기고 그 뒤에 구간을 잡는다.
  */
-/** id 순으로 정렬된 관계의 앞 [limit]개다. 하나라도 넘으면 잘랐다고 알린다(#1038). */
-internal fun capRelations(rows:List<RelationshipPayload>,limit:Int=5000):Pair<List<RelationshipPayload>,Boolean> =
-    if(rows.size<=limit) rows to false else rows.take(limit) to true
+/** 카드 집합 안의 활성 관계 하나. payload는 고른 뒤에 읽는다(#1038). */
+internal data class RelationEnd(val id:UUID,val source:UUID,val target:UUID)
+
+/**
+ * 5000 절단 순서(#1038). 관계가 있는 카드마다 상대 degree가 가장 큰 관계 하나(동점은 관계 id 순)를 먼저 넣고,
+ * 카드가 [limit]를 넘으면 카드 id 순 앞 [limit]장만 그렇게 한다. 남은 자리는 양 끝 degree 합이 큰 순(동점은 관계 id 순)이다.
+ * [degrees]는 그 회차 활성 관계 전체의 끝점 등장 수다. [limit] 이하면 전부이고 id 순이다.
+ */
+internal fun pickRelationIds(rows:List<RelationEnd>,degrees:Map<UUID,Int>,limit:Int=5000):Pair<List<UUID>,Boolean> {
+    if(rows.size<=limit) return rows.map { it.id }.sortedBy { it.toString() } to false
+    fun deg(card:UUID)=degrees[card] ?: 0
+    fun other(card:UUID,edge:RelationEnd)=if(edge.source==card) edge.target else edge.source
+    val byCard=mutableMapOf<UUID,MutableList<RelationEnd>>()
+    for(edge in rows) {
+        byCard.getOrPut(edge.source) { mutableListOf() }.add(edge)
+        if(edge.target!=edge.source) byCard.getOrPut(edge.target) { mutableListOf() }.add(edge)
+    }
+    val chosen=LinkedHashSet<UUID>()
+    val cards=byCard.keys.sortedBy { it.toString() }.let { if(it.size>limit) it.take(limit) else it }
+    for(card in cards) chosen.add(byCard.getValue(card).sortedWith(compareByDescending<RelationEnd> { deg(other(card,it)) }.thenBy { it.id.toString() }).first().id)
+    if(chosen.size<limit) for(edge in rows.filter { it.id !in chosen }.sortedWith(compareByDescending<RelationEnd> { deg(it.source)+deg(it.target) }.thenBy { it.id.toString() })) {
+        if(chosen.size>=limit) break
+        chosen.add(edge.id)
+    }
+    return chosen.toList() to true
+}
 
 internal fun relationHistory(edges:List<RelationEdge>,upto:Int?):Map<UUID,List<RelationEdge>> =
     edges.filter { upto==null || it.fromEpisode<=upto }.groupBy { it.relationId }.mapNotNull { (id,all) ->

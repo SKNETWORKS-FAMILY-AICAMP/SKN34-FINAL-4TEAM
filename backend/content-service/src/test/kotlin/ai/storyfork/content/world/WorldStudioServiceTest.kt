@@ -1816,15 +1816,24 @@ class WorldStudioServiceTest {
         assertTrue(opened.relationships.isEmpty());assertTrue(opened.relationshipEpisodes.isEmpty());assertEquals(12,opened.relationshipCount)
         verify(graph,never()).read(anyUUID(),anyEpisode())
     }
+    @Test fun `summary returns each card endpoint degree and a plain draft leaves it unset`() {
+        owned()
+        val degrees=mapOf(cardA to 4,cardB to 1)
+        `when`(graph.countAsOf(eq(world) ?: world,eq(5) ?: 5)).thenReturn(RelationshipStateResult(world,state.graphVersion,state.requestKey,state.requestHash,emptyList(),activeCount=3,degrees=degrees))
+        val opened=service.draft(world,actor,5,summary=true)
+        assertEquals(degrees,opened.relationshipDegrees);assertEquals(3,opened.relationshipCount)
+        assertTrue(opened.relationships.isEmpty())
+        assertNull(service.draft(world,actor).relationshipDegrees)
+    }
     @Test fun `summary of an incomplete write counts nothing and does not read the graph`() {
         state.completed=false;owned()
         val opened=service.draft(world,actor,allowIncomplete=true,summary=true)
-        assertEquals("incomplete",opened.relationshipStatus);assertTrue(opened.relationships.isEmpty());assertNull(opened.relationshipCount)
+        assertEquals("incomplete",opened.relationshipStatus);assertTrue(opened.relationships.isEmpty());assertNull(opened.relationshipCount);assertNull(opened.relationshipDegrees)
         verifyNoInteractions(graph)
     }
     @Test fun `a plain draft leaves the relation count unset`() {
         owned()
-        assertNull(service.draft(world,actor).relationshipCount)
+        assertNull(service.draft(world,actor).relationshipCount);assertNull(service.draft(world,actor).relationshipDegrees)
     }
     @Test fun `a missing removed or foreign card is not found`() {
         owned()
@@ -1878,10 +1887,11 @@ class WorldStudioServiceTest {
         val expected=java.util.HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(mapper.writeValueAsBytes(listOf("edit",world,request))))
         doAnswer { RelationshipStateResult(world,4,it.arguments[2] as String,it.arguments[3] as String,emptyList()) }
             .`when`(graph).replace(anyUUID(),anyLong(),anyString(),anyString(),anyList(),anyEpisode())
-        `when`(graph.countAsOf(eq(world) ?: world,isNull())).thenReturn(RelationshipStateResult(world,4,state.requestKey,state.requestHash,emptyList(),activeCount=7))
+        val degrees=mapOf(cardA to 2,cardB to 2)
+        `when`(graph.countAsOf(eq(world) ?: world,isNull())).thenReturn(RelationshipStateResult(world,4,state.requestKey,state.requestHash,emptyList(),activeCount=7,degrees=degrees))
         val saved=service.edit(world,actor,request,summary=true)
         assertEquals(expected,state.requestHash)
-        assertTrue(saved.relationships.isEmpty());assertTrue(saved.relationshipEpisodes.isEmpty());assertEquals(7,saved.relationshipCount)
+        assertTrue(saved.relationships.isEmpty());assertTrue(saved.relationshipEpisodes.isEmpty());assertEquals(7,saved.relationshipCount);assertEquals(degrees,saved.relationshipDegrees)
         verify(graph,times(1)).read(eq(world) ?: world,isNull())
     }
 }

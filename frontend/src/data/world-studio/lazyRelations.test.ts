@@ -29,6 +29,7 @@ it('reads a summary draft with an empty relation list and relationshipCount', as
   const summary = await repo.readSummary!(id, undefined, 4)
   expect(fetcher.mock.calls[0][0]).toBe(`/api/v1/world-studios/${id}?episode=4&view=summary`)
   expect(summary.relationshipCount).toBe(82020)
+  expect(summary.relationshipDegrees).toBeNull()
   expect(summary.world.settings.map((s) => s.item.id)).toEqual([a.item.id, b.item.id])
   await repo.readSummary!(id)
   expect(fetcher.mock.calls[1][0]).toBe(`/api/v1/world-studios/${id}?view=summary`)
@@ -40,6 +41,19 @@ it('gives the large summary read the proxy deadline instead of the 20s default',
   await new HttpWorldStudioRepository(fetcher).readSummary!(id)
   expect(timeout).toHaveBeenCalledWith(85000)
   timeout.mockRestore()
+})
+
+it('returns card degrees from a summary read and the updated degrees from a summary save', async () => {
+  const degrees = { [a.item.id]: 4, [b.item.id]: 1 }
+  const fetcher = vi.fn()
+    .mockResolvedValueOnce(Response.json(draft(2, [], { relationshipCount: 82020, relationshipDegrees: degrees, relationshipEpisodes: {} })))
+    .mockResolvedValueOnce(Response.json(draft(3, [], { relationshipCount: 82020, relationshipDegrees: { [a.item.id]: 5 }, relationshipEpisodes: {} })))
+  const repo = new HttpWorldStudioRepository(fetcher)
+  const summary = await repo.readSummary!(id)
+  expect(summary.relationshipDegrees).toEqual(degrees)
+  const saved = await repo.saveStudioSummary!({ ...summary.world, description: '고침' })
+  expect(saved.relationshipDegrees).toEqual({ [a.item.id]: 5 })
+  expect(saved.version).toBe(3)
 })
 
 it('reads one card\'s relations and keeps the episode on the row', async () => {

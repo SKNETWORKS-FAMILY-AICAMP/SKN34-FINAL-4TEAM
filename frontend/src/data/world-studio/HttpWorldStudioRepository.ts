@@ -151,7 +151,10 @@ const draft = z.object({
   // 관계 id → 그 시점 관계가 시작된 회차(가장 최근 연결의 'N화부터', DEC-54 2단계). 이 필드가 없던 서버 응답은 빈 객체로 읽는다.
   relationshipEpisodes: z.record(uuid, z.number().int().min(1).max(2147483647)).default({}),
 })
-const summaryDraft = draft.extend({ relationshipCount: z.number().int().nonnegative().nullable() })
+const summaryDraft = draft.extend({
+  relationshipCount: z.number().int().nonnegative().nullable(),
+  relationshipDegrees: z.record(uuid, z.number().int().nonnegative()).nullable().optional(),
+})
 const relationBundle = z.object({
   relationships: z.array(relation),
   relationshipEpisodes: z.record(uuid, z.number().int().min(1).max(2147483647)).default({}),
@@ -422,7 +425,7 @@ export class HttpWorldStudioRepository implements WorldStudioRepository {
     const parsed = await this.request('/' + id + '?' + query, summaryDraft, 'GET', undefined, signal)
     const loaded = world(parsed, id)
     this.remember(loaded, episode)
-    return { world: loaded, relationshipCount: parsed.relationshipCount }
+    return { world: loaded, relationshipCount: parsed.relationshipCount, relationshipDegrees: parsed.relationshipDegrees ?? null }
   }
   async readCardRelations(id: string, cardId: string, episode?: number, signal?: AbortSignal) {
     this.checkSession()
@@ -516,7 +519,8 @@ export class HttpWorldStudioRepository implements WorldStudioRepository {
     }
   }
   async saveStudioSummary(value: StudioWorld, signal?: AbortSignal, episode?: number) {
-    return this.saveStudio(value, signal, episode, true)
+    const saved = await this.saveStudio(value, signal, episode, true)
+    return Object.assign(saved, { relationshipDegrees: (saved as { relationshipDegrees?: Record<string, number> | null }).relationshipDegrees ?? null })
   }
   async saveStudio(value: StudioWorld, signal?: AbortSignal, episode?: number, summary = false): Promise<StudioWorld> {
     this.checkSession()
@@ -595,10 +599,10 @@ export class HttpWorldStudioRepository implements WorldStudioRepository {
     }
     this.pending.set(value.id, { input, body })
     try {
-      const saved = world(
-        await this.request('/' + value.id + '/draft' + (summary ? '?view=summary' : ''), draft, 'PUT', body, signal),
-        value.id,
-      )
+      const path = '/' + value.id + '/draft' + (summary ? '?view=summary' : '')
+      const summaryParsed = summary ? await this.request(path, summaryDraft, 'PUT', body, signal) : null
+      const saved = world(summaryParsed ?? await this.request(path, draft, 'PUT', body, signal), value.id)
+      if (summary) Object.assign(saved, { relationshipDegrees: summaryParsed?.relationshipDegrees ?? null })
       if (saved.version !== value.version + 1) throw invalid()
       this.pending.delete(value.id)
       this.remember(saved,episode)

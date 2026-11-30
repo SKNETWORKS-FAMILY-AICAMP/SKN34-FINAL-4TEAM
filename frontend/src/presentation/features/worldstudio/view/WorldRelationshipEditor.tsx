@@ -206,7 +206,7 @@ export function WorldRelationshipEditor({ studio }: { studio: VM }) {
           <div className='relationship-canvas'>
             <RelationGraph
               vm={{ graph: shown, selected: map.selected, visible: map.visible }}
-              largeWorld={studio.largeWorld && studio.queryRelations ? { enabled: true, query: studio.queryRelations } : undefined}
+              largeWorld={studio.largeWorld && studio.queryRelations ? { enabled: true, query: studio.queryRelations, degrees: studio.relationDegrees } : undefined}
               find={find}
               filters={filters}
               addTypes={categoryChoices(categories ?? []).map((category) => ({ id: category.code, label: categoryIcon(category) }))}

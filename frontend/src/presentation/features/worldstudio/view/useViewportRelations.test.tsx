@@ -7,13 +7,23 @@ import { newSetting } from '../../../../domain/entities/studioWorld'
 import { nodesInView, useViewportRelations, VIEWPORT_FAILED, VIEWPORT_LOADING, VIEWPORT_TOO_MANY, VIEWPORT_TRUNCATED, viewportLinks, type GraphView, type PlacedNode, type ViewportQuery } from './useViewportRelations'
 
 /** 조회 순간(디바운스 뒤)의 좌표를 읽게 노드 목록은 ref로 넘긴다. */
-function mount(enabled: boolean, nodes: PlacedNode[], query: ViewportQuery) {
+function mount(enabled: boolean, nodes: PlacedNode[], query: ViewportQuery, everyNode = false) {
   return renderHook(() => {
     const ref = useRef(nodes)
     ref.current = nodes
-    return useViewportRelations(enabled, ref as RefObject<readonly PlacedNode[]>, query)
+    return useViewportRelations(enabled, ref as RefObject<readonly PlacedNode[]>, query, everyNode)
   })
 }
+
+it('상위 N장 모드는 화면 밖·좌표 없는 노드까지 전부 한 번에 묻는다', async () => {
+  vi.useFakeTimers()
+  const query = vi.fn().mockResolvedValue({ relationships: [], truncated: false })
+  const hook = mount(true, [at('in', 10, 10), at('out', 500, 500), { id: 'bare' }], query, true)
+  act(() => hook.result.current.schedule(view()))
+  await act(async () => { await vi.advanceTimersByTimeAsync(300) })
+  expect(query).toHaveBeenCalledTimes(1)
+  expect(query.mock.calls[0][0]).toEqual(['in', 'out', 'bare'])
+})
 
 afterEach(() => { cleanup(); vi.useRealTimers() })
 

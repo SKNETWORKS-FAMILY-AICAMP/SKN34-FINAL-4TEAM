@@ -361,7 +361,7 @@ class WorldStudioService(
         return allVersions.size==versionIds.size && allVersions.map { it.id }.toSet()==versionIds
     }
 
-    /** 소유한 저장 초안이다. 관계는 [episode]화 시점의 것이며 생략하면 최신 회차다. [allowIncomplete]는 소유자 REST GET만 true다. 미완료면 카드만 주고 관계는 비우며 Neo4j를 읽지 않는다. [summary]면 카드는 그대로 두고 관계 대신 개수만 준다(#1038). */
+    /** 소유한 저장 초안이다. 관계는 [episode]화 시점의 것이며 생략하면 최신 회차다. [allowIncomplete]는 소유자 REST GET만 true다. 미완료면 카드만 주고 관계는 비우며 Neo4j를 읽지 않는다. [summary]면 카드는 그대로 두고 관계 대신 개수와 카드별 끝점 수를 준다(#1038). */
     fun draft(worldId:UUID,subject:UUID,episode:Int?=null,allowIncomplete:Boolean=false,summary:Boolean=false):WorldDraftResponse =
         draft(worldId,subject,episode,review=false,allowIncomplete=allowIncomplete,summary=summary)
 
@@ -373,7 +373,7 @@ class WorldStudioService(
         }
         if(loaded.relationshipStatus=="incomplete") return loaded
         val stored=checked(worldId,subject,loaded,if(summary) graph.countAsOf(worldId,episode) else graph.read(worldId,episode),review)
-        return if(summary) loaded.copy(relationships=emptyList(),relationshipEpisodes=emptyMap(),relationshipCount=stored.activeCount)
+        return if(summary) loaded.copy(relationships=emptyList(),relationshipEpisodes=emptyMap(),relationshipCount=stored.activeCount,relationshipDegrees=stored.degrees)
             else loaded.copy(relationships=stored.relationships,relationshipEpisodes=stored.episodes)
     }
 

@@ -61,11 +61,11 @@ RETURN id, startNode(e).id AS source, endNode(e).id AS target, e.payload
 
 관계도만 나눈다(2026-11-30 사용자 결정). 카드 목록·보드·검색·편집은 카드를 전부 받는다. 쿼리 없는 기본 `GET /api/v1/world-studios/{id}`와 `PUT …/draft`는 그대로다. 인가·`episode` 해석은 소유자 GET과 같다.
 
-- `GET …/{id}?view=summary`(회차는 기존 `episode`)는 카드가 기본 GET과 같고 `relationships=[]`, `relationshipEpisodes={}`, `relationshipCount`는 그 시점 활성 관계 수다. `view`가 없거나 빈 값이면 기본 GET이다. 그 밖의 값은 422 `WORLD_INPUT_INVALID`. 관계 저장 미완료면 기존처럼 200 `relationshipStatus=incomplete`, `relationshipCount=null`이며 Neo4j를 읽지 않는다.
+- `GET …/{id}?view=summary`(회차는 기존 `episode`)는 카드가 기본 GET과 같고 `relationships=[]`, `relationshipEpisodes={}`, `relationshipCount`는 그 시점 활성 관계 수다. `relationshipDegrees`는 같은 조회의 카드별 끝점 등장 수(0인 카드는 없음. summary가 아니거나 미완료면 null)다. `view`가 없거나 빈 값이면 기본 GET이다. 그 밖의 값은 422 `WORLD_INPUT_INVALID`. 관계 저장 미완료면 기존처럼 200 `relationshipStatus=incomplete`, `relationshipCount=null`이며 Neo4j를 읽지 않는다.
 - `GET …/{id}/cards/{cardId}/relationships?episode=N`은 그 시점 활성 관계 중 이 카드가 끝점인 것과 `relationshipEpisodes`만 준다. 없거나 지운 카드·다른 세계관·UUID가 아니면 404 `WORLD_NOT_FOUND`. 미완료면 503 `RELATIONSHIP_WRITE_INCOMPLETE`.
-- `POST …/{id}/relationships/query` 본문 `{episode, cardIds}`(중복을 뺀 1~2000개. 0개·중복을 뺀 2000 초과·UUID 아님은 422)는 양 끝이 모두 `cardIds` 안인 그 시점 활성 관계를 최대 5000개 준다. 넘으면 id 순 앞 5000개와 `truncated=true`. 읽기 전용이고 저장하지 않는다. 미완료면 503.
+- `POST …/{id}/relationships/query` 본문 `{episode, cardIds}`(중복을 뺀 1~2000개. 0개·중복을 뺀 2000 초과·UUID 아님은 422)는 양 끝이 모두 `cardIds` 안인 그 시점 활성 관계를 최대 5000개 준다. 넘으면 `truncated=true`이고, 관계가 있는 카드마다 상대 카드의 그 시점 degree가 가장 큰 관계 하나(동점은 관계 id 순, 카드가 5000을 넘으면 카드 id 순 앞 5000장)를 먼저 남긴 뒤 남은 자리는 양 끝 degree 합이 큰 순(동점은 관계 id 순)으로 채운다. degree는 summary의 `relationshipDegrees`와 같은 그 회차 활성 관계의 끝점 등장 수다. 읽기 전용이고 저장하지 않는다. 미완료면 503.
 - `PUT …/draft?view=summary`는 저장·검사·요청 hash가 그대로이고(쿼리는 hash에 넣지 않는다) 응답만 summary 초안이다. `view` 검사는 GET과 같다.
-- 카드 하나·카드 집합은 Cypher가 회차 시점의 최신 연결을 고른 뒤 끝점으로 거른다. 5000개 절단은 그 목록의 앞 5001개만 받아 앞 5000개를 남긴다. Neo4j 트랜잭션 60초는 이 절의 구현이 바꾸지 않는다.
+- 카드 하나·카드 집합은 Cypher가 회차 시점의 최신 연결을 고른 뒤 끝점으로 거른다. 카드 집합은 그 관계를 개수로 자르기 전에 모두 읽고(payload는 고른 뒤에만 읽는다) 위에서 5000개를 고른다. Neo4j 트랜잭션 60초는 이 절의 구현이 바꾸지 않는다.
 
 한계: 관계 조회는 읽기만 하지만 POST다. 운영자 열람은 GET·HEAD일 때만 소유자 확인을 통과하므로(`operatorReading`) 이 POST는 운영자에게 열리지 않고 소유자만 한다. 본문이 깨졌거나 필드 타입이 달라 변환되지 않으면 422 `WORLD_INPUT_INVALID`가 아니라 400이다.
 

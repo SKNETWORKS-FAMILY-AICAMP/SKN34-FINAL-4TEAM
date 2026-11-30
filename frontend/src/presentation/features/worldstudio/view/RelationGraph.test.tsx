@@ -21,7 +21,7 @@ type Rows = ReturnType<typeof newSetting>[]
 const actions = (over: Record<string, unknown> = {}) => ({ busy: false, selectedRelations: [] as string[], targetSource: null as string | null, deleteLock: '', onPick: vi.fn(), onSelect: vi.fn(), onConnect: vi.fn(), onRelation: vi.fn(), onDeleteCard: vi.fn(), onDeleteRelation: vi.fn(), onAdd: vi.fn(), onMark: vi.fn(), onCenter: vi.fn(), ...over })
 const filters = (over: Record<string, unknown> = {}) => ({ typed: '', onTyped: vi.fn(), choices: [], types: [], hidden: new Set<never>(), onToggleType: vi.fn(), kinds: [], hiddenKinds: new Set<string>(), onToggleKind: vi.fn(), onReset: vi.fn(), center: null, onDepth: vi.fn(), onClearCenter: vi.fn(), ...over })
 const noSettings: never[] = []
-function Graph({ rows = noSettings, project = buildSettingRelationshipMap, editing, find, filter, largeWorld }: { rows?: Rows | never[]; project?: Parameters<typeof useWorldMapViewModel>[1]; editing: ReturnType<typeof actions>; find?: { id: string; seq: number } | null; filter?: ReturnType<typeof filters>; largeWorld?: { enabled: boolean; query: ViewportQuery } }) {
+function Graph({ rows = noSettings, project = buildSettingRelationshipMap, editing, find, filter, largeWorld }: { rows?: Rows | never[]; project?: Parameters<typeof useWorldMapViewModel>[1]; editing: ReturnType<typeof actions>; find?: { id: string; seq: number } | null; filter?: ReturnType<typeof filters>; largeWorld?: { enabled: boolean; query: ViewportQuery; degrees?: ReadonlyMap<string, number> } }) {
  const vm = useWorldMapViewModel(rows as Rows, project)
  return <RelationGraph vm={vm} editing={editing} find={find} filters={filter ?? filters()} largeWorld={largeWorld} />
 }
@@ -1008,6 +1008,50 @@ it('대규모 세계관은 조회한 선에 편집본 관계를 id로 합친다(
  await act(async () => { await vi.advanceTimersByTimeAsync(300) })
  expect(linkOf('가람', '나래').relations.map((r) => r.label)).toEqual(['친구'])
  expect(linkOf('가람', '다온').relations.map((r) => r.label)).toEqual(['부모 → 자녀'])
+})
+
+it('작은 세계관에는 표시할 카드 선택이 없고 카드는 그대로다', () => {
+  const { rows } = triangle()
+  render(<Graph rows={rows} editing={actions()} />)
+  fireEvent.click(screen.getByRole('button', { name: '그래프 설정' }))
+  expect(screen.queryByRole('combobox', { name: '표시할 카드' })).toBeNull()
+  expect(nodeNames()).toEqual(['가람', '나래', '다온'])
+})
+
+it('대규모 관계도는 관계 많은 순 상위 N장만 그리고 표시할 카드는 기본 1000이다', () => {
+  const rows = Array.from({ length: 101 }, (_, i) => { const s = newSetting('people'); s.item.title = 'p' + i; return s })
+  const degrees = new Map(rows.map((row, i) => [row.item.id, 101 - i]))
+  const query = vi.fn().mockResolvedValue({ relationships: [], truncated: false })
+  render(<Graph rows={rows} editing={actions()} largeWorld={{ enabled: true, query, degrees }} />)
+  fireEvent.click(screen.getByRole('button', { name: '그래프 설정' }))
+  const limit = screen.getByRole('combobox', { name: '표시할 카드' }) as HTMLSelectElement
+  expect(limit.value).toBe('1000')
+  expect(screen.getByText('관계 많은 순 상위 1000장만 보여요 · 설정집에는 전체가 있어요')).toBeTruthy()
+  expect(nodeNames()).toHaveLength(101)
+  fireEvent.change(limit, { target: { value: '100' } })
+  expect(screen.getByText('관계 많은 순 상위 100장만 보여요 · 설정집에는 전체가 있어요')).toBeTruthy()
+  expect(nodeNames()).toHaveLength(100)
+  expect(nodeNames()).not.toContain('p100')
+  expect(nodeNames()).toContain('p0')
+})
+
+it('대규모 관계도는 외톨이를 기본으로 숨기고 켜면 남은 자리에 넣으며 전체는 모든 노드를 보인다', () => {
+  const a = newSetting('people'), b = newSetting('people'), loner = newSetting('people')
+  a.item.title = '가람'; b.item.title = '나래'; loner.item.title = '홀로'
+  const degrees = new Map([[a.item.id, 4], [b.item.id, 2]])
+  const query = vi.fn().mockResolvedValue({ relationships: [], truncated: false })
+  render(<Graph rows={[a, b, loner]} editing={actions()} largeWorld={{ enabled: true, query, degrees }} />)
+  expect(nodeNames()).toEqual(['가람', '나래'])
+  fireEvent.click(screen.getByRole('button', { name: '그래프 설정' }))
+  fireEvent.change(screen.getByRole('combobox', { name: '표시할 카드' }), { target: { value: 'all' } })
+  expect(nodeNames()).toEqual(['가람', '나래', '홀로'])
+  expect(screen.queryByText(/상위 \d+장만 보여요/)).toBeNull()
+  fireEvent.change(screen.getByRole('combobox', { name: '표시할 카드' }), { target: { value: '1000' } })
+  expect(nodeNames()).toEqual(['가람', '나래'])
+  const orphans = screen.getByRole('checkbox', { name: '외톨이 표시' }) as HTMLInputElement
+  expect(orphans.checked).toBe(false)
+  fireEvent.click(orphans)
+  expect(nodeNames()).toEqual(['가람', '나래', '홀로'])
 })
 
 it('대규모 세계관은 선 메뉴의 관계 편집·삭제를 잠그고 이 설정 중심으로 보기를 숨긴다', async () => {

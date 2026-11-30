@@ -16,6 +16,7 @@ import { GraphSettingsPanel, type Filters } from './GraphSettingsPanel'
 import { arrowLength, arrowPos, hitAt, hitRadius, labelHit, labelPlan, linkColor, linkWidth, paintLabels, paintLinkLabels, paintNode, type PaintState } from './graphPaint'
 import { centerOf, isMenuKey } from './menuKey'
 import { RelationContextMenu, type MenuEntry } from './RelationContextMenu'
+import { DEFAULT_CARD_LIMIT, topRelationCards, type CardLimit } from '../viewmodel/topRelationCards'
 import { HUGE_NODE_COUNT, useViewportRelations, viewportLinks, type ViewportQuery } from './useViewportRelations'
 
 /**
@@ -61,7 +62,7 @@ function mergeRelationLinks<T extends { id?: string }>(remote: readonly T[], loc
   for (const link of local) if (link.id && !seen.has(link.id)) merged.push(link)
   return merged
 }
-type Props = { vm: Pick<ReturnType<typeof useWorldMapViewModel>, 'graph' | 'selected' | 'visible'>; editing: Actions; find?: { id: string; seq: number } | null; filters: Filters; addTypes?: readonly { id: CardType; label: string }[]; addNotice?: ReactNode; largeWorld?: { enabled: boolean; query: ViewportQuery } }
+type Props = { vm: Pick<ReturnType<typeof useWorldMapViewModel>, 'graph' | 'selected' | 'visible'>; editing: Actions; find?: { id: string; seq: number } | null; filters: Filters; addTypes?: readonly { id: CardType; label: string }[]; addNotice?: ReactNode; largeWorld?: { enabled: boolean; query: ViewportQuery; degrees?: ReadonlyMap<string, number> } }
 
 /**
  * 관계도 그래프(react-force-graph-2d 캔버스, 옵시디언 그래프 뷰처럼): 모든 배율에서 점과 이름뿐이다. 점은 이어진 관계 수(+접힌 위성 수)의 제곱근에 비례하는 채운 원(유형 색, 화면 반지름은 3px~24px로 묶여 멀리서 사라지지도 확대해서 거대해지지도 않는다), 선은 화면 기준 1px의 가는 회색 직선(같은 두 설정 사이의 관계는 선 하나, 굵기는 늘지 않는다), 배경은 평평하다. 노드는 선 위에 그려진다.
@@ -81,11 +82,14 @@ export default function RelationGraph({ vm, editing, find, filters, addTypes = c
   const ms = (duration: number) => (reduced ? 0 : duration)
   const panelId = useId()
   const [settings, setSettings] = useState<GraphSettings>(DEFAULT_SETTINGS)
+  const [cardLimit, setCardLimit] = useState<CardLimit>(DEFAULT_CARD_LIMIT)
+  const ranking = !!largeWorld?.enabled && (largeWorld.degrees?.size ?? 0) > 0 && cardLimit !== 'all'
   const change = <K extends keyof GraphSettings>(key: K, value: GraphSettings[K]) => setSettings((old) => ({ ...old, [key]: value }))
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set()) // 펼친 허브
   /** 위성 노드 접기를 껐다 켜면 모두 처음처럼 접힌다. */
   const changeSetting = <K extends keyof GraphSettings>(key: K, value: GraphSettings[K]) => {
-    if (largeWorld?.enabled && (key === 'fold' || key === 'orphans')) return // 끄면 다음 조회가 줄어든 노드만 묻는다
+    if (largeWorld?.enabled && key === 'fold') return // 접으면 다음 조회가 화면에 남은 노드만 묻는다
+    if (largeWorld?.enabled && key === 'orphans' && !ranking) return
     change(key, value)
     if (key === 'fold') setExpanded(new Set())
   }
@@ -116,18 +120,22 @@ export default function RelationGraph({ vm, editing, find, filters, addTypes = c
   // 그래프 데이터: 설정이 바뀌어 다시 만들어도 같은 설정은 같은 객체(좌표를 잇는다). 올리기·고정 같은 화면 상태가 바뀔 때는 같은 객체여야 한다(바뀌면 시뮬레이션이 처음부터 다시 돈다).
   // 대규모 모드의 선은 초안에 없다. 뷰포트 조회가 준 관계만 잇고, 좌표는 같은 노드 객체를 고친다.
   const store = useRef(new Map<string, GNode>()), spawn = useRef(new Map<string, Point>()), placed = useRef<readonly GNode[]>([])
-  const viewport = useViewportRelations(!!largeWorld?.enabled, placed, largeWorld?.query ?? noQuery)
+  const viewport = useViewportRelations(!!largeWorld?.enabled, placed, largeWorld?.query ?? noQuery, ranking)
   const remoteLinks = useMemo(() => {
     if (!largeWorld?.enabled) return null
     const titles = new Map(vm.graph.nodes.map((n) => [n.id, n.name]))
     return viewportLinks(viewport.relationships, (id) => (id ? titles.get(id) : undefined)).filter((l) => !filters.hiddenKinds.has(relationKind(l)))
   }, [largeWorld?.enabled, viewport.relationships, vm.graph.nodes, filters.hiddenKinds])
+  const sourceNodes = useMemo(
+    () => (ranking && largeWorld?.degrees ? topRelationCards(vm.graph.nodes, largeWorld.degrees, cardLimit, settings.orphans === true) : vm.graph.nodes),
+    [ranking, largeWorld?.degrees, vm.graph.nodes, cardLimit, settings.orphans],
+  )
   const model = useMemo(() => {
     const links = remoteLinks ? mergeRelationLinks(remoteLinks, vm.graph.links).filter((l) => !filters.hiddenKinds.has(relationKind(l))) : vm.graph.links
-    const built = buildGraph(vm.graph.nodes, links, store.current, spawn.current)
+    const built = buildGraph(sourceNodes, links, store.current, spawn.current)
     store.current = new Map(built.nodes.map((n) => [n.id, n]))
     return built
-  }, [vm.graph, remoteLinks, filters.hiddenKinds])
+  }, [sourceNodes, vm.graph.links, remoteLinks, filters.hiddenKinds])
   // 큰 세계관(노드 60개 초과)에서만 외톨이를 기본으로 숨기고 위성을 접는다. 관계가 하나도 없는 세계는 외톨이가 늘 보인다(빈 화면이 되지 않게).
   // 대규모 모드는 둘 다 고정(외톨이 표시, 접기 끔): 접히면 다음 뷰포트 조회가 화면에 남은 노드만 묻는다.
   const largeMode = !!largeWorld?.enabled
@@ -391,7 +399,7 @@ export default function RelationGraph({ vm, editing, find, filters, addTypes = c
           {filters.center.name} 중심 · 깊이 {filters.center.depth} · <button type="button" className="btn sm" onClick={filters.onClearCenter}>전체 보기</button>
         </div>
       )}
-      {panel && <GraphSettingsPanel id={panelId} settings={largeMode ? { ...settings, orphans: true, fold: false } : settings} onChange={changeSetting} filters={filters} showOrphans={showOrphans} noLinks={noLinks} foldable={!largeMode && large} onFit={() => fit(ms(400))} onRelayout={relayout} onExpandAll={unfoldAll} onClose={closePanel} />}
+      {panel && <GraphSettingsPanel id={panelId} settings={largeMode ? { ...settings, orphans: ranking ? settings.orphans === true : true, fold: false } : settings} onChange={changeSetting} filters={filters} showOrphans={ranking ? settings.orphans === true : showOrphans} noLinks={ranking ? false : noLinks} foldable={!largeMode && large} cardLimit={largeMode ? { value: cardLimit, onChange: setCardLimit } : undefined} onFit={() => fit(ms(400))} onRelayout={relayout} onExpandAll={unfoldAll} onClose={closePanel} />}
       {adding && <AddCardPanel busy={editing.busy} types={addTypes} notice={addNotice} onAdd={(type) => addAt(type)} onClose={closeAdd} />}
       <div
         ref={surface} className="relationship-surface" role="img" aria-label={'관계도: 설정 ' + nodes.length + '개 · 관계 ' + relationCount + '개' + (foldedTotal ? ' · 접힌 위성 ' + foldedTotal + '개' : '')}

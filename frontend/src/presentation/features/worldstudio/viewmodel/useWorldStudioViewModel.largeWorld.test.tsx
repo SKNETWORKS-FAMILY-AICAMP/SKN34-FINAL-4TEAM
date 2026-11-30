@@ -17,18 +17,19 @@ const person = (title: string) => {
   return row
 }
 
-function open(count: number | null, options: { summary?: boolean } = {}) {
+function open(count: number | null, options: { summary?: boolean; degrees?: boolean } = {}) {
   const ga = person('가람'), na = person('나래')
   const relations = putRelation([ga, na], { subjectId: ga.item.id, targetId: na.item.id, predicate: 'friend_of', polarity: 'asserted' }).filter((s) => s.item.kind === 'relation')
   const cards = [ga, na]
   const full: StudioWorld = { id: 'qa', name: '세계', description: '', version: 2, settings: [...cards, ...relations], analysis: null, linkedWorkId: 'work-1' }
   const summary: StudioWorld = { ...full, settings: [...cards] }
   const read = vi.fn(async () => structuredClone(full))
-  const readSummary = vi.fn(async () => ({ world: structuredClone(summary), relationshipCount: count }))
+  const relationshipDegrees = options.degrees ? { [cards[0].item.id]: 5, [cards[1].item.id]: 1 } : null
+  const readSummary = vi.fn(async () => ({ world: structuredClone(summary), relationshipCount: count, relationshipDegrees }))
   const readCardRelations = vi.fn(async (_id: string, _cardId: string) => structuredClone(relations))
   const queryRelations = vi.fn(async () => ({ relationships: structuredClone(relations) as StudioSetting[], truncated: false }))
   const saveStudio = vi.fn(async (world: StudioWorld) => ({ ...world, version: world.version + 1 }))
-  const saveStudioSummary = vi.fn(async (world: StudioWorld) => ({ ...world, settings: world.settings.filter((s) => s.item.kind !== 'relation'), version: world.version + 1 }))
+  const saveStudioSummary = vi.fn(async (world: StudioWorld) => ({ ...world, settings: world.settings.filter((s) => s.item.kind !== 'relation'), version: world.version + 1, relationshipDegrees: options.degrees ? { [cards[0].item.id]: 9 } : null }))
   const repository: WorldStudioRepository = {
     listStudio: async () => [summary], read, create: vi.fn(), saveStudio, setPublication: vi.fn(),
     relationEpisodes: true,
@@ -75,6 +76,21 @@ it('leaves a repository without summary reads on the existing read path', async 
   expect(readSummary).not.toHaveBeenCalled()
   expect(read).toHaveBeenCalledTimes(1)
   expect(result.current.editing?.settings.some((s) => s.item.kind === 'relation')).toBe(true)
+})
+
+it('fills relation degrees only for a large world and replaces them after a summary save', async () => {
+  const small = open(3000, { degrees: true })
+  await waitFor(() => expect(small.result.current.editing?.id).toBe('qa'))
+  expect(small.result.current.relationDegrees.size).toBe(0)
+  small.unmount()
+  const { result, cards } = open(3001, { degrees: true })
+  await waitFor(() => expect(result.current.largeWorld).toBe(true))
+  expect(result.current.relationDegrees.get(cards[0].item.id)).toBe(5)
+  expect(result.current.relationDegrees.get(cards[1].item.id)).toBe(1)
+  act(() => result.current.patch({ description: '고친 설명' }))
+  await act(async () => { await result.current.save() })
+  expect(result.current.relationDegrees.get(cards[0].item.id)).toBe(9)
+  expect(result.current.relationDegrees.has(cards[1].item.id)).toBe(false)
 })
 
 it('caches queryRelations by episode and sorted card ids', async () => {

@@ -12,7 +12,9 @@ data class WorldDraftResponse(
     /** 관계 id → 그 시점 관계가 시작된 회차(가장 최근 연결의 'N화부터', DEC-54 2단계). [relationships]와 같은 시점이다. */
     val relationshipEpisodes: Map<UUID, Int> = emptyMap(),
     /** summary 초안만 그 시점 활성 관계 수다. 기본 응답과 미완료는 null(#1038). */
-    val relationshipCount: Int? = null
+    val relationshipCount: Int? = null,
+    /** summary 초안만 그 시점 활성 관계의 카드별 끝점 등장 수다. 0인 카드는 없고, 기본 응답과 미완료는 null(#1038). */
+    val relationshipDegrees: Map<UUID, Int>? = null
 )
 
 /** 카드 하나의 그 시점 관계(#1038). */
