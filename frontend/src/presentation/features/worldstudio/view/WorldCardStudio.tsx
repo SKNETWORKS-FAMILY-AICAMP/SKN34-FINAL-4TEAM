@@ -194,7 +194,7 @@ export function WorldCardStudio({ vm, mcp, revisions, openVersions, chatOpen, on
         </div>
         <div className="writing-bar writing-bar-end"><WorldSaveBar vm={vm} /><ScreenTour screen="card" steps={tour} tabs={cardTours} tab={pane} className="btn sm" /><ThemeButton className="btn sm" /></div>
       </header>
-      {vm.writeLock && <p role="status" className="ep-notice">{WORLD_INCOMPLETE_NOTICE}</p>}
+      {vm.writeLock && <p role="status" className="ep-notice">{WORLD_INCOMPLETE_NOTICE} <button type="button" className="btn sm" disabled={vm.busy} onClick={vm.resetIncomplete}>미완료 정리</button></p>}
       {vm.error && <p role="alert" className="ep-alert">{vm.error}</p>}
       {vm.message && <p role="status" className="writing-message">{vm.message}</p>}
       <McpChangeBanner {...mcp} />

@@ -18,7 +18,7 @@ class WorldStudioExceptionHandlerTest {
 
     @Test fun `every failure reason keeps its HTTP status and public body`() {
         val expected=mapOf(
-            Reason.MIGRATION to 409,Reason.REJECTED to 409,Reason.MISMATCH to 409,Reason.HISTORY to 409,Reason.LINKED to 409,
+            Reason.MIGRATION to 409,Reason.REJECTED to 409,Reason.MISMATCH to 409,Reason.HISTORY to 409,Reason.LINKED to 409,Reason.APPLIED to 409,
             Reason.INCOMPLETE to 503,Reason.UNAVAILABLE to 503
         )
         assertEquals(expected.keys,Reason.values().toSet())

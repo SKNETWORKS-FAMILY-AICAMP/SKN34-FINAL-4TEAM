@@ -203,6 +203,27 @@ class Neo4jRelationshipRepositoryTest {
         assertEquals(5L,saved.version);assertEquals(listOf(applied),saved.relationships)
         assertTrue(log.writes().isEmpty());assertTrue(log.none { "RETURN count" in it.first })
     }
+    @Test fun `bump raises only the version and leaves every connection`() {
+        val kept=relation()
+        val log=scripted(listOf(stored(listOf(edge(kept,1)),version=4,key="old",hash="old-hash"),
+            stored(listOf(edge(kept,1)),version=5,key="reset:key",hash="reset-hash")))
+        val saved=repository.bump(world,4,"reset:key","reset-hash")
+        assertEquals(5L,saved.version);assertEquals("reset:key",saved.key);assertEquals("reset-hash",saved.hash)
+        assertEquals(listOf(kept),saved.relationships)
+        assertTrue(log.none { "DELETE e" in it.first || "CREATE (a)-[e:RELATED" in it.first })
+        assertEquals(5L,log.writes().single().second["version"])
+    }
+    @Test fun `bump of an already raised cleanup version writes nothing`() {
+        val kept=relation()
+        val log=scripted(listOf(stored(listOf(edge(kept,1)),version=5,key="reset:key",hash="reset-hash")))
+        val saved=repository.bump(world,4,"reset:key","reset-hash")
+        assertEquals(listOf(kept),saved.relationships);assertTrue(log.writes().isEmpty())
+    }
+    @Test fun `bump of a stale expected version is a mismatch before the version changes`() {
+        val log=scripted(listOf(stored(listOf(edge(relation(),1)),version=6)))
+        assertEquals("RELATIONSHIP_VERSION_MISMATCH",assertThrows(WorldStudioFailure::class.java) { repository.bump(world,4,"reset:key","reset-hash") }.code)
+        assertTrue(log.writes().isEmpty())
+    }
     @Test fun `a stale expected version is a mismatch before anything is written`() {
         val log=scripted(listOf(stored(listOf(edge(relation(),1)),version=6)))
         assertEquals("RELATIONSHIP_VERSION_MISMATCH",assertThrows(WorldStudioFailure::class.java) { repository.replace(world,4,"k","h",emptyList()) }.code)

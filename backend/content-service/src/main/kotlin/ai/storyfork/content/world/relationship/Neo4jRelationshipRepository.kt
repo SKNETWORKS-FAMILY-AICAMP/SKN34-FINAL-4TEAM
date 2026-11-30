@@ -111,6 +111,25 @@ class Neo4jRelationshipRepository(private val driver:Driver,private val mapper:J
         },timeout) }
     }
 
+    /**
+     * 연결은 그대로 두고 세계관 노드의 버전만 [expected]+1로 올린다(미완료 정리의 CAS 울타리).
+     * [expected]가 아니면 mismatch다. 이미 그 다음 버전이고 key/hash가 같으면 다시 쓰지 않는다.
+     */
+    fun bump(worldId:UUID,expected:Long,key:String,hash:String):RelationshipStateResult=access {
+        ensureSchema()
+        driver.session(SessionConfig.forDatabase(database)).use { session -> session.executeWrite({ tx ->
+            val params=mapOf("world" to worldId.toString())
+            tx.run("MATCH (w:StudioRelationshipWorld {id: \$world}) SET w.mutex=coalesce(w.mutex,0)+1",params).consume()
+            val current=load(tx,worldId)
+            val next=Math.incrementExact(expected)
+            if(current.version==next && current.key==key && current.hash==hash) return@executeWrite view(worldId,current,null)
+            if(current.version!=expected) throw WorldStudioFailure.mismatch()
+            tx.run("MATCH (w:StudioRelationshipWorld {id: \$world}) SET w.version=\$version, w.requestKey=\$key, w.requestHash=\$hash",
+                params+mapOf("version" to next,"key" to key,"hash" to hash)).consume()
+            view(worldId,load(tx,worldId),null)
+        },timeout) }
+    }
+
     /** 세계관 노드의 토큰과 이 세계관의 모든 연결이다. 시점 선택은 [view]가 한다. */
     private class Stored(val version:Long,val key:String,val hash:String,val edges:List<RelationEdge>)
 
