@@ -122,16 +122,27 @@ prod만으로는 앱이 쓰는 내부 저장소(Neo4j·RabbitMQ·Elasticsearch·
 docker compose -f docker-compose.yaml -f docker-compose.prod.yaml -f docker-compose.demo.yaml --env-file .env up -d --wait
 ```
 
-서버 `.env`에는 위 prod 표의 값에 더해 다음이 필요합니다. 하나라도 비면 앱은 뜨지만 해당 기능만 실패합니다.
+서버에는 compose 파일 다섯 개(`docker-compose.yaml`·`.prod`·`.demo`·`.local`·`.langfuse.yaml`)를 한 폴더(`~/storyfork`)에 함께 둡니다. demo가 local을 `extends`로, prod가 langfuse를 `include`로 읽기 때문입니다.
 
-| 변수 | 비어 있을 때 (실제 시연 서버에서 확인) |
+서버 `.env`에는 위 prod 표의 값에 더해 다음이 **필수**입니다. demo가 local 파일의 서비스를 가져오므로 Compose가 그 파일의 필수 변수를 모두 검사하고, 하나라도 비면 `up`이 시작 전에 오류로 멈춥니다(합성 값으로 `config`를 돌려 확인).
+
+| 변수 | 설명 |
+|---|---|
+| `MANUSCRIPT_INDEX_URL` | prod가 요구하는 값이며 demo가 `http://elasticsearch:9200`으로 덮어씁니다. 아무 값이나 있으면 됩니다 |
+| `NEO4J_PASSWORD`·`CORE_RABBITMQ_PASSWORD` | 새로 켜는 Neo4j·RabbitMQ 자격 |
+| `AWS_ACCESS_KEY_ID`·`AWS_SECRET_ACCESS_KEY` | MinIO 루트 자격(AWS 계정 키가 아니라 서버에서 만든 임의 값) |
+| `OPENAI_API_KEY` | 비면 `up`이 멈춥니다. 크레딧 잔액이 0이면 OpenAI가 429(`insufficient_quota`)로 거절하고 채팅에 "AI 제공사 요청 한도를 넘었습니다"가 나옵니다 |
+
+다음 두 값은 비어도 앱은 뜨지만 집필 AI 채팅만 실패합니다(실제 시연 서버에서 확인).
+
+| 변수 | 비어 있을 때 |
 |---|---|
 | `AI_CHECKPOINT_DATABASE_URL` | 집필 AI 대화 요청이 모두 503(`GET /internal/v1/conversations`), 채팅창에 "집필 AI를 사용할 수 없어요". 전용 DB `storyfork_ai`를 가리키며 없으면 AI가 시작할 때 만듭니다 |
 | `OPENAI_MODEL` | 채팅에 "집필 AI 모델 설정이 필요합니다". develop 서버 기본값은 `gpt-5.6-luna` |
-| `OPENAI_API_KEY` | 키의 크레딧 잔액이 0이면 OpenAI가 429(`insufficient_quota`)로 거절하고 채팅에 "AI 제공사 요청 한도를 넘었습니다" |
 
 - **core-api·content-service를 다시 만든 뒤에는 `web`도 `restart`합니다.** web의 nginx가 시작할 때 upstream 주소를 해석해 두므로 옛 주소를 유지하면 `/api`가 502입니다(이번에 겪은 문제).
-- 이미지는 `:main`이 게시되지 않은 동안 `:develop` 태그를 임시로 썼습니다. main 게시 전까지 서버의 prod 파일을 sed로 바꿨고 저장소에는 반영하지 않았습니다.
+- 이미지는 `:main`이 게시되지 않은 동안 `:develop` 태그를 임시로 썼습니다. 서버의 prod 파일만 `sed -i 's/:main$/:develop/' docker-compose.prod.yaml`로 바꿨고 저장소에는 반영하지 않았습니다(저장소 파일을 그대로 쓰면 아래 `pull`이 `:main`을 찾다가 실패합니다).
+- demo 파일의 모든 서비스에는 `restart: unless-stopped`가 있어 서버 재부팅 뒤 스스로 올라옵니다. 그래도 `web`이 옛 주소를 잡을 수 있으니 재부팅 뒤에는 `restart web`을 한 번 합니다.
 - 프런트엔드는 S3 + CloudFront이고 `/api/*`만 EC2(80 → 호스트 nginx → web 컨테이너 `127.0.0.1:WEB_PORT`)로 보냅니다. 딥링크 새로고침은 CloudFront Function이 `index.html`로 연결합니다. CloudFront Free 요금제는 오리진 응답 시간 제한이 콘솔에서 최대 120초로 보여, 120초를 넘는 AI 요청은 504가 날 수 있습니다(미확인: 실제 AI 생성 시간은 아직 측정하지 못했습니다).
 - 인증 메일을 개인 Gmail 주소로 SES에서 보내면 스팸함으로 분류됩니다(도메인 인증 전).
 
