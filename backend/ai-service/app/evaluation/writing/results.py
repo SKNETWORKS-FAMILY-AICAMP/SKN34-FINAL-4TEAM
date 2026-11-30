@@ -82,14 +82,17 @@ def _metrics(rows: pd.DataFrame) -> list[dict]:
         out.append({'mode': mode, 'metric': name, 'mean': float(values.mean()) if len(values) else None, 'scored': len(values),
                     'planned': int((status != 'not_applicable').sum()), 'productFailures': int((status == 'product_failure').sum()),
                     'unscored': int((status == 'unscored').sum()), 'notApplicable': int((status == 'not_applicable').sum())})
-    caps = rows[rows['metric'].isin(COUNTS)].pivot_table(index=['case', 'rep'], columns='metric', values='status', aggfunc='first')
-    if len(caps):
-        complete = caps.reindex(columns=list(COUNTS)).eq('scored').all(axis=1)   # 세 개수가 모두 채점된 사례만 합한다
-        done = rows[rows['metric'].isin(COUNTS)].set_index(['case', 'rep']).loc[complete[complete].index]
+    counted = rows[rows['metric'].isin(COUNTS)]
+    caps = counted.pivot_table(index=['case', 'rep'], columns='metric', values='status', aggfunc='first').reindex(columns=list(COUNTS))
+    skipped = caps.eq('not_applicable').all(axis=1)   # 세 개수가 모두 비적용인 사례는 계획에서 뺀다
+    caps = caps[~skipped]
+    if len(caps) or skipped.any():
+        complete = caps.eq('scored').all(axis=1)   # 세 개수가 모두 채점된 사례만 합한다
+        done = counted.set_index(['case', 'rep']).loc[complete[complete].index]
         tp, fp, fn = (done.loc[done['metric'] == m, 'value'].sum() for m in COUNTS)
         denominator = 2 * tp + fp + fn
         out.append({'mode': 'G', 'metric': 'f1', 'mean': float(2 * tp / denominator) if denominator else None, 'scored': int(complete.sum()),
-                    'planned': len(caps), 'productFailures': 0, 'unscored': int((~complete).sum()), 'notApplicable': 0})
+                    'planned': len(caps), 'productFailures': 0, 'unscored': int((~complete).sum()), 'notApplicable': int(skipped.sum())})
     return out
 
 

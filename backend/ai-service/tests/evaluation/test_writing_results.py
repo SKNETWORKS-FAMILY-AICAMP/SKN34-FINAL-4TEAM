@@ -156,3 +156,11 @@ def test_f1_uses_only_cases_whose_three_counts_were_all_scored():
 def test_counts_must_be_whole_numbers():
     with pytest.raises(pandera.errors.SchemaErrors):
         frame([row('G', 'guard', 'g1', 'caps_tp', 0.5)])
+
+
+def test_f1_leaves_cases_whose_counts_are_all_not_applicable_out_of_the_plan():
+    summary = summarize(frame([row('G', 'guard', 'g1', m, 1 if m == 'caps_tp' else 0) for m in results.COUNTS]
+                              + [row('G', 'guard', 'g2', m, None, 'not_applicable') for m in results.COUNTS]))
+
+    f1 = metric(summary, 'guard', 'G', 'f1')
+    assert (f1['planned'], f1['unscored'], f1['notApplicable']) == (1, 0, 1)
