@@ -12,7 +12,9 @@ type VM = ReturnType<typeof useWorldStudioViewModel>
  */
 export function WorldSaveBar({ vm }: { vm: VM }) {
   const reason = useId()
+  const lockReason = useId()
   const first = vm.writingIssues[0]
+  const lock = vm.writeLock
   const text = vm.saveState === 'saving' ? '저장 중…'
     : vm.saveState === 'failed' ? '저장 실패 · 입력은 유지돼요'
     : vm.dirty ? '저장하지 않은 변경 있음'
@@ -28,7 +30,8 @@ export function WorldSaveBar({ vm }: { vm: VM }) {
         </span>
       )}
       {vm.episodeSaveNote && <span className="small muted">{vm.episodeSaveNote}</span>}
-      {(vm.dirty || vm.canSave || first) && <button type="button" className="btn pri sm" disabled={!vm.canSave} aria-describedby={first ? reason : undefined} onClick={vm.save}>세계관 저장</button>}
+      {(vm.dirty || vm.canSave || first || lock) && <button type="button" className="btn pri sm" disabled={!vm.canSave} aria-describedby={lock ? lockReason : first ? reason : undefined} onClick={vm.save}>세계관 저장</button>}
+      {lock && <span id={lockReason} className="small muted">{lock}</span>}
     </div>
   )
 }

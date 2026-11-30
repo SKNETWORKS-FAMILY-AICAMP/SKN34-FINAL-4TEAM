@@ -788,6 +788,28 @@ class WorldStudioServiceTest {
         `when`(graph.read(world)).thenReturn(RelationshipStateResult(world,4,"other","other",emptyList()))
         assertEquals("RELATIONSHIP_VERSION_MISMATCH",assertThrows(WorldStudioFailure::class.java) { service.draft(world,actor) }.code)
     }
+    @Test fun `incomplete owner read returns stored cards with empty relations and skips the graph`() {
+        owned();state.completed=false;state.graphVersion=-1;draft.description="개요"
+        val card=cardDraft(UUID.randomUUID())
+        `when`(cardDrafts.findAllByWorldId(world)).thenReturn(listOf(card))
+        val opened=service.draft(world,actor,2,allowIncomplete=true)
+        assertEquals(listOf(card.cardId),opened.cards.map { it.id })
+        assertEquals("카드",opened.cards.single().title)
+        assertTrue(opened.relationships.isEmpty());assertTrue(opened.relationshipEpisodes.isEmpty())
+        assertEquals("incomplete",opened.relationshipStatus);assertEquals(-1L,opened.relationshipVersion)
+        assertEquals("편집본",opened.name);assertEquals("개요",opened.description);assertEquals(2L,opened.draftRevision)
+        verifyNoInteractions(graph)
+        assertEquals(WorldStudioFailure.Reason.INCOMPLETE,assertThrows(WorldStudioFailure::class.java) { service.draft(world,actor) }.reason)
+        assertEquals(WorldStudioFailure.Reason.INCOMPLETE,assertThrows(WorldStudioFailure::class.java) { service.draftForReview(world,actor) }.reason)
+        verifyNoInteractions(graph)
+        clearInvocations(graph);owned();state.completed=true;state.graphVersion=3
+        val current=service.draft(world,actor,allowIncomplete=true)
+        assertEquals("current",current.relationshipStatus);assertEquals(listOf(card.cardId),current.cards.map { it.id })
+        verify(graph).read(world,null)
+        clearInvocations(graph);owned(false)
+        assertEquals(WorldStudioFailure.Reason.MIGRATION,assertThrows(WorldStudioFailure::class.java) { service.draft(world,actor,allowIncomplete=true) }.reason)
+        verifyNoInteractions(graph)
+    }
     @Test fun `matching token with foreign graph endpoints is not a coherent current view`() {
         owned()
         val foreign=RelationshipPayload(UUID.randomUUID(),UUID.randomUUID(),UUID.randomUUID(),"structural","foreign")

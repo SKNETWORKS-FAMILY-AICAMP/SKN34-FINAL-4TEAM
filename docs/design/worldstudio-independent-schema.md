@@ -47,9 +47,17 @@ RETURN id, startNode(e).id AS source, endNode(e).id AS target, e.payload
 
 | 호출 | 회차 |
 |---|---|
-| 작가 관리 화면·초안 조회 (`GET /api/v1/world-studios/{id}?episode=N`, MCP `world_studio_read`) | 요청의 회차, 생략하면 최신 |
+| 작가 관리 화면·초안 조회 (`GET /api/v1/world-studios/{id}?episode=N`, MCP `world_studio_read`) | 요청의 회차, 생략하면 최신. 소유자 GET이 미완료면 [미완료 조회](#미완료-조회-1017) |
 | 공개 세계관 조회·목록의 관계 수 | 기준 회차(DEC-53): 연결된 소설의 발행된 마지막 회차, 소설이 연결되지 않았으면 회차 기준이 없어 최신 |
 | 독자 설정 위키 `GET /public/works/{id}/world-cards?upto=` | `upto`(카드와 같은 기준이라 관계 스포일러도 막힌다) |
+
+### 미완료 조회 (#1017)
+
+관계 저장이 미완료(`relationship_state.completed=false`)여도 소유자 REST `GET /api/v1/world-studios/{id}`만 HTTP 200이다. 카드·이름·설명·revision·공개·장르·표지·연결 소설은 저장된 초안 그대로이고, `relationshipStatus`는 `incomplete`, `relationships`는 `[]`, `relationshipEpisodes`는 `{}`이다. Neo4j는 읽지 않는다. `relationshipVersion`은 저장된 `graph_version` 그대로다(−1일 수 있고 화면은 이 값으로 저장하지 않는다). `episode` 쿼리는 값 오류만 422이고 결과는 같다. 완료면 지금과 같이 `current`다. 전환 필요 등 그 밖은 지금처럼 409다.
+
+같은 미완료를 `draft`(기본)·`draftForReview`·MCP `world_studio_read`·초기 입력·자율 연재·원고 구축 등 다른 읽기와 쓰기(`edit`·`save`·`restore`)는 `RELATIONSHIP_WRITE_INCOMPLETE`로 거절한다. 같은 키·같은 입력의 재시도 완료는 그대로다.
+
+2단계(미완료를 풀고 Neo4j를 정리하며 `graph_version` −1을 처리)는 결정 대기이며 구현하지 않는다.
 
 ### 저장
 
@@ -225,7 +233,7 @@ nginx/Vite의 `/api/v1/world-studios` exact 및 하위 경로는 Content:8081로
 |---|---|
 | `GET /` | 소유 world 요약과 `current` / `incomplete` / `migration_required` 상태 |
 | `POST /` | caller UUID를 사용한 생성·같은 입력 재시도 |
-| `GET /{id}` | token이 일치하는 현재 카드와 `?episode=N`(선택, 생략하면 최신) 시점의 관계 전체 |
+| `GET /{id}` | token이 일치하는 현재 카드와 `?episode=N`(선택, 생략하면 최신) 시점의 관계 전체. 관계 저장 미완료면 카드만, `relationshipStatus=incomplete`, 관계는 빈 목록([미완료 조회](#미완료-조회-1017)) |
 | `PUT /{id}/draft` | 기본 upsert, `replace=true`면 전체 교체. 본문 `episode`(선택, 생략하면 최신 회차) 시점의 관계로 저장하고 관계 삭제도 이 요청으로 반영(종료 연결) |
 | `POST /{id}/revisions` | 기존 카드·설정의 불변 revision 저장. 관계 snapshot 없음 |
 | `GET /{id}/revisions/{revisionId}` | 기존 카드 revision 조회. `relationships=null`, `relationshipStatus=not_recorded` |
@@ -241,7 +249,7 @@ nginx/Vite의 `/api/v1/world-studios` exact 및 하위 경로는 Content:8081로
 | 오류 code | HTTP | 의미 |
 |---|---|---|
 | `RELATIONSHIP_MIGRATION_REQUIRED` | 409 | 기존 world 전환 필요 |
-| `RELATIONSHIP_WRITE_INCOMPLETE` | 503 | 원래 요청 재시도가 필요한 pending |
+| `RELATIONSHIP_WRITE_INCOMPLETE` | 503 | 원래 요청 재시도가 필요한 pending. 소유자 GET 초안은 예외로 200·`incomplete`([미완료 조회](#미완료-조회-1017)) |
 | `RELATIONSHIP_VERSION_MISMATCH` | 409 | PG/Neo4j token·참조 불일치 |
 | `RELATIONSHIP_STORE_UNAVAILABLE` | 503 | Neo4j 연결·저장 실패 |
 | `WORLD_WRITE_UNCONFIRMED` | 503 | PG 쓰기/커밋 결과 미확인 |

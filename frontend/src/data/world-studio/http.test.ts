@@ -297,9 +297,17 @@ it('reuses the world UUID after a lost create response',async()=>{
  expect(created.id).toBe(JSON.parse(fetcher.mock.calls[0][1].body).id)
  expect(fetcher.mock.calls[1][1].body).toBe(fetcher.mock.calls[0][1].body)
 })
-it.each(['incomplete','migration_required','not_recorded'])('does not render %s as an empty successful graph',async status=>{
+it.each(['migration_required','not_recorded'])('does not render %s as an empty successful graph',async status=>{
  const repo=new HttpWorldStudioRepository(vi.fn().mockResolvedValue(Response.json({...wire(),relationships:[],relationshipStatus:status})))
  await expect(repo.read(id)).rejects.toThrow('응답')
+})
+it('미완료 관계 저장은 빈 관계를 거절하지 않고 incomplete로 읽는다',async()=>{
+ const repo=new HttpWorldStudioRepository(vi.fn().mockResolvedValue(Response.json({...wire(),relationships:[],relationshipEpisodes:{},relationshipStatus:'incomplete',relationshipVersion:-1})))
+ const loaded=await repo.read(id)
+ expect(loaded.relationshipStatus).toBe('incomplete')
+ expect(loaded.settings.filter(s=>s.item.kind==='relation')).toEqual([])
+ expect(loaded.settings.map(s=>s.item.title)).toEqual(['가','나'])
+ expect(loaded.name).toBe('세계관')
 })
 it('rejects another world and invalid relation endpoints instead of installing stale success',async()=>{
  const fetcher=vi.fn().mockResolvedValueOnce(Response.json({...wire(),worldId:crypto.randomUUID()})).mockResolvedValueOnce(Response.json({...wire(),relationships:[{...wire().relationships[0],targetCardId:crypto.randomUUID()}]}))

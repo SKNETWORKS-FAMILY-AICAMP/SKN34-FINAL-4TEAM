@@ -29,6 +29,7 @@ import {
   type StudioSetting,
   type StudioWorld,
   type WorldPublicationInput,
+  worldWriteLock,
 } from '../../../../domain/entities/studioWorld'
 import type { WorldReviewUseCase } from '../../../../domain/usecases/WorldReviewUseCase'
 import type { WorldStudioUseCase } from '../../../../domain/usecases/WorldStudioUseCase'
@@ -257,14 +258,16 @@ export function useWorldStudioViewModel(
   const apply = (w: StudioWorld, current: number) => {
     if (generation.current === current) install(w)
   }
+  const writeLock = worldWriteLock(editing ?? saved)
   const patch = (p: Partial<StudioWorld>) => {
+    if (writeLock) return
     setCardUndo(null)
     setEditing((w) => w ? { ...w, ...p } : null)
     setDirty(true)
     setMessage('')
   }
   const changeRelations = (change: (settings: StudioSetting[]) => StudioSetting[]) => {
-    if (!editing || busy) return
+    if (!editing || busy || writeLock) return
     try {
       const settings = change(editing.settings)
       if (settings !== editing.settings) patch({ settings })
@@ -280,7 +283,7 @@ export function useWorldStudioViewModel(
   // 이름·설명 인라인 저장은 초안 전체를 저장하므로, 저장하지 않은 수정이나 저장 전 확인 항목이 있으면 그 변경이 검사 없이 함께 저장된다 → 먼저 저장하게 막는다.
   const infoLocked = dirty || writingIssues.length > 0
   // 저장할 수 있는지: 바뀐 것이 있거나 한 번도 저장한 적 없는 세계관(첫 저장)이고, 저장 전 확인 항목이 없다.
-  const canSave = !busy && !reviewBusy && (dirty || saved?.version === 0) && writingIssues.length === 0
+  const canSave = !writeLock && !busy && !reviewBusy && (dirty || saved?.version === 0) && writingIssues.length === 0
   // 관계 기준 회차를 바꿀 수 없는 이유(바꿀 수 있으면 빈 글): 회차를 모르는 데모(메모리), 소설이 없어 1화 하나뿐인 세계관, 진행 중인 AI 후보 검토·확정 버전 요청, 다시 읽으면 잃는 저장하지 않은 변경.
   const episodeLock = !useCase.supportsRelationEpisodes ? '데모에서는 지원하지 않아요.'
     : !saved?.linkedWorkId ? '소설을 연결하면 회차별로 기록할 수 있어요.'
@@ -375,6 +378,8 @@ export function useWorldStudioViewModel(
     setReviewOpen,
     /** 작성 모드(마법사)를 나가 관리 모드로 간다(주소의 `new` 쿼리를 지운다). 입력은 그대로 남는다. */
     leaveWizard,
+    /** 관계 저장이 끝나지 않았으면 저장·관계 편집을 막는 이유. 아니면 null. */
+    writeLock,
     canSave,
     cardFilter,
     setCardFilter,
@@ -514,7 +519,7 @@ export function useWorldStudioViewModel(
     },
     /** 초안에 카드를 더하고 그 id를 돌려준다. 편집 화면은 부르는 쪽이 `editCard`로 연다. */
     addCard: (type: CardType | 'note') => {
-      if (!editing || busy) return
+      if (!editing || busy || writeLock) return
       const s = newSetting()
       if (type === 'note') s.item.kind = 'note'
       else Object.assign(s.item, cardTypePatch(s.item, type, []))
@@ -559,7 +564,7 @@ export function useWorldStudioViewModel(
      * 서버 한도(설정 카드 10,000개)를 넘기는 등 더할 수 없으면 초안을 그대로 두고 이유를 던진다(가져오기 시트가 보인다).
      */
     importSettings: (imported: ImportedSettings) => {
-      if (!editing || busy) return false
+      if (!editing || busy || writeLock) return false
       patch({ settings: appendImported(editing.settings, imported, saved?.settings) })
       setMessage(`설정 ${imported.cards.length}개를 초안에 가져왔어요. 저장해야 반영돼요.`)
       return true
@@ -576,6 +581,7 @@ export function useWorldStudioViewModel(
       setEditing((w) => w && { ...w, linkedWorkId })
     },
     save: () => {
+      if (writeLock) return
       return perform(async (signal) => {
         if (!editing) return
         const current = generation.current
@@ -587,7 +593,7 @@ export function useWorldStudioViewModel(
     infoLocked,
     /** 정보 편집 패널의 이름·설명. 기존 초안 저장으로 보내고 저장됐을 때만 true다(실패는 오류 문구로 알리고 false). 잠겨 있으면 보내지 않는다. */
     saveInfo: async (name: string, description: string) => {
-      if (!editing || infoLocked) return false
+      if (!editing || infoLocked || writeLock) return false
       let done = false
       await perform(async (signal) => {
         await persist({ ...editing, name, description }, signal)
@@ -628,7 +634,7 @@ export function useWorldStudioViewModel(
      * `세계관 저장`과 확정 버전을 거쳐야 공개 화면에 나온다. 바꿀 때 이전 이미지의 객체 주소는 해제한다. 됐을 때만 true이고, 실패하면 이유를 오류로 알리고 초안은 그대로다.
      */
     uploadCardImage: async (id: string, file: File) => {
-      if (!saved || !editing || busy || reviewBusy || mutation.current) return false
+      if (!saved || !editing || busy || reviewBusy || mutation.current || writeLock) return false
       let done = false
       await perform(async (signal) => {
         const current = generation.current
@@ -650,7 +656,7 @@ export function useWorldStudioViewModel(
     },
     /** 설정 카드에서 대표 이미지를 뺀다: 서버를 부르지 않고 초안에서 연결(`imageId`)만 지운다(올린 이미지는 확정 버전이 쓸 수 있어 남는다). 저장해야 반영된다. */
     removeCardImage: (id: string) => {
-      if (!editing || busy) return
+      if (!editing || busy || writeLock) return
       const row = editing.settings.find((s) => s.item.id === id)
       if (!row?.imageId) return
       const { imageId, ...rest } = row
@@ -659,7 +665,7 @@ export function useWorldStudioViewModel(
     },
     /** 표지를 올리거나(교체 포함) 지운다(`null`). 초안 저장과 별개로 바로 적용되고 됐을 때만 true다. 실패하면 이전 표지 그대로 오류 문구를 보인다. */
     setCover: async (file: File | null) => {
-      if (!saved || busy || reviewBusy || mutation.current) return false
+      if (!saved || busy || reviewBusy || mutation.current || writeLock) return false
       let done = false
       await perform(async (signal) => {
         const current = generation.current
@@ -685,7 +691,7 @@ export function useWorldStudioViewModel(
     publicHref: listing === 'listed' && saved ? '/worlds/' + saved.id : null,
     /** 공개 범위·장르를 바로 적용한다(초안 저장과 별개). 같은 값이면 보내지 않고, 비공개에서 공개로 바꿀 때만 한 번 확인한다. 적용됐을 때만 true이고, 실패하면 이전 값 그대로 오류 문구를 보인다. */
     setPublication: async (change: Partial<WorldPublicationInput>) => {
-      if (!saved || busy || reviewBusy || mutation.current) return false
+      if (!saved || busy || reviewBusy || mutation.current || writeLock) return false
       const next = { ...publication, ...change }
       if (next.visibility === publication.visibility && next.genre === publication.genre) return false
       if (needsPublicConfirm(publication.visibility, next.visibility) && !window.confirm(PUBLIC_CONFIRM)) return false
