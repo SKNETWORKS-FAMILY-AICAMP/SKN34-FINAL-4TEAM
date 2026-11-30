@@ -301,7 +301,8 @@ export class HttpWorldStudioRepository implements WorldStudioRepository {
   /** 인증·CSRF·시간 제한을 붙여 보내고 응답은 그대로 돌려준다. multipart(FormData)는 Content-Type을 브라우저가 경계와 함께 붙이도록 두지 않는다. */
   private async send(path: string, method: string, body: string | FormData | undefined, signal: AbortSignal | undefined): Promise<Response> {
     const version = authVersion()
-    const timeout = AbortSignal.timeout(method === 'PUT' && path.endsWith('/cover') ? 45000 : 20000)
+    // 관계 없는 초안도 카드 1만 장이면 gzip 6MB라 느린 링크(VPN)에서 20초를 넘는다(#1038). nginx proxy_read_timeout 90s 안쪽으로 둔다.
+    const timeout = AbortSignal.timeout(method === 'PUT' && path.endsWith('/cover') ? 45000 : path.includes('view=summary') ? 85000 : 20000)
     const requestSignal = signal ? AbortSignal.any([signal, timeout]) : timeout
     const headers: Record<string, string> = body instanceof FormData ? {} : { 'Content-Type': 'application/json' }
     if (method !== 'GET') headers['X-CSRF-TOKEN'] = await csrf(requestSignal)

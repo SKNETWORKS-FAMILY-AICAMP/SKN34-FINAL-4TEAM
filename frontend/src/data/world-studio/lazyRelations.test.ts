@@ -34,6 +34,14 @@ it('reads a summary draft with an empty relation list and relationshipCount', as
   expect(fetcher.mock.calls[1][0]).toBe(`/api/v1/world-studios/${id}?view=summary`)
 })
 
+it('gives the large summary read the proxy deadline instead of the 20s default', async () => {
+  const timeout = vi.spyOn(AbortSignal, 'timeout')
+  const fetcher = vi.fn().mockImplementation(async () => Response.json(draft(2, [], { relationshipCount: 82020, relationshipEpisodes: {} })))
+  await new HttpWorldStudioRepository(fetcher).readSummary!(id)
+  expect(timeout).toHaveBeenCalledWith(85000)
+  timeout.mockRestore()
+})
+
 it('reads one card\'s relations and keeps the episode on the row', async () => {
   const fetcher = vi.fn().mockResolvedValue(Response.json({ relationships: [relationWire(relation)], relationshipEpisodes: { [relation.item.id]: 3 } }))
   const rows = await new HttpWorldStudioRepository(fetcher).readCardRelations!(id, a.item.id, 3)
