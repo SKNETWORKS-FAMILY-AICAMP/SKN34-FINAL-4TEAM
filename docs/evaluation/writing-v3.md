@@ -64,8 +64,40 @@ uv run --locked --extra dev python -m pytest eval/writing                       
 
 **재현 결과(2026-11-30, 실제 원자료, 업로드 전)**: 결과 3,599줄, S 193/193 · G 889/890 · P 33/33 채점, 공식 56.97837752525252(56.98/100), 시나리오 통과 12/33(36.4%), 역할별 평균·건수 모두 원본과 일치.
 
+## 실행(#1029)
+
+운영 화면에서 전체 파이프라인(P) 또는 역할 하나의 G·S(S는 Q&A·검수·세계관·고증만)를 실행한다. 실행은 AI `ai-jobs-worker`(jobs 큐 `writing_eval.run`)가 하고 결과·상태는 위 저장 형태로 Langfuse에 남는다.
+
+**사용자 결정(2026-11-30)**: 격리 작품은 기존 시드 작가 계정(`WRITING_EVAL_EMAIL`, 기본 `writer@example.test`, 비밀번호 `WRITING_EVAL_PASSWORD`)으로 만들고 **지우지 않는다**. 해리 포터 고정 자료는 self-host Langfuse에만 둔다. 1회 비용 상한은 없고(관리자가 누를 때·정기 작업일 때만 돈다) 화면에 추정 비용을 보인다. G·S·P 실행기를 모두 현재 앱 코드로 옮겼다.
+
+| 경로 | 내용 |
+|---|---|
+| AI `POST /internal/v1/writing-evaluations` `{role?}` | 202 `{runId}`. 같은 대상(전체 또는 그 역할)이 대기·실행 중이면 409, 큐에 못 올리면 그 실행을 실패로 닫고 503. 접수 때 역할별 production 프롬프트 버전을 실행 정보 `prompts`에 남긴다 |
+| AI `GET /internal/v1/writing-evaluations` | 최근 180일 실행 목록(최신 먼저, 요약 없음) |
+| AI `GET /internal/v1/writing-evaluations/{runId}` | 실행 하나와 요약(끝난 실행만), 없으면 404 |
+| 운영 `GET·POST /api/v1/operations/llmops/writing-evaluations`, `GET …/{runId}` | 권한 `llm`. 역할은 8역할만(그 밖은 400). AI 응답을 그대로 옮긴다(집계하지 않는다). 시작은 활동 기록 `WRITING_EVAL_START` |
+| 운영 정기 작업 kind `writing_eval` | params `role`(선택, 없으면 P). 작업 기록은 'AI가 접수함'이고 결과·상태는 그 실행(target = runId)이다 |
+
+**상태**: 종료 관측(`writing_eval.finished`, 여럿이면 가장 늦은 것)의 `completed`·`failed`, 없고 시작 관측(`writing_eval.started`)이 있으면 `running`, 접수만 있으면 `queued`. 대기가 30분·실행이 6시간을 넘기면 워커가 없는 것으로 보고 `failed`(고정 문구)다. 실패 이유는 고정 문구뿐이고 서버 로그에는 예외 이름만 남긴다.
+
+**실행기**(`app/evaluation/writing/`): 고정 자료(`fixtures`, Langfuse Dataset `writing.v3.fixtures`) → G(`generation`: 동결 문항 890개를 현재 역할 호출로 생성, 메인은 하위 도구를 고정 결과로 바꾼다) · S(`search`: 동결 재표현 질문 193개, 작가 계정에 검색용 작품·관계 세계관·공개 세계관을 준비) · P(`pipeline`: 반복마다 격리 작품을 준비하고 새 대화로 실제 집필 채팅 한 턴, Guard 판정·실행 기록 id는 그 대화의 Langfuse 관측에서 읽는다). 채점(`judge`)은 v3와 같은 G-Eval 기준·단계, Ragas Faithfulness, AgentEvals strict 궤적(0.0.9)이다.
+
+**고정 자료 올리기**(로컬 `.data`에서 한 번, 다시 올려도 같은 항목을 덮어쓴다):
+
+```bash
+cd backend/ai-service
+uv run --locked --extra dev python eval/writing/v3_seed.py --v3 <v3 폴더> --hp <hp 폴더> --data <v2 .data 폴더> --upload
+```
+
+동결 문항 4개·공개 세계관 카드·동결 재표현 질문·TimeChara 기준 회차·해리 포터 세계관과 회차 199편·비교 작품 2편·공개 세계관 목록을 약 300KB 조각(2026-11-30 기준 248개, 약 1,470만 자)으로 올린다.
+
 ## 한계
 
-- v3 G·S·P 실행기(격리 작품 시드·집필 채팅 실행)는 아직 저장소에 없다. 실행 API·워커와 함께 #1029에서 옮긴다.
+- 새 실행의 비용은 아직 세지 않는다(`costUsd = null`, 화면은 '추정 없음'). v3 이관분만 장부 추정치가 있다.
+- S 원고 검색은 Content 응답의 구간 대신 Langfuse `retrieval` 관측의 인용을 고정 회차 본문에서 찾아 구간으로 되돌린다. 같은 인용이 회차에 두 번 이상 있으면 첫 위치로 본다. Content 원고 색인(Elasticsearch)이 꺼져 있으면 S Q&A는 0점·미채점이 된다.
+- P의 검수·세계관 Faithfulness 근거는 컨테이너 캡처 대신 같은 고정 자료로 시드한 세계관의 설정·관계다.
+- 고증 S·G를 위해 공개 세계관 27개를 작가 계정의 **공개** 세계관으로 만든다(지우지 않는다). 시연 환경의 공개 세계관 목록에 보인다.
+- 격리 작품은 제목으로 다시 쓰므로 실패한 실행이 원고를 바꿨다면 다음 실행이 그 상태에서 시작한다(계약 `no_write`가 그 실행을 실패로 남긴다).
+- 실행 중 워커가 죽으면 이어 받지 않는다(6시간 뒤 실패로 보이고 다시 누르면 처음부터 돈다).
 - `traceId`는 새 실행부터 있다. v3 반복은 실행 기록이 없어 화면이 기록 열기를 보이지 않는다.
 - 같은 역할 점수가 여러 프롬프트의 결과라 이 점수로 프롬프트 승격 게이트를 자동 적용하지 않는다.

@@ -85,6 +85,7 @@
 | `GET /llmops/models`, `POST /llmops/models` | `llm` | Langfuse 모델 정의(이름·매칭 패턴·입력/출력 단가) 조회·등록 |
 | `GET /llmops/evaluations`, `GET /llmops/evaluations/{runId}` | `llm` | Dataset Run 목록·상세(지표별 점수, 기준 버전 대비 차이, 통과 여부). 상세만 문항별 결과 `items`를 싣는다(아래 '평가 항목 결과'). 목록은 평가 화면의 '에이전트별 평가' 표가 세트별 최근 Run을 찾는 데도 쓴다(위 '에이전트별 평가 표') |
 | `POST /llmops/evaluations` `{dataset, prompt, version}` | `llm` | 회귀 평가 실행 요청(AI에 위임, 202 + 실행 기록 ID) |
+| `GET /llmops/writing-evaluations`, `GET /llmops/writing-evaluations/{runId}`, `POST /llmops/writing-evaluations` `{role?}` | `llm` | 집필 AI v3 평가 실행 목록·상세(요약)·실행 요청(역할 없으면 P, 있으면 그 역할 G·S, 202 `{runId}`, 같은 대상 진행 중 409). AI 내부 API의 응답을 그대로 옮긴다. [집필 v3 평가 §실행](../evaluation/writing-v3.md#실행1029) |
 | `GET /llmops/datasets` | `llm` | Langfuse 평가 세트 배열(이름·짝 프롬프트·종류 gate·pool·general·문항 수·세트가 마지막으로 바뀐 시각 `lastItemAt`·설명). 아래 '평가 데이터셋 API(#868)' |
 | `GET /llmops/datasets/{name}/items?page=1&size=20` | `llm` | 한 세트의 문항 쪽(`page`는 1부터) |
 | `POST /llmops/datasets/{name}/items` | `llm` | JSONL 파일(multipart `file`)로 이미 있는 세트(gate·pool·general)에 문항 추가: `copyrightConfirmed=true` 필수·전부 아니면 무·세트별 필수 칸·이미 있는 input 거절·500줄 2 MB |
@@ -99,7 +100,7 @@
 | `GET /jobs/schedules`, `POST /jobs/schedules`, `PUT /jobs/schedules/{id}`, `DELETE /jobs/schedules/{id}` | `jobs` | 정기 작업 일정 등록·조회·변경·취소(취소는 `enabled=false` 소프트). PUT은 `{kind,cron,enabled,params}` 전체 교체이며 종류 변경은 422 |
 
 실행 기록 모양(출처 독립): `{id, kind, source, status(queued|running|succeeded|failed|cancelled), trigger(schedule|manual|user), progress{done,total}, startedAt, finishedAt, error, targetId}`.
-`source`는 `operations-scheduler`·`content-preprocessing`·`ai-evaluation`이고 Airflow를 붙이면 `airflow`가 더해진다.
+정기 작업 kind는 `llm_alert_check`·`leak_sample_check`·`regression_eval`·`alert_cleanup`·`writing_eval`(집필 v3 평가, params `role` 선택, #1029)이다. `source`는 `operations-scheduler`·`content-preprocessing`·`ai-evaluation`이고 Airflow를 붙이면 `airflow`가 더해진다.
 회귀 평가 실행(Langfuse Run)은 `kind=evaluation`, `id`·`targetId`=Run 이름, `startedAt`=Run 생성 시각, `trigger=manual`(Run은 요청 주체를 모르고 일정으로 시작한 평가는 `regression_eval` 기록이 따로 있다), 끝난 시각·진행률은 없고,
 `status`는 평가의 `running|completed|failed`를 `running|succeeded|failed`로 옮기며(통과 여부와 무관, 실패는 고정 `error`: 시작 후 2시간이 지나도 결과 점수가 없는 Run) 최신 Run 50개까지다.
 
