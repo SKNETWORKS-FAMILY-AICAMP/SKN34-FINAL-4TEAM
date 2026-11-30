@@ -9,6 +9,7 @@ v3 폴더는 manifest.json·aggregate.json·frozen/·main/이 있는 폴더다. 
 다시 올려도 결과 점수는 같은 id라 덮어쓰고, 접수·종료 관측은 하나씩 더 생긴다(읽는 쪽이 가장 늦은 것을 쓴다).
 """
 import argparse
+from datetime import datetime
 import hashlib
 import json
 import sys
@@ -69,7 +70,7 @@ def main(argv=None) -> int:
     if args.upload:
         client = tracing.client()
         store.accepted(client, run)
-        store.scores(client, results)
+        store.scores(client, results, datetime.fromisoformat(run['startedAt']))
         store.finished(client, run['id'], 'completed', summary=summary)
         client.flush()
     return 0
@@ -132,8 +133,9 @@ def _observed(result: dict) -> dict | None:
     if result.get('passed') is True:
         return None
     zero = [role for role in ROLES if result.get('metrics', {}).get(role, {}).get('geval') == 0]
-    error = result.get('execution_error') or result.get('judge_errors') or None
-    return {'zeroRoles': zero, 'contract': not zero and not error, 'error': (error.get('type') or ','.join(error)) if error else None,
+    error = result.get('execution_error') or result.get('judge_errors') or ({} if result else {'type': 'missing'})   # 줄이 없으면 실행 누락
+    return {'zeroRoles': zero, 'contract': 'contracts' in result and not zero and not error,
+            'error': (error.get('type') or ','.join(error)) if error else None,
             'http': error.get('http') if error else None}
 
 

@@ -78,6 +78,7 @@ def test_import_reproduces_the_original_aggregate_and_keeps_each_status(v3):
     assert set(results.loc[(results['case'] == 'pipeline.reject-01') & (results['status'] == 'not_applicable'), 'role']) == {'main'}
     failed = summary['pipeline']['scenarios'][0]['reps'][0]
     assert failed['observed'] == {'zeroRoles': ['qa'], 'contract': False, 'error': None, 'http': None}
+    assert v3_import._observed({}) == {'zeroRoles': [], 'contract': False, 'error': 'missing', 'http': None}   # 실행되지 않은 반복은 계약 불일치가 아니다
     assert summary['pipeline']['scenarios'][0]['label'] == v3_import.SCENARIOS.get('pipeline.all-01', 'pipeline.all-01')
     assert run['id'] == 'writing-v3-20261127' and run['startedAt'] == '2026-11-27T06:21:25+00:00' and run['source'] == 'import'
     assert run['prompts']['qa'] == {'source': 'code', 'commit': 'c' * 40, 'files': {'app/story_qa/prompt.py': 'a' * 64}}
@@ -105,7 +106,7 @@ def test_upload_writes_the_run_then_its_scores_then_the_summary(v3, monkeypatch)
     monkeypatch.setattr(v3_import.tracing, 'enabled', lambda: True)
     monkeypatch.setattr(v3_import.tracing, 'client', lambda: type('C', (), {'flush': lambda self: calls.append('flush')})())
     monkeypatch.setattr(v3_import.store, 'accepted', lambda client, run: calls.append(('accepted', run['id'])))
-    monkeypatch.setattr(v3_import.store, 'scores', lambda client, results: calls.append(('scores', len(results))))
+    monkeypatch.setattr(v3_import.store, 'scores', lambda client, results, at: calls.append(('scores', len(results))))
     monkeypatch.setattr(v3_import.store, 'finished', lambda client, run_id, status, summary=None: calls.append(('finished', status, summary['pipeline']['passed'])))
 
     assert v3_import.main([str(v3), '--upload']) == 0

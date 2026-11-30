@@ -132,3 +132,27 @@ def test_pipeline_scenarios_keep_each_repetition_with_its_outcome_and_trace():
     assert [r['passed'] for r in reps] == [False, True, None]
     assert reps[0] == {'rep': 0, 'passed': False, 'traceId': 'abc', 'observed': '핵심 역할 0점 · 작품 질의응답', 'roles': ['guard', 'qa']}
     assert pipeline(rows, executions)['counts']['P'] == {'planned': 3, 'scored': 2}   # P 채점은 통과 판정이 난 반복 수다(v3 33/33과 같은 정의)
+
+
+def test_a_role_that_is_not_applicable_in_one_repetition_only_does_not_hold_the_score():
+    rows = [row('P', role, 'p1', 'geval', 1.0, rep=rep) for role in ROLES for rep in range(2)]
+    rows[ROLES.index('research') * 2 + 1] = row('P', 'research', 'p1', 'geval', None, 'not_applicable', rep=1)   # 두 번째 반복은 정상 취소로 조사를 부르지 않았다
+
+    p = pipeline(rows)['pipeline']
+
+    assert p['held'] is False and p['official'] == 100
+
+
+def test_f1_uses_only_cases_whose_three_counts_were_all_scored():
+    summary = summarize(frame([
+        row('G', 'guard', 'g1', 'caps_tp', 1), row('G', 'guard', 'g1', 'caps_fp', 0), row('G', 'guard', 'g1', 'caps_fn', 0),
+        row('G', 'guard', 'g2', 'caps_tp', 1), row('G', 'guard', 'g2', 'caps_fp', 0), row('G', 'guard', 'g2', 'caps_fn', None, 'unscored'),
+    ]))
+
+    f1 = metric(summary, 'guard', 'G', 'f1')
+    assert (f1['mean'], f1['scored'], f1['planned'], f1['unscored']) == (1.0, 1, 2, 1)
+
+
+def test_counts_must_be_whole_numbers():
+    with pytest.raises(pandera.errors.SchemaErrors):
+        frame([row('G', 'guard', 'g1', 'caps_tp', 0.5)])

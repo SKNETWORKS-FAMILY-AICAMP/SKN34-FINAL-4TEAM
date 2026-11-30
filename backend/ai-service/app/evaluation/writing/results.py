@@ -24,7 +24,7 @@ _VALUED = ('scored', 'product_failure')
 def _consistent(frame: pd.DataFrame) -> pd.Series:
     """상태와 값이 맞는 줄: 채점은 값이 있고 범위 안(개수 지표는 0 이상 정수), 제품 실패는 0, 미채점·비적용은 값이 없다."""
     value, status, counts = frame['value'], frame['status'], frame['metric'].isin(COUNTS)
-    in_range = value.between(0, 1) | (counts & (value >= 0) & (value == value.round()))
+    in_range = (~counts & value.between(0, 1)) | (counts & (value >= 0) & (value == value.round()))
     return (((status == 'scored') & value.notna() & in_range) | ((status == 'product_failure') & (value == 0))
             | (status.isin(['unscored', 'not_applicable']) & value.isna()))
 
@@ -82,31 +82,32 @@ def _metrics(rows: pd.DataFrame) -> list[dict]:
         out.append({'mode': mode, 'metric': name, 'mean': float(values.mean()) if len(values) else None, 'scored': len(values),
                     'planned': int((status != 'not_applicable').sum()), 'productFailures': int((status == 'product_failure').sum()),
                     'unscored': int((status == 'unscored').sum()), 'notApplicable': int((status == 'not_applicable').sum())})
-    caps = rows[rows['metric'].isin(COUNTS) & (rows['status'] == 'scored')]
+    caps = rows[rows['metric'].isin(COUNTS)].pivot_table(index=['case', 'rep'], columns='metric', values='status', aggfunc='first')
     if len(caps):
-        tp, fp, fn = (caps.loc[caps['metric'] == m, 'value'].sum() for m in COUNTS)
-        cases = caps[['case', 'rep']].drop_duplicates()
+        complete = caps.reindex(columns=list(COUNTS)).eq('scored').all(axis=1)   # 세 개수가 모두 채점된 사례만 합한다
+        done = rows[rows['metric'].isin(COUNTS)].set_index(['case', 'rep']).loc[complete[complete].index]
+        tp, fp, fn = (done.loc[done['metric'] == m, 'value'].sum() for m in COUNTS)
         denominator = 2 * tp + fp + fn
-        out.append({'mode': 'G', 'metric': 'f1', 'mean': float(2 * tp / denominator) if denominator else None, 'scored': len(cases),
-                    'planned': len(cases), 'productFailures': 0, 'unscored': 0, 'notApplicable': 0})
+        out.append({'mode': 'G', 'metric': 'f1', 'mean': float(2 * tp / denominator) if denominator else None, 'scored': int(complete.sum()),
+                    'planned': len(caps), 'productFailures': 0, 'unscored': int((~complete).sum()), 'notApplicable': 0})
     return out
 
 
 def _pipeline(rows: pd.DataFrame, scenarios: list[dict], executions: list[dict]) -> dict:
     required = rows[rows['status'] != 'not_applicable']
-    plan: dict[str, dict[str, tuple]] = {}
-    for (case, role), group in required.groupby(['case', 'role']):
-        plan.setdefault(case, {})[role] = tuple(sorted(group['metric'].unique()))
-    reps = sorted(required['rep'].unique())
+    # 실행(시나리오 × 반복)마다 따로 계획을 세워 v3 수식에 반복 하나로 넘긴다: 반복마다 비적용 역할이 달라도 그 반복의 필수 지표만 본다.
+    plan: dict[tuple, dict[str, tuple]] = {}
+    for (case, rep, role), group in required.groupby(['case', 'rep', 'role']):
+        plan.setdefault((case, int(rep)), {})[role] = tuple(sorted(group['metric']))
     valued = required[required['status'].isin(_VALUED)]
-    repetitions = [{case: {role: dict(zip(g['metric'], g['value'])) for role, g in by_case.groupby('role')}
-                    for case, by_case in valued[valued['rep'] == rep].groupby('case')} for rep in reps]
-    official, role_scores, missing = pipeline_total(plan, repetitions, ROLES)
+    seen = {(case, int(rep)): {role: dict(zip(g['metric'], g['value'])) for role, g in by_run.groupby('role')}
+            for (case, rep), by_run in valued.groupby(['case', 'rep'])}
+    official, role_scores, missing = pipeline_total(plan, [seen], ROLES)
     by_execution = {(e['case'], e['rep']): e for e in executions}
     roles_of = required.groupby(['case', 'rep'])['role'].agg(lambda r: [role for role in ROLES if role in set(r)])
     return {
         'official': official, 'held': official is None, 'roleScores': {role: role_scores[role] for role in ROLES},
-        'missing': [{'case': case, 'rep': int(reps[index]), 'role': role} for case, index, role in missing],
+        'missing': [{'case': case, 'rep': rep, 'role': role} for (case, rep), _, role in missing],
         'passed': sum(e.get('passed') is True for e in executions), 'scored': sum(isinstance(e.get('passed'), bool) for e in executions),
         'total': len(executions),
         'scenarios': [{**scenario, 'reps': [{'rep': rep, 'passed': e.get('passed'), 'traceId': e.get('traceId'), 'observed': e.get('observed'),
