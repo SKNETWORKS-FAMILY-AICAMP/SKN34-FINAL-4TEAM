@@ -124,3 +124,9 @@ def test_faithfulness_gets_the_answer_claims_as_the_response_and_the_given_evide
     generation._case('r1', 'qa', {'id': 'q1', 'question': '질문', 'answer': '답'}, Fixtures({}))
 
     assert seen == {'claims': ['헤드위그를 받았다'], 'contexts': ['원고 근거']}
+
+
+def test_a_rating_without_a_verdict_counts_as_incorrect_like_v3(scored, monkeypatch):
+    from app.rating.service import BAD_REASON
+    got = rows_of('rating', {'id': 'r1', 'expect': 'general', 'title': '', 'body': ''}, {'verdict': None, 'error': BAD_REASON}, monkeypatch=monkeypatch)
+    assert got[('correct', 'scored')] == 0 and got[('bad_reason', 'scored')] == 1   # v3 generate_v3.diagnose: score(...).get('correct', 0)
