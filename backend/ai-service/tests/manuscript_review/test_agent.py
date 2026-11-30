@@ -77,3 +77,11 @@ def test_spelling_is_no_longer_reviewed():
         finding(category='spelling')
     assert 'spelling' not in INSTRUCTIONS['mechanical'] and '맞춤법·띄어쓰기와 설정 충돌·감정·인과는 보지 않는다' in INSTRUCTIONS['mechanical']
     assert '맞춤법' not in FEATURES['manuscript_review'] and '맞춤법' not in ask_manuscript_review.description
+
+
+def test_saved_spelling_findings_from_before_1020_still_load():
+    # 저장된 대화의 검수 단계는 응답 모델로 다시 읽는다. 모델 출력(DraftFinding)만 spelling을 거절한다.
+    from app.manuscript_review.models import Finding
+
+    old = Finding(category='spelling', quote='웃엇다', reason='맞춤법', status='confirmed', evidenceRefs=[], suggestion='웃었다', start=0, end=3)
+    assert old.category == 'spelling'

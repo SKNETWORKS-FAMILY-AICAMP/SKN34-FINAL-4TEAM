@@ -39,6 +39,7 @@ class ReviewResult(BaseModel):
 
 class Finding(DraftFinding):
     """위치는 검수 본문 안의 UTF-16 반열림 [start,end)다. 같은 구절이 여러 곳에 있으면 추측하지 않고 null이다."""
+    category: Category | Literal['spelling']  # spelling은 #1020 전에 저장된 대화의 검수 단계를 다시 읽을 때만 온다
     start: int | None
     end: int | None
 

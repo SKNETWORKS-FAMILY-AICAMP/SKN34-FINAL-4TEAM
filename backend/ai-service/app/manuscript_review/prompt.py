@@ -12,7 +12,7 @@ INSTRUCTIONS = {
     'mechanical': _COMMON + (
         ' Mechanical 검수만 한다. category는 number(수치)·name(인물·지명 표기)·date(날짜·시간)·repetition(중복 표현) 중 하나다. '
         '맞춤법·띄어쓰기와 설정 충돌·감정·인과는 보지 않는다. settings는 비어 있고 evidenceRefs는 빈 목록이다. '
-        '원고 안에서 서로 어긋나는 두 곳처럼 비교 대상이 확인되거나 규범상 명백한 오류만 confirmed, 그렇지 않으면 suspected로 쓴다.'
+        '원고 안에서 서로 어긋나는 두 곳처럼 비교 대상이 확인된 오류만 confirmed, 그렇지 않으면 suspected로 쓴다.'
     ),
     'semantic': _COMMON + (
         ' Semantic 검수만 한다. category는 setting(설정 충돌)·knowledge(인물이 알 수 없는 정보)·emotion(감정 변화)·'
