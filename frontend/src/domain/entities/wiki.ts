@@ -33,6 +33,21 @@ export type Doc = { id: string; cat: string; t: string; alias: string[]; tags: s
   cardImage?: string }
 export type Wiki = { docs: Doc[]; cats: WikiCat[] }
 
+/** 현재 위키에 받은 문서만 검색한다. 분류와 분류 안 문서의 순서는 위키의 순서를 따른다. */
+export function searchWiki(wiki: Wiki | undefined, query: string) {
+  const docs = wiki?.docs ?? []
+  const allGroups = (wiki?.cats ?? WCATS)
+    .map((cat) => ({ cat, list: docs.filter((doc) => doc.cat === cat.id) }))
+    .filter(({ list }) => list.length > 0)
+  const needle = query.trim().toLowerCase()
+  const groups = needle ? allGroups.map(({ cat, list }) => ({
+    cat,
+    list: list.filter((doc) => [doc.t, ...doc.alias, ...doc.tags, doc.body].some((text) => text.toLowerCase().includes(needle))),
+  })).filter(({ list }) => list.length > 0) : allGroups
+
+  return { groups, searching: needle !== '', hasDocuments: allGroups.length > 0, count: groups.reduce((n, { list }) => n + list.length, 0) }
+}
+
 /** 독자에게 공개된 세계관 설정 카드 한 장. `text`는 마크다운, `revealFromEpisode`는 독자 공개 시작 회차, `imageId`는 대표 이미지(없으면 null)다. */
 export type ReaderWorldCard = { id: string; title: string; text: string; cardType: CardType; aliases: string[]; tags: string[]; revealFromEpisode: number; imageId?: string | null }
 /**

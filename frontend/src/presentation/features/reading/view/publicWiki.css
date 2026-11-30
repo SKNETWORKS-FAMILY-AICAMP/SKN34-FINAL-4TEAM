@@ -10,6 +10,9 @@
 .nw-head h1 { font-size: clamp(24px, 3.4vw, 32px); font-weight: 800; letter-spacing: -0.02em; text-wrap: balance; }
 .nw-head h1 span { color: var(--tsub); font-weight: 600; }
 .nw-head p { margin: 0; font-size: 13px; color: var(--tsub); }
+.nw-search { max-width: 28rem; margin-bottom: 20px; }
+.nw-search p { margin: 6px 0 0; color: var(--tsub); font-size: 13px; }
+.nw-search p:empty { margin: 0; }
 .nw-no { color: var(--nw-acc); font-variant-numeric: tabular-nums; }
 .nw-toc { display: inline-block; min-width: min(280px, 100%); max-width: 100%; margin: 0 0 28px; padding: 14px 22px 16px 16px; border: 1px solid var(--tline); border-radius: 8px; }
 .nw-toc > b { display: block; margin-bottom: 8px; font-size: 15px; }
