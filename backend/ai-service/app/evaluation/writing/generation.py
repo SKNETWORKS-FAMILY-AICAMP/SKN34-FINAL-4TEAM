@@ -74,7 +74,10 @@ def _case(run_id: str, role: str, case: dict, fx: Fixtures) -> list[dict]:
         return rows
     tasks = {'geval': lambda: asyncio.run(judge.geval(role, _input_text(role, case, output), _gold(role, case), _for_judge(output)))}
     if applies:
-        tasks['faithfulness'] = lambda: asyncio.run(judge.faithfulness(_question(case), *_contexts_and_claims(role, case, output, fx)))
+        def faithfulness():
+            contexts, claims = _contexts_and_claims(role, case, output, fx)
+            return asyncio.run(judge.faithfulness(_question(case), claims, contexts))
+        tasks['faithfulness'] = faithfulness
     for metric, task in tasks.items():
         try:
             add(metric, task(), 'scored')

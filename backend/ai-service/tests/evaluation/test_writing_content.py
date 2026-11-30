@@ -73,7 +73,7 @@ def test_world_cards_and_relations_follow_the_demo_seed_ids():
     assert content.relations_at(world, 3, 'w:')[0]['sourceCardId'] == content.card_id('harry', 'w:')
 
 
-def test_an_expired_token_logs_in_again_once_and_retries(monkeypatch):
+def test_a_token_near_its_expiry_is_renewed_before_the_next_request_and_a_401_is_not_retried(monkeypatch):
     monkeypatch.setenv('WRITING_EVAL_PASSWORD', 'pw')
     logins, works = [], []
 
@@ -84,8 +84,11 @@ def test_an_expired_token_logs_in_again_once_and_retries(monkeypatch):
             logins.append(1)
             return httpx.Response(200, json={'accessToken': f'token-{len(logins)}'})
         works.append(request.headers['authorization'])
-        return httpx.Response(401 if request.headers['authorization'] == 'Bearer token-1' else 200, json=[])
+        return httpx.Response(401 if len(works) == 1 else 200, json=[])
     session = content.Session(httpx.Client(base_url='http://web', transport=httpx.MockTransport(handle)))
 
+    with pytest.raises(content.ContentCallFailed):   # 401은 다시 보내지 않고 실패로 올린다
+        session.call('GET', '/api/v1/works')
+    session.logged_in -= content.TOKEN_TTL + 1   # 토큰을 받은 지 오래됐다(Windows 시계 해상도로 같은 값이 나오지 않게 1초 더)
     assert session.call('GET', '/api/v1/works') == []
     assert works == ['Bearer token-1', 'Bearer token-2'] and len(logins) == 2
