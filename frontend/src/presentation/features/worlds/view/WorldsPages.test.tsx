@@ -10,6 +10,7 @@ import { appContainer } from '../../../../app/appContainer'
 import { createAppStore } from '../../../../app/store'
 import { DEMO_WORLDS } from '../../../../data/mock/demoPublicWorlds'
 import type { PublicWorld, PublicWorldPage, PublicWorldSummary } from '../../../../domain/entities/publicWorld'
+import { sessionActions } from '../../../shared/session/sessionSlice'
 import { CARD_COLORS } from '../../../shared/worldBoard'
 import { buildWorldAtlas, rankByLineage, type AtlasNode, type WorldAtlas } from '../worldAtlas'
 import { bookPath, cardPath, type DetailGraph, type DetailNode } from '../worldDetail'
@@ -983,6 +984,34 @@ it('내 세계관의 공개 카드에는 가져오기와 함께 같은 탭에서
   expect(address()).toBe('/worldstudio/sw?card=c-1')
 })
 
+it('같은 계정의 소유 목록을 갱신하는 동안 관리 링크를 유지하고 실패하면 공개 상태로 돌아간다', async () => {
+  let failRefresh!: (error: Error) => void
+  const list = myWorlds().mockResolvedValueOnce([mine('sw', '서버 세계')])
+    .mockImplementationOnce(() => new Promise((_, reject) => { failRefresh = reject }))
+  vi.spyOn(useCase(), 'get').mockResolvedValue(serverWorld())
+  const store = member()
+  mount('/worlds/sw', undefined, store)
+  await screen.findByRole('link', { name: '내 세계관 관리' })
+  act(() => { store.dispatch(sessionActions.dataChanged()) })
+  await waitFor(() => expect(list).toHaveBeenCalledTimes(2))
+  expect(screen.getByRole('link', { name: '내 세계관 관리' })).toBeTruthy()
+  expect(screen.queryByRole('button', { name: '세계관 신고' })).toBeNull()
+  await act(async () => failRefresh(new Error('갱신 실패')))
+  expect(screen.getByRole('button', { name: '세계관 신고' })).toBeTruthy()
+  expect(screen.queryByRole('link', { name: '내 세계관 관리' })).toBeNull()
+})
+
+it('로그인 비소유자의 카드에서는 목록 조회가 끝난 뒤에도 가져오기만 표시한다', async () => {
+  let resolveList!: (worlds: ReturnType<typeof mine>[]) => void
+  const list = myWorlds().mockImplementation(() => new Promise((resolve) => { resolveList = resolve }))
+  vi.spyOn(useCase(), 'get').mockResolvedValue(serverWorld())
+  mount('/worlds/sw/cards/c-1', undefined, member())
+  await waitFor(() => expect(list).toHaveBeenCalledOnce())
+  await act(async () => resolveList([mine('m-1', '다른 세계')]))
+  expect(screen.queryByRole('link', { name: '세계관에서 편집' })).toBeNull()
+  screen.getByRole('button', { name: '이 설정 가져오기' })
+})
+
 it('내 세계관 조회가 실패하면 공개 상세의 읽기 전용 상태와 신고를 유지한다', async () => {
   const list = myWorlds().mockRejectedValue(new Error('조회 실패'))
   vi.spyOn(useCase(), 'get').mockResolvedValue(serverWorld())
@@ -1001,7 +1030,7 @@ it('로그인한 회원에게도 상세 헤더에는 가져오기 버튼이 없�
   expect(screen.queryByRole('button', { name: /가져오기/ })).toBeNull() // 설정 그래프 탭과 헤더에는 없다
   fireEvent.click(screen.getByRole('tab', { name: '설정집' }))
   expect((await screen.findAllByRole('button', { name: /가져오기/ })).map((b) => b.textContent)).toEqual(['선택한 설정 가져오기'])
-  await waitFor(() => expect(list).toHaveBeenCalledOnce()) // 소유만 판정하고 설정집을 열 때 다시 읽지 않는다
+  await waitFor(() => expect(list).toHaveBeenCalledOnce()) // 소유 판정은 한 번 읽고 가져오기 메뉴의 대상 목록은 별도로 읽는다.
   screen.getByRole('button', { name: '세계관 신고' })
   expect(screen.queryByRole('link', { name: '내 세계관 관리' })).toBeNull()
 })
