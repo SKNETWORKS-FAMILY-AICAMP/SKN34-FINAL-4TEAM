@@ -53,7 +53,7 @@ export function useWritingEvaluationViewModel(mutate: AdminMutate, useCase: Writ
     active: (role: WritingRole | null) => activeRun(list, role),
     detail: (run?: WritingRun) => (run ? details.data?.[run.id] : undefined),
     choose: (id: string) => set({ wrun: id || null }),
-    openRole: params.get('wrole') as WritingRole | null,
+    openRole: WRITING_ROLES.find((r) => r.role === params.get('wrole'))?.role ?? null,   // 주소 값은 역할 목록으로만 받는다
     toggleRole: (role: WritingRole) => set({ wrole: params.get('wrole') === role ? null : role }),
     panel: { open: params.get('pr') === '1', failedOnly: params.get('pf') === '1', caseId: params.get('pc'), rep: params.get('pk') === null ? null : Number(params.get('pk')) },
     togglePanel: () => set({ pr: params.get('pr') === '1' ? null : '1' }),

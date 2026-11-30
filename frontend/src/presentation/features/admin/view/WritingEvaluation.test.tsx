@@ -61,3 +61,13 @@ it('주소에 남은 패널 상태로 돌아오면 고른 반복이 다시 열�
   expect(rep.getAttribute('aria-expanded')).toBe('true')
   expect(screen.queryByRole('button', { name: '실제 기록 열기' })).toBeNull()   // 2회는 연결할 기록이 없다
 })
+
+it('주소의 역할·반복 값이 이상해도 화면이 깨지지 않고 아무 행도 펼치지 않는다', async () => {
+  open('&sub=evals&wrole=%22')
+  const table = within(await screen.findByRole('table', { name: '집필 AI 역할별 평가 표' }))
+  await table.findByRole('img', { name: '요청 판정 G-Eval 74.1%' })
+  expect(table.getAllByRole('button', { expanded: true })).toHaveLength(0)
+  cleanup()
+  open('&pr=1&pc=%22&pk=0')
+  await screen.findByRole('table', { name: '시나리오별 반복 결과' })
+})

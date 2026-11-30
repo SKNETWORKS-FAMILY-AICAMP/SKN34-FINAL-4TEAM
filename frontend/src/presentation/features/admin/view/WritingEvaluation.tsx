@@ -53,7 +53,7 @@ export function WritingRoles({ vm }: { vm: VM }) {
   const w = useWritingEvaluationViewModel(vm.live.mutate)
   const focus = useRef<HTMLTableSectionElement>(null)
   useEffect(() => {   // 파이프라인 패널의 '지표 보기'로 왔으면 그 역할 행에 초점을 둔다
-    if (w.openRole && w.details.data) focus.current?.querySelector<HTMLButtonElement>(`[data-role="${w.openRole}"]`)?.focus()
+    if (w.openRole && w.details.data) [...(focus.current?.querySelectorAll<HTMLButtonElement>('[data-role]') ?? [])].find((el) => el.dataset.role === w.openRole)?.focus()
   }, [w.openRole, w.details.data])
   return (
     <section className="panel admin-operations weval" aria-label="집필 AI 역할별 평가">
@@ -124,7 +124,7 @@ export function WritingPipelinePanel({ vm, l, workflow }: { vm: VM; l: LlmVM; wo
   const run = w.pipelineRun, p = w.detail(run)?.summary?.pipeline, { panel } = w
   const table = useRef<HTMLTableSectionElement>(null)
   useEffect(() => {   // 뒤로 가기로 돌아오면 고른 반복에 초점을 되돌린다
-    if (panel.open && panel.caseId !== null && p) table.current?.querySelector<HTMLButtonElement>(`[data-rep="${panel.caseId}:${panel.rep}"]`)?.focus()
+    if (panel.open && panel.caseId !== null && p) [...(table.current?.querySelectorAll<HTMLButtonElement>('[data-rep]') ?? [])].find((el) => el.dataset.rep === `${panel.caseId}:${panel.rep}`)?.focus()
   }, [panel.open, panel.caseId, panel.rep, p])
   const scenarios = (p?.scenarios ?? []).filter((s) => !panel.failedOnly || s.reps.some((r) => r.passed !== true))
   const reps = Math.max(0, ...(p?.scenarios ?? []).map((s) => s.reps.length))

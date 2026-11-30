@@ -1,7 +1,9 @@
 import { OperationsRejected } from '../../domain/entities/operations'
-import type { WritingRole, WritingRun, WritingRunDetail, WritingScenario } from '../../domain/entities/writingEvaluation'
+import { WRITING_ROLES, type WritingRole, type WritingRun, type WritingRunDetail, type WritingScenario } from '../../domain/entities/writingEvaluation'
 import type { WritingEvaluationRepository } from '../../domain/repositories/WritingEvaluationRepository'
 
+const ALL = WRITING_ROLES.map((r) => r.role)
+const SEARCH: WritingRole[] = ['qa', 'review', 'world', 'research']
 const metric = (mode: 'G' | 'S', name: string, mean: number, scored: number, planned = scored) =>
   ({ mode, metric: name, mean, scored, planned, productFailures: 0, unscored: planned - scored, notApplicable: 0 })
 const scenario = (id: string, label: string, role: WritingRole | null, passed: (boolean | null)[]): WritingScenario => ({
@@ -13,7 +15,7 @@ const scenario = (id: string, label: string, role: WritingRole | null, passed: (
 /** 집필 v3 평가의 메모리 구현(테스트·데모). 숫자는 예시이고 실제 값은 서버(AI 집계)에서 온다. */
 export class InMemoryWritingEvaluationRepository implements WritingEvaluationRepository {
   private items: WritingRunDetail[] = [{
-    id: 'writing-v3-20261127', label: 'v3', source: 'import', modes: ['G', 'S', 'P'], roles: ['guard', 'main', 'qa', 'review', 'world', 'editing', 'research', 'rating'],
+    id: 'writing-v3-20261127', label: 'v3', source: 'import', modes: ['G', 'S', 'P'], roles: ALL,
     startedAt: '2026-11-27T06:21:25Z', status: 'completed', finishedAt: '2026-11-27T10:00:00Z', error: null, model: 'gpt-6-luna', judge: 'gpt-6-luna', appCommit: 'c9256511',
     costUsd: 1.57, costEstimated: true, prompts: { qa: { source: 'code', versions: {}, commit: 'c9256511', files: {} } },
     summary: {
@@ -32,9 +34,9 @@ export class InMemoryWritingEvaluationRepository implements WritingEvaluationRep
     return structuredClone(found)
   }
   async start(role: WritingRole | null) {
-    const roles = role ? [role] : this.items[0].roles
+    const roles = role ? [role] : ALL
     if (this.items.some((r) => (r.status === 'queued' || r.status === 'running') && r.roles.join() === roles.join())) throw new OperationsRejected('같은 평가가 이미 대기 중이거나 실행 중이에요.')
-    this.items.unshift({ ...this.items[0], id: `writing-${role ?? 'pipeline'}-${this.items.length}`, source: 'run', modes: role ? ['G', 'S'] : ['P'], roles,
+    this.items.unshift({ ...this.items[0], id: `writing-${role ?? 'pipeline'}-${this.items.length}`, source: 'run', modes: !role ? ['P'] : SEARCH.includes(role) ? ['G', 'S'] : ['G'], roles,
       startedAt: new Date().toISOString(), status: 'queued', finishedAt: null, summary: null, costUsd: null })
   }
 }
