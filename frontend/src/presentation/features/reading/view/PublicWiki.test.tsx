@@ -154,6 +154,22 @@ describe('연결된 세계관의 설정 카드로 채운 설정 위키 (DEC-46)'
     expect(panel.textContent).not.toContain('card:') // 어느 쪽도 주소가 글자로 남지 않는다
   })
 
+  it('본문 설정 링크가 검색으로 가려진 문서를 가리키면 검색을 비우고 문서로 초점을 옮긴다', () => {
+    const tower = '0d81838e-f4ef-4d28-b91b-5897b3706d5d'
+    const panel = showLinked([
+      card(tower, { title: '별빛 탑', cardType: 'location' }),
+      card('rian', { title: '리안', text: `[별빛 탑](card:${tower})을 지킨다.` }),
+    ], [])
+    const search = screen.getByRole<HTMLInputElement>('searchbox', { name: '설정 검색' })
+    const target = () => panel.querySelector(`#doc-${tower}`)
+    fireEvent.change(search, { target: { value: '리안' } })
+    expect(target()).toBeNull()
+    fireEvent.click(within(docOf(panel, /리안$/)).getByRole('link', { name: '별빛 탑' }))
+    expect(search.value).toBe('')
+    expect(target()).toBeTruthy()
+    expect(document.activeElement).toBe(target())
+  })
+
   it('이미지가 있는 카드는 정보 상자 맨 위에 독자 설정 위키 이미지 주소(같은 기준 회차)의 이미지를 보이고 없는 카드에는 없으며 읽지 못하면 감춘다', () => {
     const panel = showLinked(cards.map((c) => (c.id === 'rian' ? { ...c, imageId: 'image 1' } : c)))
     const rian = docOf(panel, /리안$/)

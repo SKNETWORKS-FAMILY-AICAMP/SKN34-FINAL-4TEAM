@@ -1,3 +1,4 @@
+import { cardMarkdownText, normalizeCardMarkdownText } from './cardMarkdown'
 import type { CardType } from './studioCards'
 import type { PublicWorldRelationship } from './publicWorld'
 import { baseOf, nid, type Knowledge, type Work } from './work'
@@ -33,6 +34,16 @@ export type Doc = { id: string; cat: string; t: string; alias: string[]; tags: s
   cardImage?: string }
 export type Wiki = { docs: Doc[]; cats: WikiCat[] }
 
+const searchBodies = new WeakMap<Doc, { body: string; text: string }>()
+function wikiSearchBody(doc: Doc) {
+  if (!doc.markdown) return doc.body
+  const cached = searchBodies.get(doc)
+  if (cached?.body === doc.body) return cached.text
+  const text = cardMarkdownText(doc.body)
+  searchBodies.set(doc, { body: doc.body, text })
+  return text
+}
+
 /** 현재 위키에 받은 문서만 검색한다. 분류와 분류 안 문서의 순서는 위키의 순서를 따른다. */
 export function searchWiki(wiki: Wiki | undefined, query: string) {
   const docs = wiki?.docs ?? []
@@ -40,9 +51,12 @@ export function searchWiki(wiki: Wiki | undefined, query: string) {
     .map((cat) => ({ cat, list: docs.filter((doc) => doc.cat === cat.id) }))
     .filter(({ list }) => list.length > 0)
   const needle = query.trim().toLowerCase()
+  const markdownNeedle = normalizeCardMarkdownText(needle)
   const groups = needle ? allGroups.map(({ cat, list }) => ({
     cat,
-    list: list.filter((doc) => [doc.t, ...doc.alias, ...doc.tags, doc.body].some((text) => text.toLowerCase().includes(needle))),
+    list: list.filter((doc) =>
+      [doc.t, ...doc.alias, ...doc.tags].some((text) => text.toLowerCase().includes(needle)) ||
+      wikiSearchBody(doc).toLowerCase().includes(doc.markdown ? markdownNeedle : needle)),
   })).filter(({ list }) => list.length > 0) : allGroups
 
   return { groups, searching: needle !== '', hasDocuments: allGroups.length > 0, count: groups.reduce((n, { list }) => n + list.length, 0) }
