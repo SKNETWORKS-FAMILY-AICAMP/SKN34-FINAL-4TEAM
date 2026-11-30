@@ -12,6 +12,7 @@ import { AdminPipeline } from './AdminPipeline'
 import { AgentMetrics } from './AgentMetrics'
 import { LlmAlerts } from './LlmAlerts'
 import { AgentEvaluations, AlertRules, LeakSampleRate, Models, Prompts } from './LlmOpsManage'
+import { WritingRoles } from './WritingEvaluation'
 import { PromptDetail } from './PromptLoop'
 import { PromptName } from './PromptName'
 import { formText } from './formValue'
@@ -76,6 +77,7 @@ function PromptsView({ vm, l, sub, workflow, onWorkflow }: { vm: VM; l: LlmVM; s
           {PROMPT_SUBS.map(([key, label]) => <Link key={key} to={promptViewHref(key, workflow)} aria-current={key === sub ? 'page' : undefined}>{label}</Link>)}
         </nav>
       )}
+      {sub === 'evals' && workflow === 'all' && <WritingRoles vm={vm} />}
       {sub === 'evals' && <AgentEvaluations vm={vm} l={l} workflow={workflow} />}
       {sub === 'all' && <AdminPipeline vm={vm} l={l} workflow={workflow} onWorkflow={onWorkflow} />}
       {sub === 'prompts' && (l.promptName ? <PromptDetail vm={vm} l={l} /> : <Prompts vm={vm} l={l} workflow={workflow} />)}

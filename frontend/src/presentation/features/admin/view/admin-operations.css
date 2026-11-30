@@ -234,3 +234,41 @@
 .adm .dataset-preview p { margin: 0 0 4px; }
 .adm .dataset-preview pre.admin-prose { max-height: 200px; margin: 4px 0 8px; }
 .adm .dataset-errors { margin: 4px 0 0; padding-left: 18px; color: var(--danger); font-size: 13px; }
+
+/* 집필 AI v3 평가(#1030): 역할 표·전체 파이프라인 평가 패널. 막대는 에이전트 지표 막대(.agent-bar)를 그대로 쓴다. */
+.adm .weval-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 10px 16px; margin-bottom: 12px; }
+.adm .weval-head h2, .adm .weval-head h3 { margin: 0; margin-right: auto; }
+.adm .weval-pipeline { margin-top: 20px; }
+.adm .weval-meter { display: inline-grid; grid-template-columns: 4.2em minmax(96px, 220px); align-items: center; gap: 10px; font-variant-numeric: tabular-nums; }
+.adm .weval-meter b { text-align: right; }
+.adm .weval .num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.adm .weval-toggle { display: inline-flex; align-items: center; gap: 8px; padding: 4px 0; border: 0; background: none; color: var(--ink); font: inherit; font-weight: 700; text-align: left; cursor: pointer; }
+.adm .weval-toggle::before { content: ''; width: 7px; height: 7px; border-right: 2px solid var(--sub); border-bottom: 2px solid var(--sub); transform: rotate(-45deg); transition: transform .18s cubic-bezier(.22, 1, .36, 1); }
+.adm .weval-toggle[aria-expanded='true']::before { transform: rotate(45deg); }
+.adm .weval-toggle:focus-visible, .adm .weval-rep:focus-visible { outline: 2px solid var(--pri); outline-offset: 2px; }
+.adm tr.weval-open > * { background: var(--muted-bg); }
+.adm .weval-detail { background: var(--muted-bg); padding: 12px 16px 14px; }
+.adm .weval-metrics { display: grid; gap: 8px; margin: 0 0 10px; padding: 0; list-style: none; }
+.adm .weval-metrics li { display: grid; grid-template-columns: 1.6em minmax(10em, 16em) auto 1fr; align-items: center; gap: 10px; }
+.adm .weval-mode { display: inline-grid; place-items: center; width: 1.6em; height: 1.6em; border-radius: 6px; background: var(--pri-soft); color: var(--pri-ink); font-size: 12px; font-weight: 800; }
+.adm .weval-mode.S { background: var(--acc-soft); color: var(--acc-ink); }
+.adm .weval-state { font-size: 12.5px; font-weight: 700; color: var(--acc-ink); white-space: nowrap; }
+.adm .weval-summary { display: flex; flex-wrap: wrap; gap: 12px 32px; margin: 0 0 12px; }
+.adm .weval-summary dt { color: var(--sub); font-size: 12.5px; }
+.adm .weval-summary dd { margin: 2px 0 0; font-variant-numeric: tabular-nums; }
+.adm .weval-score { font-size: 24px; color: var(--pri-ink); letter-spacing: -.02em; }
+.adm .weval-filter { display: inline-flex; align-items: center; gap: 6px; margin: 12px 0 8px; font-size: 13px; color: var(--ink); }
+.adm .weval-rep { min-width: 4.5em; padding: 3px 10px; border: 1px solid transparent; border-radius: 999px; background: var(--muted-bg); color: var(--sub); font: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer; }
+.adm .weval-rep.pass { background: var(--pri-soft); color: var(--pri-ink); }
+.adm .weval-rep.fail { background: color-mix(in srgb, var(--danger) 12%, transparent); color: var(--danger); }
+.adm .weval-rep[aria-expanded='true'] { border-color: currentColor; }
+.adm .weval-rep-detail { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0 0 10px; }
+.adm .weval-rep-detail > div { display: contents; }
+.adm .weval-rep-detail dt { color: var(--sub); }
+.adm .weval-rep-detail dd { margin: 0; }
+.adm .weval-links { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 0; }
+@media (max-width: 640px) {
+  .adm .weval-metrics li { grid-template-columns: 1.6em 1fr; }
+  .adm .weval-metrics li > :nth-child(n+3) { grid-column: 2; }
+  .adm .weval-meter { grid-template-columns: 4.2em minmax(72px, 1fr); }
+}

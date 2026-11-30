@@ -44,10 +44,11 @@ export type WritingRunDetail = WritingRun & { summary: WritingSummary | null }
 
 const DAY = new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' })
 /** 실행 이름: 버전 · 실행일(한국 시각). 이관한 과거 결과는 '과거 결과'를 붙인다. */
-export const runLabel = (run: Pick<WritingRun, 'label' | 'startedAt' | 'source'>) => {
-  const [y, m, d] = DAY.formatToParts(new Date(run.startedAt)).filter((p) => p.type !== 'literal').map((p) => p.value)
-  return `${run.label} · ${y}.${m}.${d}${run.source === 'import' ? ' · 과거 결과' : ''}`
+export const runDay = (iso: string) => {
+  const [y, m, d] = DAY.formatToParts(new Date(iso)).filter((p) => p.type !== 'literal').map((p) => p.value)
+  return `${y}.${m}.${d}`
 }
+export const runLabel = (run: Pick<WritingRun, 'label' | 'startedAt' | 'source'>) => `${run.label} · ${runDay(run.startedAt)}${run.source === 'import' ? ' · 과거 결과' : ''}`
 
 /** 조건에 맞는 가장 최근(시작 시각) 완료 실행. */
 export const latestCompleted = (runs: WritingRun[], match: (run: WritingRun) => boolean) =>

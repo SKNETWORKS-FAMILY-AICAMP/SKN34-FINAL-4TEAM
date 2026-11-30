@@ -41,7 +41,7 @@ LLM Ops `프롬프트·평가` 쪽(`/admin?tab=llm&view=prompts`, sub 없음 = �
 노드 id `qa`·`writing`은 약칭이고 AI 쪽 기능 키는 `story_context`·`writing_editing`이라 observation 이름은 `step.story_context`·`step.writing_editing`이다.
 하위 이름에는 `step.` 접두가 없다.
 
-단독 기능은 자기 요청(태그 `feature:<키>`)이며 캔버스 아래 줄에 따로 둔다(`next`는 비고 `standalone: true`): `proposals`·`initial_world`·`manuscript_extraction`(회차 원고
+단독 기능은 자기 요청(태그 `feature:<키>`)이고 `next`가 비고 `standalone: true`다. **전체 보기에서는 단독 기능의 캔버스 아래 줄과 '단독 기능' 버튼 묶음을 그리지 않는다**(#1030, 2026-11-30 인계 확정: 요청 흐름과 노드 기록 다음에 전체 파이프라인 평가 패널 하나만 둔다). 서버 응답·데이터와 내부 흐름 보기는 그대로다: `proposals`·`initial_world`·`manuscript_extraction`(회차 원고
 전처리 작업도 이 요청이다)·`work_tags`·`world_review`·`rating_direct`(요청 `rating`. id `rating`은 위 업무 Agent라 겹치지 않게 바꿨다)·
 `writing_editing`(Content가 `/internal/v1/writing/drafts`·`patches`로 직접 부르는 새 원고·부분 수정 요청. 요청 루트 `writing_editing`과 모델 호출 `writing.generation`이라 접두는 `writing`이다).
 초안의 `preprocessing` 노드는 두지 않는다: 전처리 작업의 요청 루트가 `manuscript_extraction`이라 같은 데이터이고 따로 가를 이름이 없다.
@@ -74,6 +74,7 @@ Guard의 거절은 level이 아니라 `decision_guard` 출력 `allowed=false`(le
 - 기록 패널: 결과 필터(전체·통과·거절/오류), 기록 표(시각·결과·지연·모델·프롬프트 버전; 지연은 노드 p95·실행 흐름 단계도 같게 0이면 '1ms 미만', 종료 시각이 없어 모르면 —), 줄을 펼치면 입력·출력·판정 근거(메타데이터)·도구 호출(이름·인자)을 그대로 보인다. NovelBrain 기억 회상 기록은 출력의 `recalled` 목록을 '회상한 기억' 목록으로 더 보인다(카드 항목은 제목 뒤에 ref의 문서 조각을 붙여 같은 인물 카드의 문서를 구분하고(`#identity`·`#soul`·`#goal` → '제목 · 정체'·'제목 · 성격'·'제목 · 목표', 그 밖의 조각은 원문 그대로), 관계·원고 항목은 제목이 없어 ref).
   Guard는 결과 칸에 허용/거절과 기능별 판정을, 메인은 부른 도구와 인자를 보인다. 줄마다 `실행 흐름 보기`(그 trace의 observation 트리, 단계마다 입력·출력)와
   그 노드 프롬프트로 가는 `프롬프트 보기`(기존 프롬프트 상세)를 둔다.
+- 전체 파이프라인 평가 패널(#1030): 전체 보기에서만 요청 흐름·노드 기록 다음에 있다. 평가 실행일/버전 선택(운영 기간 필터와 무관), 공식 점수(보류면 '산출 보류')·시나리오 통과, `시나리오 결과 펼치기` → 시나리오 × 반복 표와 '실패·미채점 포함 시나리오만' 필터, 반복을 고르면 같은 행 바로 아래 기대 결과·관측(서버 관측만, 원인 추정 없음)·관련 역할, 관련 역할마다 '지표 보기'(에이전트별 평가의 같은 실행·역할 행, 주소 `wrun`·`wrole`), 기록이 있을 때만 '실제 기록 열기'(추적 상세). 패널 상태는 주소(`pr`·`pf`·`pc`·`pk`)에 있어 뒤로 가면 펼침·필터·반복이 되살아나고 초점이 그 반복으로 돌아온다. `P 실행` 자리는 대기·실행 중이면 실제 상태다. 세부는 [집필 v3 평가](../evaluation/writing-v3.md#화면1030)
 - 키보드: 캔버스는 보조이고, 같은 노드 목록을 캔버스 아래 버튼 목록으로도 둔다(초점·Enter로 열림). 서버 노드가 없는 단계(워크플로우의 구조용 노드)는 점선 테두리로 구분한다.
 
 ## 워크플로우(내부 흐름) 보기 (#857 3차, 2026-11-24 사용자 결정)
