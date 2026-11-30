@@ -22,6 +22,7 @@ import ai.storyfork.content.work.service.WorkWorldService
 import ai.storyfork.content.world.service.ManuscriptBuildFinished
 import ai.storyfork.content.world.service.ManuscriptBuildInput
 import ai.storyfork.content.world.service.ManuscriptBuildService
+import ai.storyfork.content.world.service.blocks
 import ai.storyfork.content.world.service.dto.ManuscriptBuildRequest
 import java.time.Instant
 import java.util.UUID
@@ -108,10 +109,11 @@ class PreprocessingService(
      * 어느 쪽이든 예외 없이 결과 코드만 돌려준다. 이어서 접수하는 [continueUpdate]는 최초 구축을 건드리지 않는다.
      */
     @Transactional(propagation = Propagation.NOT_SUPPORTED, transactionManager = "contentTransactionManager")
-    fun startUpdate(workId: String, owner: String, versionId: String): String {
+    fun startUpdate(workId: String, owner: String, versionId: String, allowInitial: Boolean = true): String {
         val key = "publish:$versionId"
         val result = enqueueUpdate(workId, owner, key)
-        return if (result == NO_WORLD || result == INITIAL_NOT_COMPLETED) startInitialOnPublish(workId, owner, key, result) else result
+        return if (allowInitial && (result == NO_WORLD || result == INITIAL_NOT_COMPLETED))
+            startInitialOnPublish(workId, owner, key, result) else result
     }
 
     /**
@@ -156,7 +158,7 @@ class PreprocessingService(
                 if (!completedInitialBuild(workId, world))
                     throw ContentFailure(409, "세계관의 최초 구축이 끝나야 해요.", INITIAL_NOT_COMPLETED)
                 if (jobs.openOn(world)) throw ContentFailure(409, OPEN_JOB_EXISTS, "OPEN_JOB")
-                val excluded = jobs.reflectedNumbers(workId) + jobs.failedUpdateNumbers(workId, world)
+                val excluded = jobs.reflectedVersions(workId, world) + jobs.failedUpdateVersions(workId, world)
                 val frozen = build.freezeUpdate(workId, excluded)
                     ?: throw ContentFailure(409, "새로 반영할 회차가 없어요.", "NO_NEW_EPISODES")
                 if (jobs.requestKeyExists(workId, key))
@@ -258,19 +260,23 @@ class PreprocessingService(
                 checkContent(jobs.findFirstByWorkIdAndKindOrderByCreatedAtDesc(job.workId, job.kind)?.id == job.id,
                     409, "더 새로운 전처리 작업이 있어 다시 실행할 수 없어요.")
             }
-            val frozen = jobs.frozenNumbers(job.id, job.workId, job.memberId)
-            if (frozen.isEmpty()) throw missingSnapshot()
-            if (job.kind == PreprocessingKind.UPDATE) {
-                val reflected = jobs.reflectedNumbers(job.workId)
+            val frozen = if (job.kind == PreprocessingKind.UPDATE) {
+                val versions = jobs.frozenVersions(job.id, job.workId, job.memberId)
+                if (versions.isEmpty()) throw missingSnapshot()
+                val reflected = jobs.reflectedVersions(job.workId, requireNotNull(job.worldId))
+                val frozenNumbers = versions.map { it.number }
                 if (job.failedReason == "SOURCE_CHANGED") {
-                    val current = build.freezeUpdate(job.workId, reflected, only = frozen.toSet())
+                    val current = build.freezeUpdate(job.workId, reflected, only = frozenNumbers.toSet())
                         ?: throw ContentFailure(409, "다시 반영할 수 있는 발행 회차가 없어요.")
                     val replacement = reserveUpdate(job.workId, job.memberId, requireNotNull(job.worldId), current)
                     return@claim Triple(replacement, emptyList(), current)
                 }
-                // 이전 계약으로 만든 작업에는 다른 작업이 이미 반영한 회차가 섞여 있을 수 있다.
-                checkContent(reflected.none { it in frozen }, 409, "이미 다른 작업으로 세계관에 반영된 회차가 있어 다시 실행할 수 없어요.")
-            }
+                checkContent(versions.none { it.versionId == null }, 409, "원래 발행 버전을 확인할 수 없어요.")
+                checkContent(versions.none { reflected.blocks(it.number, requireNotNull(it.versionId)) },
+                    409, "이미 다른 작업으로 세계관에 반영된 버전이 있어 다시 실행할 수 없어요.")
+                frozenNumbers
+            } else jobs.frozenNumbers(job.id, job.workId, job.memberId)
+            if (frozen.isEmpty()) throw missingSnapshot()
             val numbers = job.failedEpisodes.ifEmpty { frozen }
             checkContent(frozen.containsAll(numbers), 409, "최초 입력과 실패 회차가 일치하지 않아요.")
             checkContent(jobs.requeueSnapshot(job.id)==1,409,"스냅샷의 실행 상태를 확인해 주세요.")

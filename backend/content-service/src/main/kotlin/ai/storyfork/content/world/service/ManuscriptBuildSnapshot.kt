@@ -30,15 +30,16 @@ class ManuscriptBuildSnapshot(
     })
 
     /**
-     * 업데이트 작업(발행 회차로 세계관 초안 업데이트, 2026-11-22)의 입력이다. 발행본이 있는 회차(Fork 상속 제외) 중 [wanted]가 고른 번호의 **발행 버전**이며
+     * 업데이트 작업의 입력이다. 발행본이 있는 회차(Fork 상속 제외) 중 [wanted]가 고른 번호와 버전 ID의 **발행 버전**이며
      * 저장만 한 버전·초안은 읽지 않는다. 고를 회차가 없으면 null이다.
      */
-    fun readPublished(workId:String,wanted:(Int)->Boolean):ManuscriptBuildInput? = transaction.execute {
-        val rows=current.findAllByWorkIdOrderBySequence(workId).filter { !it.inherited && it.publishedVersionId!=null && wanted(it.sequence) }
-        val published=versions.findAllById(rows.map { requireNotNull(it.publishedVersionId) }).associateBy { it.id }
-        rows.takeIf { it.isNotEmpty() }?.let { ManuscriptBuildInput(it.map { row ->
-            val version=published.getValue(requireNotNull(row.publishedVersionId))
-            ManuscriptBuildSource(row.sequence,row.id,version.contentVersionId,version.title,version.content)
-        }) }
+    fun readPublished(workId:String,wanted:(Int,String)->Boolean):ManuscriptBuildInput? = transaction.execute {
+        val rows=current.publishedVersions(workId).filter { wanted(it.number,it.versionId) }
+        if(rows.isEmpty()) return@execute null
+        val published=versions.findAllById(rows.map { it.rowId }).associateBy { it.id }
+        ManuscriptBuildInput(rows.map { row ->
+            val version=published.getValue(row.rowId)
+            ManuscriptBuildSource(row.number,row.episodeId,row.versionId,version.title,version.content)
+        })
     }
 }
