@@ -201,4 +201,13 @@ stack up -d --no-build --wait --wait-timeout 600
 # 백엔드 재생성으로 web이 오래된 upstream을 유지하면 #1039의 web 재시작 절차 적용
 ~~~
 
-모델 읽기 토큰은 지정된 Private HF 저장소만 읽도록 발급해 준비 프로세스에서만 사용한다. #919의 S3·CloudFront 배포용 AWS 자격과 분리한다. 시연 서버의 CPU·메모리·디스크 실측값, ghcr 이미지 digest, DB 이력, 이전 릴리즈의 복원 가능 여부는 인프라 담당자가 배포 전에 확인한다. 승인된 셸에서는 free -h, df -h, docker info, docker system df, docker compose ps 및 flyway_schema_history의 성공·버전·스크립트·체크섬 조회만으로 사전 확인할 수 있다. 서버 .env나 컨테이너 전체 환경 출력은 필요하지 않다.
+모델 읽기 토큰은 지정된 Private HF 저장소만 읽도록 발급해 준비 프로세스에서만 사용한다. #919의 S3·CloudFront 배포용 AWS 자격과 분리한다. 시연 서버의 CPU·메모리·디스크 실측값, ghcr 이미지 digest, DB 이력, 이전 릴리즈의 복원 가능 여부는 인프라 담당자가 배포 전에 확인한다. 승인된 셸에서는 free -h, df -h, docker info, docker system df, docker compose ps 및 Content 전용 content_schema_history의 성공·버전·스크립트·체크섬 조회만으로 사전 확인할 수 있다. 서버 .env나 컨테이너 전체 환경 출력은 필요하지 않다.
+
+승인된 Content DB 읽기 세션에서 다음을 확인한다. 깨끗한 신규 DB 또는 V48 이전 DB는 아직 없는 행이 있을 수 있다. 기록이 있으면 V48__content_event_detail.sql, V49__episode_comment_feedback.sql, V50__comment_primary_aspect.sql 및 해당 릴리즈와 대조한다.
+
+~~~sql
+SELECT version, script, checksum, success
+FROM content_schema_history
+WHERE version IN ('48', '49', '50')
+ORDER BY installed_rank;
+~~~
