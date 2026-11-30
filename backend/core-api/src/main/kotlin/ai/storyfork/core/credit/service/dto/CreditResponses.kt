@@ -10,8 +10,18 @@ data class CreditBalanceItem(val kind: String, val remaining: BigDecimal, val ex
 /** 사용 가능한 크레딧 합계와 지급분별 내역(소멸이 빠른 순). */
 data class CreditBalanceResponse(val total: BigDecimal, val items: List<CreditBalanceItem>)
 
-/** 지급·사용·회수·소멸 한 건. type은 `grant`·`spend`·`revoke`·`expire`이고 kind는 지급 종류(가입 체험·운영자 지급 등)다. */
-data class CreditHistoryItem(val type: String, val kind: String, val amount: BigDecimal, val occurredAt: Instant)
+/** 내역 한 줄이 어느 지급 종류에서 얼마인지. amount 부호는 장부 값 그대로다. */
+data class CreditSource(val kind: String, val amount: BigDecimal)
+
+/** 지급·사용·회수·소멸 한 줄. type은 grant·spend·revoke·expire, operation은 작업 키 접두사(지급은 null), sources는 지급 종류별 금액, kind는 sources의 첫 종류다. */
+data class CreditHistoryItem(
+    val type: String,
+    val kind: String,
+    val amount: BigDecimal,
+    val occurredAt: Instant,
+    val operation: String?,
+    val sources: List<CreditSource>,
+)
 
 data class CreditHistoryResponse(val items: List<CreditHistoryItem>)
 

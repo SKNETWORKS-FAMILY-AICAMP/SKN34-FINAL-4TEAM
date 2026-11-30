@@ -116,7 +116,10 @@ class CreditIntegrationTest {
         credits.revoke(m, BigDecimal("15"), now)
         assertEquals(0, BigDecimal("95").compareTo(credits.balance(m, now).total))
         val revoked = credits.history(m).items.filter { it.type == "revoke" }
-        assertEquals(setOf("operator" to 10, "signup-trial" to 5), revoked.map { it.kind to it.amount.toInt() }.toSet())
+        assertEquals(1, revoked.size)
+        assertEquals("operator-revoke", revoked.single().operation)
+        assertEquals(0, BigDecimal("15").compareTo(revoked.single().amount))
+        assertEquals(listOf("operator" to 10, "signup-trial" to 5), revoked.single().sources.map { it.kind to it.amount.toInt() })
         val keys = jdbc.queryForList("select distinct operation_key from credit_ledger_entry where kind = 'revoke' and grant_id in (select id from credit_grant where member_id = ?)",
             String::class.java, m).filterNotNull()
         assertEquals(1, keys.size)

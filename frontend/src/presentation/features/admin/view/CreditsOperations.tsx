@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 
-import { creditHistoryLabel, creditHistorySign, creditKindLabel } from '../../../../domain/entities/creditLedger'
+import { creditHistoryDetail, creditHistoryLabel, creditHistorySign, creditKindLabel } from '../../../../domain/entities/creditLedger'
 import type { MemberItem } from '../../../../domain/entities/member'
 import { CREDIT_AMOUNT_MAX, CREDIT_REASON_MAX, CREDITS_FORBIDDEN, MEMBER_SEARCH_FORBIDDEN, type CreditChangeKind } from '../../../../domain/entities/operationsCredit'
 import { kstDateTime } from '../../../shared/format'
@@ -134,7 +134,7 @@ function MemberCredits({ vm, d, member, picks }: { vm: VM; d: Credits; member: M
               <tr>
                 <th scope="col">일시</th>
                 <th scope="col">구분</th>
-                <th scope="col">종류</th>
+                <th scope="col">내용</th>
                 <th scope="col">변동</th>
               </tr>
             </thead>
@@ -144,7 +144,7 @@ function MemberCredits({ vm, d, member, picks }: { vm: VM; d: Credits; member: M
                   <tr key={`${x.occurredAt}-${x.type}-${x.kind}-${i}`}>
                     <td className="admin-date">{kstDateTime(x.occurredAt)}</td>
                     <td>{creditHistoryLabel[x.type]}</td>
-                    <td>{creditKindLabel(x.kind)}</td>
+                    <td>{creditHistoryDetail(x)}</td>
                     <td>{creditHistorySign[x.type]}{num(x.amount)}</td>
                   </tr>
                 ))
