@@ -125,7 +125,7 @@ export function PublicWikiArticle({ work, upto, relationsUnavailable = false }: 
           onChange={(event) => setQuery(event.target.value)} />
         <p role="status">{searching && hasDocuments ? `검색 결과 ${count}개` : ''}</p>
       </div>
-      {hasDocuments && relationsUnavailable && <p className="nw-empty">설정 사이의 연결을 불러오지 못했어요. 잠시 뒤 다시 열어 보면 보일 수 있어요.</p>}
+      {relationsUnavailable && <p className="nw-empty">설정 사이의 연결을 불러오지 못했어요. 잠시 뒤 다시 열어 보면 보일 수 있어요.</p>}
       {groups.length === 0 ? <p className="nw-empty">{hasDocuments ? '검색 결과가 없어요.' : '공개된 설정이 없어요.'}</p> : (
         <>
           {/* 문서 번호 링크의 목적 설명. 제목 이름(1.1. 리안)을 흐리지 않도록 aria-label 대신 설명으로 붙인다. */}
