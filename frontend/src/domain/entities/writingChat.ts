@@ -317,10 +317,10 @@ export function cleanScene(scene: SceneAction): SceneAction {
 }
 
 export const featureLabel: Record<string, string> = { content_action: 'Content 작업', story_context: '작품 질문', writing_editing: '기획·집필·수정', research: '고증 조사', web_research: '고증 조사', character_simulation: '인물 시뮬레이션', manuscript_review: '원고 검수', rating: '심의 등급', world: '세계관', world_review: '설정집 검토' }
-export const reviewCheckLabel: Record<ReviewCheck, string> = { mechanical: '맞춤법·표기', semantic: '설정·개연성', both: '설정·개연성 + 맞춤법·표기' }
+export const reviewCheckLabel: Record<ReviewCheck, string> = { mechanical: '표기·일관성', semantic: '설정·개연성', both: '설정·개연성 + 표기·일관성' }
 const reviewStatus: Record<ReviewFinding['status'], string> = { confirmed: '확정', suspected: '의심', undeterminable: '판단 불가' }
 const reviewCategory: Record<string, string> = {
-  number: '수치', name: '이름', date: '날짜', repetition: '중복 표현', spelling: '맞춤법',
+  number: '수치', name: '이름', date: '날짜', repetition: '중복 표현', spelling: '맞춤법', // spelling은 #1020 전 대화 기록에만 있다
   setting: '설정 충돌', knowledge: '인물 지식', emotion: '감정 변화', causality: '인과관계', foreshadowing: '복선',
 }
 

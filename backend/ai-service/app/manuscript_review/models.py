@@ -7,7 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field
 Check = Literal['mechanical', 'semantic']
 Scope = Check | Literal['both']  # both는 두 검수를 병렬로 돌려 Semantic → Mechanical 순서로 합친다(#369)
 CATEGORIES: dict[str, tuple[str, ...]] = {
-    'mechanical': ('number', 'name', 'date', 'repetition', 'spelling'),
+    'mechanical': ('number', 'name', 'date', 'repetition'),  # 맞춤법은 집필실 본문 밑줄이 맡는다(#1020)
     'semantic': ('setting', 'knowledge', 'emotion', 'causality', 'foreshadowing'),
 }
 Category = Literal[CATEGORIES['mechanical'] + CATEGORIES['semantic']]
@@ -39,6 +39,7 @@ class ReviewResult(BaseModel):
 
 class Finding(DraftFinding):
     """위치는 검수 본문 안의 UTF-16 반열림 [start,end)다. 같은 구절이 여러 곳에 있으면 추측하지 않고 null이다."""
+    category: Category | Literal['spelling']  # spelling은 #1020 전에 저장된 대화의 검수 단계를 다시 읽을 때만 온다
     start: int | None
     end: int | None
 
