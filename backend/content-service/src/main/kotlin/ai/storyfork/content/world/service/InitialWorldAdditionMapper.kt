@@ -1,5 +1,6 @@
 package ai.storyfork.content.world.service
 
+import ai.storyfork.content.world.domain.WorldLimits
 import ai.storyfork.content.world.service.dto.*
 import ai.storyfork.content.world.helper.RelationshipInputHelper
 import java.util.UUID
@@ -27,7 +28,7 @@ object InitialWorldAdditionMapper {
                     if(c.type=="event") "history" else "basic",semanticMetadata=metadata)
             }
         }
-        require(draft.cards.count { it.lifecycle=="active" }+cards.size<=10000) { "설정 카드는 10,000개까지 저장할 수 있습니다." }
+        WorldLimits.requireCards(draft.cards.count { it.lifecycle=="active" }+cards.size)
         fun signature(r:RelationshipPayload):List<Any?> {
             val ends=listOf(r.sourceCardId.toString(),r.targetCardId.toString())
             return (if(r.direction=="symmetric") ends.sorted() else ends)+listOf(r.category,r.direction,r.label,r.polarity)

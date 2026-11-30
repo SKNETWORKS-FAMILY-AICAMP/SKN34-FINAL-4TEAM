@@ -1,6 +1,7 @@
 package ai.storyfork.content.world
 
 import ai.storyfork.content.work.repository.GenreRepository
+import ai.storyfork.content.world.domain.WorldLimits
 import ai.storyfork.content.world.domain.WorldConflict
 import ai.storyfork.content.world.domain.WorldNotFound
 import ai.storyfork.content.world.domain.WorldRestoreBlocked
@@ -1394,7 +1395,7 @@ class WorldStudioServiceTest {
     @Test fun `relationship replacement at the limit is validated before graph preparation`() {
         owned()
         `when`(cardDrafts.findAllByWorldId(world)).thenReturn(listOf(cardDraft(cardA),cardDraft(cardB)))
-        val existing=(1..10000).map { RelationshipPayload(UUID.randomUUID(),cardA,cardB,"structural","관계") }
+        val existing=List(WorldLimits.MAX_ACTIVE_RELATIONSHIPS) { RelationshipPayload(UUID.randomUUID(),cardA,cardB,"structural","관계") }
         val added=RelationshipPayload(UUID.randomUUID(),cardA,cardB,"emotional","새 관계")
         var graphRelations=existing
         `when`(graph.read(world,null)).thenAnswer { RelationshipStateResult(world,state.graphVersion,state.requestKey,state.requestHash,graphRelations) }
@@ -1521,14 +1522,14 @@ class WorldStudioServiceTest {
         val updates=listOf(payload(existing[0].cardId).copy(title="수정"),payload(existing[1].cardId,"removed"),payload(removed.cardId))
         assertEquals(3L,service.edit(world,actor,EditWorldDraftRequest(2,"x","",updates,key="update-at-limit")).draftRevision)
     }
-    @Test fun `active card total rejects ten thousand and one before preparing any writes`() {
+    @Test fun `active card total rejects one million and one before preparing any writes`() {
         owned()
-        val existing=(1..10000).map { cardDraft(UUID.randomUUID()) }
+        val existing=List(WorldLimits.MAX_ACTIVE_CARDS) { cardDraft(UUID.randomUUID()) }
         `when`(cardDrafts.findAllByWorldId(world)).thenReturn(existing)
         val error=assertThrows(IllegalArgumentException::class.java) {
             service.edit(world,actor,EditWorldDraftRequest(2,"변경","",listOf(payload(UUID.randomUUID())),key="over-limit"))
         }
-        assertEquals("설정 카드는 10,000개까지 저장할 수 있습니다.",error.message)
+        assertEquals("설정 카드는 1,000,000개까지 저장할 수 있습니다.",error.message)
         nothingPrepared();assertEquals("previous",state.requestKey);assertEquals("previous",state.requestHash)
     }
     @Test fun `a single request still rejects one thousand and one cards and duplicate ids`() {
