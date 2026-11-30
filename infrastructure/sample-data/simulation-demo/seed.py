@@ -174,6 +174,8 @@ def _publish_episodes(call, work, base, log, fresh):
                 raise SeedError(f"{number}화에 기존 미발행 원고가 있어 덮어쓰지 않아요. 소유자가 원고와 발행 여부를 직접 확인해 주세요.")
     for number, title, body in planned:
         episode = have.get(number) or _ok(call("POST", f"/api/v1/works/{work}/episodes", {"title": title}), f"{number}화 만들기")
+        if episode.get("number") != number:
+            raise SeedError(f"{number}화 생성 중 회차 목록이 바뀌었어요. 소유자가 회차를 확인해 주세요.")
         published = next((v for v in episode["versions"] if v["id"] == episode["publishedVersionId"]), None)
         if published and (published["title"], published["body"]) == (title, body):
             continue

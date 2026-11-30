@@ -163,12 +163,24 @@ class SampleWorldTargetsTest(unittest.TestCase):
             self.assertTrue(ids.isdisjoint(template_ids), world["slug"])
 
     def test_every_target_stays_forkable_and_the_existing_forks_and_legacy_links_are_untouched(self):
-        policy = {row["work_id"]: row for row in table("fork_policy_history")}
+        policy = {}
+        for row in table("fork_policy_history"):
+            if row["work_id"] not in policy or int(row["revision_no"]) > int(policy[row["work_id"]]["revision_no"]):
+                policy[row["work_id"]] = row
+        version_episode = {row["id"]: row["episode_id"] for row in table("episode_version")}
+        latest_event = {}
+        for event in (row for row in table("publication_event") if row["outcome"] == "applied"):
+            episode = version_episode[event["episode_version_id"]]
+            if episode not in latest_event or (event["occurred_at"], event["id"]) > (latest_event[episode]["occurred_at"], latest_event[episode]["id"]):
+                latest_event[episode] = event
+        published_episodes = {episode for episode, event in latest_event.items() if event["action"] in {"publish", "republish", "replace"}}
         for world in (WORLD_OF[SLUG[slug]] for slug in fork_allowed_original_slugs()):
             row = policy[world["workId"]]
             self.assertEqual("true", row["allow_creation"])
+            self.assertIn(row["episode_scope"], {"all", "from"})
             first = SEQUENCE[row["start_episode_id"]] if row["episode_scope"] == "from" else 1
-            self.assertLessEqual(first, EPISODES[world["workId"]], "허용 회차가 발행된 회차 안에 하나도 없다")
+            self.assertTrue(any(e["id"] in published_episodes and e["work_id"] == world["workId"] and int(e["sequence"]) >= first
+                                for e in table("episode")), "허용 회차가 발행된 회차 안에 하나도 없다")
         self.assertEqual(7, len(table("fork")))
         self.assertTrue(all(row["reference_status"] == "independent" for row in table("fork_world_reference")))
         self.assertEqual(11, len(table("work_world_history")))  # 옛 설정집 연결(작품 읽기가 이 연결을 요구한다)은 그대로
@@ -388,7 +400,21 @@ class AllSamplePreservationTest(unittest.TestCase):
         totals = collections.Counter()
         for work in WORKS.values():
             cards = {c["id"]: c for step in WORLD_OF[work["id"]]["steps"] for c in step["cards"]}
-            for doc in (d for d in documents if d["world_id"] == histories[work["id"]]):
+            work_docs = [d for d in documents if d["world_id"] == histories[work["id"]]]
+            public_facts = {}
+            for doc in work_docs:
+                version = VERSIONS[doc["id"]]
+                spans = RANGES[version["visibility_history_id"]]
+                start = SEQUENCE[spans[0]["start_episode_id"]] if spans else None
+                basis = number(DETAIL[version["id"]]["source_basis_episode"])
+                for prop in properties[version["id"]]:
+                    epoch, public = int(prop["episode"]), number(prop["public_from_episode"])
+                    if start is not None and public is not None and (basis is None or max(epoch, public) <= basis):
+                        fact = f"{prop['name']}: {prop['value']}"
+                        when = max(start, epoch, public)
+                        public_facts[fact] = min(public_facts.get(fact, when), when)
+            public_cards = [(card, card["semanticMetadata"].get("revealFromEpisode", 1 if card["visibility"] == "public" else None)) for card in cards.values()]
+            for doc in work_docs:
                 version = VERSIONS[doc["id"]]
                 detail = DETAIL[version["id"]]
                 spans = RANGES[version["visibility_history_id"]]
@@ -407,14 +433,6 @@ class AllSamplePreservationTest(unittest.TestCase):
                 if detail["event_line"] != NULL:
                     self.assertIn("사건 구분: " + detail["event_line"], main["body"])
                 self.assertEqual("public" if start is not None else "private", main["visibility"])
-                public_cards = [main] if main["visibility"] == "public" else []
-                public_cards += [cards[str(uuid.uuid5(sample_worlds.NAMESPACE, f"public:{doc['id']}:{episode}"))]
-                                 for episode in {max(start, int(p["episode"]), int(p["public_from_episode"]))
-                                                 for p in properties[version["id"]]
-                                                 if start is not None and p["public_from_episode"] != NULL
-                                                 and (basis is None or max(int(p["episode"]), int(p["public_from_episode"])) <= basis)}
-                                 if episode != start]
-                allowed_facts = set()
                 private_facts = set()
                 for prop in properties[version["id"]]:
                     epoch, public = int(prop["episode"]), number(prop["public_from_episode"])
@@ -423,12 +441,15 @@ class AllSamplePreservationTest(unittest.TestCase):
                     card = cards[str(uuid.uuid5(sample_worlds.NAMESPACE, key))]
                     self.assertIn(f"{prop['name']}: {prop['value']}", card["body"])
                     self.assertEqual("private" if disclose is None else "public", card["visibility"])
-                    (private_facts if disclose is None else allowed_facts).add(f"{prop['name']}: {prop['value']}")
+                    if disclose is None:
+                        private_facts.add(f"{prop['name']}: {prop['value']}")
                     if disclose is not None:
                         self.assertEqual(disclose, card["semanticMetadata"]["revealFromEpisode"])
                     totals["properties"] += 1
-                for fact in private_facts - allowed_facts:
-                    self.assertTrue(all(fact not in card["body"] for card in public_cards), (work["slug"], doc["id"], fact))
+                for fact in private_facts:
+                    for card, reveal in public_cards:
+                        if reveal is not None and fact in card["body"]:
+                            self.assertTrue(fact in public_facts and reveal >= public_facts[fact], (work["slug"], doc["id"], fact))
                 totals["documents"] += 1
         self.assertEqual({"documents": 120, "properties": 269}, totals)
 

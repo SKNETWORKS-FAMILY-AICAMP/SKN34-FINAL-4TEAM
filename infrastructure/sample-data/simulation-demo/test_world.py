@@ -809,10 +809,12 @@ class FakeStack:
 
     def fork(self, source, body):
         published = [n for n, e in source["episodes"].items() if e["published"]]
-        if source["source"] or source["visibility"] != "public" or not source["allowFork"] or body["episode"] not in published:
+        if source["source"] or source["visibility"] != "public" or not source["allowFork"]:
             return 403, {"detail": "이 작품은 분기를 허용하지 않아요."}
         if source["worldStudioId"] is None:  # ForkService.create: 허용 검사 다음·회차 검사 전(2026-11-27)
             return 409, {"detail": "세계관이 연결된 작품만 분기할 수 있어요.", "code": "FORK_WORLD_REQUIRED"}
+        if body["episode"] not in published:
+            return 422, {"detail": "공개된 기준 회차를 선택해 주세요."}
         if any((w["source"] or {}).get("workId") == source["id"] and w["ownerId"] == self.owner for w in self.works.values()):
             return 409, {"detail": "이미 만든 분기 작품이 있어요."}
         work = self.work(self.new_id(), body["title"], self.owner, summary=body.get("summary", ""),
@@ -981,11 +983,11 @@ class SeedFlowTest(unittest.TestCase):
         fake = FakeStack()
         def concurrent_edit(method, path, body=None):
             if method == "PUT" and path.endswith("/publication"):
-                fake.world["visibility"], fake.world["genre"] = "public", "genre-14"
+                fake.world["visibility"] = "public"
             return fake.call(method, path, body)
         with self.assertRaises(seed.SeedError):
             seed.seed(concurrent_edit, WORLD, owner=OWNER)
-        self.assertEqual(("public", "genre-14"), (fake.world["visibility"], fake.world["genre"]))
+        self.assertEqual(("public", None), (fake.world["visibility"], fake.world["genre"]))
 
     def test_an_existing_edited_card_is_not_overwritten(self):
         fake = FakeStack()
@@ -1095,9 +1097,11 @@ class SeedFlowTest(unittest.TestCase):
         self.run_seed(fake)
         changed = copy.deepcopy(WORLD)
         changed["cards"][0]["body"] += " 고쳐 쓴 문장."
+        before = copy.deepcopy(fake.world["cards"])
         with self.assertRaises(seed.SeedError):
             seed.seed(fake.call, changed, owner=OWNER)
         self.assertEqual(1, len(fake.world["revisions"]))
+        self.assertEqual(before, fake.world["cards"])
 
     def test_a_rejected_confirm_is_reported_with_its_reason_and_resumes_without_resaving(self):
         fake = FakeStack()
@@ -1239,6 +1243,18 @@ class NewWorkSeedTest(unittest.TestCase):
         (work,) = self.works("원작")
         self.assertEqual("작가가 먼저 쓴 초안", work["episodes"][1]["draft"]["body"])
 
+    def test_an_episode_created_after_listing_is_not_overwritten(self):
+        def concurrent_create(method, path, body=None):
+            if method == "POST" and path.endswith("/episodes"):
+                self.fake.call("POST", path, {"title": "작가가 만든 2화"})
+            return self.fake.call(method, path, body)
+        world = json.loads((self.original / "world.json").read_text(encoding="utf-8"))
+        with self.assertRaises(seed.SeedError):
+            seed.seed(concurrent_create, world, owner=OWNER, base=self.original)
+        (work,) = self.works("원작")
+        self.assertEqual("작가가 만든 2화", work["episodes"][2]["draft"]["title"])
+        self.assertIsNone(work["episodes"][2]["published"])
+
     def test_existing_disabled_fork_policy_is_not_reenabled(self):
         self.seed(self.original)
         (work,) = self.works("원작")
@@ -1332,6 +1348,13 @@ class NewWorkSeedTest(unittest.TestCase):
             self.seed(self.fork)
         self.assertIn("세계관이 연결된 작품만 분기할 수 있어요", str(caught.exception))
         self.assertEqual([], self.works("갈래"))
+
+    def test_fork_requires_a_world_before_checking_the_requested_episode(self):
+        self.seed(self.original)
+        (source,) = self.works("원작")
+        source["worldStudioId"] = None
+        status, result = self.fake.fork(source, {"episode": 999})
+        self.assertEqual((409, "FORK_WORLD_REQUIRED"), (status, result.get("code")))
 
     def test_an_existing_work_with_another_world_is_not_overwritten(self):
         self.seed(self.original)
