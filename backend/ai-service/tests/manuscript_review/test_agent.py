@@ -63,3 +63,17 @@ def test_provider_failure_and_unreadable_output_are_errors(monkeypatch, kwargs, 
     with pytest.raises(ReviewFailure) as error:
         agent.review('mechanical', '문장', [])
     assert error.value.status == code
+
+
+def test_spelling_is_no_longer_reviewed():
+    # 맞춤법은 집필실 본문의 브라우저 맞춤법 밑줄이 맡는다(#1020). 검수 분류·지시·기능 설명에 남기지 않는다.
+    from pydantic import ValidationError
+
+    from app.intent.prompt import FEATURES
+    from app.manuscript_review.prompt import INSTRUCTIONS
+    from app.orchestration.tools import ask_manuscript_review
+
+    with pytest.raises(ValidationError):
+        finding(category='spelling')
+    assert 'spelling' not in INSTRUCTIONS['mechanical'] and '맞춤법·띄어쓰기와 설정 충돌·감정·인과는 보지 않는다' in INSTRUCTIONS['mechanical']
+    assert '맞춤법' not in FEATURES['manuscript_review'] and '맞춤법' not in ask_manuscript_review.description

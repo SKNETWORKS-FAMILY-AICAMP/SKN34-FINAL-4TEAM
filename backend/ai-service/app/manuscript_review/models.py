@@ -7,7 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field
 Check = Literal['mechanical', 'semantic']
 Scope = Check | Literal['both']  # both는 두 검수를 병렬로 돌려 Semantic → Mechanical 순서로 합친다(#369)
 CATEGORIES: dict[str, tuple[str, ...]] = {
-    'mechanical': ('number', 'name', 'date', 'repetition', 'spelling'),
+    'mechanical': ('number', 'name', 'date', 'repetition'),  # 맞춤법은 집필실 본문 밑줄이 맡는다(#1020)
     'semantic': ('setting', 'knowledge', 'emotion', 'causality', 'foreshadowing'),
 }
 Category = Literal[CATEGORIES['mechanical'] + CATEGORIES['semantic']]
