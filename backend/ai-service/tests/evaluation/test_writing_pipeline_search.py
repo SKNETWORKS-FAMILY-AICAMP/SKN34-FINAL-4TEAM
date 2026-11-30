@@ -103,3 +103,18 @@ def test_seed_publishes_the_base_episodes_before_saving_scenario_drafts_on_them(
     first, drafts = calls
     assert first[7] == ('7화', '본문 7', True)   # 앞 회차부터 순서대로 발행해야 해서 7화 발행을 덮어쓰지 않는다
     assert drafts == {7: ('7화', '모순 초안', False)}
+
+
+def test_a_seed_failure_logs_the_safe_content_call_detail(monkeypatch, caplog):
+    from app.evaluation.writing import content
+
+    def broken(session, cases, rep, fx):
+        raise content.ContentCallFailed('POST', '/api/v1/works/w1/episodes/8/publish', 409)
+    monkeypatch.setattr(pipeline, 'seed', broken)
+    monkeypatch.setattr(pipeline, 'REPS', 1)
+    fx = Fixtures({'frozen/pipeline.json': [REJECT]})
+
+    rows, scenarios, executions = pipeline.run('r1', fx, None)
+
+    assert 'POST publish HTTP 409' in caplog.text   # 메서드·경로 끝 마디·상태만(본문·토큰 없음)
+    assert executions[0]['observed']['error'] == 'ContentCallFailed' and executions[0]['observed']['http'] == 409
