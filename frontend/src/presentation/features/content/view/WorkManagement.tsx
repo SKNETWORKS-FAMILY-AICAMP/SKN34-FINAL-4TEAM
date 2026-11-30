@@ -42,7 +42,7 @@ const tour: TourStep[] = [
   { target: 'manage-world', title: '세계관·설정집', text: '세계관을 연결해야 독자 설정 위키가 열리고 Fork도 만들 수 있어요.' },
   { target: 'manage-fork', title: '이야기 분기', text: `공개한 회차에서 갈라지는 내 새 작품을 만들어요. ${FORK_WORLD_REQUIRED}` },
   { target: 'manage-serial', title: 'AI 집필', text: '독자 투표로 AI가 다음 회차를 쓰는 자율 연재를 설정해요.' },
-  { target: 'manage-feedback', title: '받은 피드백', text: '독자가 문장을 눌러 보낸 제보와 수정 제안을 처리해요.' },
+  { target: 'manage-feedback', title: '받은 피드백', text: '제보·수정 제안과 AI가 피드백으로 분류한 댓글을 봐요.' },
   { target: 'manage-reports', title: '내 제보·수정 제안', text: '내가 남긴 제보와 수정 제안이 어떻게 처리됐는지 봐요.' },
   { target: 'manage-settings', title: '운영 설정', text: '집필 방식과 독자 분기 허용을 정해요.' },
   { target: 'manage-history', title: '저장·AI·발행 이력', text: '저장 버전·AI 제안·발행 기록을 읽어요. 복원과 공개는 집필실에서 해요. 다른 탭도 처음 열면 안내가 나오고, 사용법 버튼으로 다시 볼 수 있어요.' },
@@ -480,11 +480,8 @@ export function WorkManagement({ vm, work: w, useCase, initialTab, onForked, onD
             // 독자가 이 작품에 보낸 문장 제보·수정 제안. 작가 피드백함(/inbox)의 View를 그대로 쓰고, 서버에 workId로 이 작품 것만 묻는다.
             <div className='ep-feedback'>
               {!mockup && <CommentFeedbackInbox key={w.id} workId={w.id} episodes={w.episodes} />}
-              <details>
-                <summary>문장 제보·수정 제안</summary>
-                <FeedbackReportInbox workId={w.id} onLoaded={loadedOf('reports')} />
-                {!mockup && <EditSuggestionInbox workId={w.id} onLoaded={loadedOf('suggestions')} />}
-              </details>
+              <FeedbackReportInbox workId={w.id} onLoaded={loadedOf('reports')} />
+              {!mockup && <EditSuggestionInbox workId={w.id} onLoaded={loadedOf('suggestions')} />}
             </div>
           )}
         </div>

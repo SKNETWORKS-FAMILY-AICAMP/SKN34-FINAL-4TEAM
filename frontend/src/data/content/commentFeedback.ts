@@ -4,6 +4,8 @@ import { HttpEpisodeRepository } from './HttpEpisodeRepository'
 const api = new HttpEpisodeRepository()
 const inbox = z.object({
   total: z.number().int().nonnegative(),
+  pending: z.number().int().nonnegative(),
+  failed: z.number().int().nonnegative(),
   items: z.array(z.object({ id: z.string(), episodeNumber: z.number().int().positive(), body: z.string() })),
 })
 

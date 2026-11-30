@@ -298,8 +298,10 @@ body:has(.ep-menu-account) .thm-float{display:none}
 
 .feedback-episode-list {list-style:none;padding:0}
 .feedback-episode-list > li + li {border-top:1px solid var(--tline)}
-.feedback-episode-list .feedback-episode-toggle {width:100%;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer;border:0}
+/* .ep는 grid라 650px 2열 규칙에서 '보기'가 다음 줄로 내려간다. 이 줄만 3열을 유지한다. */
+.feedback-episode-list .feedback-episode-toggle {width:100%;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer;border:0;grid-template-columns:56px minmax(0,1fr) auto}
 .feedback-episode-toggle .d {display:block}
 .feedback-episode-toggle > span:last-child {margin-left:auto;white-space:nowrap;color:var(--tsub)}
 .feedback-episode-comments {padding:0 20px 16px}
+.feedback-episode-comments .cm{grid-template-columns:minmax(0,1fr)}
 .feedback-episode-comments article {border-top:1px solid var(--tline)}
