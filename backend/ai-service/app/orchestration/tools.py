@@ -89,14 +89,16 @@ NO_SAVED_PLANS = '저장된 플롯·장면 계획이 없어 고칠 수 없어요
 NO_PLAN_CHANGE = '요청대로 바꿀 내용이 없어요. 고칠 방향을 더 구체적으로 알려 주세요.'
 PLAN_EPISODE_MISSING = '연결한 회차가 삭제됐어요. 계획 패널에서 회차 연결을 해제한 뒤 다시 요청해 주세요.'
 PLAN_CANDIDATES = 5  # 되묻기에 보이는 후보 계획 제목 수
-# 요청이 쓰라고 한 회차(#967): 번호나 '다음' 뒤에 회차 단위와 (글 이름·조사) 쓰기 동사가 바로 이어질 때만 대상으로 본다.
-# '1화 설정을 참고해서'의 1화는 참조라 걸리지 않는다. shortcut: 정형 문구만 인식한다. 그 밖의 말은 모델이 넘긴 requested_episode(요청에 대상을 가리키는 'N화로'가 있을 때)로 잇고,
+# 요청이 쓰라고 한 회차(#967): 번호나 '다음' 뒤에 회차 단위와 (글 이름·조사·부사) 쓰기 동사가 바로 이어질 때만 대상으로 본다.
+# '1화 설정을 참고해서'의 1화는 참조라 걸리지 않는다. 숫자 뒤 단위는 화·회차뿐이고('3회 다듬어줘'의 3회는 횟수) 단독 '회'는 '다음 회'에서만 받는다.
+# '쓸' 뒤에 낱말이 이어지면('다음 화에 쓸 복선') 관형형이라 쓰라는 말이 아니다. shortcut: 정형 문구만 인식한다. 그 밖의 말은 모델이 넘긴 requested_episode(요청에 대상을 가리키는 'N화로'가 있을 때)로 잇고,
 # 둘 다 없고 열린 회차를 쓰지 말라는 지시도 없으면 열린 회차에 쓴다. 새 표현을 놓치면 이 식을 넓힌다.
-EPISODE_TARGET = re.compile(r'(\d+|다음)\s*(?:화|회차|회)(?:의|로|에)?\s*(?:(?:새(?:로운)?\s+)?(?:초안|원고|본문|글)\s*)?(?:[을를은는도]\s*)?(?:새로\s*|처음부터\s*)?'
-                            r'(?:써|쓰|쓸|작성|집필|완성|만들|고쳐|고치|수정|다듬|이어\s*서?\s*[써쓰])((?:하)?지\s*(?:말|마|않))?')
+EPISODE_TARGET = re.compile(r'(\d+(?=\s*(?:화|회차))|다음)\s*(?:화|회차|회)(?:의|로|에)?\s*(?:(?:새(?:로운)?\s+)?(?:초안|원고|본문|글|내용)\s*)?(?:[을를은는도]\s*)?(?:(?:새로|처음부터|다시|좀)\s*)*'
+                            r'(?:써|쓰|쓸(?!\s+[가-힣])|작성|집필|완성|만들|고쳐|고치|수정|다듬|이어\s*서?\s*[써쓰])((?:하)?(?:\s*주)?지\s*(?:말|마|않))?')
 AMBIGUOUS_EPISODE = '어느 회차에 쓸지 정할 수 없어요. 지금은 {open}화가 열려 있어요. 쓸 회차를 열고 한 회차만 말해서 다시 요청해 주세요.'
-EPISODE_EXISTS = '{want}화는 지금 열린 {open}화가 아니라서 쓰지 않았어요. {want}화를 연 뒤 다시 요청해 주세요.'
-EPISODE_MISSING = '{want}화는 아직 없어요. 지금 열린 {open}화에는 쓰지 않았어요. 새 회차를 만들어 연 뒤 다시 요청해 주세요.'
+# '다음 회차'는 열린 회차 + 1이라 같은 문장을 다시 보내라고 하면 새로 연 회차에서 또 막힌다. 회차를 뺀 문장을 알려 준다(#1007).
+EPISODE_EXISTS = '{want}화는 지금 열린 {open}화가 아니라서 쓰지 않았어요. {want}화를 연 뒤 회차 없이 "이어서 써줘"처럼 다시 요청해 주세요.'
+EPISODE_MISSING = '{want}화는 아직 없어요. 지금 열린 {open}화에는 쓰지 않았어요. 새 회차를 만들어 연 뒤 회차 없이 "이어서 써줘"처럼 다시 요청해 주세요.'
 # 판정 기능 → 메인에 노출할 도구 이름. 판정 기능마다 도구가 있어 미구현으로 끝내는 기능이 없다.
 TOOL_NAMES = {'story_context': 'ask_story_qa', 'manuscript_review': 'ask_manuscript_review', 'world': 'ask_world', 'writing_editing': 'ask_writing',
               'research': 'ask_research', 'rating': 'ask_rating', 'character_simulation': 'ask_character_simulation'}
@@ -306,8 +308,8 @@ def _ask(runtime: ToolRuntime, feature: str, call, needs=lambda inputs, scope: F
 
     needs(inputs, scope)가 참이면 작가 입력을 기다린다(대화가 없으면 needs_input, 거절이면 cancelled). needs·call이 올리는 기능 실패는
     단계 failed, Skipped는 skipped다. interrupt는 추적 span 밖에서 걸어 대기를 실패로 남기지 않는다.
-    단계는 자기 것 하나만 덧붙이고(steps reducer) inputs·retrievalScope는 입력을 받았을 때만 쓴다. 병렬 묶음의 도구는 입력을 기다리지
-    않으므로(#474) 같은 키를 동시에 쓰지 않는다. shown은 자기 단계 앞에 함께 남길 다른 턴의 단계다(지난 턴 검수, #873).
+    단계는 자기 것 하나만 덧붙이고(steps reducer) inputs·retrievalScope는 입력을 받았을 때만 쓴다. 후보 검수는 다시 쓰기용으로 최초 check를 inputs에 남긴다(#984).
+    병렬 묶음의 도구는 입력을 기다리지 않으므로(#474) 같은 키를 동시에 쓰지 않는다. shown은 자기 단계 앞에 함께 남길 다른 턴의 단계다(지난 턴 검수, #873).
     """
     turn, steps = runtime.context, [*runtime.state.get('steps', []), *shown]
     step = {'feature': feature, 'when': when, 'status': 'not_started', **({'task': task_kind} if task_kind else {})}
@@ -411,10 +413,9 @@ def ask_manuscript_review(request: Request, runtime: ToolRuntime, check: Literal
         data = ReviewRequest(workId=target['workId'], episode=target['episode'], check=_check(inputs, check))
         if base := runtime.state.get('writingBase'):
             written = next(s['result'] for s in runtime.state['steps'] if s['feature'] == 'writing_editing' and s['status'] == 'completed')
-            result = manuscript_review.review_candidate(data, base, written)
-            if result.check != data.check and not _check(inputs, None):  # 다시 쓰기에도 최초 검수 요청을 유지한다(#984)
+            if not _check(inputs, None):  # 작가가 check를 보내지 않았다: 첫 후보 검수가 실패해도 다시 쓰기가 최초 검수 요청을 쓰게 호출 전에 남긴다(#984)
                 saved['inputs'] = {**inputs, 'manuscript_review': {'check': data.check}}
-            return result
+            return manuscript_review.review_candidate(data, base, written)
         return manuscript_review.review(data)
 
     command = _ask(runtime, 'manuscript_review', run, needs=lambda inputs, scope: WAITS['ask_manuscript_review'](turn, inputs, scope, {'check': check}))
