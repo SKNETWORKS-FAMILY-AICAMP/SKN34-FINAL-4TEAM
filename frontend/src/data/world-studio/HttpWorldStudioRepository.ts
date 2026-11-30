@@ -357,6 +357,15 @@ export class HttpWorldStudioRepository implements WorldStudioRepository {
     const body = JSON.stringify({ expectedDraftRevision: expected })
     return world(await this.request('/' + id + '/revisions/' + revisionId + '/restore', draft, 'POST', body, signal), id)
   }
+  /** 끝나지 않은 관계 저장을 마지막으로 완료된 상태로 되돌린다(본문 없음). 응답 초안이 다음 저장의 기준이 된다. 거절은 서버의 이유를 그대로 알린다. */
+  async resetIncomplete(id: string, signal?: AbortSignal): Promise<StudioWorld> {
+    this.checkSession()
+    uuid.parse(id)
+    const loaded = world(await this.request('/' + id + '/relationship-state/reset', draft, 'POST', undefined, signal), id)
+    this.pending.delete(id)
+    this.remember(loaded)
+    return loaded
+  }
   /** 세계관을 지운다(204, 본문 없음). 연결된 소설이 있으면 409, 남의 세계관·이미 지운 세계관은 404이며 서버의 이유를 그대로 알린다. */
   async deleteStudio(id: string, signal?: AbortSignal): Promise<void> {
     this.checkSession()

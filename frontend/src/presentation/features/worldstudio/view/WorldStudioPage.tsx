@@ -133,7 +133,7 @@ export function WorldStudioPage() {
   // 오류·상태·AI 변경 알림은 세계관이 열려 있으면 내용 열(WorldEditor) 맨 위에 그린다: 사이드바 위에 끼면 화면 높이를 다 쓰는 사이드바가 그만큼 아래로 밀려 맨 아래 줄(계정)이 화면 밖으로 잘린다(상태 알림은 다음 동작까지 남는다).
   // 편집 화면이 열려 있는 동안은 같은 오류·알림을 그 화면이 보인다(숨은 설정집 화면에 같은 글이 겹쳐 있지 않게 한다).
   const alertLine = !editingCard && vm.error && <p role="alert" className="ep-alert">{vm.error}</p>
-  const incompleteNotice = vm.writeLock && <p role="status" className="ep-notice">{WORLD_INCOMPLETE_NOTICE}</p>
+  const incompleteNotice = vm.writeLock && <p role="status" className="ep-notice">{WORLD_INCOMPLETE_NOTICE} <button type="button" className="btn sm" disabled={vm.busy} onClick={vm.resetIncomplete}>미완료 정리</button></p>
   const statusLine = !editingCard && vm.message && <p role="status" className="ep-notice">{vm.message}</p>
   const changeBanner = !editingCard && <McpChangeBanner {...mcp} />
   return (
@@ -266,6 +266,7 @@ function WorldPublish({ vm }: { vm: VM }) {
  */
 function WorldEditor({ vm, world, revisions, openVersions, menuOpen, setMenuOpen, chatSlotRef, onPreviewEdit, notices }: { vm: VM; world: StudioWorld; revisions: ReturnType<typeof useWorldRevisions>; openVersions: () => void; menuOpen: boolean; setMenuOpen: (open: boolean) => void; chatSlotRef: (slot: HTMLElement | null) => void; onPreviewEdit: (id: string) => void; notices: ReactNode }) {
   const heading = useRef<HTMLHeadingElement>(null)
+  const sideLock = useId()
   const manage = vm.mode === 'manage'
   // 작성 모드는 마법사 단계이고, 관리 모드는 보기가 곧 화면이라 관계도이면 관계 화면, 그 밖은 설정 카드 쪽이다(게시판은 설정집일 때만 보인다).
   const view = manage ? vm.view : null
@@ -294,9 +295,10 @@ function WorldEditor({ vm, world, revisions, openVersions, menuOpen, setMenuOpen
           back={{ to: '/lib?tab=worlds', label: '내가 만드는 세계관' }}
           tools={(
             <>
-              <WorldAiReview studio={vm} />
-              <VersionsButton vm={vm} supported={revisions.supported} open={openVersions} />
-              {!vm.selected && menuOpen && <WorldSaveBar vm={vm} />}
+              <WorldAiReview studio={vm} lockNote={vm.writeLock ? sideLock : undefined} />
+              <VersionsButton vm={vm} supported={revisions.supported} open={openVersions} lockNote={vm.writeLock ? sideLock : undefined} />
+              {!vm.selected && menuOpen && <WorldSaveBar vm={vm} lockNote={vm.writeLock ? sideLock : undefined} />}
+              {vm.writeLock && <p id={sideLock} className="small muted">{vm.writeLock}</p>}
             </>
           )}
         >
@@ -396,13 +398,14 @@ function WorldEditor({ vm, world, revisions, openVersions, menuOpen, setMenuOpen
  * 설정집 화면의 `확정 버전 남기기`: 편집 화면 버전 그래프의 같은 이름 버튼처럼 확정 버전 시트(기존 확정 요청·복구 UI)를 연다. 공개 목록에 나오려면 확정 버전이 필요해 게시판에서도 남길 수 있게 사이드바의 저장 영역 위에 둔다.
  * 저장하지 않은 변경이 있으면 기존 규칙대로(확정은 저장된 초안만) 잠그고 이유를 알린다. 목업은 확정 버전을 지원하지 않는다.
  */
-function VersionsButton({ vm, supported, open }: { vm: VM; supported: boolean; open: () => void }) {
+function VersionsButton({ vm, supported, open, lockNote }: { vm: VM; supported: boolean; open: () => void; lockNote?: string }) {
   const reason = useId()
+  const shared = !!(lockNote && vm.writeLock)
   const why = vm.writeLock ? vm.writeLock : !supported ? '목업에서는 확정 버전을 지원하지 않아요.' : vm.dirty || vm.relationDirty ? '저장하지 않은 변경이 있어요. 먼저 세계관을 저장하세요.' : vm.sealIssues[0]?.message ?? ''
   return (
     <>
-      <button type="button" className="btn sm" data-tour="world-versions" aria-haspopup="dialog" disabled={!!why} aria-describedby={why ? reason : undefined} onClick={open}>확정 버전 남기기</button>
-      {why && <span id={reason} className="small muted">{why}</span>}
+      <button type="button" className="btn sm" data-tour="world-versions" aria-haspopup="dialog" disabled={!!why} aria-describedby={why ? (shared ? lockNote : reason) : undefined} onClick={open}>확정 버전 남기기</button>
+      {why && !shared && <span id={reason} className="small muted">{why}</span>}
     </>
   )
 }

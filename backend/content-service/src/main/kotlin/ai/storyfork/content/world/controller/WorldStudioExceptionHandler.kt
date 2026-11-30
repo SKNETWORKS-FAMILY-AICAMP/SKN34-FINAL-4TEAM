@@ -30,7 +30,7 @@ class WorldStudioExceptionHandler {
     @ExceptionHandler(WorldStudioFailure::class)
     fun failure(error:WorldStudioFailure)=ResponseEntity.status(status(error.reason)).body(WorldStudioErrorResponse(error.code,error.detail))
     private fun status(reason:Reason)=when(reason) {
-        Reason.MIGRATION,Reason.REJECTED,Reason.MISMATCH,Reason.HISTORY,Reason.LINKED->HttpStatus.CONFLICT
+        Reason.MIGRATION,Reason.REJECTED,Reason.MISMATCH,Reason.HISTORY,Reason.LINKED,Reason.APPLIED->HttpStatus.CONFLICT
         Reason.INCOMPLETE,Reason.UNAVAILABLE->HttpStatus.SERVICE_UNAVAILABLE
     }
     @ExceptionHandler(WorldNotFound::class)
