@@ -40,7 +40,7 @@ Mechanical만 요청하면 Semantic과 Simulation을 실행하지 않는다. Sem
 
 ### 맞춤법은 검수하지 않는다(#1020)
 
-맞춤법·띄어쓰기는 Manuscript Review의 분류에서 뺐다(모델이 `spelling`을 내면 분류 검증에서 빠진다). 집필실 원고 본문은 문서 도구처럼 브라우저 기본 맞춤법 검사의 빨간 밑줄로 보여 준다([#1021](https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/issues/1021)). 이전에 목표 설계로 두었던 Bareun MCP 연동은 하지 않는다. 위 한계의 실모델 확인 기록(맞춤법 검수 결과)은 #1020 전의 것이다.
+맞춤법·띄어쓰기는 Manuscript Review의 분류에서 뺐다(구조화 출력이 제공사 strict 스키마라 모델이 `spelling`을 낼 수 없다. 이전 대화의 `spelling` 지적은 응답 모델이 읽기만 받는다). 집필실 원고 본문은 문서 도구처럼 브라우저 기본 맞춤법 검사의 빨간 밑줄로 보여 준다([#1021](https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/issues/1021)). 이전에 목표 설계로 두었던 Bareun MCP 연동은 하지 않는다. 위 한계의 실모델 확인 기록(맞춤법 검수 결과)은 #1020 전의 것이다.
 
 ## 3. Character Simulation Subgraph
 
