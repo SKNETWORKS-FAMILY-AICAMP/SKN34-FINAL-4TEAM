@@ -30,6 +30,14 @@ describe('HttpCreditLedgerRepository', () => {
     expect(callsOf(fetcher)[0][0]).toBe('/api/v1/me/credits/history')
   })
 
+  it('사용처·지급분 출처가 있으면 그대로 두고 없는 옛 응답과 null도 받는다', async () => {
+    const withUse = { type: 'spend', kind: 'operator', amount: -8.5, occurredAt: '2026-11-30T01:00:00Z', operation: 'serial-run', sources: [{ kind: 'operator', amount: -5 }, { kind: 'event', amount: -3.5 }] }
+    const old = { type: 'grant', kind: 'reward', amount: 10, occurredAt: '2026-11-10T00:00:00Z' }
+    expect(await new HttpCreditLedgerRepository(vi.fn(async () => Response.json({ items: [withUse, old] }))).history()).toEqual([withUse, old])
+    const nulled = { ...old, operation: null, sources: null }
+    expect(await new HttpCreditLedgerRepository(vi.fn(async () => Response.json({ items: [nulled] }))).history()).toEqual([nulled])
+  })
+
   it('운영자 지급(kind operator)과 운영자 회수(type revoke) 내역도 받는다', async () => {
     const items = [{ type: 'revoke', kind: 'reward', amount: 7, occurredAt: '2026-11-11T01:00:00Z' }, { type: 'grant', kind: 'operator', amount: 50, occurredAt: '2026-11-11T00:00:00Z' }]
     expect(await new HttpCreditLedgerRepository(vi.fn(async () => Response.json({ items }))).history()).toEqual(items)

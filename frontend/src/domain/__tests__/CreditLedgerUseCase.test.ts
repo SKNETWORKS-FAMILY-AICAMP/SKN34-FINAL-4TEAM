@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 
 import type { CreditBalance, CreditHistoryItem } from '../entities/creditLedger'
-import { creditHistoryLabel, creditHistorySign, creditKindLabel } from '../entities/creditLedger'
+import { creditHistoryDetail, creditHistoryLabel, creditHistorySign, creditHistorySourceLine, creditHistoryTitle, creditKindLabel, creditOperationLabel } from '../entities/creditLedger'
 import type { CreditLedgerRepository } from '../repositories/CreditLedgerRepository'
 import { CreditLedgerUseCase } from '../usecases/CreditLedgerUseCase'
 
@@ -54,5 +54,42 @@ describe('크레딧 표시 이름', () => {
     expect(creditHistoryLabel).toEqual({ grant: '지급', spend: '사용', expire: '소멸', revoke: '회수' })
     // 내역 표의 변동 부호: 지급만 +이고 사용·소멸·회수는 -다.
     expect(creditHistorySign).toEqual({ grant: '+', spend: '-', expire: '-', revoke: '-' })
+  })
+
+  it('사용처 접두사를 화면 이름으로 바꾸고 모르는 접두사는 그대로 둔다', () => {
+    expect(creditOperationLabel('serial-run')).toBe('AI 자율 연재 · 회차 집필')
+    expect(creditOperationLabel('serial-choice')).toBe('AI 자율 연재 · 다음 회차 선택지')
+    expect(creditOperationLabel('serial-summary')).toBe('AI 자율 연재 · 회차 요약')
+    expect(creditOperationLabel('serial-sim')).toBe('AI 자율 연재 · 시뮬레이션 미리보기')
+    expect(creditOperationLabel('operator-revoke')).toBe('운영자 회수')
+    expect(creditOperationLabel('custom-op')).toBe('custom-op')
+    expect(creditOperationLabel(null)).toBe('')
+    expect(creditOperationLabel(undefined)).toBe('')
+  })
+
+  it('행 제목은 사용처·지급 종류를 말하고 사용 행만 어느 지급분에서 차감했는지 보조 줄로 붙인다', () => {
+    const at = '2026-11-30T01:00:00Z'
+    const use = { type: 'spend' as const, kind: 'operator', amount: -8.5, occurredAt: at, operation: 'serial-run', sources: [{ kind: 'operator', amount: -5 }, { kind: 'event', amount: -3.5 }] }
+    expect(creditHistoryDetail(use)).toBe('AI 자율 연재 · 회차 집필')
+    expect(creditHistoryTitle(use)).toBe(`${creditHistoryLabel.spend} · ${creditHistoryDetail(use)}`)
+    expect(creditHistoryDetail({ type: 'spend', kind: 'reward', amount: 5, occurredAt: at })).toBe('보상 크레딧')
+    expect(creditHistoryDetail({ type: 'grant', kind: 'operator', amount: 10, occurredAt: at, operation: null })).toBe('운영자 지급')
+    expect(creditHistoryDetail({ type: 'expire', kind: 'operator', amount: 1, occurredAt: at })).toBe('운영자 지급분')
+    expect(creditHistoryDetail({ type: 'revoke', kind: 'reward', amount: 5, occurredAt: at })).toBe('운영자 회수')
+    expect(creditHistorySourceLine(use)).toBe('운영자 지급분 5 · 이벤트분 3.5에서 차감')
+    expect(creditHistoryTitle({ type: 'spend', kind: 'reward', amount: 5, occurredAt: at })).toBe('사용 · 보상 크레딧')
+    expect(creditHistorySourceLine({ type: 'spend', kind: 'operator', amount: 5, occurredAt: at, sources: [{ kind: 'operator', amount: 5 }] })).toBe('운영자 지급분에서 차감')
+    expect(creditHistoryTitle({ type: 'grant', kind: 'operator', amount: 10, occurredAt: at, operation: null })).toBe('지급 · 운영자 지급')
+    expect(creditHistoryTitle({ type: 'grant', kind: 'signup-trial', amount: 30, occurredAt: at })).toBe('지급 · 가입 체험')
+    expect(creditHistoryTitle({ type: 'grant', kind: 'reward', amount: 10, occurredAt: at })).toBe('지급 · 보상')
+    expect(creditHistoryTitle({ type: 'expire', kind: 'operator', amount: 1, occurredAt: at })).toBe('소멸 · 운영자 지급분')
+    expect(creditHistoryTitle({ type: 'expire', kind: 'event', amount: 7, occurredAt: at })).toBe('소멸 · 이벤트분')
+    expect(creditHistoryTitle({ type: 'revoke', kind: 'reward', amount: 5, occurredAt: at })).toBe('회수 · 운영자 회수')
+    expect(creditHistoryTitle({ type: 'revoke', kind: 'reward', amount: 5, occurredAt: at, operation: 'operator-revoke' })).toBe('회수 · 운영자 회수')
+    expect(creditHistoryTitle({ type: 'spend', kind: 'operator', amount: 1, occurredAt: at, operation: 'custom-op' })).toBe('사용 · custom-op')
+    expect(creditHistoryTitle({ type: 'grant', kind: 'new-kind', amount: 1, occurredAt: at })).toBe('지급 · new-kind')
+    expect(creditHistorySourceLine({ type: 'grant', kind: 'operator', amount: 10, occurredAt: at })).toBeNull()
+    expect(creditHistorySourceLine({ type: 'expire', kind: 'operator', amount: 1, occurredAt: at })).toBeNull()
+    expect(creditHistorySourceLine({ type: 'revoke', kind: 'reward', amount: 5, occurredAt: at })).toBeNull()
   })
 })

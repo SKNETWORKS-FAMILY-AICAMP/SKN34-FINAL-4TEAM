@@ -1366,7 +1366,7 @@ it('크레딧 탭은 데모가 아니라 열자마자 보이는 회원 목록 �
   within(screen.getByText('보유 크레딧', { selector: 'small' }).closest('div') as HTMLElement).getByText('130')
   const body = (name: string) => within(screen.getByRole('region', { name })).getAllByRole('row').slice(1).map((row) => cells(row))
   expect(body('지급분별 잔액 표').map((row) => row.slice(0, 2))).toEqual([['운영자 지급 크레딧', '100'], ['보상 크레딧', '30']])
-  expect(body('크레딧 내역 표').map((row) => row.slice(1))).toEqual([['회수', '보상 크레딧', '-5'], ['지급', '운영자 지급 크레딧', '+100']])
+  expect(body('크레딧 내역 표').map((row) => row.slice(1))).toEqual([['회수', '운영자 회수', '-5'], ['지급', '운영자 지급', '+100']])
   expect(document.body.textContent).not.toContain('정책 미확정')
 })
 

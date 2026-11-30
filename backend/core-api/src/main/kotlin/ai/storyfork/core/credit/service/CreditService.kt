@@ -15,6 +15,7 @@ import ai.storyfork.core.credit.service.dto.CreditBalanceItem
 import ai.storyfork.core.credit.service.dto.CreditBalanceResponse
 import ai.storyfork.core.credit.service.dto.CreditHistoryItem
 import ai.storyfork.core.credit.service.dto.CreditHistoryResponse
+import ai.storyfork.core.credit.service.dto.CreditSource
 import java.math.BigDecimal
 import java.time.Instant
 import java.util.UUID
@@ -59,14 +60,28 @@ class CreditService(
         return CreditBalanceResponse(items.sumOf { it.remaining }, items)
     }
 
-    /** 지급·사용·회수·소멸 내역을 최신순으로 반환한다. 운영자 회수는 type `revoke`다. */
+    /** 지급·사용·회수·소멸 내역을 최신순으로 반환한다. 같은 장부 종류·작업 키는 한 줄로 묶고, 운영자 회수는 type `revoke`다. */
     @Transactional(readOnly = true)
     fun history(memberId: UUID): CreditHistoryResponse {
         val granted = grants.history(memberId)
         val kindByGrant = granted.associate { it.id to it.kind }
-        val items = granted.map { CreditHistoryItem("grant", it.kind, it.amount, it.grantedAt) } +
-            ledger.history(memberId).map { CreditHistoryItem(it.kind, kindByGrant.getValue(it.grantId), it.amount, it.occurredAt) }
-        return CreditHistoryResponse(items.sortedByDescending { it.occurredAt })
+        val fromGrants = granted.map {
+            CreditHistoryItem("grant", it.kind, it.amount, it.grantedAt, null, listOf(CreditSource(it.kind, it.amount)))
+        }
+        val fromLedger = ledger.history(memberId).groupBy { it.kind to it.operationKey }.values.map { rows ->
+            val sources = rows.groupBy { kindByGrant.getValue(it.grantId) }
+                .map { (kind, part) -> CreditSource(kind, part.sumOf { it.amount }) }
+                .sortedWith(compareByDescending { it.amount.abs() })
+            CreditHistoryItem(
+                rows.first().kind,
+                sources.first().kind,
+                rows.sumOf { it.amount },
+                rows.maxOf { it.occurredAt },
+                rows.first().operationKey.substringBefore(':'),
+                sources,
+            )
+        }
+        return CreditHistoryResponse((fromGrants + fromLedger).sortedByDescending { it.occurredAt })
     }
 
     /**

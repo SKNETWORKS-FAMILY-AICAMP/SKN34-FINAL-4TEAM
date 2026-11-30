@@ -33,6 +33,11 @@ describe('HttpOperationsCreditRepository 조회', () => {
     expect(init.headers.Authorization).toBe('Bearer c-bearer')
   })
 
+  it('내역의 사용처·지급분 출처를 함께 받는다', async () => {
+    const item = { type: 'spend', kind: 'operator', amount: -8.5, occurredAt: '2026-11-30T01:00:00Z', operation: 'serial-run', sources: [{ kind: 'operator', amount: -5 }, { kind: 'event', amount: -3.5 }] }
+    expect(await new HttpOperationsCreditRepository(ok({ balance, history: { items: [item] } })).member('m1')).toEqual({ balance, history: [item] })
+  })
+
   it('응답 모양이 다르면 거부한다', async () => {
     for (const bad of [{ balance }, { balance, history }, { balance, history: { items: [{ ...history[0], type: 'refund' }] } }, { balance: { total: 1, items: [{ kind: 'reward', remaining: 1, expiresAt: 'tomorrow' }] }, history: { items: [] } }]) {
       await expect(new HttpOperationsCreditRepository(ok(bad)).member('m1')).rejects.toThrow(FORMAT)

@@ -138,9 +138,12 @@ describe('storyfork.css 서재 목록 카드 계약', () => {
     expect([value('.li>.acts .btn', 'flex', mobile), value('.li>.acts .btn.weak', 'flex', mobile)]).toEqual(['1', 'none'])
   })
 
-  it('새로 시작하기 카드 열은 기본 3열·900px 이하 1열 한 규칙씩이고 !important를 쓰지 않는다', () => {
-    expect(values('.newbox', 'grid-template-columns')).toEqual(['repeat(3,minmax(0,1fr))'])
-    expect(values('.newbox', 'grid-template-columns', '(max-width:900px)')).toEqual(['1fr'])
+  it('새로 시작하기 카드 열은 카드 수만큼 같은 폭·900px 이하 1열이고 !important를 쓰지 않는다', () => {
+    expect(values('.newbox', 'grid-auto-flow')).toEqual(['column'])
+    expect(values('.newbox', 'grid-auto-columns')).toEqual(['minmax(0,1fr)'])
+    expect(values('.newbox', 'grid-template-columns')).toEqual([])
+    expect(values('.newbox', 'grid-auto-flow', '(max-width:900px)')).toEqual(['row'])
+    expect(values('.newbox', 'grid-template-columns', '(max-width:900px)')).toEqual([])
   })
 
   it('목록 행의 주 버튼은 채우지 않은 연보라 톤이고 hover만 조금 진해진다', () => {
