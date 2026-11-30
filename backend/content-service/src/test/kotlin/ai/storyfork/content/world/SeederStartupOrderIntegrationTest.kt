@@ -36,7 +36,7 @@ class SeederStartupOrderIntegrationTest {
             WorldDraftResponse(id,request.expectedDraftRevision+1,null,null,request.name,request.description,emptyList(),emptyList())
         }.`when`(service).edit(any(UUID::class.java) ?: UUID(0,0),any(UUID::class.java) ?: UUID(0,0),any() ?: EditWorldDraftRequest(0,"",""))
         doAnswer { call -> WorldDraftResponse(call.getArgument(0),99,UUID.randomUUID(),null,"변경된 초안","",emptyList(),emptyList()) }
-            .`when`(service).draft(any(UUID::class.java) ?: UUID(0,0),any(UUID::class.java) ?: UUID(0,0),isNull())
+            .`when`(service).draft(any(UUID::class.java) ?: UUID(0,0),any(UUID::class.java) ?: UUID(0,0),isNull(),eq(false))
         doAnswer { call -> val template=call.getArgument<GenreTemplate>(3);attempted[template.worldId]=template.worldId in created;null }
             .`when`(service).startPristineExpanded(anyString(),any(),any(),any(),eq(false))
         AnnotationConfigApplicationContext().use { ctx ->
@@ -68,7 +68,7 @@ class SeederStartupOrderIntegrationTest {
             WorldDraftResponse(initial.worldId,request.expectedDraftRevision+1,null,null,request.name,request.description,emptyList(),emptyList())
         }.`when`(service).edit(any(UUID::class.java) ?: UUID(0,0),any(UUID::class.java) ?: UUID(0,0),any() ?: EditWorldDraftRequest(0,"",""))
         doReturn(WorldDraftResponse(initial.worldId,99,UUID.randomUUID(),null,"수정된 초안","",emptyList(),emptyList()))
-            .`when`(service).draft(any(UUID::class.java) ?: UUID(0,0),any(UUID::class.java) ?: UUID(0,0),isNull())
+            .`when`(service).draft(any(UUID::class.java) ?: UUID(0,0),any(UUID::class.java) ?: UUID(0,0),isNull(),eq(false))
         var held=0;var retried=0
         doAnswer { call ->
             val template=call.getArgument<GenreTemplate>(3)
