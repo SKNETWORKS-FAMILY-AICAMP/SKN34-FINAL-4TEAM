@@ -256,7 +256,9 @@ class ManuscriptBuildService(
             val identityNode:tools.jackson.databind.JsonNode=mapper.valueToTree(identity.content)
             ManuscriptStructureVerifier.verify(all,identityNode,payload,mapper)
             val evidence=sourceEvidence(id,payload,all)
-            val requests=ManuscriptBuildMapper.build(id,basis,payload,evidence,all,update=job.kind=="update",known=knownMatches(job,basis,all,identityNode))
+            val updating=job.kind=="update"
+            val replacements=if(updating) snapshot.replacements(job.workId,frozen) else emptyMap()
+            val requests=ManuscriptBuildMapper.build(id,basis,payload,evidence,all,update=updating,known=knownMatches(job,basis,all,identityNode),replacements=replacements)
             val prepared=try {
                 studio.prepareManuscript(job.worldId,owner,basis) {
                     val current=owned(id,owner)

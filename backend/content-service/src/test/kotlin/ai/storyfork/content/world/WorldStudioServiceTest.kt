@@ -6,11 +6,15 @@ import ai.storyfork.content.world.domain.WorldConflict
 import ai.storyfork.content.world.domain.WorldNotFound
 import ai.storyfork.content.world.domain.WorldRestoreBlocked
 import ai.storyfork.content.world.domain.WorldStudioFailure
+import ai.storyfork.content.world.domain.RepublishedMemoryReview
+import ai.storyfork.content.world.domain.memoryReviews
+import ai.storyfork.content.world.domain.withMemoryReviews
 import ai.storyfork.content.world.relationship.Neo4jRelationshipRepository
 import ai.storyfork.content.world.studio.entity.*
 import ai.storyfork.content.world.studio.repository.*
 import ai.storyfork.content.imagegeneration.client.CoverModerationClient
 import ai.storyfork.content.world.service.ManuscriptBuildMapper
+import ai.storyfork.content.world.service.ManuscriptBuildVersion
 import ai.storyfork.content.world.service.WorldStudioService
 import ai.storyfork.content.world.service.GenreTemplateRepair
 import ai.storyfork.content.world.service.GenreTemplateSeeder
@@ -1178,6 +1182,41 @@ class WorldStudioServiceTest {
         return Triple(job,step,existing)
     }
     private fun memory(vararg episodes:Pair<String,String>)=mapOf("characterDocs" to mapOf("soul" to "성격","goal" to "목표","episodes" to mapOf(*episodes)))
+
+    @Test fun `memory decision retry checks publication only before graph acknowledgement`() {
+        owned()
+        val id=UUID.randomUUID()
+        val candidate=RepublishedMemoryReview("v2","새 기억")
+        val card=CardPayload(id,"인물","원문","character","basic",semanticMetadata=memory("1" to "산채"))
+        val original=card.withMemoryReviews(mapOf(1 to candidate))
+        val existing=SettingCardDraft(cardId=id,worldId=world,fields=CardFields("인물","원문","character","basic","",emptyList(),emptyList(),original.semanticMetadata,"private","active"))
+        `when`(cards.findById(id)).thenReturn(Optional.of(SettingCard(id,world)))
+        `when`(cardDrafts.findById(id)).thenReturn(Optional.of(existing))
+        `when`(cardDrafts.findAllByWorldId(world)).thenReturn(listOf(existing))
+        val decision=card.copy(semanticMetadata=memory("1" to "새 기억"))
+            .withMemoryReviews(mapOf(1 to candidate.copy(settled=true)))
+        val request=EditWorldDraftRequest(2,"편집본","",listOf(decision),key="decide-memory")
+        var published="v2"
+        val verifyPublished:(Set<ManuscriptBuildVersion>)->Unit = { versions ->
+            if(versions.single().versionId!=published) throw WorldConflict()
+        }
+        `when`(graph.replace(anyUUID(),anyLong(),anyString(),anyString(),anyList(),anyEpisode())).thenThrow(WorldStudioFailure.unavailable())
+        assertThrows(WorldStudioFailure::class.java) { service.editWithMemoryDecisions(world,actor,request,verifyPublished) }
+        assertFalse(state.completed)
+
+        published="v3"
+        assertThrows(WorldConflict::class.java) { service.editWithMemoryDecisions(world,actor,request,verifyPublished) }
+        verify(graph,times(1)).replace(anyUUID(),anyLong(),anyString(),anyString(),anyList(),anyEpisode())
+        assertEquals(original.semanticMetadata,existing.fields.semanticMetadata)
+
+        `when`(graph.read(world)).thenAnswer { RelationshipStateResult(world,4,state.requestKey,state.requestHash,emptyList()) }
+        doAnswer { RelationshipStateResult(world,4,state.requestKey,state.requestHash,emptyList()) }.`when`(graph).replace(anyUUID(),anyLong(),anyString(),anyString(),anyList(),anyEpisode())
+        val saved=service.editWithMemoryDecisions(world,actor,request,verifyPublished)
+        assertEquals(3L,saved.draftRevision)
+        assertEquals(decision.memoryReviews(),saved.cards.single().memoryReviews())
+        assertEquals(decision.semanticMetadata,existing.fields.semanticMetadata)
+        assertTrue(state.completed)
+    }
 
     @Test fun `an update step rewrites an existing card draft with the memories it adds`() {
         val id=UUID.randomUUID()

@@ -15,6 +15,8 @@ import {
   matchDocFiles,
   migrateCharacterDocs,
   missingCharacterDocs,
+  republishedMemoryReviews,
+  settleRepublishedMemory,
   storedCharacterDocs,
   withCharacterDoc,
   withoutEpisodeDoc,
@@ -75,6 +77,32 @@ describe('빠진 문서 알림(정리 필요)', () => {
     expect(missingCharacterDocs(person('본문', docs({ soul: '성격', goal: '목표', episodes: { 1: '' } })))).toEqual([])
     expect(missingCharacterDocs(place())).toEqual([])
     expect(missingCharacterDocs(newSetting('notes'))).toEqual([])
+  })
+})
+
+describe('교체 발행 기억 후보', () => {
+  const latest = { versionId: 'version-c', text: '새 발행본 기억' }
+  const original = {
+    ...person('정체성', docs({ soul: '성격', episodes: { 2: '작가 기억', 4: '다른 회차' } })),
+    serverMetadata: { manuscriptBuild: { provenance: 'manuscript_extraction', memoryReviews: { 2: latest, 4: { versionId: 'v4', text: '이전 후보', settled: true }, invalid: latest } } },
+  }
+
+  it('유효한 미확인 후보를 가려내고 이전 버전의 결정은 적용하지 않는다', () => {
+    expect(republishedMemoryReviews(original)).toEqual([{ episode: 2, ...latest }])
+    expect(republishedMemoryReviews({ ...place(), serverMetadata: original.serverMetadata })).toEqual([])
+    expect(settleRepublishedMemory(original, { episode: 2, versionId: 'version-b' }, true)).toBeUndefined()
+  })
+
+  it('선택한 기억만 초안에 반영하거나 원래 기억을 유지하며 같은 후보를 다시 표시하지 않는다', () => {
+    const picked = { episode: 2, versionId: latest.versionId }
+    const accepted = { ...original, ...settleRepublishedMemory(original, picked, true) }
+    expect(accepted.characterDocs).toEqual(docs({ soul: '성격', episodes: { 2: latest.text, 4: '다른 회차' } }))
+    expect(republishedMemoryReviews(accepted)).toEqual([])
+    const kept = { ...original, ...settleRepublishedMemory(original, picked, false) }
+    expect(kept.characterDocs).toEqual(original.characterDocs)
+    expect(kept.serverMetadata?.manuscriptBuild).toMatchObject({ provenance: 'manuscript_extraction' })
+    expect(republishedMemoryReviews(kept)).toEqual([])
+    expect(characterDocText(original, 2)).toBe('작가 기억')
   })
 })
 

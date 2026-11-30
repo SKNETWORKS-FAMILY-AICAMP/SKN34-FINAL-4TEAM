@@ -5,6 +5,7 @@ import ai.storyfork.content._common.exception.checkContent
 import ai.storyfork.content.episode.repository.EpisodeCurrentRepository
 import ai.storyfork.content.episode.service.EpisodeService
 import ai.storyfork.content.episode_version.repository.EpisodeVersionRepository
+import ai.storyfork.content.publication.repository.PublicationEventRepository
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.stereotype.Service
 import org.springframework.transaction.support.TransactionTemplate
@@ -13,7 +14,7 @@ import org.springframework.transaction.support.TransactionTemplate
 @Service
 class ManuscriptBuildSnapshot(
     private val episodes:EpisodeService,private val current:EpisodeCurrentRepository,private val versions:EpisodeVersionRepository,
-    @Qualifier("contentTransactions") private val transaction:TransactionTemplate,
+    @Qualifier("contentTransactions") private val transaction:TransactionTemplate,private val publications:PublicationEventRepository,
 ) {
     fun read(workId:String,owner:String):ManuscriptBuildInput = checkNotNull(transaction.execute {
         // list는 실제 소유자 검증 및 작품 잠금을 수행한다. 발행본/수정 중 초안으로 대체하지 않는다.
@@ -42,4 +43,20 @@ class ManuscriptBuildSnapshot(
             ManuscriptBuildSource(row.number,row.episodeId,row.versionId,version.title,version.content)
         })
     }
+
+    internal fun publishedVersionIds(workId:String):Map<Int,String> =
+        current.publishedVersions(workId).associate { it.number to it.versionId }
+
+    /** 초안이나 최초 발행과 구별해 동결 입력 중 실제로 교체된 현재 발행본만 고른다. */
+    internal fun replacements(workId:String,input:ManuscriptBuildInput):Map<Int,String> = checkNotNull(transaction.execute {
+        val selected=input.episodes.associate { it.number to it.versionId }
+        val rows=current.publishedVersions(workId).filter { selected[it.number]==it.versionId }
+        if(rows.isEmpty()) return@execute emptyMap()
+        val replaced=publications.findAllByEpisodeVersionIdInOrderByOccurredAtAscIdAsc(rows.map { it.rowId })
+            .filter { it.outcome=="applied" && it.action in setOf("publish","republish","replace") }
+            .groupBy { it.episodeVersionId }
+            .filterValues { history -> history.first().action=="republish" || history.any { it.action=="replace" } }
+            .keys
+        rows.filter { it.rowId in replaced }.associate { it.number to it.versionId }
+    })
 }

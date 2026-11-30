@@ -9,6 +9,8 @@ import ai.storyfork.content.episode.service.dto.*
 import ai.storyfork.content.episode_version.entity.EpisodeVersionEntity
 import ai.storyfork.content.episode_version.repository.EpisodeVersionRepository
 import ai.storyfork.content.episode_version.service.dto.VersionResponse
+import ai.storyfork.content.publication.entity.PublicationEventEntity
+import ai.storyfork.content.publication.repository.PublicationEventRepository
 import ai.storyfork.content.world.service.ManuscriptBuildSnapshot
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
@@ -21,8 +23,9 @@ class ManuscriptBuildSnapshotTest {
     private val episodes=mock(EpisodeService::class.java)
     private val current=mock(EpisodeCurrentRepository::class.java)
     private val versions=mock(EpisodeVersionRepository::class.java)
+    private val publications=mock(PublicationEventRepository::class.java)
     private val manager=mock(PlatformTransactionManager::class.java).also { `when`(it.getTransaction(org.mockito.ArgumentMatchers.any())).thenAnswer { SimpleTransactionStatus() } }
-    private val service=ManuscriptBuildSnapshot(episodes,current,versions,TransactionTemplate(manager))
+    private val service=ManuscriptBuildSnapshot(episodes,current,versions,TransactionTemplate(manager),publications)
     private fun row(number:Int)=EpisodeResponse(number,DraftResponse("미저장 제목","미저장 원문",4),
         listOf(VersionResponse("saved-$number","${number}화","저장된 원문 $number",3,number,"2026-11-17T00:00:00Z")),null,false,null)
     init { `when`(current.findAllByWorkIdOrderBySequence("work")).thenReturn((1..4).map { EpisodeCurrentEntity("episode-$it","work",it) }) }
@@ -82,5 +85,22 @@ class ManuscriptBuildSnapshotTest {
         published()
         assertEquals(service.readPublished("work") { number,_ -> number>=4 },service.readPublished("work") { number,_ -> number>=4 })
         assertNull(service.readPublished("work") { number,version -> number==4 && version=="old-4" })
+    }
+
+    @Test fun `replacement candidates use frozen content ids with a successfully applied replacement event`() {
+        published()
+        val input=checkNotNull(service.readPublished("work") { number,_ -> number>=4 })
+        `when`(publications.findAllByEpisodeVersionIdInOrderByOccurredAtAscIdAsc(listOf("pv-4","pv-5"))).thenReturn(listOf(
+            PublicationEventEntity(episodeVersionId="pv-4",action="publish",outcome="applied"),
+            PublicationEventEntity(episodeVersionId="pv-4",action="replace",outcome="rejected"),
+            PublicationEventEntity(episodeVersionId="pv-4",action="republish",outcome="applied"),
+            PublicationEventEntity(episodeVersionId="pv-5",action="replace",outcome="applied"),
+        ))
+        assertEquals(mapOf(5 to "saved-5"),service.replacements("work",input))
+        assertEquals(emptyMap<Int,String>(),service.replacements("work",input.copy(episodes=listOf(input.episodes.last().copy(versionId="old-5")))))
+        `when`(publications.findAllByEpisodeVersionIdInOrderByOccurredAtAscIdAsc(listOf("pv-4","pv-5"))).thenReturn(listOf(
+            PublicationEventEntity(episodeVersionId="pv-4",action="republish",outcome="applied"),
+        ))
+        assertEquals(mapOf(4 to "saved-4"),service.replacements("work",input))
     }
 }
