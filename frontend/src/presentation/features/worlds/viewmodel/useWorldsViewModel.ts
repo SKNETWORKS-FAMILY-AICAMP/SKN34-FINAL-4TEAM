@@ -3,7 +3,7 @@ import { useLocation, useNavigate, useSearchParams } from 'react-router'
 
 import { appContainer } from '../../../../app/appContainer'
 import { useAppDispatch, useAppSelector } from '../../../../app/store'
-import type { PublicWorld } from '../../../../domain/entities/publicWorld'
+import { isOwnedPublicWorld, type PublicWorld } from '../../../../domain/entities/publicWorld'
 import type { GenreUseCase } from '../../../../domain/usecases/GenreUseCase'
 import type { PublicWorldUseCase } from '../../../../domain/usecases/PublicWorldUseCase'
 import { sessionActions } from '../../../shared/session/sessionSlice'
@@ -16,6 +16,17 @@ import { buildWorldAtlas, highlightIds, liveRank, type AtlasNode } from '../worl
 import {
   bookRows, buildCharacterGraph, buildSettingGraph, cardPage, cardPath, kindCounts, parseBookKind, parseDetailTab, selectVisible, type DetailNode, type DetailTab,
 } from '../worldDetail'
+
+/** 공개 상세와 카드 화면의 관리 링크만 판정한다. 내 세계관 조회의 범위는 현재 계정으로 한정한다. */
+function useOwnWorld(world: PublicWorld | undefined) {
+  const useCase = appContainer.resolve('worldStudioUseCase')
+  const member = useAppSelector((s) => !!s.session.role)
+  const enabled = member && world !== undefined && !world.demo
+  const { data, isLoading, isRefreshing, isError } = useAsyncData(
+    (signal) => enabled ? useCase.list(signal) : Promise.resolve(undefined), [useCase, enabled],
+  )
+  return isOwnedPublicWorld(world, enabled && !isLoading && !isRefreshing && !isError ? data : undefined)
+}
 
 /**
  * 공개 세계관 대시보드의 장르 칩과 그에 맞는 지도·순위·목록. 이 화면에서만 쓰므로 Redux 없이 로컬 상태로 둔다.
@@ -81,15 +92,18 @@ export function useWorldDetailViewModel(id: string | undefined, useCase: PublicW
   if (shown !== id) { setShown(id); setReporting(false) }
   const tab = parseDetailTab(params.get('tab'))
   const { data: world, isLoading, isError, retry } = useAsyncData((signal) => (id ? useCase.get(id, signal) : Promise.resolve(undefined)), [useCase, id])
+  const ownsWorld = useOwnWorld(world)
+  if (reporting && ownsWorld) setReporting(false)
   const detail = useMemo(() => (world ? { world, kinds: kindCounts(world), setting: buildSettingGraph(world), people: buildCharacterGraph(world) } : undefined), [world])
   return {
-    detail, isLoading, isError: isError && !world, retry, tab,
+    detail, ownsWorld, isLoading, isError: isError && !world, retry, tab,
     setTab: (next: DetailTab) => setParams({ tab: next }, { replace: true }),
     openNode: (node: DetailNode) => navigate(node.to),
-    reporting,
+    reporting: reporting && !ownsWorld,
     closeReport: () => setReporting(false),
     /** 신고는 회원만 한다. 비회원이면 이 세계관으로 돌아오도록 안내와 함께 로그인 화면으로 보낸다. */
     startReport: () => {
+      if (ownsWorld) return
       if (role) return setReporting(true)
       dispatch(sessionActions.requireLogin({ next: pathname + search, msg: '세계관 신고는 로그인한 회원만 할 수 있어요.', role: 'user' }))
       navigate('/login')
@@ -127,5 +141,6 @@ export function useWorldBookViewModel(world: PublicWorld) {
 export function useWorldCardViewModel(id: string | undefined, cardId: string | undefined, useCase: PublicWorldUseCase = appContainer.resolve('publicWorldUseCase')) {
   const { data: world, isLoading, isError, retry } = useAsyncData((signal) => (id ? useCase.get(id, signal) : Promise.resolve(undefined)), [useCase, id])
   const page = useMemo(() => (world && cardId !== undefined ? cardPage(world, cardId) : undefined), [world, cardId])
-  return { world, page, isLoading, isError: isError && !world, retry }
+  const ownsWorld = useOwnWorld(page ? world : undefined)
+  return { world, page, ownsWorld, isLoading, isError: isError && !world, retry }
 }

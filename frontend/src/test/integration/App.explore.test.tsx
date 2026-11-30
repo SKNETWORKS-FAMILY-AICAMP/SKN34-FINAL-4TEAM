@@ -73,7 +73,7 @@ describe('검색 결과 (U36)', () => {
   it('검색 카드의 더보기 메뉴에서 소설 신고 시트를 연다 (랭킹 카드에는 메뉴가 없다)', async () => {
     renderApp('/search?q=홍길동&type=work')
     await openReport('홍길동전')
-    screen.getByRole('heading', { name: '🚩 소설 신고 · 홍길동전' })
+    screen.getByRole('heading', { name: '소설 신고 · 홍길동전' })
     cleanup()
     renderApp('/rank')
     await screen.findByRole('heading', { name: '랭킹' })

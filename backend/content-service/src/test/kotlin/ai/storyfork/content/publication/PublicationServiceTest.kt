@@ -158,14 +158,44 @@ class PublicationServiceTest {
         assertEquals(5,row.draftRevisionFloor)
     }
 
-    @Test fun `replacement and checkpoint rollback do not send a new episode notification`() {
+    private fun replacePublished(previous: String) {
         prepare("published");writable()
         val saved=ai.storyfork.content.episode_version.service.dto.VersionResponse("v","제목","본문",1,2,"2026-11-01T00:00:00Z")
-        `when`(episodeService.read("w","owner",2)).thenReturn(EpisodeResponse(2,DraftResponse("제목","초안",4),listOf(saved),"previous",false,null))
-        `when`(current.findAllByWorkIdOrderBySequence("w")).thenReturn(listOf(EpisodeCurrentEntity(id="e",sequence=2,publishedVersionId="previous")))
+        `when`(episodeService.read("w","owner",2)).thenReturn(EpisodeResponse(2,DraftResponse("제목","초안",4),listOf(saved),previous,false,null))
+        `when`(current.findAllByWorkIdOrderBySequence("w")).thenReturn(listOf(EpisodeCurrentEntity(id="e",sequence=2,publishedVersionId=previous)))
+    }
+    @Test fun `replacing a published version requests a world update only after commit`() {
+        replacePublished("previous")
+        TransactionSynchronizationManager.initSynchronization()
+        try {
+            service.publishEpisode("w","owner",2,PublishRequest(4,true,versionId="v"))
+            assertEquals("replace",savedAction().action)
+            verifyNoInteractions(interests,preprocessing)
+            TransactionSynchronizationManager.getSynchronizations().forEach { it.afterCommit() }
+        } finally { TransactionSynchronizationManager.clear() }
+        verify(preprocessing).startUpdate("w","owner","ev",allowInitial=false)
+        verifyNoMoreInteractions(preprocessing)
+    }
+    @Test fun `saving the same published version does not request another world update`() {
+        replacePublished("v")
         service.publishEpisode("w","owner",2,PublishRequest(4,true,versionId="v"))
         assertEquals("replace",savedAction().action)
         verifyNoInteractions(interests,preprocessing)
+    }
+    @Test fun `republishing a suspended episode through the publish api requests a world update only after commit`() {
+        prepare("suspended");writable()
+        val saved=ai.storyfork.content.episode_version.service.dto.VersionResponse("v","제목","본문",1,2,"2026-11-01T00:00:00Z")
+        `when`(episodeService.read("w","owner",2)).thenReturn(EpisodeResponse(2,DraftResponse("제목","초안",4),listOf(saved),null,false,null,publicationStatus="suspended"))
+        `when`(current.findAllByWorkIdOrderBySequence("w")).thenReturn(listOf(EpisodeCurrentEntity(id="e",sequence=2,publicationStatus="suspended")))
+        TransactionSynchronizationManager.initSynchronization()
+        try {
+            service.publishEpisode("w","owner",2,PublishRequest(4,true,versionId="v"))
+            assertEquals("republish",savedAction().action)
+            verifyNoInteractions(interests,preprocessing)
+            TransactionSynchronizationManager.getSynchronizations().forEach { it.afterCommit() }
+        } finally { TransactionSynchronizationManager.clear() }
+        verify(preprocessing).startUpdate("w","owner","ev",allowInitial=false)
+        verifyNoMoreInteractions(preprocessing)
     }
 
     // ---- 첫 발행이 커밋된 뒤 발행 회차로 세계관 초안을 업데이트하는 작업을 접수한다(2026-11-22) ----

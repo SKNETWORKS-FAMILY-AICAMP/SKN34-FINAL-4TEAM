@@ -5,6 +5,7 @@ import { useAppSelector } from '../../../../app/store'
 import type { PublicWorld, PublicWorldLineage, PublicWorldSummary } from '../../../../domain/entities/publicWorld'
 import { coverSrc } from '../../../shared/cover'
 import { Go } from '../../../shared/Go'
+import { Flag } from '../../../shared/icons'
 import { useScreenId } from '../../../shared/screenIds'
 import { Footer, Gnb } from '../../../shared/shell/Gnb'
 import { useDocumentTitle } from '../../../shared/useDocumentTitle'
@@ -372,7 +373,7 @@ function ConnectedWorlds({ lineage }: { lineage?: PublicWorldLineage }) {
  */
 export function WorldDetailPage() {
   const { id } = useParams()
-  const { detail, isLoading, isError, retry, tab, setTab, openNode, reporting, closeReport, startReport } = useWorldDetailViewModel(id)
+  const { detail, ownsWorld, isLoading, isError, retry, tab, setTab, openNode, reporting, closeReport, startReport } = useWorldDetailViewModel(id)
   useScreenId('W03')
   useDocumentTitle(detail ? detail.world.name : isLoading || isError ? '세계관' : '찾을 수 없는 세계관')
   const world = detail?.world
@@ -388,9 +389,11 @@ export function WorldDetailPage() {
             <header className="worlds-head">
               <h1>{world.name}</h1>
               {world.hook && <p className="worlds-hook">{world.hook}</p>}
-              <p className="muted small">작가 {world.authorNickname} · 읽기 전용</p>
+              <p className="muted small">작가 {world.authorNickname} · {ownsWorld ? '내 세계관' : '읽기 전용'}</p>
               {/* 신고(결정 D)는 서버 세계관만 운영 신고 API에 연결돼 있어 데모 세계관에는 두지 않는다. */}
-              {!world.demo && <button type="button" className="btn sm" onClick={startReport}>🚩 세계관 신고</button>}
+              {ownsWorld
+                ? <Go className="btn sm" to={`/worldstudio/${encodeURIComponent(world.id)}`}>내 세계관 관리</Go>
+                : !world.demo && <button type="button" className="btn sm" onClick={startReport}><Flag /> 세계관 신고</button>}
             </header>
             {reporting && !world.demo && <WorldReportSheet world={world} onClose={closeReport} />}
             <DetailTabBar tab={tab} onTab={setTab} />

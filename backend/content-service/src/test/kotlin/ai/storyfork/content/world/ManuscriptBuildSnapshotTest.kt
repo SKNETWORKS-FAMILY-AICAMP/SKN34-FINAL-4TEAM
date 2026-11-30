@@ -3,6 +3,7 @@ package ai.storyfork.content.world
 import ai.storyfork.content._common.exception.ContentFailure
 import ai.storyfork.content.episode.entity.EpisodeCurrentEntity
 import ai.storyfork.content.episode.repository.EpisodeCurrentRepository
+import ai.storyfork.content.episode.repository.PublishedEpisodeRef
 import ai.storyfork.content.episode.service.EpisodeService
 import ai.storyfork.content.episode.service.dto.*
 import ai.storyfork.content.episode_version.entity.EpisodeVersionEntity
@@ -57,29 +58,29 @@ class ManuscriptBuildSnapshotTest {
     // ---- 발행 회차로 세계관을 업데이트하는 작업(2026-11-22)은 발행본만 읽는다 ----
 
     private fun published() {
-        `when`(current.findAllByWorkIdOrderBySequence("work")).thenReturn(listOf(
-            EpisodeCurrentEntity(id="episode-1",workId="work",sequence=1,publishedVersionId="pv-1"),
-            EpisodeCurrentEntity(id="episode-2",workId="work",sequence=2),
-            EpisodeCurrentEntity(id="episode-3",workId="work",sequence=3,publishedVersionId="pv-3",inherited=true),
-            EpisodeCurrentEntity(id="episode-4",workId="work",sequence=4,publishedVersionId="pv-4"),
-            EpisodeCurrentEntity(id="episode-5",workId="work",sequence=5,publishedVersionId="pv-5",publicationStatus="published")))
+        `when`(current.publishedVersions("work")).thenReturn(listOf(
+            PublishedEpisodeRef(1,"episode-1","pv-1","saved-1"),
+            PublishedEpisodeRef(4,"episode-4","pv-4","saved-4"),
+            PublishedEpisodeRef(5,"episode-5","pv-5","saved-5")))
         `when`(versions.findAllById(listOf("pv-4","pv-5"))).thenReturn(listOf(
             EpisodeVersionEntity(id="pv-4",episodeId="episode-4",contentVersionId="saved-4",title="4화 발행",content="발행된 원문 4"),
             EpisodeVersionEntity(id="pv-5",episodeId="episode-5",contentVersionId="saved-5",title="5화 발행",content="발행된 원문 5")))
     }
-    @Test fun `published reads the published version of the wanted episodes and skips unpublished and inherited ones`() {
+    @Test fun `published reads only the bodies selected by number and content version id`() {
         published()
-        val input=service.readPublished("work") { it>=4 }!!
+        val wanted=mapOf(4 to "saved-4",5 to "saved-5")
+        val input=checkNotNull(service.readPublished("work") { number,version -> wanted[number]==version })
         assertEquals(listOf(4,5),input.episodes.map { it.number })
         assertEquals(listOf("episode-4","episode-5"),input.episodes.map { it.episodeId })
         assertEquals(listOf("saved-4","saved-5"),input.episodes.map { it.versionId })
         assertEquals(listOf("4화 발행","5화 발행"),input.episodes.map { it.title })
         assertEquals("발행된 원문 4",input.episodes.first().body)
+        verify(versions).findAllById(listOf("pv-4","pv-5"))
         verifyNoInteractions(episodes)
     }
     @Test fun `the same published versions freeze to equal input and nothing wanted is null`() {
         published()
-        assertEquals(service.readPublished("work") { it>=4 },service.readPublished("work") { it>=4 })
-        assertNull(service.readPublished("work") { it==2 || it==3 || it==9 })
+        assertEquals(service.readPublished("work") { number,_ -> number>=4 },service.readPublished("work") { number,_ -> number>=4 })
+        assertNull(service.readPublished("work") { number,version -> number==4 && version=="old-4" })
     }
 }

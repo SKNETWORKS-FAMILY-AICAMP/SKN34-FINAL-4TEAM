@@ -218,7 +218,8 @@ class ManuscriptBuildServiceTest {
     private val updateBasis=emptyDraft.copy(draftRevision=5,cards=listOf(basisCard))
     private fun anyUuid():UUID=any(UUID::class.java) ?: UUID(0,0)
     private fun anyInstant():Instant=any(Instant::class.java) ?: Instant.EPOCH
-    @Suppress("UNCHECKED_CAST") private fun anyWanted():(Int)->Boolean=any(Function1::class.java) as? ((Int)->Boolean) ?: { _:Int -> true }
+    @Suppress("UNCHECKED_CAST") private fun anyWanted():(Int,String)->Boolean =
+        any(Function2::class.java) as? ((Int,String)->Boolean) ?: { _,_ -> true }
     private fun claimedBy(token:UUID) { `when`(execution.claim(anyUuid(),anyUuid(),anyInstant(),anyInstant(),isNull())).thenReturn(token) }
 
     @Test fun `the execution lease covers extraction batches and sequential result callbacks`() {
@@ -352,14 +353,28 @@ class ManuscriptBuildServiceTest {
         assertThrows(WorldConflict::class.java) { service.prepareUpdate(UUID.randomUUID(),workId,owner,ManuscriptBuildRequest(worldId,"publish:ev-1",true),ManuscriptBuildInput(sources)) }
         verify(jobs,never()).saveAndFlush(any(ManuscriptBuildJob::class.java))
     }
-    @Test fun `freezing an update skips the episodes the world already has and is refused while the feature is off`() {
-        `when`(snapshot.readPublished(anyString(),anyWanted())).thenReturn(ManuscriptBuildInput(sources.takeLast(1)))
-        assertEquals(ManuscriptBuildInput(sources.takeLast(1)),service.freezeUpdate(workId,setOf(1,2)))
-        val wanted=ArgumentCaptor.forClass(Function1::class.java)
-        verify(snapshot).readPublished(eq(workId) ?: workId,wanted.capture() as? ((Int)->Boolean) ?: { _:Int -> true })
-        @Suppress("UNCHECKED_CAST") val pick=wanted.value as (Int)->Boolean
-        assertEquals(listOf(false,false,true),listOf(1,2,6).map(pick))
+    @Test fun `freeze admits a newer version and skips exact completed or failed versions and legacy numbers`() {
+        val published=ManuscriptBuildInput(listOf(
+            ManuscriptBuildSource(2,"e2","v2b","2화","새 인물 등장"),
+            ManuscriptBuildSource(3,"e3","v3","3화","구형 기록"),
+            ManuscriptBuildSource(4,"e4","v4b","4화","실패한 버전"),
+            ManuscriptBuildSource(5,"e5","v5","5화","이미 반영"),
+            ManuscriptBuildSource(6,"e6","v6","6화","다른 새 회차"),
+        ))
+        `when`(snapshot.readPublished(anyString(),anyWanted())).thenAnswer { call ->
+            val wanted=call.getArgument<(Int,String)->Boolean>(1)
+            published.episodes.filter { wanted(it.number,it.versionId) }.takeIf { it.isNotEmpty() }?.let(::ManuscriptBuildInput)
+        }
+        val excluded=setOf(ManuscriptBuildVersion(2,"v2a"),ManuscriptBuildVersion(3,null),
+            ManuscriptBuildVersion(4,"v4b"),ManuscriptBuildVersion(5,"v5"))
 
+        assertEquals(listOf("v2b","v6"),service.freezeUpdate(workId,excluded)?.episodes?.map { it.versionId })
+        assertEquals(listOf("v2b"),service.freezeUpdate(workId,excluded,only=setOf(2,3,4,5))?.episodes?.map { it.versionId })
+        assertNull(service.freezeUpdate(workId,excluded+ManuscriptBuildVersion(2,"v2b"),only=setOf(2)))
+        assertTrue(excluded.blocks(4,"v4b"))
+        assertFalse(excluded.blocks(4,"v4c"))
+    }
+    @Test fun `no selected published versions yields no snapshot and a disabled build refuses intake`() {
         `when`(snapshot.readPublished(anyString(),anyWanted())).thenReturn(null)
         assertNull(service.freezeUpdate(workId,emptySet()))
 

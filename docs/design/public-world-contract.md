@@ -216,6 +216,12 @@ PublicWorld        = { "id", "name", "description", "genre", "authorNickname", "
 - 상세의 `id`가 UUID 형식이 아니면 400, 형식이 맞는데 없으면 404다.
 - 표지 응답의 `Content-Type`은 저장한 형식(`image/png`·`image/jpeg`·`image/webp`)이고 `Cache-Control: private, no-store`·`X-Content-Type-Options: nosniff`이다(기존 작품 공개 표지와 같은 관례). 화면은 `hasCover`가 `true`일 때만 `<img src="/api/v1/public/world-studios/{id}/cover">`로 직접 읽고, `false`이면 기본 표지(`/default-work-cover.svg`)를 쓴다. `id`가 UUID 형식이 아니면 400이다.
 
+### 공개 화면의 소유자 동작 (#1015)
+
+- 로그인한 회원이 공개 상세나 카드 페이지를 열면 기존 `GET /api/v1/world-studios` 응답의 세계관 ID로 소유를 확인한다. 비회원과 데모에는 소유 확인 요청을 보내지 않고, 조회 중·실패·미소유에는 기존 공개 읽기 상태와 적용되는 신고 동작을 유지한다.
+- 소유가 확인되면 공개 상세에 `내 세계관`이라고 표시하고 `세계관 신고` 자리를 같은 탭의 `내 세계관 관리` 링크(`/worldstudio/:id`)로 바꾼다. 확인 전에 열린 신고 창은 닫는다. 공개 카드 페이지에는 기존 가져오기 옆에 같은 탭의 `세계관에서 편집` 링크(`/worldstudio/:id?card=:cardId`)를 표시한다. 저장과 편집 권한은 기존 소유자 경로에서 검증한다.
+- 소설·회차·세계관의 React 신고 창과 공개 세계관 헤더는 같은 깃발 아이콘을 쓰고 제목과 버튼의 접근 가능한 이름은 신고 문구로 제공한다.
+
 ### 라우팅·보안
 
 - Content `ContentSecurityConfig`에서 `GET /api/v1/public/world-studios`와 `/api/v1/public/world-studios/**`를 `permitAll`로 연다. 다른 메서드는 기존대로 거부한다.
@@ -301,6 +307,8 @@ ReaderWorldCards = { "workId", "worldId": "<uuid>" | null, "upto": <적용된 �
 - **관계**는 Neo4j 관계를 기준 회차(`upto`) 시점으로 본 것(관계마다 그 회차 이하의 가장 최근 연결, 종료된 것은 제외, [DEC-51](worldstudio-independent-schema.md#회차별-관계--dec-51)) 중 양 끝이 위 `cards`에 있는 것만이며 `label`·`body`·`category`·`direction`·`polarity`를 준다. 각 관계는 `history`(기준 회차 `upto`까지의 변화, 뒤 회차와 끝점이 달랐던 옛 연결은 담지 않는다)도 갖는다. 그래서 아직 공개되지 않은 회차에서 생긴 관계는 보이지 않는다. 관계 저장소가 현재 상태를 보증하지 못하면 카드는 그대로 두고 `relationships: []`·`relationshipStatus: "unavailable"`이다. 보일 카드가 없어도 확장 적재 중에는 `"unavailable"`이며 그 밖에는 그래프를 읽지 않고 `"current"`다.
 - `text`와 관계 `body`의 본문 링크는 공개 세계관 상세·Fork 이어받기와 같은 치환 함수를 거친다: 대상이 응답 `cards`에 없으면 글자만 남기고 id를 지운다([DEC-53 절](#본문-링크의-공개-응답)).
 - 화면: 독자 설정 위키(`/work/:id/wiki`, 회차 화면에서는 `?upto=n`)가 이 API를 Bearer 없이 읽어 `worldId`가 있으면 카드를 유형별 문서로 보이고(본문 마크다운, 정보 상자에 별칭·태그·'N화부터', 관계는 보내는 쪽 문서의 문단과 받는 쪽 문서의 링크, DEC-54), `null`이면 기존 작품 설정 위키를 그대로 보인다. `unavailable`은 빈 연결과 구분해 알리고 조회 실패는 빈 위키로 바꾸지 않는다.
+
+- **설정 검색 (#1014)**: 연결된 세계관의 카드와 기존 작품의 설정 문서 모두 현재 위키가 가져온 공개 문서에서 제목·별칭·태그·본문을 검색한다. 양끝 공백과 영문 대소문자를 무시하며 검색 결과를 목차와 본문에 함께 적용한다. 결과 없음과 공개 문서 없음은 구분한다. 검색으로 가려진 문서나 관계 문단의 링크를 누르면 입력을 지우고 대상을 복원한 뒤 기존 이동·초점·강조를 적용한다. 기준 회차와 URL은 유지된다.
 
 ## Fork가 이어받는 원작 세계관 (DEC-32·37, #365)
 
