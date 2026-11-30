@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { clickLink, clickNode, drawnTexts, fakeGraph, hoverLink, nodeAlpha, rightClickNode } from '../../../../test/forceGraphFake'
+import { clickLink, clickNode, drawnTexts, fakeGraph, hoverLink, mouse, nodeAlpha, rightClickNode } from '../../../../test/forceGraphFake'
 import { act, cleanup, fireEvent, render as renderBare, screen, waitFor, within } from '@testing-library/react'
 import type { ReactElement } from 'react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -872,6 +872,33 @@ it('노드 중심 보기: 노드 메뉴의 이 설정 중심으로 보기가 그
   expect(nodeNames()).toEqual(['가람', '나래', '다온', '라온'])
   expect(screen.queryByRole('group', { name: '노드 중심 보기' })).toBeNull()
   expect(localStorage.getItem('storyfork.relation-filter.' + world.id)).toBeNull() // 중심 보기는 기억하지 않는다
+})
+
+it('대규모 세계관에서 원격 선을 편집·삭제하면 아직 지원하지 않는다고 알리고 시트를 열지 않는다', async () => {
+  const a = newSetting('people'), b = newSetting('people')
+  a.item.title = '가람'; b.item.title = '나래'
+  const relation = putRelation([a, b], { subjectId: a.item.id, targetId: b.item.id, predicate: 'friend_of', polarity: 'asserted' }).find((s) => s.item.kind === 'relation')!
+  const editRelation = vi.fn(), applyRelations = vi.fn()
+  const studio = {
+    editing: { id: 'w-large', settings: [a, b] },
+    largeWorld: true,
+    queryRelations: vi.fn().mockResolvedValue({ relationships: [relation], truncated: false }),
+    busy: false, deleteLock: '', relationRequest: null, deletedCard: null,
+    confirmRelationDiscard: () => true, editRelation, editCard: vi.fn(), applyRelations, deleteCard: vi.fn(), addCard: vi.fn(), undoCardDeletion: vi.fn(), cardDeletionInfo: vi.fn(),
+  }
+  render(<WorldRelationshipEditor studio={studio as unknown as Parameters<typeof WorldRelationshipEditor>[0]['studio']} />)
+  await ready()
+  for (const n of fakeGraph.data().nodes) { n.x = 10; n.y = 10 }
+  act(() => fakeGraph.props!.onZoom({ k: 1, x: 0, y: 0 }))
+  await waitFor(() => expect(fakeGraph.link('가람', '나래')).toBeTruthy())
+  clickLink('가람', '나래')
+  expect((await screen.findByRole('alert')).textContent).toContain('대규모 세계관에서는 아직 지원하지 않아요')
+  expect(editRelation).not.toHaveBeenCalled()
+  expect(screen.queryByRole('dialog')).toBeNull()
+  act(() => fakeGraph.props!.onLinkRightClick(fakeGraph.link('가람', '나래'), mouse()))
+  fireEvent.click(screen.getByRole('menuitem', { name: '관계 삭제' }))
+  expect(applyRelations).not.toHaveBeenCalled()
+  expect(screen.getByRole('alert').textContent).toContain('대규모 세계관에서는 아직 지원하지 않아요')
 })
 
 it('필터 초기화가 연결을 시작한 노드(기본 보기에서는 숨는 장소)를 숨기면 연결 모드도 푼다', async () => {

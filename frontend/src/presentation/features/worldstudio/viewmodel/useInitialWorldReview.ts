@@ -3,7 +3,7 @@ import {useAppSelector} from '../../../../app/store'
 import {appContainer} from '../../../../app/appContainer'
 import type {InitialWorldUseCase} from '../../../../domain/usecases/InitialWorldUseCase'
 import {currentCandidate,type Analysis,type Candidate,type Receipt,type ReviewAction,type MutationResult} from '../../../../domain/entities/initialWorld'
-export function useInitialWorldReview(world:string,active:boolean,dirty:boolean,revision:number|undefined,reload:(receipt:Receipt)=>Promise<unknown>,lock:(value:boolean)=>void,useCase:InitialWorldUseCase|null=appContainer.resolve('initialWorldUseCase')){
+export function useInitialWorldReview(world:string,active:boolean,dirty:boolean,revision:number|undefined,reload:(receipt:Receipt)=>Promise<unknown>,lock:(value:boolean)=>void,useCase:InitialWorldUseCase|null=appContainer.resolve('initialWorldUseCase'),blocked=''){
  const member=useAppSelector(s=>s.session.memberId),[analyses,setAnalyses]=useState<Analysis[]>([]),[selected,setSelected]=useState('')
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[message,setMessage]=useState(''),[pending,setPending]=useState(false),[receipt,setReceipt]=useState<Receipt|null>(null)
  const controller=useRef<AbortController|null>(null),scope=useRef(0)
@@ -47,7 +47,7 @@ export function useInitialWorldReview(world:string,active:boolean,dirty:boolean,
   recover:()=>run(async signal=>{await result(await useCase!.resume(world,signal),signal)}),
   decide:(c:Candidate,action:ReviewAction,edited:Candidate|null,comment:string)=>run(async signal=>{if(!analysis)return;await result(await useCase!.decide(world,analysis,c,action,edited,comment,signal),signal)}),
   /** 승인한 후보(`ids`, 최신 결정이 승인인 것만)를 세계관 초안에 반영한다. */
-  apply:(ids:string[])=>run(async signal=>{if(dirty||!analysis)throw new Error('작성 중인 입력을 먼저 저장해 주세요.');await result(await useCase!.apply(world,analysis,ids,signal),signal)}),
+  apply:(ids:string[])=>run(async signal=>{if(blocked)throw new Error(blocked);if(dirty||!analysis)throw new Error('작성 중인 입력을 먼저 저장해 주세요.');await result(await useCase!.apply(world,analysis,ids,signal),signal)}),
   current:(c:Candidate)=>analysis?currentCandidate(analysis,c):null,
  }
 }

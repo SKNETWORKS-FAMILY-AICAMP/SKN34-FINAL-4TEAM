@@ -4,7 +4,7 @@ import {appContainer} from '../../../../app/appContainer'
 import type {WorldStudioUseCase} from '../../../../domain/usecases/WorldStudioUseCase'
 import type {InitialWorldUseCase} from '../../../../domain/usecases/InitialWorldUseCase'
 import type {StudioWorld,WorldRevision,WorldRevisionSummary} from '../../../../domain/entities/studioWorld'
-export function useWorldRevisions(world:string,active:boolean,saved:StudioWorld|null,dirty:boolean,reload:()=>Promise<StudioWorld>,lock:(v:boolean)=>void,useCase:WorldStudioUseCase=appContainer.resolve('worldStudioUseCase'),ai:InitialWorldUseCase|null=appContainer.resolve('initialWorldUseCase')){
+export function useWorldRevisions(world:string,active:boolean,saved:StudioWorld|null,dirty:boolean,reload:()=>Promise<StudioWorld>,lock:(v:boolean)=>void,useCase:WorldStudioUseCase=appContainer.resolve('worldStudioUseCase'),ai:InitialWorldUseCase|null=appContainer.resolve('initialWorldUseCase'),blocked=''){
  const member=useAppSelector(s=>s.session.memberId),[rows,setRows]=useState<WorldRevisionSummary[]>([]),[detail,setDetail]=useState<WorldRevision|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[message,setMessage]=useState(''),[pending,setPending]=useState(false),[aiPending,setAiPending]=useState(false)
  const [superseded,setSuperseded]=useState<{key:string;expectedDraftRevision:number;revisionId:string;revisionNo:number;currentRevisionNo:number}|null>(null)
  const request=useRef<AbortController|null>(null),generation=useRef(0)
@@ -54,6 +54,7 @@ export function useWorldRevisions(world:string,active:boolean,saved:StudioWorld|
  return {rows,detail,busy,error,message,pending,aiPending,superseded,supported:useCase.supportsRevisions,
   /** 확정 버전의 카드로 초안을 되돌린다(관계·이름·새 확정 버전은 그대로). 저장된 초안에서만 하며, 성공하면 서버 초안을 다시 읽어 화면에 반영한다. 서버가 거절하면 그 이유를 그대로 알린다. */
   restore:(id:string,no:number)=>run(async signal=>{
+   if(blocked)throw new Error(blocked)
    checkInput()
    await useCase.restoreRevision(world,id,saved!.version,signal)
    signal.throwIfAborted()

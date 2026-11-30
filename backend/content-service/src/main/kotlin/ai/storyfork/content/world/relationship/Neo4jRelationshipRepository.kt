@@ -30,7 +30,8 @@ import tools.jackson.databind.json.JsonMapper
 class Neo4jRelationshipRepository(private val driver:Driver,private val mapper:JsonMapper,
     @Value("\${app.worldstudio.neo4j.database:neo4j}") private val database:String) {
     @Volatile private var schemaReady=false
-    private val timeout=TransactionConfig.builder().withTimeout(Duration.ofSeconds(5)).build()
+    // 대규모 세계관(관계 8만 개) 회차 저장은 그 회차 관계를 다시 읽어 5초를 넘는다(#1038).
+    private val timeout=TransactionConfig.builder().withTimeout(Duration.ofSeconds(60)).build()
 
     /**
      * [episode]화 시점의 관계다. null이면 최신(관계마다 가장 최근 연결)이다. 그 시점 관계가 시작된 회차([RelationshipStateResult.episodes])와
@@ -38,6 +39,40 @@ class Neo4jRelationshipRepository(private val driver:Driver,private val mapper:J
      */
     fun read(worldId:UUID,episode:Int?=null):RelationshipStateResult=access {
         driver.session(SessionConfig.forDatabase(database)).use { session -> session.executeRead({ tx -> view(worldId,load(tx,worldId),episode) },timeout) }
+    }
+
+    /** 그 시점 활성 관계 수만. payload는 클라이언트로 보내지 않는다(#1038). */
+    fun countAsOf(worldId:UUID,episode:Int?):RelationshipStateResult=slice(worldId,episode,null,null,null,false)
+
+    /** 그 시점 활성 관계 중 [cardId]가 끝점인 것. 끝점 비교는 Cypher에서 한다(#1038). */
+    fun touching(worldId:UUID,cardId:UUID,episode:Int?):RelationshipStateResult=slice(worldId,episode,cardId,null,null,true)
+
+    /** 양 끝이 모두 [cardIds]인 그 시점 활성 관계. id 순 앞 5000개만 돌려주고 넘치면 truncated(#1038). */
+    fun among(worldId:UUID,cardIds:List<UUID>,episode:Int?):RelationshipStateResult=slice(worldId,episode,null,cardIds,5000,true)
+
+    /**
+     * 회차 시점의 최신 연결을 Cypher에서 고른 뒤 카드 조건으로 거른다. [limit]가 있으면 그 개수+1까지만 받아 [capRelations]가 자른다.
+     * ponytail: 시점 선택은 세계관 연결을 훑는다. RELATED(worldId) 인덱스는 기존 [ensureSchema] 주석과 같이 느려지면 둔다.
+     */
+    private fun slice(worldId:UUID,episode:Int?,card:UUID?,ids:List<UUID>?,limit:Int?,withPayload:Boolean):RelationshipStateResult=access {
+        driver.session(SessionConfig.forDatabase(database)).use { session -> session.executeRead({ tx ->
+            val params=mapOf("world" to worldId.toString(),"episode" to (episode ?: -1),"useCard" to (card!=null),"card" to (card?.toString() ?: ""),
+                "useIds" to (ids!=null),"ids" to (ids?.map { it.toString() } ?: emptyList()),"limit" to (limit ?: -1),"payload" to withPayload)
+            val result=tx.run(SLICE,params)
+            if(!result.hasNext()) throw WorldStudioFailure.mismatch()
+            val row=result.single()
+            try {
+                if(!row["countOk"].asBoolean() || row["bad"].asLong()!=0L) throw WorldStudioFailure.mismatch()
+                val tips=if(!withPayload) emptyList() else row["page"].asList { item ->
+                    val relation=try { mapper.readValue(item["payload"].asString(),RelationshipPayload::class.java) } catch(_:RuntimeException) { throw WorldStudioFailure.mismatch() }
+                    relation to item["from"].asInt()
+                }
+                val (page,truncated)=if(limit==null) tips.map { it.first } to false else capRelations(tips.map { it.first },limit)
+                val kept=tips.take(page.size)
+                RelationshipStateResult(worldId,row["version"].asLong(),row["key"].asString(),row["hash"].asString(),page,
+                    kept.associate { it.first.id to it.second },truncated,if(withPayload) null else row["n"].asInt())
+            } catch(failure:WorldStudioFailure) { throw failure } catch(_:RuntimeException) { throw WorldStudioFailure.mismatch() }
+        },timeout) }
     }
 
     /**
@@ -169,4 +204,30 @@ class Neo4jRelationshipRepository(private val driver:Driver,private val mapper:J
         schemaReady=true
     }
     private fun <T> access(action:()->T):T=try { action() } catch(_:Neo4jException) { throw WorldStudioFailure.unavailable() }
+
+    private companion object {
+        // episode<0 은 최신. limit<0 은 자르지 않는다. Cypher 리스트 조각은 끝을 빼므로 [0..limit+1]로 limit+1개까지 받아 넘침을 안다.
+        // hist는 관계 참조만 모은다. payload는 page를 만들 때만 읽는다.
+        val SLICE="""MATCH (w:StudioRelationshipWorld {id: ${'$'}world})
+            OPTIONAL MATCH ()-[anyEdge:RELATED {worldId: ${'$'}world}]->()
+            WITH w, count(anyEdge) AS total
+            OPTIONAL MATCH (:StudioCard)-[e:RELATED {worldId: ${'$'}world}]->(:StudioCard)
+            WHERE e IS NULL OR ${'$'}episode < 0 OR e.fromEpisode <= ${'$'}episode
+            WITH w, total, e
+            ORDER BY e.fromEpisode DESC
+            WITH w, total, e.relationId AS rid, collect(e) AS hist
+            WITH w, total, rid, [h IN hist WHERE h IS NOT NULL] AS live
+            WITH w, total, rid, CASE WHEN size(live)=0 THEN null ELSE live[0] END AS tip, CASE WHEN size(live)=0 THEN 0 ELSE size([h IN live WHERE h.fromEpisode = live[0].fromEpisode]) END AS ties
+            ORDER BY rid
+            WITH w, total, rid, tip, ties, CASE WHEN tip IS NULL THEN null ELSE startNode(tip).id END AS source, CASE WHEN tip IS NULL THEN null ELSE endNode(tip).id END AS target
+            WITH w, total, sum(CASE WHEN tip IS NOT NULL AND ties > 1 THEN 1 ELSE 0 END) AS bad,
+                collect(CASE WHEN tip IS NOT NULL AND ties = 1 AND tip.ended = false
+                    AND (NOT ${'$'}useCard OR source = ${'$'}card OR target = ${'$'}card)
+                    AND (NOT ${'$'}useIds OR (source IN ${'$'}ids AND target IN ${'$'}ids))
+                    THEN CASE WHEN ${'$'}payload THEN {rid:rid, from:tip.fromEpisode, payload:tip.payload} ELSE rid END
+                    ELSE null END) AS raw
+            WITH w, total, bad, [t IN raw WHERE t IS NOT NULL] AS tips
+            RETURN w.version AS version, w.requestKey AS key, w.requestHash AS hash, w.count = total AS countOk, bad, size(tips) AS n,
+                CASE WHEN ${'$'}payload THEN CASE WHEN ${'$'}limit < 0 THEN tips ELSE tips[0..${'$'}limit + 1] END ELSE [] END AS page"""
+    }
 }

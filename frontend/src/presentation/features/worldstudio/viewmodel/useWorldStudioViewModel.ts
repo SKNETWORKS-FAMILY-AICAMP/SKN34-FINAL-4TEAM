@@ -17,7 +17,7 @@ import {
   removeCard,
 } from '../../../../domain/entities/studioRelations'
 import { areaPatch, type CardType, cardTypeOf, cardTypePatch } from '../../../../domain/entities/studioCards'
-import { useContext, useEffect, useReducer, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useReducer, useRef, useState } from 'react'
 import { RestoreContext } from '../../../shared/session/restoreContext'
 import { WorldStudioLeaveContext } from './worldStudioLeaveGuard'
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
@@ -36,6 +36,10 @@ import type { WorldStudioUseCase } from '../../../../domain/usecases/WorldStudio
 
 /** 채팅의 World 반영이 서버 초안을 바꿨는데 저장하지 않은 변경이 있어 다시 읽지 않았을 때의 안내(#546). */
 const AI_DRAFT_CHANGED = '설정집 초안이 AI 반영으로 바뀌었어요. 저장하지 않은 변경을 정리한 뒤 다시 불러오세요.'
+/** 대규모 세계관에서 관계 전체를 지우거나 바꿀 수 있는 기능을 막을 때. */
+export const LARGE_WORLD_UNSUPPORTED = '대규모 세계관에서는 아직 지원하지 않아요'
+const LARGE_RELATION_LIMIT = 3000
+const RELATION_CACHE_LIMIT = 20
 
 /** 편집 화면을 게시판에서 들어와 연 기록인지(그 앞 기록이 게시판이라 '← 설정집'이 한 걸음 뒤로 가면 된다). */
 const cameFromBoard = (state: unknown) => typeof state === 'object' && state !== null && 'fromList' in state && state.fromList === true
@@ -96,6 +100,8 @@ export function useWorldStudioViewModel(
   const [relationRequest, setRelationRequest] = useState<{ id: string; seq: number } | null>(null)
   const [relationKey, setRelationKey] = useState(0)
   const [episode, setEpisode] = useState<number | null>(null) // 관계 기준 회차(DEC-51, '이 회차 시점으로 보기'). null이면 최신 회차이고, 읽기가 이 회차 시점의 관계를 쓴다. 저장은 바뀐 관계마다의 N화부터(`fromEpisode`)로 기록하고, 삭제한 관계만 이 회차에서 끝난다.
+  const [largeWorld, setLargeWorld] = useState(false) // 관계 수가 3000을 넘으면 관계를 처음 받지 않는다. 카드는 그대로다.
+  const relationCache = useRef(new Map<string, { relationships: StudioSetting[]; truncated: boolean }>())
   const returnCard = useRef('')
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'failed'>('idle')
   const [worlds, setWorlds] = useState<StudioWorld[]>([])
@@ -184,9 +190,17 @@ export function useWorldStudioViewModel(
     setRelationRequest((previous) => ({ id, seq: (previous?.seq ?? 0) + 1 }))
     goStep('relations')
   }
+  const loadWorld = useCallback(async (id: string, signal?: AbortSignal, at?: number) => {
+    if (useCase.supportsLazyRelations) {
+      const summary = await useCase.readSummary(id, signal, at)
+      if (summary.relationshipCount !== null && summary.relationshipCount > LARGE_RELATION_LIMIT) return { world: summary.world, large: true }
+    }
+    return { world: await useCase.read(id, signal, at), large: false }
+  }, [useCase])
   const generation = useRef(0)
   const mutation = useRef<AbortController | null>(null)
   const install = (w: StudioWorld) => {
+    relationCache.current.clear()
     setCardUndo(null)
     setSaved(w)
     setEditing(structuredClone(w))
@@ -203,18 +217,21 @@ export function useWorldStudioViewModel(
     setEditing(null)
     setDirty(false)
     setEpisode(null)
+    setLargeWorld(false)
+    relationCache.current.clear()
     setError('')
     setMessage('')
     setBusy(true)
     Promise.all([
       useCase.list(controller.signal),
-      worldId ? useCase.read(worldId, controller.signal) : Promise.resolve(null),
-    ]).then(([ws, w]) => {
+      worldId ? loadWorld(worldId, controller.signal) : Promise.resolve(null),
+    ]).then(([ws, opened]) => {
       if (generation.current !== current) return
       setWorlds(ws)
-      if (w) {
-        setSaved(w)
-        setEditing(structuredClone(w))
+      if (opened) {
+        setLargeWorld(opened.large)
+        setSaved(opened.world)
+        setEditing(structuredClone(opened.world))
       }
     }).catch((e) => {
       if (generation.current === current && !controller.signal.aborted) {
@@ -229,7 +246,7 @@ export function useWorldStudioViewModel(
       mutation.current = null
       generation.current = current + 1
     }
-  }, [useCase, worldId, restoring, attempt])
+  }, [useCase, worldId, restoring, attempt, loadWorld])
   useEffect(() => {
     if (!dirty && !relationDirty) return
     const warn = (e: BeforeUnloadEvent) => e.preventDefault()
@@ -290,7 +307,8 @@ export function useWorldStudioViewModel(
     : reviewBusy ? 'AI 후보 검토·확정 버전 요청이 진행 중이라 회차를 바꿀 수 없어요.'
     : dirty || relationDirty ? '저장하지 않은 변경이 있어 회차를 바꿀 수 없어요. 먼저 세계관을 저장하세요.' : ''
   // 설정 삭제는 카드 변경이라 회차 시점이 아니라 최신 저장에서만 받는다(서버도 회차를 지정한 저장의 카드 삭제를 422로 거절한다).
-  const deleteLock = episode === null ? '' : '설정 삭제는 최신 회차에서 할 수 있어요.'
+  // 대규모 모드는 관계가 비어 있어 확인창이 함께 지워지는 관계를 0개로 세고, 서버는 남은 관계가 있으면 422로 거절한다.
+  const deleteLock = largeWorld ? LARGE_WORLD_UNSUPPORTED : episode === null ? '' : '설정 삭제는 최신 회차에서 할 수 있어요.'
   // 관계마다 'N화부터'를 정하는 세계관인지(DEC-54 2단계): 소설을 연결한 서버 세계관이다. 연결하지 않았거나 데모(메모리)면 칸을 숨기고 1화로 저장한다.
   const relationFrom = useCase.supportsRelationEpisodes && !!saved?.linkedWorkId
   // 회차를 고른 채 저장할 때 삭제한 관계는 그 회차에서 끝나는 것으로 기록된다(바꾼 관계는 자기 N화부터가 정한다).
@@ -312,7 +330,7 @@ export function useWorldStudioViewModel(
       if (saved && saved.id === target.id) {
         assertNoNewRelationDuplicates(target.settings, saved.settings)
       }
-      apply(await useCase.save(target, signal, episode ?? undefined), current)
+      apply(await (largeWorld ? useCase.saveSummary(target, signal, episode ?? undefined) : useCase.save(target, signal, episode ?? undefined)), current)
       if (current === generation.current) {
         setMessage(worldStudioStorage(import.meta.env.MODE).saved)
       }
@@ -325,7 +343,28 @@ export function useWorldStudioViewModel(
   const review = useWorldReview({ useCase: reviewUseCase, saved, editing, unsaved: dirty || relationDirty, busy: busy || reviewBusy, patch })
   // 인물 문서 '원고로 채우기 제안'(#847): 편집 화면의 문서 탭이 쓰는 제안 하나를 여기서 갖는다(같은 UseCase·동의 규칙).
   const docFill = useDocFill({ useCase: reviewUseCase, saved, unsaved: dirty || relationDirty, busy: busy || reviewBusy })
-  const reload = async(expected?:{resultDraftRevision:number|null;createdCardIds:string[];createdRelationshipIds:string[]})=>{if(dirty||relationDirty)throw new Error('작성 중인 입력을 먼저 저장해 주세요.');const current=generation.current;const w=await useCase.read(worldId);if(current!==generation.current)throw new Error('다른 세계관으로 이동했어요.');if(expected&&(expected.resultDraftRevision===null||w.version<expected.resultDraftRevision||[...expected.createdCardIds,...expected.createdRelationshipIds].some(id=>!w.settings.some(s=>s.item.id===id))))throw new Error('반영된 설정 재조회를 확인하지 못했어요. 같은 요청으로 다시 확인해 주세요.');install(w);setEpisode(null);setRelationKey(v=>v+1);return w}
+  const reload = async(expected?:{resultDraftRevision:number|null;createdCardIds:string[];createdRelationshipIds:string[]})=>{if(dirty||relationDirty)throw new Error('작성 중인 입력을 먼저 저장해 주세요.');const current=generation.current;const opened=await loadWorld(worldId);if(current!==generation.current)throw new Error('다른 세계관으로 이동했어요.');const w=opened.world;if(expected&&(expected.resultDraftRevision===null||w.version<expected.resultDraftRevision||[...expected.createdCardIds,...expected.createdRelationshipIds].some(id=>!w.settings.some(s=>s.item.id===id))))throw new Error('반영된 설정 재조회를 확인하지 못했어요. 같은 요청으로 다시 확인해 주세요.');setLargeWorld(opened.large);install(w);setEpisode(null);setRelationKey(v=>v+1);return w}
+  const queryRelations = useCallback(async (cardIds: string[], signal: AbortSignal) => {
+    const key = `${episode ?? 'latest'}:${[...cardIds].sort().join(',')}`
+    const cache = relationCache.current
+    const keep = (value: { relationships: StudioSetting[]; truncated: boolean }) => {
+      cache.delete(key)
+      cache.set(key, value)
+      if (cache.size > RELATION_CACHE_LIMIT) {
+        const oldest = cache.keys().next().value
+        if (oldest !== undefined) cache.delete(oldest)
+      }
+    }
+    const hit = cache.get(key)
+    if (hit) {
+      keep(hit)
+      return hit
+    }
+    const result = await useCase.queryRelations(worldId, cardIds, episode ?? undefined, signal)
+    if (!signal.aborted) keep(result)
+    return result
+  }, [episode, useCase, worldId])
+  const cardRelations = useCallback((cardId: string) => useCase.readCardRelations(worldId, cardId, episode ?? undefined), [episode, useCase, worldId])
   return {
     reviewWorldId:worldId,
     /** 처음 읽기를 같은 주소 그대로 다시 한다. */
@@ -355,8 +394,10 @@ export function useWorldStudioViewModel(
       let done = false
       await perform(async (signal) => {
         const current = generation.current
-        const world = await useCase.read(worldId, signal, episode ?? undefined)
+        const opened = await loadWorld(worldId, signal, episode ?? undefined)
         if (generation.current !== current || signal.aborted) return
+        setLargeWorld(opened.large)
+        const world = opened.world
         setRelationKey((key) => key + 1) // 관계 편집기·카드 편집기를 새로 열어 옛 입력이 남지 않게 한다
         setRelationRequest(null)
         setRelationDirty(false)
@@ -450,8 +491,10 @@ export function useWorldStudioViewModel(
       }
       return perform(async (signal) => {
         const current = generation.current
-        const world = await useCase.read(id, signal)
+        const opened = await loadWorld(id, signal)
         if (generation.current === current && !signal.aborted) {
+          setLargeWorld(opened.large)
+          const world = opened.world
           setEpisode(null)
           setRelationKey((key) => key + 1)
           setRelationRequest(null)
@@ -460,6 +503,12 @@ export function useWorldStudioViewModel(
         }
       })
     },
+    /** 관계 수가 3000을 넘는다. 관계는 비어 있고 필요할 때만 받는다. */
+    largeWorld,
+    /** 보이는 카드 id의 관계. 회차와 정렬한 id로 캐시한다. */
+    queryRelations,
+    /** 카드 하나의 관계. 대규모 모드의 미리보기·편집 문단이 부른다. */
+    cardRelations,
     /** 관계 기준 회차(DEC-51, 연결된 소설의 회차 순번). null이면 최신 회차다. */
     episode,
     /** 「동일 인물」(#485)을 끝낼 회차: 새로 쓰거나 바꾸는 것은 관계 행의 N화부터가 정하고, 끝내는(삭제하는) 것은 정한 관계 기준 회차가 정한다(정하지 않았으면 null, 연결하지 않은 세계관은 1화 하나뿐이라 1). */
@@ -470,15 +519,17 @@ export function useWorldStudioViewModel(
     episodeLock,
     /** 지난 회차를 연 채 관계를 삭제했을 때, 삭제한 관계가 어느 회차에서 끝나는지(없으면 빈 글). 저장 영역과 검토·저장 단계가 보인다. */
     episodeSaveNote: endedRelations ? `삭제한 관계 ${endedRelations}개는 ${episode}화에서 끝나는 것으로 저장돼요.` : '',
-    /** 설정 삭제를 막는 이유(회차를 고른 동안), 삭제할 수 있으면 빈 글이다. 삭제 진입점들이 잠그고 이 글을 보인다. */
+    /** 설정 삭제를 막는 이유(대규모 세계관·회차를 고른 동안), 삭제할 수 있으면 빈 글이다. 삭제 진입점들이 잠그고 이 글을 보인다. */
     deleteLock,
     /** 그 회차 시점의 관계로 초안을 다시 읽는다(null이면 최신). 읽지 못하면 이전 회차 그대로 오류를 보이고, 잠겨 있거나 같은 회차면 읽지 않는다. */
     selectEpisode: (next: number | null) => {
       if (episodeLock || next === episode || !saved) return
       return perform(async (signal) => {
         const current = generation.current
-        const world = await useCase.read(saved.id, signal, next ?? undefined)
+        const opened = await loadWorld(saved.id, signal, next ?? undefined)
         if (generation.current === current && !signal.aborted) {
+          setLargeWorld(opened.large)
+          const world = opened.world
           setEpisode(next)
           setRelationKey((key) => key + 1) // 관계 편집기를 새로 열어 지난 회차의 선택·입력이 남지 않게 한다
           setRelationRequest(null)
@@ -492,7 +543,7 @@ export function useWorldStudioViewModel(
       !!changeRelations((settings) => applyRelationChanges(settings, changes, removed, saved?.settings ?? settings)),
     /** 설정 카드(유형 무관) 하나를 지울 때 함께 사라질 관계와 지우지 못하게 막는 설정을 미리 본다. */
     cardDeletionInfo: (id: string) => cardDeletionInfo(editing?.settings ?? [], id),
-    /** 설정 카드를 이어진 관계와 함께 초안에서 지운다(저장해야 서버에 반영). 지운 카드가 편집 화면에 열려 있으면 설정집으로 돌아가고, 되돌릴 수 있다. 지웠을 때만 true다. 회차를 고른 동안(`deleteLock`)은 이유를 오류로 알리고 지우지 않는다. */
+    /** 설정 카드를 이어진 관계와 함께 초안에서 지운다(저장해야 서버에 반영). 지운 카드가 편집 화면에 열려 있으면 설정집으로 돌아가고, 되돌릴 수 있다. 지웠을 때만 true다. 대규모 세계관이거나 회차를 고른 동안(`deleteLock`)은 이유를 오류로 알리고 지우지 않는다. */
     deleteCard: (id: string) => {
       if (!editing) return false
       if (deleteLock) {
@@ -564,6 +615,10 @@ export function useWorldStudioViewModel(
      * 서버 한도(설정 카드 10,000개)를 넘기는 등 더할 수 없으면 초안을 그대로 두고 이유를 던진다(가져오기 시트가 보인다).
      */
     importSettings: (imported: ImportedSettings) => {
+      if (largeWorld) {
+        setError(LARGE_WORLD_UNSUPPORTED)
+        return false
+      }
       if (!editing || busy || writeLock) return false
       patch({ settings: appendImported(editing.settings, imported, saved?.settings) })
       setMessage(`설정 ${imported.cards.length}개를 초안에 가져왔어요. 저장해야 반영돼요.`)

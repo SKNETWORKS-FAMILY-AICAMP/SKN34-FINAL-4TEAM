@@ -10,6 +10,7 @@ import { buildSettingRelationshipMap } from '../viewmodel/characterMap'
 import type { GLink, GNode } from '../viewmodel/graphModel'
 import { useWorldMapViewModel } from '../viewmodel/useWorldMapViewModel'
 import RelationGraph from './RelationGraph'
+import type { ViewportQuery } from './useViewportRelations'
 
 // 실제 react-force-graph(d3·canvas)는 그리지 않고 캔버스가 넘기는 값과 부르는 메서드만 붙잡는다(공용 대역: src/test/forceGraphFake).
 vi.mock('react-force-graph-2d', () => import('../../../../test/forceGraphFake'))
@@ -20,9 +21,9 @@ type Rows = ReturnType<typeof newSetting>[]
 const actions = (over: Record<string, unknown> = {}) => ({ busy: false, selectedRelations: [] as string[], targetSource: null as string | null, deleteLock: '', onPick: vi.fn(), onSelect: vi.fn(), onConnect: vi.fn(), onRelation: vi.fn(), onDeleteCard: vi.fn(), onDeleteRelation: vi.fn(), onAdd: vi.fn(), onMark: vi.fn(), onCenter: vi.fn(), ...over })
 const filters = (over: Record<string, unknown> = {}) => ({ typed: '', onTyped: vi.fn(), choices: [], types: [], hidden: new Set<never>(), onToggleType: vi.fn(), kinds: [], hiddenKinds: new Set<string>(), onToggleKind: vi.fn(), onReset: vi.fn(), center: null, onDepth: vi.fn(), onClearCenter: vi.fn(), ...over })
 const noSettings: never[] = []
-function Graph({ rows = noSettings, project = buildSettingRelationshipMap, editing, find, filter }: { rows?: Rows | never[]; project?: Parameters<typeof useWorldMapViewModel>[1]; editing: ReturnType<typeof actions>; find?: { id: string; seq: number } | null; filter?: ReturnType<typeof filters> }) {
+function Graph({ rows = noSettings, project = buildSettingRelationshipMap, editing, find, filter, largeWorld }: { rows?: Rows | never[]; project?: Parameters<typeof useWorldMapViewModel>[1]; editing: ReturnType<typeof actions>; find?: { id: string; seq: number } | null; filter?: ReturnType<typeof filters>; largeWorld?: { enabled: boolean; query: ViewportQuery } }) {
  const vm = useWorldMapViewModel(rows as Rows, project)
- return <RelationGraph vm={vm} editing={editing} find={find} filters={filter ?? filters()} />
+ return <RelationGraph vm={vm} editing={editing} find={find} filters={filter ?? filters()} largeWorld={largeWorld} />
 }
 /** 가람이 나래·다온과, 나래가 다온과 이어지고 가람↔나래는 관계가 둘인 세계(선 3개, 관계 4개). */
 function triangle() {
@@ -928,4 +929,108 @@ it('노드가 정확히 60개일 때 설정을 더해 61개(큰 세계관)가 �
  fireEvent.click(within(screen.getByRole('dialog', { name: '설정 추가' })).getByRole('button', { name: '인물' }))
  expect(nodeNames()).toContain('새 인물')
  expect(marked).toHaveBeenCalledTimes(1)
+})
+
+it('대규모 세계관은 보이는 카드끼리의 관계만 300ms 뒤에 잇고, 잘리면 일부만 보인다고 알린다', async () => {
+ vi.useFakeTimers()
+ const a = newSetting('people'), b = newSetting('people')
+ a.item.title = '가람'; b.item.title = '나래'
+ const relation = putRelation([a, b], { subjectId: a.item.id, targetId: b.item.id, predicate: 'friend_of', polarity: 'asserted' }).find((s) => s.item.kind === 'relation')!
+ const query = vi.fn().mockResolvedValue({ relationships: [relation], truncated: true })
+ render(<Graph rows={[a, b]} editing={actions()} largeWorld={{ enabled: true, query }} />)
+ for (const n of data().nodes) { n.x = 10; n.y = 10 }
+ act(() => props().onZoom({ k: 1, x: 0, y: 0 }))
+ expect(query).not.toHaveBeenCalled()
+ await act(async () => { await vi.advanceTimersByTimeAsync(300) })
+ expect(query.mock.lastCall?.[0]).toEqual([a.item.id, b.item.id])
+ expect(data().links).toHaveLength(1)
+ expect(screen.getByRole('status').textContent).toBe('관계가 많아 일부만 보여요')
+})
+
+it('대규모 세계관에서 화면에 카드가 2000개를 넘으면 관계를 묻지 않는다', async () => {
+ vi.useFakeTimers()
+ const rows = Array.from({ length: 2001 }, (_, i) => { const s = newSetting('people'); s.item.title = 'n' + i; return s })
+ const query = vi.fn()
+ render(<Graph rows={rows} editing={actions()} largeWorld={{ enabled: true, query }} />)
+ for (const n of data().nodes) { n.x = 10; n.y = 10 }
+ act(() => props().onZoom({ k: 1, x: 0, y: 0 }))
+ await act(async () => { await vi.advanceTimersByTimeAsync(300) })
+ expect(query).not.toHaveBeenCalled()
+ expect(screen.getByText('확대하면 보이는 카드끼리의 관계가 보여요')).toBeTruthy()
+})
+
+it('대규모 세계관에서 노드 1만 개 이상은 워밍업 없이 바로 멈춘다', () => {
+ const rows = Array.from({ length: 10000 }, (_, i) => { const s = newSetting('people'); s.item.title = 'n' + i; return s })
+ render(<Graph rows={rows} editing={actions()} largeWorld={{ enabled: true, query: vi.fn().mockResolvedValue({ relationships: [], truncated: false }) }} />)
+ expect(data().nodes).toHaveLength(10000)
+ expect(props().warmupTicks).toBe(0)
+ expect(props().cooldownTicks).toBe(0)
+ expect(props().cooldownTime).toBeLessThanOrEqual(2000)
+ expect(props().d3AlphaDecay).toBeGreaterThan(0.0228)
+})
+
+it('대규모 세계관은 노드가 61개여도 외톨이를 숨기지 않고 위성을 접지 않으며, 다음 조회도 화면 안 전체 노드를 묻는다', async () => {
+ vi.useFakeTimers()
+ const people = Array.from({ length: 61 }, (_, i) => { const s = newSetting('people'); s.item.title = 'n' + i; return s })
+ const relations = []
+ let acc: Rows = people
+ for (let i = 1; i < 60; i++) {
+  acc = putRelation(acc, { subjectId: people[0].item.id, targetId: people[i].item.id, predicate: 'friend_of', polarity: 'asserted' })
+  relations.push(acc.find((s) => s.item.kind === 'relation' && s.item.targetId === people[i].item.id)!)
+ }
+ const query = vi.fn().mockResolvedValue({ relationships: relations, truncated: false })
+ render(<Graph rows={people} editing={actions()} largeWorld={{ enabled: true, query }} />)
+ for (const n of data().nodes) { n.x = 10; n.y = 10 }
+ act(() => props().onZoom({ k: 1, x: 0, y: 0 }))
+ await act(async () => { await vi.advanceTimersByTimeAsync(300) })
+ expect(query.mock.lastCall?.[0]).toEqual(people.map((p) => p.item.id))
+ expect(data().nodes).toHaveLength(61) // 허브·위성·외톨이가 조회 뒤에 사라지지 않는다
+ for (const n of data().nodes) { n.x = -5000; n.y = -5000 }
+ const orphan = nodeOf('n60')
+ orphan.x = 10; orphan.y = 10
+ act(() => props().onZoom({ k: 1, x: 0, y: 0 }))
+ await act(async () => { await vi.advanceTimersByTimeAsync(300) })
+ expect(query.mock.lastCall?.[0]).toEqual([orphan.id])
+})
+
+it('대규모 세계관은 조회한 선에 편집본 관계를 id로 합친다(같은 id는 편집본, 편집본에만 있는 선도 보인다)', async () => {
+ vi.useFakeTimers()
+ const a = newSetting('people'), b = newSetting('people'), c = newSetting('people')
+ a.item.title = '가람'; b.item.title = '나래'; c.item.title = '다온'
+ let rows = putRelation([a, b, c], { subjectId: a.item.id, targetId: b.item.id, predicate: 'friend_of', polarity: 'asserted' })
+ rows = putRelation(rows, { subjectId: a.item.id, targetId: c.item.id, predicate: 'parent_of', polarity: 'asserted' })
+ const stale = structuredClone(rows.find((s) => s.item.predicate === 'friend_of')!)
+ stale.item.predicate = 'trusts'
+ const query = vi.fn().mockResolvedValue({ relationships: [stale], truncated: false })
+ render(<Graph rows={rows} editing={actions()} largeWorld={{ enabled: true, query }} />)
+ for (const n of data().nodes) { n.x = 10; n.y = 10 }
+ act(() => props().onZoom({ k: 1, x: 0, y: 0 }))
+ await act(async () => { await vi.advanceTimersByTimeAsync(300) })
+ expect(linkOf('가람', '나래').relations.map((r) => r.label)).toEqual(['친구'])
+ expect(linkOf('가람', '다온').relations.map((r) => r.label)).toEqual(['부모 → 자녀'])
+})
+
+it('대규모 세계관은 선 메뉴의 관계 편집·삭제를 잠그고 이 설정 중심으로 보기를 숨긴다', async () => {
+ vi.useFakeTimers()
+ const a = newSetting('people'), b = newSetting('people')
+ a.item.title = '가람'; b.item.title = '나래'
+ const relation = putRelation([a, b], { subjectId: a.item.id, targetId: b.item.id, predicate: 'friend_of', polarity: 'asserted' }).find((s) => s.item.kind === 'relation')!
+ const editing = actions()
+ const query = vi.fn().mockResolvedValue({ relationships: [relation], truncated: false })
+ render(<Graph rows={[a, b]} editing={editing} largeWorld={{ enabled: true, query }} />)
+ for (const n of data().nodes) { n.x = 10; n.y = 10 }
+ act(() => props().onZoom({ k: 1, x: 0, y: 0 }))
+ await act(async () => { await vi.advanceTimersByTimeAsync(300) })
+ act(() => props().onNodeRightClick(nodeOf('가람'), mouse()))
+ expect(screen.queryByRole('menuitem', { name: '이 설정 중심으로 보기' })).toBeNull()
+ act(() => props().onLinkRightClick(linkOf('가람', '나래'), mouse()))
+ const menu = screen.getByRole('menu', { name: '관계선 메뉴' })
+ for (const name of ['관계 편집', '관계 삭제']) {
+  const item = within(menu).getByRole('menuitem', { name })
+  expect(item.getAttribute('aria-disabled')).toBe('true')
+ }
+ expect(menu.textContent).toContain('대규모 세계관에서는 아직 지원하지 않아요')
+ fireEvent.click(within(menu).getByRole('menuitem', { name: '관계 편집' }))
+ expect(editing.onRelation).not.toHaveBeenCalled()
+ expect(editing.onDeleteRelation).not.toHaveBeenCalled()
 })

@@ -11,6 +11,7 @@ data class RelationshipChange(val episode:Int,val label:String,val body:String)
  * [history]는 처음 읽을 때 계산한다: 이력의 payload를 풀어야 해서 공개 상세·독자 위키만 읽고, 소유자 읽기·저장·목록은 풀지 않는다. 이력이 손상됐으면 읽을 때 불일치로 드러난다.
  */
 class RelationshipStateResult(val worldId:UUID,val version:Long,val key:String,val hash:String,val relationships:List<RelationshipPayload>,
-    val episodes:Map<UUID,Int> = emptyMap(),history:()->Map<UUID,List<RelationshipChange>> = { emptyMap() }) {
+    val episodes:Map<UUID,Int> = emptyMap(),val truncated:Boolean = false,val activeCount:Int? = null,
+    history:()->Map<UUID,List<RelationshipChange>> = { emptyMap() }) {
     val history:Map<UUID,List<RelationshipChange>> by lazy(history)
 }

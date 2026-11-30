@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import type { Candidate, ReviewAction } from '../../../../domain/entities/initialWorld'
 import { reviewGroups, type ReviewFilter, type ReviewItem } from '../viewmodel/reviewQueue'
 import { useInitialWorldReview } from '../viewmodel/useInitialWorldReview'
-import type { useWorldStudioViewModel } from '../viewmodel/useWorldStudioViewModel'
+import { LARGE_WORLD_UNSUPPORTED, type useWorldStudioViewModel } from '../viewmodel/useWorldStudioViewModel'
 import { WorldCandidates } from './WorldCandidates'
 
 const types: Record<Candidate['type'], string> = { fact: '사실', relation: '관계', rule: '규칙', event: '발생한 사건', conjecture: '추측', goal: '목표', plan: '계획' }
@@ -33,7 +33,8 @@ export function ReviewBody({ studio, vm }: { studio: VM; vm: Review }) {
   const analysis = vm.analysis
   const groups = reviewGroups(analysis)
   const unsaved = studio.dirty || studio.relationDirty
-  const blocked = vm.busy || vm.pending || analysis?.freshness === 'stale' || analysis?.executionStatus !== 'completed'
+  const unsupported = studio.largeWorld ? LARGE_WORLD_UNSUPPORTED : ''
+  const blocked = !!unsupported || vm.busy || vm.pending || analysis?.freshness === 'stale' || analysis?.executionStatus !== 'completed'
   const saved = !!studio.saved && studio.saved.version > 0
   const canAnalyze = !vm.busy && !vm.pending && !unsaved && saved
   const name = (id: string | null) => studio.saved?.settings.find((s) => s.item.id === id)?.item.title ?? '연결된 설정'
@@ -130,6 +131,7 @@ export function ReviewBody({ studio, vm }: { studio: VM; vm: Review }) {
             <div className="initial-apply-bar">
               <p className="small">반영하면 원본이 바뀌므로 남은 후보는 재분석이 필요해요.</p>
               <button type="button" className="btn pri" disabled={blocked || unsaved} onClick={() => void vm.apply(approved)}>승인한 후보 {approved.length}개 초안에 반영</button>
+              {unsupported && <p role="status" className="small muted">{unsupported}</p>}
             </div>
           )}
           <div className="initial-cards">
@@ -145,7 +147,7 @@ export function ReviewBody({ studio, vm }: { studio: VM; vm: Review }) {
 
 /** 세계관을 읽지 못했을 때(오류 화면) 같은 요청 복구를 위해 시트 없이 쓰는 후보 검토. 정상 화면은 `WorldAiReview`의 시트가 같은 `ReviewBody`를 쓴다. */
 export function InitialWorldReview({ studio }: { studio: VM }) {
-  const vm = useInitialWorldReview(studio.reviewWorldId, true, studio.dirty || studio.relationDirty, studio.saved?.version, studio.reload, studio.setReviewBusy)
+  const vm = useInitialWorldReview(studio.reviewWorldId, true, studio.dirty || studio.relationDirty, studio.saved?.version, studio.reload, studio.setReviewBusy, undefined, studio.largeWorld ? LARGE_WORLD_UNSUPPORTED : '')
   return <ReviewBody studio={studio} vm={vm} />
 }
 

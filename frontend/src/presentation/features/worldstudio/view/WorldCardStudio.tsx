@@ -17,6 +17,7 @@ import '../../studio/view/writing.css'
 import { revealBadge, setCardReveal } from '../viewmodel/cardVisibility'
 import { importedSource } from '../../../shared/importCards'
 import { cardRelationEntries } from '../viewmodel/cardRelationEntries'
+import { useLazyCardRelations } from '../viewmodel/useLazyCardRelations'
 import { paneBadges } from '../viewmodel/cardPanels'
 import { KNOWLEDGE_KINDS } from '../viewmodel/relationView'
 import { kinds, labelOf } from '../../../shared/settingBoard'
@@ -135,7 +136,9 @@ export function WorldCardStudio({ vm, mcp, revisions, openVersions, chatOpen, on
   const legacy = world.settings.filter((s) => ['review', 'note'].includes(cardTypeOf(s.item)) || (s.item.id === item.id && cardTypeOf(s.item) === 'relation'))
   const [legacyPage, setLegacyPage] = useState(0)
   const legacyItems = pageItems(legacy, legacyPage, 50)
-  const entries = cardRelationEntries(world.settings, item.id)
+  const lazyRelations = useLazyCardRelations(vm.largeWorld ? item.id : null, vm.cardRelations)
+  const relationSource = !vm.largeWorld ? world.settings : lazyRelations.status === 'ready' ? [...world.settings.filter((s) => s.item.kind !== 'relation'), ...lazyRelations.rows] : world.settings.filter((s) => s.item.kind !== 'relation')
+  const entries = cardRelationEntries(relationSource, item.id)
   const relationCount = entries.filter((e) => !e.id.startsWith('link:')).length
   const lock = cardEditLock(vm.busy, !!vm.writeLock)
   const shownRelations = visibleRelationCount(world.relationshipStatus, relationCount)
@@ -342,9 +345,11 @@ export function WorldCardStudio({ vm, mcp, revisions, openVersions, chatOpen, on
                         <button className="btn sm world-relation-link" data-tour="card-relations-edit" type="button" disabled={!!vm.writeLock} aria-describedby={vm.writeLock ? deleteReason : undefined} onClick={() => vm.openRelations(item.id)}>관계 편집</button>
                       </div>
                       <section className="world-card-links" aria-label="연관 설정" data-tour="card-relations-map">
-                        {vm.writeLock
+                        {lazyRelations.status === 'loading' && <p role="status">관계를 불러오는 중이에요.</p>}
+                        {lazyRelations.status === 'error' && <p role="alert">{lazyRelations.error}</p>}
+                        {lazyRelations.status !== 'loading' && lazyRelations.status !== 'error' && (vm.writeLock
                           ? <p role="status">{RELATIONS_UNAVAILABLE}</p>
-                          : <CardRelationMap center={{ id: item.id, title: item.title || '이름 없는 설정', kind: kindOf(cardTypeOf(item)) }} badge={reachBadge} entries={entries} revealEpisode={linked ? (reveal ?? null) : null} onOpen={openLinked} emptyAction={<button type="button" className="btn sm" onClick={() => vm.openRelations(item.id)}>관계 추가</button>} quietKinds={KNOWLEDGE_KINDS} />}
+                          : <CardRelationMap center={{ id: item.id, title: item.title || '이름 없는 설정', kind: kindOf(cardTypeOf(item)) }} badge={reachBadge} entries={entries} revealEpisode={linked ? (reveal ?? null) : null} onOpen={openLinked} emptyAction={<button type="button" className="btn sm" onClick={() => vm.openRelations(item.id)}>관계 추가</button>} quietKinds={KNOWLEDGE_KINDS} />)}
                       </section>
                     </>
                   )}

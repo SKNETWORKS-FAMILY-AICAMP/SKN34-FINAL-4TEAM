@@ -1,6 +1,7 @@
 package ai.storyfork.content.world.relationship
 
 import ai.storyfork.content.world.domain.WorldStudioFailure
+import ai.storyfork.content.world.service.dto.RelationshipPayload
 import java.util.UUID
 
 /**
@@ -54,6 +55,10 @@ internal fun edgesAfterSave(edges:List<RelationEdge>,rows:List<RelationEdge>,epi
  * 이력의 모든 항목이 지금 보이는 두 카드 사이의 것이다. [upto] 뒤의 연결도 담지 않는다(공개 응답이 뒤 회차를 알리지 않게 서버가 거른다).
  * 그 시점에 끝나 있는 관계와 연결이 하나뿐(바뀐 적 없는) 관계는 없다. 같은 회차에 연결이 둘이면 뒤의 것만 남기고 그 뒤에 구간을 잡는다.
  */
+/** id 순으로 정렬된 관계의 앞 [limit]개다. 하나라도 넘으면 잘랐다고 알린다(#1038). */
+internal fun capRelations(rows:List<RelationshipPayload>,limit:Int=5000):Pair<List<RelationshipPayload>,Boolean> =
+    if(rows.size<=limit) rows to false else rows.take(limit) to true
+
 internal fun relationHistory(edges:List<RelationEdge>,upto:Int?):Map<UUID,List<RelationEdge>> =
     edges.filter { upto==null || it.fromEpisode<=upto }.groupBy { it.relationId }.mapNotNull { (id,all) ->
         val perEpisode=all.sortedBy { it.fromEpisode }.groupBy { it.fromEpisode }.map { it.value.last() }

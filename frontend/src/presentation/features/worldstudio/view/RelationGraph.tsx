@@ -7,13 +7,16 @@ import { foldSatellites, type Folding } from '../viewmodel/graphFold'
 import { AUTO_MAX, DEFAULT_SETTINGS, dotBox, forceParams, labelBox, labelCollide, type GraphSettings } from '../viewmodel/graphForces'
 import { buildGraph, drawRadius, endId, fitView, labelLimit, nodeRadius, relationTitle, topDegreeIds, type GLink, type GNode } from '../viewmodel/graphModel'
 import { neighborhood } from '../viewmodel/highlight'
+import { relationKind } from '../viewmodel/relationView'
 import type { useWorldMapViewModel } from '../viewmodel/useWorldMapViewModel'
+import { LARGE_WORLD_UNSUPPORTED } from '../viewmodel/useWorldStudioViewModel'
 import { AddCardPanel } from './AddCardPanel'
 import { GraphKeyboardList } from './GraphKeyboardList'
 import { GraphSettingsPanel, type Filters } from './GraphSettingsPanel'
 import { arrowLength, arrowPos, hitAt, hitRadius, labelHit, labelPlan, linkColor, linkWidth, paintLabels, paintLinkLabels, paintNode, type PaintState } from './graphPaint'
 import { centerOf, isMenuKey } from './menuKey'
 import { RelationContextMenu, type MenuEntry } from './RelationContextMenu'
+import { HUGE_NODE_COUNT, useViewportRelations, viewportLinks, type ViewportQuery } from './useViewportRelations'
 
 /**
  * 캔버스가 편집기에 거는 동작. 노드를 누르면(`onPick`) 선택, 연결 모드(`targetSource`)에서는 상대 고르기다. `onMark`는 새로 만든 설정을 부작용 없이 선택만 한다.
@@ -45,7 +48,20 @@ const GearIcon = () => <svg viewBox="0 0 24 24" width="16" height="16" fill="non
  * `addTypes`는 새 설정의 유형 선택지(우클릭 메뉴·추가 패널)다. 부르는 쪽이 운영자가 관리하는 활성 카드 카테고리로 주고, 안 주면 기본 8종이다.
  * `addNotice`는 그 목록을 쓸 수 없을 때(불러오는 중·실패 + 다시 시도) 패널에 선택지 대신 보일 안내다: 있으면 우클릭 메뉴의 추가는 잠긴다.
  */
-type Props = { vm: Pick<ReturnType<typeof useWorldMapViewModel>, 'graph' | 'selected' | 'visible'>; editing: Actions; find?: { id: string; seq: number } | null; filters: Filters; addTypes?: readonly { id: CardType; label: string }[]; addNotice?: ReactNode }
+const noQuery: ViewportQuery = () => Promise.resolve({ relationships: [], truncated: false })
+/** 조회 선에 편집본 선을 관계 id로 덮는다. 같은 id는 편집본, 편집본에만 있는 선은 뒤에 붙는다. */
+function mergeRelationLinks<T extends { id?: string }>(remote: readonly T[], local: readonly T[]): T[] {
+  const edited = new Map(local.flatMap((link) => (link.id ? [[link.id, link] as const] : [])))
+  const seen = new Set<string>()
+  const merged = remote.map((link) => {
+    if (!link.id || !edited.has(link.id)) return link
+    seen.add(link.id)
+    return edited.get(link.id)!
+  })
+  for (const link of local) if (link.id && !seen.has(link.id)) merged.push(link)
+  return merged
+}
+type Props = { vm: Pick<ReturnType<typeof useWorldMapViewModel>, 'graph' | 'selected' | 'visible'>; editing: Actions; find?: { id: string; seq: number } | null; filters: Filters; addTypes?: readonly { id: CardType; label: string }[]; addNotice?: ReactNode; largeWorld?: { enabled: boolean; query: ViewportQuery } }
 
 /**
  * 관계도 그래프(react-force-graph-2d 캔버스, 옵시디언 그래프 뷰처럼): 모든 배율에서 점과 이름뿐이다. 점은 이어진 관계 수(+접힌 위성 수)의 제곱근에 비례하는 채운 원(유형 색, 화면 반지름은 3px~24px로 묶여 멀리서 사라지지도 확대해서 거대해지지도 않는다), 선은 화면 기준 1px의 가는 회색 직선(같은 두 설정 사이의 관계는 선 하나, 굵기는 늘지 않는다), 배경은 평평하다. 노드는 선 위에 그려진다.
@@ -58,7 +74,7 @@ type Props = { vm: Pick<ReturnType<typeof useWorldMapViewModel>, 'graph' | 'sele
  * 상자가 숨겨져(크기 0) 있으면 그리지 않고(관계 편집기는 다른 화면에서도 숨은 채 마운트돼 있다) 보이면 처음처럼 전체를 맞춘다: 첫 틱에 곧바로, 배치가 처음 멈출 때 한 번 더(그 사이 사용자가 움직였으면 그대로 둔다). 맞춤의 확대 배율은 1.5를 넘지 않는다(`fitView`: 노드가 적은 세계관이 화면 가득 확대되지 않는다).
  * 캔버스 높이는 CSS가 정하고, 이 컴포넌트는 캔버스 위쪽의 문서 위치만 `--rf-top`으로 알린다(관리 모드 관계도 보기가 '화면 높이 − 위쪽'을 채운다).
  */
-export default function RelationGraph({ vm, editing, find, filters, addTypes = cardTypes, addNotice }: Props) {
+export default function RelationGraph({ vm, editing, find, filters, addTypes = cardTypes, addNotice, largeWorld }: Props) {
   const host = useRef<HTMLDivElement>(null), surface = useRef<HTMLDivElement>(null), gear = useRef<HTMLButtonElement>(null), addOpener = useRef<HTMLElement | null>(null)
   const graph = useRef<ForceGraphMethods<GNode, GLink>>(undefined)
   const [reduced] = useState(() => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false)
@@ -68,7 +84,11 @@ export default function RelationGraph({ vm, editing, find, filters, addTypes = c
   const change = <K extends keyof GraphSettings>(key: K, value: GraphSettings[K]) => setSettings((old) => ({ ...old, [key]: value }))
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set()) // 펼친 허브
   /** 위성 노드 접기를 껐다 켜면 모두 처음처럼 접힌다. */
-  const changeSetting = <K extends keyof GraphSettings>(key: K, value: GraphSettings[K]) => { change(key, value); if (key === 'fold') setExpanded(new Set()) }
+  const changeSetting = <K extends keyof GraphSettings>(key: K, value: GraphSettings[K]) => {
+    if (largeWorld?.enabled && (key === 'fold' || key === 'orphans')) return // 끄면 다음 조회가 줄어든 노드만 묻는다
+    change(key, value)
+    if (key === 'fold') setExpanded(new Set())
+  }
   const [hover, setHover] = useState(''), [focusNode, setFocusNode] = useState(''), [focusLink, setFocusLink] = useState(''), [pin, setPin] = useState(''), [hotLink, setHotLink] = useState('')
   const [panel, setPanel] = useState(false), [adding, setAdding] = useState(false), [menu, setMenu] = useState<MenuState | null>(null), [added, setAdded] = useState<{ id: string; seq: number } | null>(null)
   const seq = useRef(0), zoom = useRef(1), pointer = useRef<Point>({ x: 0, y: 0 })
@@ -94,19 +114,30 @@ export default function RelationGraph({ vm, editing, find, filters, addTypes = c
   }, [])
 
   // 그래프 데이터: 설정이 바뀌어 다시 만들어도 같은 설정은 같은 객체(좌표를 잇는다). 올리기·고정 같은 화면 상태가 바뀔 때는 같은 객체여야 한다(바뀌면 시뮬레이션이 처음부터 다시 돈다).
-  const store = useRef(new Map<string, GNode>()), spawn = useRef(new Map<string, Point>())
+  // 대규모 모드의 선은 초안에 없다. 뷰포트 조회가 준 관계만 잇고, 좌표는 같은 노드 객체를 고친다.
+  const store = useRef(new Map<string, GNode>()), spawn = useRef(new Map<string, Point>()), placed = useRef<readonly GNode[]>([])
+  const viewport = useViewportRelations(!!largeWorld?.enabled, placed, largeWorld?.query ?? noQuery)
+  const remoteLinks = useMemo(() => {
+    if (!largeWorld?.enabled) return null
+    const titles = new Map(vm.graph.nodes.map((n) => [n.id, n.name]))
+    return viewportLinks(viewport.relationships, (id) => (id ? titles.get(id) : undefined)).filter((l) => !filters.hiddenKinds.has(relationKind(l)))
+  }, [largeWorld?.enabled, viewport.relationships, vm.graph.nodes, filters.hiddenKinds])
   const model = useMemo(() => {
-    const built = buildGraph(vm.graph.nodes, vm.graph.links, store.current, spawn.current)
+    const links = remoteLinks ? mergeRelationLinks(remoteLinks, vm.graph.links).filter((l) => !filters.hiddenKinds.has(relationKind(l))) : vm.graph.links
+    const built = buildGraph(vm.graph.nodes, links, store.current, spawn.current)
     store.current = new Map(built.nodes.map((n) => [n.id, n]))
     return built
-  }, [vm.graph])
+  }, [vm.graph, remoteLinks, filters.hiddenKinds])
   // 큰 세계관(노드 60개 초과)에서만 외톨이를 기본으로 숨기고 위성을 접는다. 관계가 하나도 없는 세계는 외톨이가 늘 보인다(빈 화면이 되지 않게).
+  // 대규모 모드는 둘 다 고정(외톨이 표시, 접기 끔): 접히면 다음 뷰포트 조회가 화면에 남은 노드만 묻는다.
+  const largeMode = !!largeWorld?.enabled
   const large = model.nodes.length > AUTO_MAX, noLinks = model.links.length === 0
-  const showOrphans = (settings.orphans ?? !large) || noLinks
+  const showOrphans = largeMode || (settings.orphans ?? !large) || noLinks
   const shown = useMemo(() => (showOrphans ? model.nodes : model.nodes.filter((n) => n.degree > 0)), [model, showOrphans])
-  const folding = useMemo<Folding<GNode, GLink>>(() => (settings.fold && large ? foldSatellites(shown, model.links, expanded) : { nodes: shown, links: model.links, folded: new Map(), hubs: new Map() }), [shown, model, settings.fold, large, expanded])
+  const folding = useMemo<Folding<GNode, GLink>>(() => (!largeMode && settings.fold && large ? foldSatellites(shown, model.links, expanded) : { nodes: shown, links: model.links, folded: new Map(), hubs: new Map() }), [shown, model, settings.fold, large, expanded, largeMode])
   const graphData = useMemo(() => ({ nodes: folding.nodes, links: folding.links }), [folding])
   const nodes = graphData.nodes
+  placed.current = largeMode ? model.nodes : nodes
   const byId = useMemo(() => new Map(nodes.map((n) => [n.id, n])), [nodes])
   const pairs = useMemo(() => graphData.links.map((l) => ({ id: l.id, source: endId(l.source), target: endId(l.target) })), [graphData])
   /** 허브 id → 접힌 위성 수, 접힌 위성 id → 허브 id. */
@@ -122,6 +153,8 @@ export default function RelationGraph({ vm, editing, find, filters, addTypes = c
   const relationCount = graphData.links.reduce((sum, l) => sum + l.relations.length, 0)
   const title = (id: string) => byId.get(id)?.name ?? '설정'
   const big = nodes.length > BIG_GRAPH
+  // ponytail: 1만 노드 물리는 한 틱도 메인 스레드를 멈춘다. reduced-motion과 같이 warmup 0·cooldownTicks 0. 배치 품질이 필요하면 워커로.
+  const huge = !!largeWorld?.enabled && nodes.length >= HUGE_NODE_COUNT
 
   // 강조: 올린 노드 > 키보드 초점 > 고정한 노드.
   const activeId = hover || focusNode || pin
@@ -161,6 +194,14 @@ export default function RelationGraph({ vm, editing, find, filters, addTypes = c
   }
   // 상자 크기가 바뀌면(사이드바 접기·AI 채팅·창 크기) 처음 맞춤이 끝난 뒤에는, 사용자가 움직이지 않았을 때만 다시 맞춘다.
   useEffect(() => { const f = flags.current; if (f.final && !f.touched) fit(ms(200)) }, [box.w, box.h]) // eslint-disable-line react-hooks/exhaustive-deps -- 크기가 바뀔 때만
+  // 대규모: 상자·줌이 잡히면 보이는 카드의 관계를 묻는다(디바운스는 hook). 맞춤이 zoom을 바꿔도 onZoom이 한 번 더 맞춘다.
+  useEffect(() => {
+    if (!largeWorld?.enabled || !sized) return
+    const g = graph.current
+    if (!g) return
+    const origin = g.graph2ScreenCoords(0, 0)
+    viewport.schedule({ width: box.w, height: box.h, k: g.zoom(), x: origin.x, y: origin.y })
+  }, [sized, box.w, box.h, largeWorld?.enabled, viewport.schedule]) // eslint-disable-line react-hooks/exhaustive-deps -- 상자·켜짐이 바뀔 때만
   const focusOn = (n: GNode) => {
     const g = graph.current
     if (!g || n.x === undefined || n.y === undefined) return
@@ -309,16 +350,17 @@ export default function RelationGraph({ vm, editing, find, filters, addTypes = c
       return [
         { label: '정보 편집', disabled: editing.busy, onSelect: () => editing.onSelect(m.id) },
         { label: '관계 연결', disabled: editing.busy || !n || n.unnamed, onSelect: () => editing.onConnect(m.id) },
-        { label: '이 설정 중심으로 보기', onSelect: () => editing.onCenter(m.id) },
+        ...(largeWorld?.enabled ? [] : [{ label: '이 설정 중심으로 보기', onSelect: () => editing.onCenter(m.id) }]),
         ...(hub ? [{ label: isFolded ? '위성 펼치기' : '위성 접기', onSelect: () => (isFolded ? unfold(m.id) : refold(m.id)) }] : []),
         { label: '삭제', disabled: editing.busy || !!editing.deleteLock, reason: editing.deleteLock || undefined, onSelect: () => editing.onDeleteCard(m.id) },
       ]
     }
     const relations = relationsOf(m.id)
-    const items = (act: (id: string) => void) => relations.map((r) => ({ label: relationTitle(r, title), disabled: editing.busy, onSelect: () => act(r.id!) }))
+    const locked = !!largeWorld?.enabled
+    const items = (act: (id: string) => void) => relations.map((r) => ({ label: relationTitle(r, title), disabled: editing.busy || locked, reason: locked ? LARGE_WORLD_UNSUPPORTED : undefined, onSelect: () => act(r.id!) }))
     if (m.kind === 'pick') return items(m.remove ? editing.onDeleteRelation : editing.onRelation)
-    // 관계가 하나면 바로, 둘 이상이면 어느 관계인지 고르는 하위 목록이다.
-    const choose = (label: string, act: (id: string) => void): MenuEntry => (relations.length > 1 ? { label, items: items(act) } : { label, disabled: editing.busy || !relations.length, onSelect: () => act(relations[0].id!) })
+    // 관계가 하나면 바로, 둘 이상이면 어느 관계인지 고르는 하위 목록이다. 대규모는 편집·삭제를 잠근다.
+    const choose = (label: string, act: (id: string) => void): MenuEntry => (locked ? { label, disabled: true, reason: LARGE_WORLD_UNSUPPORTED, onSelect: () => undefined } : relations.length > 1 ? { label, items: items(act) } : { label, disabled: editing.busy || !relations.length, onSelect: () => act(relations[0].id!) })
     return [choose('관계 편집', editing.onRelation), choose('관계 삭제', editing.onDeleteRelation)]
   }
   const menuLabel = (m: MenuState) => (m.kind === 'pane' ? '캔버스 메뉴' : m.kind === 'node' ? title(m.id) + ' 메뉴' : m.kind === 'pick' ? (m.remove ? '삭제할 관계 선택' : '관계 선택') : '관계선 메뉴')
@@ -349,7 +391,7 @@ export default function RelationGraph({ vm, editing, find, filters, addTypes = c
           {filters.center.name} 중심 · 깊이 {filters.center.depth} · <button type="button" className="btn sm" onClick={filters.onClearCenter}>전체 보기</button>
         </div>
       )}
-      {panel && <GraphSettingsPanel id={panelId} settings={settings} onChange={changeSetting} filters={filters} showOrphans={showOrphans} noLinks={noLinks} foldable={large} onFit={() => fit(ms(400))} onRelayout={relayout} onExpandAll={unfoldAll} onClose={closePanel} />}
+      {panel && <GraphSettingsPanel id={panelId} settings={largeMode ? { ...settings, orphans: true, fold: false } : settings} onChange={changeSetting} filters={filters} showOrphans={showOrphans} noLinks={noLinks} foldable={!largeMode && large} onFit={() => fit(ms(400))} onRelayout={relayout} onExpandAll={unfoldAll} onClose={closePanel} />}
       {adding && <AddCardPanel busy={editing.busy} types={addTypes} notice={addNotice} onAdd={(type) => addAt(type)} onClose={closeAdd} />}
       <div
         ref={surface} className="relationship-surface" role="img" aria-label={'관계도: 설정 ' + nodes.length + '개 · 관계 ' + relationCount + '개' + (foldedTotal ? ' · 접힌 위성 ' + foldedTotal + '개' : '')}
@@ -370,19 +412,20 @@ export default function RelationGraph({ vm, editing, find, filters, addTypes = c
             linkColor={(l) => linkColor(l, paint)} linkWidth={(l) => linkWidth(l, paint)} linkHoverPrecision={6}
             linkDirectionalArrowLength={(l) => arrowLength(l, paint)} linkDirectionalArrowRelPos={(l) => arrowPos(l, paint, zoom.current)}
             onRenderFramePost={onRenderFramePost}
-            warmupTicks={reduced ? 300 : 60} {...(reduced ? { cooldownTicks: 0 } : {})} d3AlphaMin={0.001} cooldownTime={big ? BIG_COOLDOWN : COOLDOWN} d3AlphaDecay={big ? BIG_DECAY : DECAY}
+            warmupTicks={huge ? 0 : reduced ? 300 : 60} {...(reduced || huge ? { cooldownTicks: 0 } : {})} d3AlphaMin={0.001} cooldownTime={big ? BIG_COOLDOWN : COOLDOWN} d3AlphaDecay={big ? BIG_DECAY : DECAY}
             enableNodeDrag={!editing.busy && !editing.targetSource}
             onNodeHover={(n) => setHover(n?.id ?? '')} onLinkHover={(l) => setHotLink(l?.id ?? '')}
             onNodeClick={onNodeClick} onLinkClick={onLinkClick} onBackgroundClick={onBackgroundClick}
             onNodeRightClick={(n, e) => pointerMenu({ kind: 'node', id: n.id, x: e.clientX, y: e.clientY })}
             onLinkRightClick={(l, e) => pointerMenu({ kind: 'link', id: l.id, x: e.clientX, y: e.clientY })}
             onBackgroundRightClick={(e) => pointerMenu({ kind: 'pane', x: e.clientX, y: e.clientY, at: toGraph(e.clientX, e.clientY) })}
-            onZoom={({ k }) => { zoom.current = k }}
+            onZoom={({ k, x, y }) => { zoom.current = k; if (largeWorld?.enabled) viewport.schedule({ k, x, y, width: boxNow.current.w, height: boxNow.current.h }) }}
             onEngineTick={() => { const f = flags.current; if (f.early) return; f.early = true; if (!f.touched) fit(0) }}
-            onEngineStop={() => { const f = flags.current; if (f.final) return; f.final = true; if (!f.touched) fit(ms(500)) }}
+            onEngineStop={() => { const f = flags.current; if (f.final) return; f.final = true; if (!f.touched) fit(ms(500)); if (largeWorld?.enabled && graph.current) { const origin = graph.current.graph2ScreenCoords(0, 0); viewport.schedule({ width: boxNow.current.w, height: boxNow.current.h, k: graph.current.zoom(), x: origin.x, y: origin.y }) } }}
           />
         )}
       </div>
+      {viewport.note && <p className="relationship-viewport" role={viewport.alert ? 'alert' : 'status'}>{viewport.note}</p>}
       <GraphKeyboardList
         nodes={nodes} links={graphData.links} names={title} selected={vm.selected?.id ?? ''} folded={foldedCount} onFocusNode={setFocusNode} onFocusLink={setFocusLink}
         onEdit={(id) => { if (!editing.busy) (editing.targetSource ? editing.onPick : editing.onSelect)(id) }} onDelete={(id) => { if (!editing.busy) editing.onDeleteCard(id) }}

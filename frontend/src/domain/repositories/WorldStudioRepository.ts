@@ -1,4 +1,4 @@
-import type {StudioWorld,WorldPublication,WorldPublicationInput,WorldRevision,WorldRevisionSummary} from '../entities/studioWorld'
+import type {StudioSetting,StudioWorld,WorldPublication,WorldPublicationInput,WorldRevision,WorldRevisionSummary} from '../entities/studioWorld'
 export interface WorldStudioRepository {
  revisions?(id:string,signal?:AbortSignal):Promise<WorldRevisionSummary[]>
  revision?(id:string,revisionId:string,signal?:AbortSignal):Promise<WorldRevision>
@@ -16,9 +16,17 @@ export interface WorldStudioRepository {
  listStudio(signal?:AbortSignal):Promise<StudioWorld[]>
  /** `episode`는 관계의 회차 시점(연결된 소설의 회차 순번, 1 이상)이고 생략하면 최신 회차다. 카드는 회차와 무관하게 현재 초안이다. */
  read(id:string,signal?:AbortSignal,episode?:number):Promise<StudioWorld>
+ /** 관계 없는 초안. `relationshipCount`가 3000을 넘으면 대규모 모드다. 없는 저장소는 지금처럼 `read`만 쓴다. 관계 행은 `StudioSetting`(회차는 `fromEpisode`). */
+ readSummary?(id:string,signal?:AbortSignal,episode?:number):Promise<{world:StudioWorld,relationshipCount:number|null}>
+ /** 카드 하나의 관계. 회차는 각 행의 `fromEpisode`에 실린다. */
+ readCardRelations?(id:string,cardId:string,episode?:number,signal?:AbortSignal):Promise<StudioSetting[]>
+ /** 보이는 카드끼리의 관계. */
+ queryRelations?(id:string,cardIds:string[],episode?:number,signal?:AbortSignal):Promise<{relationships:StudioSetting[],truncated:boolean}>
  create(name:string,description:string,signal?:AbortSignal):Promise<StudioWorld>
  /** 받은 관계 전체를 `episode`(생략하면 최신 회차) 시점 값으로 기록한다. 카드 변경은 회차와 무관하게 그대로 저장된다. */
  saveStudio(world:StudioWorld,signal?:AbortSignal,episode?:number):Promise<StudioWorld>
+ /** 저장 본문·hash는 `saveStudio`와 같고 응답만 관계 없는 초안이다. */
+ saveStudioSummary?(world:StudioWorld,signal?:AbortSignal,episode?:number):Promise<StudioWorld>
  /** 세계관 단위 공개 범위·장르. 초안 저장(saveStudio)과 별개로 바로 적용된다. */
  setPublication(id:string,publication:WorldPublicationInput,signal?:AbortSignal):Promise<WorldPublication>
  /** 세계관 표지(소유자). 업로드는 교체를 겸한다. 서버 저장소가 없는 데모는 구현하지 않는다. */

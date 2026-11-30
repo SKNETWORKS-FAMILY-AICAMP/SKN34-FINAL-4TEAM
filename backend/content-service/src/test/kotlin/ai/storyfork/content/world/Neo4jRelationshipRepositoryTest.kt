@@ -253,6 +253,32 @@ class Neo4jRelationshipRepositoryTest {
             assertFalse(error.toString().contains("configuration-secret"));assertNull(error.cause)
         }
     }
+    @Test fun `one card and a viewport are filtered in cypher and the 5001st relation is truncated`() {
+        val queries=mutableListOf<String>()
+        `when`(driver.session(any(SessionConfig::class.java))).thenReturn(session)
+        doAnswer { it.getArgument<TransactionCallback<RelationshipStateResult>>(0).execute(tx) }.`when`(session).executeRead<RelationshipStateResult>(any(),any(TransactionConfig::class.java))
+        val row=mock(org.neo4j.driver.Record::class.java)
+        `when`(tx.run(anyString(),anyMap<String,Any>())).thenAnswer { call ->
+            queries+=call.getArgument<String>(0)
+            mock(Result::class.java).also { `when`(it.hasNext()).thenReturn(true);`when`(it.single()).thenReturn(row) }
+        }
+        `when`(row["version"]).thenReturn(Values.value(4));`when`(row["key"]).thenReturn(Values.value("request"));`when`(row["hash"]).thenReturn(Values.value("hash"))
+        `when`(row["countOk"]).thenReturn(Values.value(true));`when`(row["bad"]).thenReturn(Values.value(0));`when`(row["n"]).thenReturn(Values.value(3))
+        `when`(row["page"]).thenReturn(Values.value(emptyList<Map<String,Any?>>()))
+        val counted=repository.countAsOf(world,null)
+        assertEquals(3,counted.activeCount);assertTrue(counted.relationships.isEmpty())
+        repository.touching(world,a,2);repository.among(world,listOf(a,b),null)
+        assertTrue(queries.all { q ->
+            val beforeHist=q.substringBefore("AS hist")
+            "collect(e)" in beforeHist && "payload" !in beforeHist && "e.payload" !in q && "payload:tip.payload" in q &&
+                "startNode(tip).id" in q && "IN \$ids" in q && "anyEdge" in q && "tips[0..\$limit + 1]" in q
+        })
+        assertTrue(queries.none { "AS edges" in it })
+        val rows=(1..5001).map { relation(a,b,id=UUID(0,it.toLong())) }
+        `when`(row["page"]).thenReturn(Values.value(rows.map { mapOf("rid" to it.id.toString(),"from" to 1,"payload" to mapper.writeValueAsString(it)) }))
+        val page=repository.among(world,listOf(a,b),null)
+        assertTrue(page.truncated);assertEquals(5000,page.relationships.size);assertEquals(rows.first().id,page.relationships.first().id)
+    }
     @Test fun `driver failures never expose URI credentials query or payload`() {
         `when`(driver.session(any(SessionConfig::class.java))).thenThrow(ServiceUnavailableException("bolt://secret private manuscript"))
         val error=assertThrows(WorldStudioFailure::class.java) { repository.read(world) }

@@ -151,6 +151,12 @@ const draft = z.object({
   // 관계 id → 그 시점 관계가 시작된 회차(가장 최근 연결의 'N화부터', DEC-54 2단계). 이 필드가 없던 서버 응답은 빈 객체로 읽는다.
   relationshipEpisodes: z.record(uuid, z.number().int().min(1).max(2147483647)).default({}),
 })
+const summaryDraft = draft.extend({ relationshipCount: z.number().int().nonnegative().nullable() })
+const relationBundle = z.object({
+  relationships: z.array(relation),
+  relationshipEpisodes: z.record(uuid, z.number().int().min(1).max(2147483647)).default({}),
+})
+const relationQuery = relationBundle.extend({ truncated: z.boolean() })
 const summaries = z.array(
   z.object({
     worldId: uuid,
@@ -225,6 +231,14 @@ function cardRow(c: z.infer<typeof card>): StudioSetting {
     ...(docs.success&&c.cardType==='character'&&{characterDocs:docs.data}),...(picture.success&&{imageId:picture.data}),...(review.success&&{needsReview:true})}
 }
 // 관계 한 줄의 행: 양 끝·극성·관계명·설명은 정본이 이기고(극성이 없으면 긍정), 관계 종류(predicate)는 서버의 유형·방향과 맞는 studio 값만 쓰고 아니면 정본에서 다시 만든다.
+function relationSettings(rows: z.infer<typeof relation>[], episodes: Record<string, number>): StudioSetting[] {
+  const settings = rows.map((r) => {
+    const row = relationRow(r), from = episodes[r.id]
+    return from === undefined ? row : { ...row, item: { ...row.item, fromEpisode: from, recordedFrom: from } }
+  })
+  if (new Set(settings.map((s) => s.item.id)).size !== settings.length) throw invalid()
+  return settings
+}
 function relationRow(r: z.infer<typeof relation>): StudioSetting {
   const m = r.semanticMetadata, base = viewOf(m, r.id) ?? { ...newSetting(), userCategory: '', aliases: [] }
   const row = { ...base, item: { ...base.item, id: r.id, kind: 'relation' as const, title: r.label, text: r.body, subjectId: r.sourceCardId, targetId: r.targetCardId, polarity: r.polarity ?? 'asserted' } }
@@ -398,6 +412,32 @@ export class HttpWorldStudioRepository implements WorldStudioRepository {
     this.remember(loaded,episode)
     return loaded
   }
+  async readSummary(id: string, signal?: AbortSignal, episode?: number) {
+    this.checkSession()
+    uuid.parse(id)
+    const query = new URLSearchParams()
+    if (episode !== undefined) query.set('episode', String(episode))
+    query.set('view', 'summary')
+    const parsed = await this.request('/' + id + '?' + query, summaryDraft, 'GET', undefined, signal)
+    const loaded = world(parsed, id)
+    this.remember(loaded, episode)
+    return { world: loaded, relationshipCount: parsed.relationshipCount }
+  }
+  async readCardRelations(id: string, cardId: string, episode?: number, signal?: AbortSignal) {
+    this.checkSession()
+    uuid.parse(id)
+    uuid.parse(cardId)
+    const query = episode === undefined ? '' : '?episode=' + episode
+    const parsed = await this.request('/' + id + '/cards/' + cardId + '/relationships' + query, relationBundle, 'GET', undefined, signal)
+    return relationSettings(parsed.relationships, parsed.relationshipEpisodes)
+  }
+  async queryRelations(id: string, cardIds: string[], episode?: number, signal?: AbortSignal) {
+    this.checkSession()
+    uuid.parse(id)
+    for (const cardId of cardIds) uuid.parse(cardId)
+    const parsed = await this.request('/' + id + '/relationships/query', relationQuery, 'POST', JSON.stringify({ episode: episode ?? null, cardIds }), signal)
+    return { relationships: relationSettings(parsed.relationships, parsed.relationshipEpisodes), truncated: parsed.truncated }
+  }
   /** 공개 범위·장르는 초안 저장과 별개로 바로 적용된다. 공개로 설정해도 확정 버전이 없으면 `listed`가 false다. */
   async setPublication(id: string, publication: WorldPublicationInput, signal?: AbortSignal): Promise<WorldPublication> {
     this.checkSession()
@@ -474,7 +514,10 @@ export class HttpWorldStudioRepository implements WorldStudioRepository {
       throw error
     }
   }
-  async saveStudio(value: StudioWorld, signal?: AbortSignal, episode?: number): Promise<StudioWorld> {
+  async saveStudioSummary(value: StudioWorld, signal?: AbortSignal, episode?: number) {
+    return this.saveStudio(value, signal, episode, true)
+  }
+  async saveStudio(value: StudioWorld, signal?: AbortSignal, episode?: number, summary = false): Promise<StudioWorld> {
     this.checkSession()
     uuid.parse(value.id)
     // 회차도 같은 입력의 일부다: 미확인 저장을 다른 회차로 바꿔 덮어쓰지 않는다(undefined는 직렬화에서 빠져 회차 없는 입력은 그대로다).
@@ -502,7 +545,9 @@ export class HttpWorldStudioRepository implements WorldStudioRepository {
       const changed=value.settings.filter(row=>JSON.stringify(row)!==JSON.stringify(before.get(row.item.id)))
       const removed=baseline.settings.filter(row=>!after.has(row.item.id) || (row.item.kind==='relation')!==(after.get(row.item.id)?.item.kind==='relation'))
       const cards=[...changed.filter(row=>row.item.kind!=='relation').map(row=>({row,lifecycle:'active'})),...removed.filter(row=>row.item.kind!=='relation').map(row=>({row,lifecycle:'removed'}))]
-      const relationships=[...changed.filter(row=>row.item.kind==='relation').map(row=>relationship(row)),...removed.filter(row=>row.item.kind==='relation').map(row=>({...relationship(row),lifecycle:'removed'}))]
+      const relationships=[...changed.filter(row=>row.item.kind==='relation').map(row=>relationship(row)),...removed.filter(row=>row.item.kind==='relation').map(row=>({...relationship(row),lifecycle:'removed' as const}))]
+      // 요약 저장은 기준에 있던 관계를 하나라도 지우면 서버의 그 관계가 사라진다.
+      if(summary && relationships.some(row=>row.lifecycle==='removed')) throw new Error('대규모 세계관에서는 아직 지원하지 않아요',{cause:'WORLD_WRITE_REJECTED'})
       // 「동일 인물」은 회차가 정하는 정체 공개라 새로 쓰거나 바꾸거나 끝내는 저장은 회차가 있어야 한다(서버도 422): 새로 쓰거나 바꾸는 것은 자기 N화부터가, 끝내는 것은 요청 회차가 정한다. 소설을 연결하지 않은 세계관은 1화뿐이라 요청 회차를 1로 보낸다(#485).
       const identityTouched=relationships.some(r=>r.category==='identity')
       // 새로 쓰거나 바꾸는 「동일 인물」은 자기 N화부터가 회차를 정하고(아래 timed), 끝내는 것(삭제)은 요청 회차가 정한다(DEC-54 2단계).
@@ -550,7 +595,7 @@ export class HttpWorldStudioRepository implements WorldStudioRepository {
     this.pending.set(value.id, { input, body })
     try {
       const saved = world(
-        await this.request('/' + value.id + '/draft', draft, 'PUT', body, signal),
+        await this.request('/' + value.id + '/draft' + (summary ? '?view=summary' : ''), draft, 'PUT', body, signal),
         value.id,
       )
       if (saved.version !== value.version + 1) throw invalid()

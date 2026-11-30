@@ -5,8 +5,11 @@ import ai.storyfork.content.world.relationship.RelationEdge
 import ai.storyfork.content.world.relationship.edgesAfterSave
 import ai.storyfork.content.world.relationship.episodeEdges
 import ai.storyfork.content.world.relationship.relationHistory
+import ai.storyfork.content.world.domain.summaryView
+import ai.storyfork.content.world.relationship.capRelations
 import ai.storyfork.content.world.relationship.relationsAsOf
 import ai.storyfork.content.world.relationship.saveEpisode
+import ai.storyfork.content.world.service.dto.RelationshipPayload
 import java.util.UUID
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
@@ -156,5 +159,16 @@ class RelationshipEpisodesTest {
         // 같은 관계·같은 회차의 연결이 둘인 손상된 그래프(2화 a→c, a→b)에서도 회차마다 뒤의 연결만 남긴 뒤 구간을 잡는다: 1화 a→b부터 이어진다.
         val edges=listOf(edge(friend,1,"p1"),edge(friend,2,"stale",a,c),edge(friend,2,"p2"),edge(friend,3,"p3"))
         assertEquals(listOf("p1","p2","p3"),relationHistory(edges,null)[friend]!!.map { it.payload })
+    }
+    @Test fun `a view other than summary is rejected and a blank view is the full draft`() {
+        assertFalse(summaryView(null));assertFalse(summaryView(""));assertTrue(summaryView("summary"))
+        assertThrows(IllegalArgumentException::class.java) { summaryView("cards") }
+    }
+    @Test fun `five thousand relations stay whole and one more keeps the first five thousand`() {
+        val rows=(1..5001).map { RelationshipPayload(UUID(0,it.toLong()),a,b,"structural","") }
+        val (page,truncated)=capRelations(rows)
+        assertEquals(5000,page.size);assertTrue(truncated);assertEquals(rows.take(5000).map { it.id },page.map { it.id })
+        val (exact,over)=capRelations(rows.take(5000))
+        assertEquals(5000,exact.size);assertFalse(over)
     }
 }
