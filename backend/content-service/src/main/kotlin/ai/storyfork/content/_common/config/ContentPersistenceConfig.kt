@@ -5,16 +5,22 @@ import ai.storyfork.content.world.studio.entity.ManuscriptBuildLoadStep
 import ai.storyfork.content.world.studio.entity.SettingCard
 import ai.storyfork.content.world.studio.entity.StudioWorld
 import ai.storyfork.content.world.studio.entity.WorldRelationshipState
+import ai.storyfork.content.world.studio.entity.WorldDraft
+import ai.storyfork.content.world.studio.entity.WorldSaveRequest
+import ai.storyfork.content.world.studio.entity.SampleSeedCompletion
+import ai.storyfork.content.world.service.SampleSeedMigrationCallback
 import jakarta.persistence.EntityManager
 import jakarta.persistence.EntityManagerFactory
 import javax.sql.DataSource
 import org.flywaydb.core.Flyway
 import org.springframework.beans.factory.annotation.Qualifier
+import org.springframework.beans.factory.annotation.Value
 import org.springframework.context.annotation.*
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories
 import org.springframework.orm.jpa.*
 import org.springframework.orm.jpa.vendor.HibernateJpaVendorAdapter
 import org.springframework.transaction.support.TransactionTemplate
+import tools.jackson.databind.json.JsonMapper
 
 /** 같은 DB 대상에서 콘텐츠만 소유한다. 새 개발 스키마 전용이며 기존 이력을 자동 repair하지 않는다. */
 @Configuration(proxyBeanMethods = false)
@@ -44,10 +50,14 @@ class ContentPersistenceConfig {
     @DependsOn("worldStudioEntityManagerFactory")
     fun contentEntityManagerFactory(
         @Qualifier("contentDataSource") ds: DataSource,
+        mapper: JsonMapper,
+        @Value("\${app.worldstudio.sample-world-link-enabled:true}") sampleWorlds: Boolean,
     ): LocalContainerEntityManagerFactoryBean {
-        Flyway.configure().dataSource(ds).locations(*MIGRATION_LOCATIONS)
+        val flyway = Flyway.configure().dataSource(ds).locations(*MIGRATION_LOCATIONS)
             .table("content_schema_history")
-            .baselineOnMigrate(true).baselineVersion("0").validateOnMigrate(true).load().migrate()
+            .baselineOnMigrate(true).baselineVersion("0").validateOnMigrate(true)
+        if (sampleWorlds) flyway.callbacks(SampleSeedMigrationCallback(mapper))
+        flyway.load().migrate()
         return LocalContainerEntityManagerFactoryBean().apply {
             dataSource = ds
             persistenceUnitName = "content"
@@ -55,7 +65,7 @@ class ContentPersistenceConfig {
             // V41 재접수는 V15 실행권과 한 트랜잭션에서 변경한다. 기존 엔티티 매핑을 공유한다.
             setPersistenceUnitPostProcessors({ unit ->
                 listOf(ManuscriptBuildJob::class, ManuscriptBuildLoadStep::class, StudioWorld::class,
-                    SettingCard::class, WorldRelationshipState::class).forEach { unit.addManagedClassName(it.java.name) }
+                    SettingCard::class, WorldRelationshipState::class, WorldDraft::class, WorldSaveRequest::class, SampleSeedCompletion::class).forEach { unit.addManagedClassName(it.java.name) }
             })
             jpaVendorAdapter = HibernateJpaVendorAdapter()
             setJpaPropertyMap(mapOf("hibernate.hbm2ddl.auto" to "validate", "hibernate.jdbc.time_zone" to "UTC"))

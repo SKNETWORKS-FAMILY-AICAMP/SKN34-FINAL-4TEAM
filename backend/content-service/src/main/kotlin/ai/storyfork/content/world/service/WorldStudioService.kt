@@ -71,6 +71,9 @@ class WorldStudioService(
         return tx {
             val world=owned(worldId,subject)
             guardNoExpanded(worldId)
+            if(visibility=="public" && states.findById(worldId).orElse(null)?.creationHash?.startsWith("sample-seed-v1:")==true &&
+                !states.sampleSeedCompleted(worldId)) throw WorldConflict()
+            if(request.onlyIfUnset && (world.genre!=null || world.visibility!=visibility || world.ownerMetadataVersion!=0L)) throw WorldConflict()
             // 이미 붙은 장르는 숨겼어도 그대로 두면 통과한다. 숨긴 장르를 새로 붙이는 것만 막는다.
             require(genre==null || selectable || genre==world.genre) { "세계관 장르를 확인하세요." }
             world.ownerMetadataVersion=Math.incrementExact(world.ownerMetadataVersion)
@@ -84,6 +87,45 @@ class WorldStudioService(
 
     internal fun createTemplate(request:CreateWorldRequest,genre:String?=null):WorldDraftResponse =
         create(GenreTemplateSeeder.TEMPLATE_OWNER,request,true,genre)
+
+    /** V16이 예약한 세계관만 동일 입력·영수증으로 재개한다. */
+    internal fun resumeSample(sample:SampleWorld,inputHash:String):SampleSeedPosition? {
+        val owner=UUID.fromString(sample.ownerId);val id=sample.worldId
+        val plan=transaction.execute {
+            val world=worlds.lockOwned(id,owner) ?: return@execute null
+            val state=states.findById(id).orElse(null) ?: return@execute null
+            val claimed=states.sampleSeedCompleted(id)
+            if(claimed && state.completed) return@execute null
+            val draft=drafts.findById(id).orElse(null) ?: return@execute null
+            val position=samplePosition(sample,inputHash,world,draft,state,sampleReceipt(sample),mapper) ?: return@execute null
+            position.copy(pending=!state.completed,claimed=claimed) to (state.graphVersion == -1L && !state.completed)
+        } ?: return null
+        if(plan.second) {
+            val key=sampleCreateKey(id);val hash=sampleCreationHash(inputHash)
+            val stored=graph.replace(id,-1,key,hash,emptyList())
+            tx<Unit> {
+                val world=owned(id,owner);val state=state(id)
+                if(samplePosition(sample,inputHash,world,draft(id),state,sampleReceipt(sample),mapper)!=plan.first.copy(pending=false,claimed=false) ||
+                    state.graphVersion != -1L || state.completed || stored.worldId!=id || stored.version!=0L || stored.key!=key || stored.hash!=hash) throw WorldConflict()
+                state.graphVersion=0;state.completed=true;states.flush()
+            }
+            return if(plan.first.claimed) null else plan.first.copy(pending=false)
+        }
+        return plan.first
+    }
+
+    private data class SampleWrite(val sample:SampleWorld,val inputHash:String,val index:Int)
+    private fun sampleReceipt(sample:SampleWorld)=requests.findById(WorldSaveKey(sample.worldId,sampleSaveRequest(sample).key)).orElse(null)
+    private fun guardSample(world:StudioWorld,write:SampleWrite) {
+        val current=state(world.id)
+        if(current.completed && states.sampleSeedCompleted(world.id)) throw WorldConflict()
+        val position=samplePosition(write.sample,write.inputHash,world,draft(world.id),current,sampleReceipt(write.sample),mapper)
+        if(position?.nextStep!=write.index || position.savedRevision!=null) throw WorldConflict()
+    }
+    internal fun editSample(sample:SampleWorld,inputHash:String,index:Int):WorldDraftResponse =
+        edit(sample.worldId,UUID.fromString(sample.ownerId),sampleEditRequest(sample,index),null,sample=SampleWrite(sample,inputHash,index))
+    internal fun saveSample(sample:SampleWorld,inputHash:String):WorldRevisionResponse =
+        save(sample.worldId,UUID.fromString(sample.ownerId),sampleSaveRequest(sample),null,SampleWrite(sample,inputHash,sample.steps.size))
 
     /** 템플릿 시더만 소유자 선택 전의 null 공개 장르를 채운다. 공개·표지 선택과 적재 marker·이력은 바꾸지 않는다. */
     internal fun fillTemplateGenre(worldId:UUID,genre:String?) {
@@ -500,11 +542,12 @@ class WorldStudioService(
         if(expandedSeeds.findById(worldId).orElse(null)?.completed==false) throw WorldConflict()
     }
 
-    private fun edit(worldId:UUID,subject:UUID,request:EditWorldDraftRequest,applicationId:UUID?,expanded:ExpandedWrite?=null,stepId:UUID?=null):WorldDraftResponse {
+    private fun edit(worldId:UUID,subject:UUID,request:EditWorldDraftRequest,applicationId:UUID?,expanded:ExpandedWrite?=null,stepId:UUID?=null,sample:SampleWrite?=null):WorldDraftResponse {
         validateEditShape(request)
         val hash=hash("edit",worldId,request)
         val loaded=tx {
             val world=owned(worldId,subject);if(expanded!=null) guardExpanded(world,expanded) else guardNoExpanded(worldId)
+            sample?.let { guardSample(world,it) }
             guardApplication(worldId,applicationId,stepId);requireCardImages(worldId,request.cards)
             val state=state(worldId);val draft=draft(worldId)
             val same=state.requestKey==request.key && state.expectedDraftRevision==request.expectedDraftRevision
@@ -566,6 +609,7 @@ class WorldStudioService(
         }
         tx {
             val world=owned(worldId,subject);if(expanded!=null) guardExpanded(world,expanded) else guardNoExpanded(worldId)
+            sample?.let { guardSample(world,it) }
             guardApplication(worldId,applicationId,stepId);val state=state(worldId)
             val same=state.requestKey==request.key && state.expectedDraftRevision==request.expectedDraftRevision
             expected(draft(worldId),request.expectedDraftRevision,unprepared=state.completed && !same && !alreadyApplied)
@@ -590,16 +634,26 @@ class WorldStudioService(
             // Application reservations keep their identity even on proven rejection; only same request resumes.
             if(applicationId!=null || stepId!=null) throw WorldStudioFailure.incomplete()
             tx {
-                owned(worldId,subject);val state=state(worldId)
+                val world=owned(worldId,subject);val state=state(worldId)
                 if(state.completed || state.graphVersion!=loaded.graphVersion || state.requestKey!=request.key || state.requestHash!=hash ||
                     state.expectedDraftRevision!=request.expectedDraftRevision || draft(worldId).draftRevision!=request.expectedDraftRevision) throw WorldStudioFailure.incomplete()
-                state.requestKey="";state.requestHash="";state.expectedDraftRevision=-1;state.completed=true;states.flush()
+                if(sample==null) {
+                    state.requestKey="";state.requestHash="";state.expectedDraftRevision=-1
+                } else {
+                    guardSample(world,sample)
+                    val previous=if(sample.index==0) null else sampleEditRequest(sample.sample,sample.index-1)
+                    state.requestKey=previous?.key ?: sampleCreateKey(worldId)
+                    state.requestHash=previous?.let { sampleRequestHash("edit",worldId,it,mapper) } ?: sampleCreationHash(sample.inputHash)
+                    state.expectedDraftRevision=previous?.expectedDraftRevision ?: -1
+                }
+                state.completed=true;states.flush()
             }
             throw WorldStudioFailure.rejected()
         }
         if(stored.worldId!=worldId || stored.version!=Math.incrementExact(loaded.graphVersion) || stored.key!=request.key || stored.hash!=hash) throw WorldStudioFailure.mismatch()
         tx {
             val world=owned(worldId,subject);val progress=expanded?.let { guardExpanded(world,it) }
+            sample?.let { guardSample(world,it) }
             if(expanded==null) guardNoExpanded(worldId)
             guardApplication(worldId,applicationId,stepId);val state=state(worldId);val draft=draft(worldId)
             if(state.requestKey!=request.key || state.requestHash!=hash) throw WorldConflict()
@@ -654,8 +708,9 @@ class WorldStudioService(
         return save(worldId,GenreTemplateSeeder.TEMPLATE_OWNER,request,ExpandedWrite(inputHash,index))
     }
 
-    private fun save(worldId:UUID,subject:UUID,request:SaveWorldRequest,expanded:ExpandedWrite?):WorldRevisionResponse=tx {
+    private fun save(worldId:UUID,subject:UUID,request:SaveWorldRequest,expanded:ExpandedWrite?,sample:SampleWrite?=null):WorldRevisionResponse=tx {
         val world=owned(worldId,subject);if(expanded==null) guardNoExpanded(worldId)
+        sample?.let { guardSample(world,it) }
         ready(state(worldId));validateKey(request.key)
         val hash=hash("save",worldId,request)
         val previous=requests.findById(WorldSaveKey(worldId,request.key)).orElse(null)

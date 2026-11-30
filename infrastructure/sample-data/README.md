@@ -24,7 +24,7 @@
 | wiki 링크 | 9 | 논리 UUID 참조; 공개 응답에서 숨겨진 대상 제외 |
 | 소유 subject | 10 | 원본 표시 작가 11명과 구분 |
 | 새 Core 일반 subject | 9 | 로그인 비활성·operator=false; 기존 개발 작가 1명 그대로 사용 |
-| 독립 WorldStudio 초기 데이터 | 0 | 미연결 공유 `안개 항구`는 증거에만 보존 |
+| 독립 WorldStudio 초기 데이터 | 새 Content에서 샘플 11개 예약·연결 | 기존 Content는 소급하지 않으며 미연결 공유 `안개 항구`는 증거에만 보존; 이전 기준 격리 DB 검증, 최신 기준·브라우저 미검증 |
 
 새 Core subject는 정상 비밀번호 hash가 아닌 비활성 marker를 가진다. 비밀번호/로그인 활성화는 별도 승인 대상이고 기존 개발 작가 자격증명·권한은 바꾸지 않는다. `운영팀` 표시 이름도 operator 권한이 아니며, 작가명이 소유자 Core 닉네임으로 바뀐 뒤 운영자처럼 보이지 않도록 Core `auth/V10__sample_classic_author_nickname.sql`이 이 fixture의 닉네임을 `고전 아카이브`로 바꾼다(기존 값이 `운영팀`일 때만). Content `work.author_name` 표시명은 남아 있지만 더 이상 응답에 쓰지 않는다. Content `member`는 자격증명이 없는 참조만 담는다. 역사적 표시 작가 둘은 일반 fixture subject 하나를 공유한다. CSV의 `work.owner_id`가 실제 소유 매핑이고 inventory는 그 출처 증거다.
 
@@ -38,6 +38,18 @@
 - 도윤-하람 관계는 2화, 팔선녀가 구슬을 받는 관계는 2화다. 성진의 2화 상태 “마음이 흔들림”은 실제 내적 갈등 원문이 있는 3화부터, 3화 상태 “벌을 받아 인간 세상으로”는 환생 장면이 있는 4화부터만 공개한다. 불확실한 성격/상태/기타 속성은 임의 연대기를 만들지 않고 비공개다.
 - Fork의 속성·지식 공개는 원작 분기 기준 회차를 넘지 않는다. `reply`/`postif`의 기준 1화 snapshot에 섞였던 2화 인물/사건도 저장은 하되 비공개로 유지한다.
 - rich 항목 자체의 legacy DTO 편집/복원·rich 원본 변경 복사와 following Fork의 rich detach는 계속 **409/읽기 전용**이다. 원작의 새 단순 설정 생성·초안 확정은 기존 rich 상세를 재작성하지 않으므로 허용한다. 전체 세계관에 rich 항목이 있다는 이유만으로 안전한 단순 설정 작업까지 막지 않는다.
+
+## WorldStudio용 샘플 변환
+
+`sample_worlds.py`는 변경하지 않은 CSV와 별빛 시연 세계관에서 11작품(원작 4·독립 Fork 7), 옛 설정 120건, 속성 269건, 링크 9건을 `backend/content-service/src/main/resources/sample-worlds.json`으로 렌더한다. 별빛의 시연 카드 15개와 관계 기록 35개도 유지한다. 장르 템플릿 및 나머지 세 시연 데이터셋은 각자의 기존 적재 경로를 쓰며 CSV를 변경하지 않는다.
+
+- 옛 공개 구간이 있는 문서는 해당 회차부터 공개하고, 속성은 공개 회차별 별도 카드로 보존한다. 공개 구간이 없는 문서 4건과 그 속성 8건, 공개 문서에 속한 원래 비공개 속성 138건, Fork 원본 기준 뒤에 공개되는 속성 5건은 작가 전용이다. 근거·색상·원본 키도 작가 전용 카드에 두며 독자 API에 없던 근거를 공개하지 않는다. 본문·속성·링크의 변환 누락은 0건이다. 확정 이력·합성 작성 시각 등 기존 DB 이력은 카드로 옮기지 않고 CSV와 기존 SQL에 보존한다.
+- 시연을 위해 샘플 세계관 예약 콜백과 `SampleWorldSeeder`를 기본 활성(`app.worldstudio.sample-world-link-enabled=true`)으로 둔다. Content V16 적용 직전 작품과 옛 세계관 표가 둘 다 비어 있을 때만 같은 트랜잭션에서 샘플 세계관을 비공개로 예약하며, 기존 Content나 충돌한 WorldStudio ID는 건드리지 않는다. 서버 준비 후 Neo4j 관계 생성·카드 확정·작품 연결을 시도한다. 성공하면 Fork 허용 원작 3개에서 기존 정책의 허용 회차로 새 Fork를 만들 수 있다. 연결 실패는 로그를 남기고 다음 시작 때 재시도하므로 실제 DB에서 모두 연결됐는지는 확인 전이다. `false`로 끄면 예약과 시더 실행을 모두 멈추며, V16 적용 때 비활성이었다면 나중에 켜도 소급 예약되지 않는다.
+- 예약 입력의 SHA-256, 마지막 편집 요청의 키·hash·revision, 확정 영수증이 일치하면 생성·편집·확정 중단을 재시도한다. 입력이나 세계관 이름·카드·공개 설정을 작가가 바꾼 경우에는 덮어쓰지 않고 로그를 남긴다. 연결 직전 작품과 세계관을 잠가 작품·옛 설정집이 수정되지 않았는지도 다시 확인한다. 자동 연결과 소유자의 수동 연결·해제는 표식(`worldstudio/V19`)을 같은 트랜잭션에 남겨 나중에 자동 재연결하지 않는다. 경합 전에 이미 예약된 그래프 요청만 같은 key·hash로 마무리하고 추가 시더 편집은 하지 않는다. 표식 전 예약 세계관의 공개 요청은 409다. 수동 연결 후 공개 설정은 소유자가 선택하며, 소유자가 연결을 풀고 공개하면 기존 DEC-53대로 미연결 세계관의 모든 활성 카드와 최신 관계가 보인다. 수동 편집만 한 미연결 세계관의 공개는 비공개 노출을 막기 위해 계속 보류한다. 새로운 카드와 관계는 공개 회차에 따라 **연결된 공개 작품의 독자 위키에 보일 수 있다**.
+- **남은 경계:** 예약된 세계관이 아닌 다른 세계관만 연결했다가 해제한 과거 선택은 작품 revision이나 연결 이력에 남지 않는다. 예약 표식이 없는 경우 시더는 그 선택을 구분하지 못하고 재시작 시 예약 세계관을 연결할 수 있다. 해당 회귀 테스트는 보류 중이며, 안전한 자동 판정에는 작품과 예약 세계관의 지속적인 연결 식별·선택 이력이 필요하다. 시연 범위에서는 이 한계를 기록하고 기본 활성으로 둔다.
+- 시연용 `simulation-demo/seed.py`도 기존 카드·관계·이름·원고의 다른 값을 덮어쓰지 않으며, 요청 전 재확인과 revision 검사를 한다. 기존 확정본이나 장르가 다르면 실패한다. 조건부 연결·장르 보호는 이 변경이 반영된 Content 서버가 필요하므로 구버전 서버와 혼용하지 않는다.
+- 로컬 단위 검사는 `python3 -I -m unittest discover -s infrastructure/sample-data -p 'test_sample_worlds.py' -v`, `python3 -I -m unittest discover -s infrastructure/sample-data/simulation-demo -p 'test_world.py' -v`와 Content의 관련 `unitTest`다. 실제 DB 적재·통합·브라우저 검증은 이 결과에 포함하지 않는다.
+- **이전 기준 격리 적재 실검증:** 사용자 요청으로 별도 PostgreSQL 17·Neo4j 5·Elasticsearch 컨테이너에 당시 Content 서버를 올렸다. Flyway 초기화 시 null 컨텍스트 처리 결함을 수정한 뒤 V16 예약·시더가 11작품에 11개 비공개 세계관을 연결했다. PostgreSQL 확정 카드 267개(작가 전용 127, 공개 회차 있음 140)는 변환 입력과 일치하고 Neo4j 관계 기록은 44개다. 별빛의 독자 API는 1·2·3화에 각각 15·21·28개 카드만 보였고 비공개 세계관 상세는 404였으며, Fork 허용 원작 3개에서 각각 허용 회차로 HTTP 201을 확인했다. 서비스 재시작 전후 작품·세계관·카드·관계 상태 해시는 같았다. 별도 DB에서 V16을 비활성 상태로 적용한 뒤 시더를 켜도 11작품에 예약·연결 0건으로 남았고 작품 상태 해시도 같았다. 인증은 테스트 대역이며 공유 DB·브라우저·실제 로그인은 검증하지 않았다. 최신 `develop`(`00411a95b`) 반영 후에는 격리 적재·HTTP를 재실행하지 않았으므로 위 결과는 최신 기준의 통과 증거가 아니다.
 
 ## Flyway 적용 규칙
 
@@ -81,4 +93,4 @@ python3 -I infrastructure/sample-data/generate.py --output '<별도-빈-scratch-
 
 CI용 [ContentMigrationTest](../../backend/content-service/src/test/kotlin/ai/storyfork/content/regression/ContentMigrationTest.kt)와 [SampleImportPostgresTest](../../backend/core-api/src/test/kotlin/ai/storyfork/core/auth/SampleImportPostgresTest.kt)는 샘플 마이그레이션 적용 후 수량·본문 hash·기존 작가 불변, 재실행 무변경, 같은 키 기존 행 보존, 다른 unique 충돌 시 전체 rollback을 검증한다. 이 통합 테스트는 로컬 실행하지 않는다.
 
-로컬 Spring/HTTP/DB·React·system/E2E·브라우저·서버/컨테이너·전체 suite/build·Frontend typecheck·설치는 하지 않았다. Graphify는 시작에 그래프가 없어 scoped source/call-chain fallback으로 분석했다. 이후 금지된 전체 생성으로 확장된 `graphify update .`를 실수로 실행했고 생성물을 승인 scratch로 옮겨 worktree에서 제외했다. 해당 실행의 한계·정리 증거는 별도 작업 보고서에 남겼으며 설치·외부 업로드·API 호출은 없었다. 외부 업로드가 필요한 CodeRabbit 리뷰는 승인 없이 실행하지 않고 동일 세션 correctness/Ponytail 리뷰로 한정했다. 최신 head Required CI/병합 확인이 없어 [기능표](../../docs/feature-roadmap.md)의 관련 행은 ❌를 유지한다.
+위 CSV 원 이관의 로컬 검증에서는 Spring/HTTP/DB·React·system/E2E·브라우저·서버/컨테이너·전체 suite/build·Frontend typecheck·설치를 하지 않았다. Graphify는 시작에 그래프가 없어 scoped source/call-chain fallback으로 분석했다. 이후 금지된 전체 생성으로 확장된 `graphify update .`를 실수로 실행했고 생성물을 승인 scratch로 옮겨 worktree에서 제외했다. 해당 실행의 한계·정리 증거는 별도 작업 보고서에 남겼으며 설치·외부 업로드·API 호출은 없었다. 외부 업로드가 필요한 CodeRabbit 리뷰는 승인 없이 실행하지 않고 동일 세션 correctness/Ponytail 리뷰로 한정했다. 최신 head Required CI/병합 확인이 없어 [기능표](../../docs/feature-roadmap.md)의 관련 행은 ❌를 유지한다.

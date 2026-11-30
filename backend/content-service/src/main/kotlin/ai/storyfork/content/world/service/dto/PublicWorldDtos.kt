@@ -3,7 +3,7 @@ package ai.storyfork.content.world.service.dto
 import java.util.UUID
 
 /** 소유자가 세계관의 공개 범위(private|public)와 장르(코드, 선택)를 바꾸는 요청이다. 값 오류는 422다. */
-data class PublicationRequest(val visibility: String? = null, val genre: String? = null)
+data class PublicationRequest(val visibility: String? = null, val genre: String? = null, val onlyIfUnset: Boolean = false)
 
 /** [listed]는 지금 공개 목록·상세에 실제로 나오는지다. 저장 버전이 없으면 공개로 설정돼도 false다. [publishedAt]은 비공개이면 null이다. */
 data class PublicationResponse(val worldId: UUID, val visibility: String, val genre: String?, val publishedAt: String?, val listed: Boolean)

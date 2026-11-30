@@ -1,6 +1,7 @@
 package ai.storyfork.content.work
 
 import ai.storyfork.content._common.exception.ContentExceptionHandler
+import ai.storyfork.content._common.exception.ContentFailure
 import ai.storyfork.content.work.controller.WorkWorldController
 import ai.storyfork.content.work.service.WorkWorldService
 import ai.storyfork.content.work.service.dto.WorkWorldLinkRequest
@@ -49,6 +50,16 @@ class WorkWorldControllerTest {
         assertEquals(WorkWorldLinkResponse("work", world), works.link("work", principal, WorkWorldLinkRequest(world)))
         assertEquals(WorkWorldLinkResponse("work", null), works.link("work", principal, WorkWorldLinkRequest()))
         assertSame(cards, works.readerCards("work", "3"))
+    }
+
+    @Test fun `conditional sample linking fails if another world was linked`() {
+        `when`(links.linkIfUnlinked("work", owner.toString(), world)).thenReturn(true, false)
+        val request = WorkWorldLinkRequest(world, onlyIfUnlinked = true)
+        assertEquals(WorkWorldLinkResponse("work", world), works.link("work", principal, request))
+        val conflict = assertThrows(ContentFailure::class.java) { works.link("work", principal, request) }
+        assertEquals(409, conflict.status)
+        assertEquals("WORLD_LINK_CHANGED", conflict.code)
+        verify(links, never()).link("work", owner.toString(), world)
     }
 
     @Test fun `the inherited world is read for the signed-in member with upto as sent`() {

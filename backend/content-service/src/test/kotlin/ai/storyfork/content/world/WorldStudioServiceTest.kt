@@ -16,6 +16,13 @@ import ai.storyfork.content.world.service.GenreTemplateRepair
 import ai.storyfork.content.world.service.GenreTemplateSeeder
 import ai.storyfork.content.world.service.GenreTemplate
 import ai.storyfork.content.world.service.GenreTemplateCard
+import ai.storyfork.content.world.service.SampleWorld
+import ai.storyfork.content.world.service.SampleWorldStep
+import ai.storyfork.content.world.service.SampleSeedPosition
+import ai.storyfork.content.world.service.sampleCreationHash
+import ai.storyfork.content.world.service.sampleCreateKey
+import ai.storyfork.content.world.service.sampleEditRequest
+import ai.storyfork.content.world.service.sampleRequestHash
 import ai.storyfork.content.world.service.dto.*
 import java.security.MessageDigest
 import java.util.Optional
@@ -58,6 +65,81 @@ class WorldStudioServiceTest {
     private val actor=UUID.randomUUID()
     private val draft=WorldDraft(worldId=world,name="편집본",draftRevision=2)
     private val state=WorldRelationshipState(world,3,"creation","previous","previous",1,true)
+    @Test fun `manual sample takeover prevents another automatic edit`() {
+        val sample=SampleWorld("sample",UUID.randomUUID().toString(),actor.toString(),world,"세계관","설명",listOf(SampleWorldStep(1,emptyList(),emptyList())))
+        val input="a".repeat(64);val marker=sampleCreationHash(input);val key=sampleCreateKey(world)
+        val reserved=WorldRelationshipState(world,0,marker,key,marker,-1,true)
+        `when`(worlds.lockOwned(world,actor)).thenReturn(StudioWorld(world,actor))
+        `when`(drafts.findById(world)).thenReturn(Optional.of(WorldDraft(world,"세계관","설명")))
+        `when`(states.findById(world)).thenReturn(Optional.of(reserved))
+        `when`(states.sampleSeedCompleted(world)).thenReturn(true)
+        assertNull(service.resumeSample(sample,input))
+        assertThrows(WorldConflict::class.java) { service.editSample(sample,input,0) }
+        verifyNoInteractions(graph)
+    }
+    @Test fun `manual takeover permits finishing an already reserved sample edit but no next edit`() {
+        val sample=SampleWorld("sample",UUID.randomUUID().toString(),actor.toString(),world,"세계관","설명",listOf(SampleWorldStep(1,emptyList(),emptyList())))
+        val input="a".repeat(64);val marker=sampleCreationHash(input);val request=sampleEditRequest(sample,0)
+        val hash=sampleRequestHash("edit",world,request,mapper)
+        val reserved=WorldRelationshipState(world,0,marker,request.key,hash,0,false)
+        val sampleDraft=WorldDraft(world,"세계관","설명")
+        `when`(worlds.lockOwned(world,actor)).thenReturn(StudioWorld(world,actor))
+        `when`(drafts.findById(world)).thenReturn(Optional.of(sampleDraft))
+        `when`(states.findById(world)).thenReturn(Optional.of(reserved))
+        `when`(states.sampleSeedCompleted(world)).thenReturn(true)
+        val stored=RelationshipStateResult(world,1,request.key,hash,emptyList())
+        `when`(graph.read(world,1)).thenReturn(stored)
+        `when`(graph.replace(world,0,request.key,hash,emptyList(),1)).thenReturn(stored)
+        assertEquals(SampleSeedPosition(0,null,pending=true,claimed=true),service.resumeSample(sample,input))
+        service.editSample(sample,input,0)
+        assertTrue(reserved.completed);assertEquals(1L,sampleDraft.draftRevision)
+        assertNull(service.resumeSample(sample,input))
+        verify(graph,times(1)).replace(world,0,request.key,hash,emptyList(),1)
+    }
+    @Test fun `manual takeover permits completing pending graph creation without starting edits`() {
+        val sample=SampleWorld("sample",UUID.randomUUID().toString(),actor.toString(),world,"세계관","설명",listOf(SampleWorldStep(1,emptyList(),emptyList())))
+        val input="a".repeat(64);val marker=sampleCreationHash(input);val key=sampleCreateKey(world)
+        val reserved=WorldRelationshipState(world,-1,marker,key,marker,-1,false)
+        `when`(worlds.lockOwned(world,actor)).thenReturn(StudioWorld(world,actor))
+        `when`(drafts.findById(world)).thenReturn(Optional.of(WorldDraft(world,"세계관","설명")))
+        `when`(states.findById(world)).thenReturn(Optional.of(reserved))
+        `when`(states.sampleSeedCompleted(world)).thenReturn(true)
+        `when`(graph.replace(world,-1,key,marker,emptyList())).thenReturn(RelationshipStateResult(world,0,key,marker,emptyList()))
+        assertNull(service.resumeSample(sample,input))
+        assertTrue(reserved.completed);assertEquals(0L,reserved.graphVersion)
+        assertNull(service.resumeSample(sample,input))
+        verify(graph,times(1)).replace(world,-1,key,marker,emptyList())
+    }
+    @Test fun `reserved sample graph creation retries the same key and leaves existing unmarked worlds untouched`() {
+        val sample=SampleWorld("sample",UUID.randomUUID().toString(),actor.toString(),world,"세계관","설명",listOf(SampleWorldStep(1,emptyList(),emptyList())))
+        val input="a".repeat(64);val marker=sampleCreationHash(input);val key=sampleCreateKey(world)
+        val reserved=WorldRelationshipState(world,-1,marker,key,marker,-1,false)
+        `when`(worlds.lockOwned(world,actor)).thenReturn(StudioWorld(world,actor))
+        `when`(drafts.findById(world)).thenReturn(Optional.of(WorldDraft(world,"세계관","설명")))
+        `when`(states.findById(world)).thenReturn(Optional.of(reserved))
+        `when`(graph.replace(world,-1,key,marker,emptyList())).thenReturn(RelationshipStateResult(world,0,key,marker,emptyList()))
+        assertEquals(SampleSeedPosition(0,null),service.resumeSample(sample,input))
+        assertTrue(reserved.completed);assertEquals(0L,reserved.graphVersion)
+        assertEquals(SampleSeedPosition(0,null),service.resumeSample(sample,input))
+        verify(graph,times(1)).replace(world,-1,key,marker,emptyList())
+        val unmarked=WorldRelationshipState(world,0,"ordinary",key,marker,-1,true)
+        `when`(states.findById(world)).thenReturn(Optional.of(unmarked))
+        assertNull(service.resumeSample(sample,input))
+        verify(graph,times(1)).replace(world,-1,key,marker,emptyList())
+    }
+    @Test fun `a rejected sample graph edit keeps the previous seed receipt for a safe retry`() {
+        val sample=SampleWorld("sample",UUID.randomUUID().toString(),actor.toString(),world,"세계관","설명",listOf(SampleWorldStep(1,emptyList(),emptyList())))
+        val input="a".repeat(64);val marker=sampleCreationHash(input);val key=sampleCreateKey(world)
+        val reserved=WorldRelationshipState(world,0,marker,key,marker,-1,true)
+        `when`(worlds.lockOwned(world,actor)).thenReturn(StudioWorld(world,actor))
+        `when`(drafts.findById(world)).thenReturn(Optional.of(WorldDraft(world,"세계관","설명")))
+        `when`(states.findById(world)).thenReturn(Optional.of(reserved))
+        `when`(graph.read(world,1)).thenReturn(RelationshipStateResult(world,0,key,marker,emptyList()))
+        `when`(graph.replace(anyUUID(),anyLong(),anyString(),anyString(),anyList(),anyEpisode())).thenThrow(WorldNotFound())
+        assertThrows(WorldStudioFailure::class.java) { service.editSample(sample,input,0) }
+        assertTrue(reserved.completed);assertEquals(key,reserved.requestKey);assertEquals(marker,reserved.requestHash)
+        assertEquals(SampleSeedPosition(0,null),service.resumeSample(sample,input))
+    }
     @Test fun `manuscript hash survives jsonb object order and nested document conversion`() {
         val card=CardPayload(UUID.randomUUID(),"인물","원문","character","basic",semanticMetadata=linkedMapOf(
             "z" to mapOf("second" to 2,"first" to 1),"characterDocs" to ManuscriptCharacterDocs("성격","목표",mapOf("01" to "기억"))))
@@ -1301,6 +1383,40 @@ class WorldStudioServiceTest {
     }
     /** 운영자가 숨기지 않은(활성) Content 장르 코드다. 나머지 코드는 활성이 아니다(DEC-56). */
     private fun active(vararg codes:String) { codes.forEach { `when`(genres.existsByCodeAndActiveTrue(it)).thenReturn(true) } }
+
+    @Test fun `an unlinked sample cannot be made public before its seed completes`() {
+        val entity=StudioWorld(world,actor)
+        val marker=sampleCreationHash("a".repeat(64))
+        `when`(worlds.lockOwned(world,actor)).thenReturn(entity)
+        `when`(states.findById(world)).thenReturn(Optional.of(WorldRelationshipState(world,0,marker,"key","hash",0,true)))
+        `when`(states.sampleSeedCompleted(world)).thenReturn(false,true)
+        assertThrows(WorldConflict::class.java) { service.publication(world,actor,PublicationRequest("public",null)) }
+        assertEquals("private",entity.visibility)
+        assertEquals("public",service.publication(world,actor,PublicationRequest("public",null)).visibility)
+    }
+
+    @Test fun `manual edit alone does not expose private cards of an unlinked sample`() {
+        val entity=StudioWorld(world,actor)
+        val marker=sampleCreationHash("a".repeat(64))
+        `when`(worlds.lockOwned(world,actor)).thenReturn(entity)
+        `when`(states.findById(world)).thenReturn(Optional.of(WorldRelationshipState(world,1,marker,"author-edit","author-hash",0,true)))
+        assertThrows(WorldConflict::class.java) { service.publication(world,actor,PublicationRequest("public",null)) }
+        assertEquals("private",entity.visibility)
+    }
+
+    @Test fun `conditional sample genre cannot overwrite an owner publication choice`() {
+        active("genre-01")
+        for (entity in listOf(StudioWorld(world,actor,visibility="public"), StudioWorld(world,actor,genre="genre-14"),
+            StudioWorld(world,actor,ownerMetadataVersion=1))) {
+            `when`(worlds.lockOwned(world,actor)).thenReturn(entity)
+            assertThrows(WorldConflict::class.java) { service.publication(world,actor,PublicationRequest("private","genre-01",onlyIfUnset=true)) }
+        }
+        val untouched=StudioWorld(world,actor)
+        `when`(worlds.lockOwned(world,actor)).thenReturn(untouched)
+        service.publication(world,actor,PublicationRequest("private","genre-01",onlyIfUnset=true))
+        assertEquals("genre-01",untouched.genre)
+        assertEquals("private",untouched.visibility)
+    }
 
     @Test fun `owner publishes with a genre and a world without a saved revision is reported as not listed`() {
         active("genre-01")
