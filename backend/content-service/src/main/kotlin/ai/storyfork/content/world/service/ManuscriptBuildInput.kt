@@ -5,6 +5,12 @@ import java.nio.charset.CodingErrorAction
 import java.nio.CharBuffer
 import java.security.MessageDigest
 
+/** 구형 manifest의 null 버전은 어떤 버전이 처리됐는지 알 수 없는 회차다. */
+data class ManuscriptBuildVersion(val number:Int,val versionId:String?)
+
+internal fun Set<ManuscriptBuildVersion>.blocks(number:Int,versionId:String):Boolean =
+    ManuscriptBuildVersion(number,versionId) in this || ManuscriptBuildVersion(number,null) in this
+
 /** 저장 버전의 정확한 사본. hash는 필드별 UTF-8 byte 길이(4-byte big endian)+값의 SHA-256이다. */
 data class ManuscriptBuildSource(val number:Int,val episodeId:String,val versionId:String,val title:String,val body:String) {
     init { require(number>0 && episodeId.isNotBlank() && versionId.isNotBlank()) }

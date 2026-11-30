@@ -91,7 +91,9 @@ class PublicationService(
         checkContent(rightsConfirmed && v.body.isNotBlank(),message="공개 권리와 저장된 원고를 확인해 주세요.")
         checkContent(number<=nextEpisodeNumber(id),409,"앞 회차부터 순서대로 공개해 주세요.")
         checkForkPublication(w)
-        apply(id,owner,number,v.id,if(e.publishedVersionId!=null) "replace" else if(e.publicationStatus=="suspended") "republish" else "publish",trigger)
+        val action=if(e.publishedVersionId!=null) "replace" else if(e.publicationStatus=="suspended") "republish" else "publish"
+        val updateWorld=action=="publish" || (action=="replace" && e.publishedVersionId!=v.id)
+        apply(id,owner,number,v.id,action,trigger,updateWorld)
     }
     fun publishCurrent(id: String, owner: String, data: PublishRequest) {
         val w=access.own(id,owner)
@@ -142,7 +144,8 @@ class PublicationService(
         // 비공개인 Fork는 최초 공개든 공개 중단 뒤 재공개든 원작의 현재 허용을 따른다. 원작이 삭제돼도 허용 설정은 그대로 따른다(문서에 삭제 예외 없음).
         if(w.source!=null && w.visibility!="public") checkContent(access.get(w.source.workId).allowForkPublication,403,"원작이 분기 작품의 공개를 허용하지 않아요.")
     }
-    private fun apply(id: String, owner: String, number: Int, version: String, action: String = "publish", trigger: String = "manual") {
+    private fun apply(id: String, owner: String, number: Int, version: String, action: String = "publish",
+                      trigger: String = "manual", updateWorld: Boolean = action == "publish") {
         val row=episodes.findByWorkIdAndSequence(id,number) ?: throw ContentFailure(404,"회차를 찾을 수 없어요.")
         val v=versions.findByEpisodeIdAndContentVersionId(row.id,version) ?: throw ContentFailure(409,"저장 버전을 확인해 주세요.")
         if(action!="unpublish") episodeService.requireImageReferences(id,number,v.content)
@@ -157,19 +160,19 @@ class PublicationService(
         if(draft!=null) draft.editRevision++ else row.draftRevisionFloor=maxOf(0,row.draftRevisionFloor)+1
         works.findById(id).orElseThrow().revision++
         em.flush()
-        if(action=="publish") updateWorldAfterCommit(id,owner,v.id)
+        if(updateWorld) updateWorldAfterCommit(id,owner,v.id,allowInitial=action=="publish")
     }
 
     /**
-     * 첫 발행(수동·예약 공통)이 커밋된 뒤 — 롤백이면 하지 않는다 — 발행 회차로 세계관 초안을 업데이트하는 작업의 접수를 시도한다(계약 '발행 회차로 세계관 업데이트').
-     * 작품에 연결된 세계관이 없으면(원작 세계관을 이어받는 Fork 제외) 같은 자리에서 비공개 세계관 최초 구축을 접수한다(DEC-53 보완).
+     * 첫 발행이나 기존 발행본의 버전 교체가 커밋되면 세계관 초안 업데이트 접수를 시도한다.
+     * 세계관이 없거나 최초 구축을 다시 접수할 수 있는 경우에는 첫 발행만 최초 구축까지 시도한다.
      * 조건 검사와 접수는 [ai.storyfork.content.preprocessing.service.PreprocessingService.startUpdate]가 하고 접수하지 않거나 실패해도 발행은 그대로 성공이라
      * 커밋 뒤 콜백에서 예외가 번지지 않게 막고 결과 코드만 로그에 남긴다(원고 금지). 트랜잭션이 없으면(단위 시험) 바로 시도한다.
      * ponytail: AI 접수 호출(읽기 제한 10초)을 발행 요청 스레드에서 한다. 발행 응답이 느려지면 별도 실행기로 넘긴다.
      */
-    private fun updateWorldAfterCommit(id: String, owner: String, versionId: String) {
+    private fun updateWorldAfterCommit(id: String, owner: String, versionId: String, allowInitial: Boolean) {
         val attempt = {
-            try { log.info("세계관 자동 접수: work={} result={}", id, preprocessing.startUpdate(id, owner, versionId)) }
+            try { log.info("세계관 자동 접수: work={} result={}", id, preprocessing.startUpdate(id, owner, versionId, allowInitial)) }
             catch (e: RuntimeException) { log.warn("세계관 자동 접수 실패: work={} reason={}", id, e.javaClass.simpleName) }
         }
         if (TransactionSynchronizationManager.isSynchronizationActive())

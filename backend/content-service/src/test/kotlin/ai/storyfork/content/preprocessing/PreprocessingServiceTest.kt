@@ -23,8 +23,10 @@ import ai.storyfork.content.world.service.ManuscriptBuildService
 import ai.storyfork.content.world.service.ManuscriptBuildFinished
 import ai.storyfork.content.world.service.ManuscriptBuildInput
 import ai.storyfork.content.world.service.ManuscriptBuildSource
+import ai.storyfork.content.world.service.ManuscriptBuildVersion
 import ai.storyfork.content.world.service.dto.ManuscriptBuildRequest
 import ai.storyfork.content.world.service.dto.ManuscriptBuildResponse
+import ai.storyfork.content.world.studio.entity.ManuscriptBuildJob
 import java.time.Instant
 import java.util.Optional
 import java.util.UUID
@@ -373,9 +375,11 @@ class PreprocessingServiceTest {
     // ---- latest: 가장 최근 업데이트 작업을 최초 구축 필드 옆에 싣는다 ----
 
     private val ownerId = "00000000-0000-0000-0000-000000000001"
+    private fun buildVersions(vararg numbers: Int) = numbers.map { ManuscriptBuildVersion(it, "v$it") }.toSet()
     private fun updateJob(status: String, episodes: List<Int> = listOf(6, 7)) = job(status, UUID.randomUUID().toString()).apply {
         kind = "update"; worldId = world
         `when`(jobs.frozenNumbers(id, workId, memberId)).thenReturn(episodes)
+        `when`(jobs.frozenVersions(id, workId, memberId)).thenReturn(episodes.map { ManuscriptBuildVersion(it, "v$it") })
     }
     private fun buildResponse(job: PreprocessingJobEntity, status: String, failure: String?) =
         ManuscriptBuildResponse(UUID.fromString(job.id), world, status, 0, 2, null, failure, emptyList(), 0, "publish:v")
@@ -423,8 +427,8 @@ class PreprocessingServiceTest {
     private fun ready(openOnWorld: Boolean = false) {
         `when`(jobs.findFirstByWorkIdAndKindOrderByCreatedAtDesc("work", "initial")).thenReturn(job(COMPLETED, "initial-job").apply { worldId = world })
         `when`(jobs.openOn(world)).thenReturn(openOnWorld)
-        `when`(jobs.reflectedNumbers("work")).thenReturn(setOf(1, 2, 5))
-        doReturn(newEpisodes).`when`(build).freezeUpdate("work", setOf(1, 2, 5))
+        `when`(jobs.reflectedVersions("work", world)).thenReturn(buildVersions(1, 2, 5))
+        doReturn(newEpisodes).`when`(build).freezeUpdate("work", buildVersions(1, 2, 5))
     }
     private fun updatePrepareFails(error: Throwable) {
         doThrow(error).`when`(build).prepareUpdate(anyUuid(), anyString(), anyUuid(), anyBuildRequest(), anyInput())
@@ -434,6 +438,24 @@ class PreprocessingServiceTest {
         verify(jobs, never()).saveAndFlush(anyJob())
         verify(build, never()).prepareUpdate(anyUuid(), anyString(), anyUuid(), anyBuildRequest(), anyInput())
         verifyNoInteractions(ai)
+    }
+
+    @Test fun `a replacement does not create a world or retry an initial build`() {
+        `when`(works.findById("work")).thenReturn(Optional.of(work.copyUnlinked()))
+        assertEquals("NO_WORLD", service.startUpdate("work", ownerId, "ev-2b", allowInitial = false))
+        `when`(works.findById("work")).thenReturn(Optional.of(work))
+        assertEquals("INITIAL_NOT_COMPLETED", service.startUpdate("work", ownerId, "ev-2b", allowInitial = false))
+        noInitialJob()
+    }
+
+    @Test fun `completed manifests keep their original version and a legacy number is not guessed`() {
+        val initial = ManuscriptBuildJob(workId = "work", worldId = world, ownerSubject = UUID.fromString(ownerId),
+            requestKey = "initial", requestHash = "hash", status = "completed",
+            manifest = mapOf("episodes" to listOf(mapOf("number" to 1), mapOf("number" to 2, "versionId" to "v2a"))))
+        `when`(jobs.completedBuilds("work", world)).thenReturn(listOf(initial))
+        doCallRealMethod().`when`(jobs).reflectedVersions("work", world)
+
+        assertEquals(setOf(ManuscriptBuildVersion(1, null), ManuscriptBuildVersion(2, "v2a")), jobs.reflectedVersions("work", world))
     }
 
     @Test fun `a first publish queues an update job for the episodes the world lacks and hands it to the AI service`() {
@@ -472,14 +494,14 @@ class PreprocessingServiceTest {
 
     @Test fun `no unreflected published episode means no job`() {
         ready()
-        `when`(build.freezeUpdate("work", setOf(1, 2, 5))).thenReturn(null)
+        `when`(build.freezeUpdate("work", buildVersions(1, 2, 5))).thenReturn(null)
         assertEquals("NO_NEW_EPISODES", service.startUpdate("work", ownerId, "ev-6"))
         noUpdateJob()
     }
 
     @Test fun `a disabled feature or a refused input preparation never throws and leaves no intake row`() {
         ready()
-        `when`(build.freezeUpdate("work", setOf(1, 2, 5))).thenThrow(ContentFailure(503, "초기 세계관 구축은 아직 활성화되지 않았습니다."))
+        `when`(build.freezeUpdate("work", buildVersions(1, 2, 5))).thenThrow(ContentFailure(503, "초기 세계관 구축은 아직 활성화되지 않았습니다."))
         assertEquals("HTTP_503", service.startUpdate("work", ownerId, "ev-6"))
         noUpdateJob()
 
@@ -627,7 +649,7 @@ class PreprocessingServiceTest {
         val order = inOrder(works, jobs, build)
         order.verify(works).lockAll(listOf("work"))
         order.verify(jobs).openOn(world)
-        order.verify(build).freezeUpdate("work", setOf(1, 2, 5))
+        order.verify(build).freezeUpdate("work", buildVersions(1, 2, 5))
         order.verify(build).prepareUpdate(UUID.fromString(saved.id), "work", UUID.fromString(ownerId),
             ManuscriptBuildRequest(world, "continue:${finished.jobId}:2", true), newEpisodes)
 
@@ -639,14 +661,14 @@ class PreprocessingServiceTest {
     @Test fun `automatic intake skips failed manifests both on job completion and on a new first publish`() {
         ready()
         val untouched = ManuscriptBuildInput(listOf(ManuscriptBuildSource(8, "e8", "v8", "8화", "발행된 8화")))
-        `when`(jobs.failedUpdateNumbers("work", world)).thenReturn(setOf(6, 7))
-        doReturn(untouched).`when`(build).freezeUpdate("work", setOf(1, 2, 5, 6, 7))
+        `when`(jobs.failedUpdateVersions("work", world)).thenReturn(buildVersions(6, 7))
+        doReturn(untouched).`when`(build).freezeUpdate("work", buildVersions(1, 2, 5, 6, 7))
 
         service.continueUpdate(ManuscriptBuildFinished(UUID.randomUUID(), 2, "work", world, UUID.fromString(ownerId)))
-        `when`(jobs.reflectedNumbers("work")).thenReturn(setOf(1, 2, 5, 8))
+        `when`(jobs.reflectedVersions("work", world)).thenReturn(buildVersions(1, 2, 5, 8))
         assertEquals("NO_NEW_EPISODES", service.startUpdate("work", ownerId, "ev-9"))
 
-        verify(build).freezeUpdate("work", setOf(1, 2, 5, 6, 7, 8))
+        verify(build).freezeUpdate("work", buildVersions(1, 2, 5, 6, 7, 8))
         assertEquals(listOf(listOf(8)), aiRequests().map { it.episodes })
     }
 
@@ -661,7 +683,7 @@ class PreprocessingServiceTest {
         verifyNoInteractions(ai)
 
         `when`(jobs.openOn(world)).thenReturn(false)
-        `when`(jobs.reflectedNumbers("work")).thenReturn(setOf(1, 2, 5, 8))
+        `when`(jobs.reflectedVersions("work", world)).thenReturn(buildVersions(1, 2, 5, 8) + ManuscriptBuildVersion(7, "v7-before"))
         assertEquals(QUEUED, service.retry(old.id).status)
         assertEquals(listOf(listOf(7)), aiRequests().map { it.episodes })
     }
@@ -672,8 +694,8 @@ class PreprocessingServiceTest {
         val old = updateJob(FAILED, listOf(6, 7)).apply { failedReason = "SOURCE_CHANGED" }
         val current = ManuscriptBuildInput(listOf(ManuscriptBuildSource(6, "e6", "v6-replaced", "6화", "새 발행본")))
         `when`(jobs.lock(old.id)).thenReturn(old)
-        `when`(jobs.reflectedNumbers("work")).thenReturn(setOf(1, 2, 5, 7))
-        doReturn(current).`when`(build).freezeUpdate("work", setOf(1, 2, 5, 7), setOf(6, 7))
+        `when`(jobs.reflectedVersions("work", world)).thenReturn(buildVersions(1, 2, 5, 7))
+        doReturn(current).`when`(build).freezeUpdate("work", buildVersions(1, 2, 5, 7), setOf(6, 7))
 
         val retried = service.retry(old.id)
 
@@ -700,14 +722,14 @@ class PreprocessingServiceTest {
         `when`(jobs.lock(old.id)).thenReturn(old)
         `when`(jobs.findFirstByWorkIdAndKindOrderByCreatedAtDesc("work", "update")).thenReturn(old)
         `when`(jobs.requeueSnapshot(old.id)).thenReturn(1)
-        `when`(jobs.reflectedNumbers("work")).thenReturn(setOf(7))
+        `when`(jobs.reflectedVersions("work", world)).thenReturn(buildVersions(7))
 
         assertEquals(409, rejected { service.retry(old.id) }.status)
         assertEquals(FAILED, old.status)
         verify(jobs, never()).saveAndFlush(anyJob())
         verifyNoInteractions(ai)
 
-        `when`(jobs.reflectedNumbers("work")).thenReturn(setOf(1, 2, 5))
+        `when`(jobs.reflectedVersions("work", world)).thenReturn(buildVersions(1, 2, 5))
         assertEquals(QUEUED, service.retry(old.id).status)
         assertEquals(listOf(PreprocessingAiRequest(old.id, "work", listOf(7))), aiRequests())
     }
