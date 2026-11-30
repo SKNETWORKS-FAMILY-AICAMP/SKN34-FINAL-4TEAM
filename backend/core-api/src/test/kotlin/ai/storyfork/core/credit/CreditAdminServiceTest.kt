@@ -12,6 +12,7 @@ import ai.storyfork.core.credit.service.dto.CreditAdjustRequest
 import ai.storyfork.core.credit.service.dto.CreditBalanceItem
 import ai.storyfork.core.credit.service.dto.CreditBalanceResponse
 import ai.storyfork.core.credit.service.dto.CreditHistoryItem
+import ai.storyfork.core.credit.service.dto.CreditSource
 import ai.storyfork.core.credit.service.dto.CreditHistoryResponse
 import ai.storyfork.core.credit.service.dto.MemberCreditBalance
 import java.math.BigDecimal
@@ -39,7 +40,7 @@ class CreditAdminServiceTest {
     private val reader = AuthMember(UUID.randomUUID(), "reader@example.test", "hash", "Reader")
     private val target = UUID.randomUUID()
     private val balance = CreditBalanceResponse(BigDecimal("40"), listOf(CreditBalanceItem("operator", BigDecimal("40"), Instant.parse("2026-11-30T15:00:00Z"))))
-    private val history = CreditHistoryResponse(listOf(CreditHistoryItem("grant", "operator", BigDecimal("40"), Instant.parse("2026-11-10T01:00:00Z"))))
+    private val history = CreditHistoryResponse(listOf(CreditHistoryItem("grant", "operator", BigDecimal("40"), Instant.parse("2026-11-10T01:00:00Z"), null, listOf(CreditSource("operator", BigDecimal("40"))))))
 
     init {
         `when`(members.findById(operator.id)).thenReturn(Optional.of(operator))
