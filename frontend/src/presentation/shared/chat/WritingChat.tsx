@@ -243,8 +243,9 @@ function Waiting({ workId, request, reply, pending, onResume, onOpenStage, onOpe
     if (view && onOpenProposal) return <ProposalLine view={view} onOpen={onOpenProposal} />
     return <ApprovalCard reply={reply} pending={pending} onResume={onResume} onRefreshProposal={onRefreshProposal} />
   }
-  // 이번 턴 검수가 있으면 그것, 없으면 이전 턴에서 복사해 보인 검수(#924)
-  const reviewed = reply.steps.find((s) => s.feature === 'manuscript_review' && !s.source) ?? reply.steps.find((s) => s.feature === 'manuscript_review')
+  // 서버 last_review와 같은 규칙(#1011): 이번 턴에 완료된 마지막 검수, 없으면 이전 턴에서 복사해 보인 검수(#924). 실패한 검수는 고를 지적이 없어 건너뛴다.
+  const done = reply.steps.filter((s) => s.feature === 'manuscript_review' && s.status === 'completed')
+  const reviewed = done.findLast((s) => !s.source) ?? done[0]
   // 조건부 수정은 검수 결과를 아래에 따로 보이므로 끝난 작업 목록에서 뺀다.
   const preview = needs.includes('writing_editing') && fixing ? reviewed : undefined
   const confirmed = (reviewed?.manuscriptReview?.findings ?? [])

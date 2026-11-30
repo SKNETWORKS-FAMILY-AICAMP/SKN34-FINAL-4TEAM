@@ -556,6 +556,37 @@ it('같은 응답에 복사본과 이번 턴 검수가 함께 있으면 입력 �
   expect(within(form).queryByLabelText('같이 끝난 작업')).toBeNull()
 })
 
+it('이번 턴 검수가 실패했으면 입력 대기는 완료된 지난 턴 복사본의 지적을 체크박스로 보이고 이어서 실행할 수 있다(#1011)', async () => {
+  const finding = (quote: string) => ({ category: 'spelling', quote, reason: `${quote} 오류`, status: 'confirmed', evidenceRefs: [], suggestion: '', start: 0, end: 1 })
+  const shown = { check: 'mechanical', episode: 2, revision: 4, gaps: [], findings: [finding('웃엇다'), finding('말햇다')] }
+  // 서버는 지난 검수 복사본을 이번 턴 단계 앞에 싣는다. 이번 턴 검수는 실패해 고를 지적이 없다.
+  openThread([{ request: '다시 검수하고 고쳐 줘', reply: { status: 'waiting', missingInputs: ['writing_editing'], awaitingApproval: null, approvalEpisode: 2, steps: [
+    { feature: 'manuscript_review', status: 'completed', source: 'previous_turn', manuscriptReview: shown },
+    { feature: 'manuscript_review', status: 'failed', error: '검수를 끝내지 못했어요.' }, { feature: 'writing_editing', when: 'if_issues_found', status: 'not_started' }] } }])
+  send.mockResolvedValue(undefined)
+  render(<WritingChat workId="w" basis={{ episode: 1, episodeVersionId: 'v', targetEpisode: 2 }} emptyTitle="새 대화" emptyText="" suggestions={[]} />)
+  const form = (await screen.findByRole('heading', { name: '작업에 필요한 내용을 알려 주세요' })).closest('form') as HTMLElement
+  const group = within(form).getByRole('group', { name: '고칠 지적 · 2화 초안' })
+  expect(within(group).getAllByRole('checkbox').map((r) => r.closest('label')?.textContent)).toEqual(['"웃엇다" — 웃엇다 오류', '"말햇다" — 말햇다 오류'])
+  fireEvent.click(within(group).getByRole('checkbox', { name: /말햇다/ }))
+  fireEvent.click(within(form).getByRole('button', { name: '이어서 실행' }))
+  await waitFor(() => expect(send).toHaveBeenCalledTimes(1))
+  expect(send.mock.calls[0][2]).toMatchObject({ resume: { approved: true, inputs: { writing_editing: { fix: [1] } } } })
+})
+
+it('이번 턴에 완료된 검수가 둘이면 입력 대기는 마지막 검수의 지적을 고른다(#1011)', async () => {
+  const finding = (quote: string) => ({ category: 'spelling', quote, reason: `${quote} 오류`, status: 'confirmed', evidenceRefs: [], suggestion: '', start: 0, end: 1 })
+  const first = { check: 'mechanical', episode: 2, revision: 4, gaps: [], findings: [finding('웃엇다'), finding('말햇다')] }
+  const last = { check: 'semantic', episode: 2, revision: 4, gaps: [], findings: [finding('날씨가'), finding('바람이')] }
+  openThread([{ request: '맞춤법·설정 모두 검수하고 고쳐 줘', reply: { status: 'waiting', missingInputs: ['writing_editing'], awaitingApproval: null, approvalEpisode: 2, steps: [
+    { feature: 'manuscript_review', status: 'completed', manuscriptReview: first },
+    { feature: 'manuscript_review', status: 'completed', manuscriptReview: last }, { feature: 'writing_editing', when: 'if_issues_found', status: 'not_started' }] } }])
+  render(<WritingChat workId="w" basis={{ episode: 1, episodeVersionId: 'v', targetEpisode: 2 }} emptyTitle="새 대화" emptyText="" suggestions={[]} />)
+  const form = (await screen.findByRole('heading', { name: '작업에 필요한 내용을 알려 주세요' })).closest('form') as HTMLElement
+  const group = within(form).getByRole('group', { name: '고칠 지적 · 2화 초안' })
+  expect(within(group).getAllByRole('checkbox').map((r) => r.closest('label')?.textContent)).toEqual(['"날씨가" — 날씨가 오류', '"바람이" — 바람이 오류'])
+})
+
 it('진행 중 이번 턴 검수 결과가 와도 이전 턴 복사본 줄을 덮지 않는다(#924)', async () => {
   openThread([])
   let emit!: (event: ChatEvent) => void

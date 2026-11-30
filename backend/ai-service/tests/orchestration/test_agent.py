@@ -382,6 +382,13 @@ def listed(monkeypatch, numbers=None, fail=None):
     ('3화로 새 초안 써줘', [1, 2, 3], '3화를 연 뒤'),
     ('2화에 이어서 써줘', [1, 2], '2화를 연 뒤'),
     ('1화는 쓰지 말고 2화로 새 초안 써줘', [1, 2], '2화를 연 뒤'),
+    ('3화를 다시 써줘', [1, 2, 3], '3화를 연 뒤'),                                    # #1007: 다시·좀·내용을 끼워도 대상 회차다
+    ('3화 다시 써줘', [1, 2, 3], '3화를 연 뒤'),
+    ('3화 원고 다시 작성해줘', [1, 2, 3], '3화를 연 뒤'),
+    ('3화 초안 좀 써줘', [1, 2, 3], '3화를 연 뒤'),
+    ('3화 내용을 써줘', [1, 2, 3], '3화를 연 뒤'),
+    ('3회차 초안을 새로 써줘', [1, 2, 3], '3화를 연 뒤'),                              # 숫자 뒤에는 '화'·'회차'가 회차 단위다
+    ('다음 회 초안을 써줘', [1, 2], '2화를 연 뒤'),                                    # 단독 '회'는 '다음 회'에서만 회차 단위다
 ])
 def test_writing_a_different_episode_than_the_open_one_stops_with_guidance_and_runs_nothing(monkeypatch, request_text, episodes, guide):
     # 모델이 request에 번호를 옮기지 않아도(FakeMain은 작가 요청 문장을 그대로 넘긴다) 원래 요청에서 결정적으로 막는다.
@@ -398,6 +405,18 @@ def test_the_missing_episode_guidance_says_to_create_it_and_the_existing_one_say
     listed(monkeypatch, [1, 2])
     assert '새 회차를 만들' in run('3화 초안을 써줘', target=OPEN).message
     assert '새 회차를 만들' not in run('2화 초안을 써줘', target=OPEN).message
+
+
+@pytest.mark.parametrize('episodes', [[1], [1, 2]])
+def test_the_sentence_the_guidance_says_to_resend_is_not_blocked_again_on_the_episode_it_asked_to_open(monkeypatch, episodes):
+    # #1007: '다음 회차'는 열린 회차 + 1이라, 안내대로 2화를 열고 같은 문장을 다시 보내면 '3화는 아직 없어요'로 또 막혔다.
+    calls = fake_agents(monkeypatch, plan(Step('writing_editing', task='draft')))
+    listed(monkeypatch, episodes)
+    first = run('다음 회차 초안을 써줘', target=OPEN)
+    assert first.status == 'clarify' and '2화' in first.message
+    resend = first.message.split('"')[1]  # 안내가 다시 보내라고 알려 주는 문장
+    second = run(resend, target={'workId': 'w1', 'episode': 2})  # 작가가 2화를 열고 그 문장을 보낸다
+    assert (second.status, second.steps[0].status) == ('completed', 'completed') and 'plan_and_draft' in names(calls)
 
 
 def test_the_tool_argument_names_the_target_only_when_the_request_says_so(monkeypatch):
@@ -443,7 +462,16 @@ def test_writing_on_the_open_episode_runs_without_reading_the_episode_list(monke
     assert reads == [] and 'plan_and_draft' in names(calls)
 
 
-@pytest.mark.parametrize('request_text', ['1화는 쓰지 말고 그냥 이어 써줘', '1화는 쓰지 말고 1화 초안을 써줘'])
+@pytest.mark.parametrize('request_text', ['이 문단을 3회 다듬어줘', '문장을 2회 고쳐줘', '대사를 1회 수정해줘', '다음 화에 쓸 복선을 넣어서 이어 써줘'])
+def test_a_repeat_count_or_an_adnominal_verb_before_a_noun_is_not_an_episode_to_write(monkeypatch, request_text):
+    # #1007: 숫자 뒤 '회'는 횟수이고, '쓸' 뒤에 명사가 이어지면('다음 화에 쓸 복선') 그 화에 쓰라는 말이 아니다. 열린 회차가 5화라 어떤 번호든 어긋난다.
+    calls = fake_agents(monkeypatch, plan(Step('writing_editing', task='draft')))
+    reads = listed(monkeypatch, [1, 2, 3])
+    result = run(request_text, target={'workId': 'w1', 'episode': 5})
+    assert (result.status, result.steps[0].status) == ('completed', 'completed') and reads == [] and 'plan_and_draft' in names(calls)
+
+
+@pytest.mark.parametrize('request_text', ['1화는 쓰지 말고 그냥 이어 써줘', '1화는 쓰지 말고 1화 초안을 써줘', '1화 초안을 써주지 마', '1화는 써주지 말고 이어서 써줘'])
 def test_an_explicitly_forbidden_open_episode_never_receives_a_manuscript_proposal(monkeypatch, request_text):
     calls = fake_agents(monkeypatch, plan(Step('writing_editing', task='draft')))
     reads = listed(monkeypatch, [1, 2])

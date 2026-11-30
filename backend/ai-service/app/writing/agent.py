@@ -16,7 +16,7 @@ from app.writing.prompt import (DRAFT_INSTRUCTIONS, PATCH_INSTRUCTIONS, PICK_PLA
 
 BAD_PLAN = '기획 모델 응답을 확인할 수 없습니다.'
 BAD_REVISION = '계획 수정 모델 응답을 확인할 수 없습니다.'
-BAD_PATCH = '수정 결과가 구간 바로 뒤의 닫는 따옴표를 되풀이해 사용할 수 없습니다.'
+BAD_PATCH = '수정안이 대사 끝 따옴표를 하나 더 붙여 반영하지 않았어요. 다시 요청해 주세요.'
 CLOSING_QUOTES = {'"': '"', '”': '“”'}  # 닫는 따옴표 → 같은 쌍의 따옴표 글자(작은따옴표는 아포스트로피와 구별되지 않아 다루지 않는다)
 
 
@@ -54,16 +54,23 @@ def patch(data: PatchRequest) -> PatchResponse:
 
 
 def _repeats_closing_quote(data: PatchRequest, after: str) -> bool:
-    """교체 구간의 새 닫는 따옴표가 바로 뒤에 남는 닫는 따옴표와 겹치는가."""
+    """교체 문장이 끝에 닫는 따옴표를 새로 붙였는데 바로 뒤에 그 대사의 닫는 따옴표가 이미 남는가(구간 전체를 따옴표로 감싼 경우 포함)."""
     quote = after[-1:]
     if quote not in CLOSING_QUOTES or data.selection.endswith(quote) or not data.followingText.startswith(quote):
         return False
-    if quote == '"':
-        # shortcut: 같은 줄에서 바로 이어지는 온전한 대사를 여는 따옴표로 본다. 복합 인용까지 구별해야 하면 문맥 파서를 쓴다.
-        dialogue, closing, _ = data.followingText[1:].partition('\n')[0].partition(quote)
-        if closing and dialogue and dialogue == dialogue.strip():
-            return False
-    return sum(after.count(c) - data.selection.count(c) for c in CLOSING_QUOTES[quote]) % 2 == 1
+    pair = CLOSING_QUOTES[quote]
+    # shortcut: 대사는 한 줄 안에서 열고 닫는다고 보고 구간 끝이 놓인 줄의 따옴표 수로 안쪽인지 정한다. 여러 문단에 걸친 대사는 안쪽으로 보지 못한다.
+    line = (data.precedingText + data.selection).rpartition('\n')[2]
+    inside = sum(map(line.count, pair)) % 2 == 1  # 안쪽이면 바로 뒤 따옴표가 이 대사를 닫으니 새로 붙인 닫는 따옴표는 겹친다(전체를 감싸 짝이 맞아도)
+    unpaired = sum(after.count(c) - data.selection.count(c) for c in pair) % 2 == 1  # 안쪽으로 보이지 않아도 짝 없이 붙인 닫는 따옴표는 겹친다
+    return (inside or unpaired) and (quote != '"' or not _opens_next_dialogue(data.followingText))
+
+
+def _opens_next_dialogue(following: str) -> bool:
+    """곧은 따옴표는 여는 쪽도 닫는 쪽도 된다. 원문이 앞 대사를 닫지 않아 바로 뒤 `"`부터 온전한 다음 대사가 이어지는가: 여는 따옴표답게 글이 바로 붙고, 다음 `"`가 있고(줄을 넘겨도 된다) 그 줄의 나머지 `"`가 짝수 개다."""
+    # shortcut: 그 줄에서 끝나는지만 본다. 다음 `"`의 줄에서 열려 줄을 넘기는 대사가 뒤따르면(원문이 앞 대사를 닫은 경우) 온전한 대사로 잘못 보아 막지 못한다.
+    _, closing, rest = following[1:].partition('"')
+    return following[1:2].strip() != '' and bool(closing) and rest.partition('\n')[0].count('"') % 2 == 0
 
 
 def pick_plan(data: PlanPickRequest) -> str | None:
