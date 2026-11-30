@@ -1,0 +1,75 @@
+# Demo server (#919): combine with docker-compose.yaml and docker-compose.prod.yaml.
+# prod는 외부 PostgreSQL·SMTP와 앱 이미지만 고른다. 데모 EC2 한 대에서는 앱이 쓰는 내부 저장소(Neo4j·RabbitMQ·Elasticsearch·MinIO)도 함께 켜야 하므로 이 파일이 더한다.
+# 정의는 local과 같은 파일(extends)을 재사용하고 호스트 포트는 열지 않는다. 연결 환경 변수·시작 순서는 docker-compose.dev.yaml과 같은 값이다.
+services:
+  neo4j:
+    extends:
+      file: docker-compose.local.yaml
+      service: neo4j
+    ports: !reset []
+
+  rabbitmq:
+    extends:
+      file: docker-compose.local.yaml
+      service: rabbitmq
+
+  elasticsearch:
+    extends:
+      file: docker-compose.local.yaml
+      service: elasticsearch
+    ports: !reset []
+
+  minio:
+    extends:
+      file: docker-compose.local.yaml
+      service: minio
+    ports: !reset []
+
+  image-worker:
+    environment:
+      ATTACHMENT_S3_ENDPOINT: http://minio:9000
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+
+  ai-worker:
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+
+  ai-jobs-worker:
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+
+  core-api:
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+
+  content-service:
+    depends_on:
+      minio:
+        condition: service_healthy
+      neo4j:
+        condition: service_healthy
+      elasticsearch:
+        condition: service_healthy
+    environment:
+      ATTACHMENT_S3_ENDPOINT: http://minio:9000
+      MANUSCRIPT_INDEX_URL: http://elasticsearch:9200
+      SEARCH_INDEX_ENABLED: "true"
+      SEARCH_INDEX_URL: http://elasticsearch:9200
+
+  operations-service:
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+
+volumes:
+  worldstudio-neo4j:
+  core-rabbitmq:
+  setting-attachments:
+  manuscript-index:
