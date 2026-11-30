@@ -25,6 +25,7 @@ import { AdminActivityUseCase } from '../../domain/usecases/AdminActivityUseCase
 import { JobMonitorUseCase } from '../../domain/usecases/JobMonitorUseCase'
 import { LlmDatasetUseCase } from '../../domain/usecases/LlmDatasetUseCase'
 import { LlmOpsUseCase } from '../../domain/usecases/LlmOpsUseCase'
+import { WritingEvaluationUseCase } from '../../domain/usecases/WritingEvaluationUseCase'
 import { OperationsDashboardUseCase } from '../../domain/usecases/OperationsDashboardUseCase'
 import { HttpEventRepository } from '../../data/api/HttpEventRepository'
 import { HttpOperationsCreditRepository } from '../../data/api/HttpOperationsCreditRepository'
@@ -35,7 +36,7 @@ import { HttpOperationsGenreRepository } from '../../data/api/genreApi'
 import { HttpGenreRepository } from '../../data/content/HttpGenreRepository'
 import { HttpCardCategoryRepository } from '../../data/content/HttpCardCategoryRepository'
 import { HttpOperationsCardCategoryRepository } from '../../data/api/cardCategoryApi'
-import { HttpJobMonitorRepository, HttpLlmDatasetRepository, HttpLlmOpsRepository, HttpOperationsDashboardRepository } from '../../data/api/llmOpsApi'
+import { HttpJobMonitorRepository, HttpLlmDatasetRepository, HttpLlmOpsRepository, HttpOperationsDashboardRepository, HttpWritingEvaluationRepository } from '../../data/api/llmOpsApi'
 import { InMemoryOperationsRepository } from '../../data/mock/InMemoryOperationsRepository'
 import {WorldStudioUseCase} from '../../domain/usecases/WorldStudioUseCase'
 import { StoryPlanUseCase } from '../../domain/usecases/StoryPlanUseCase'
@@ -147,6 +148,8 @@ export function registerAppServices(container: AppContainer) {
     // 평가 데이터셋 목록·문항·JSONL 업로드는 운영 서비스 LLMOps API(#868)를 쓴다.
     llmDatasetRepository: asFunction(() => new HttpLlmDatasetRepository()).singleton(),
     llmDatasetUseCase: asFunction(({ llmDatasetRepository }) => new LlmDatasetUseCase(llmDatasetRepository)).singleton(),
+    writingEvaluationRepository: asFunction(() => new HttpWritingEvaluationRepository()).singleton(),
+    writingEvaluationUseCase: asFunction(({ writingEvaluationRepository }) => new WritingEvaluationUseCase(writingEvaluationRepository)).singleton(),
     jobMonitorRepository: asFunction(() => new HttpJobMonitorRepository()).singleton(),
     jobMonitorUseCase: asFunction(({ jobMonitorRepository }) => new JobMonitorUseCase(jobMonitorRepository)).singleton(),
     initialWorldUseCase: asFunction(() => new InitialWorldUseCase(new HttpInitialWorldRepository())).singleton(),
