@@ -53,12 +53,17 @@ def _event(client: Langfuse, run_id: str, name: str, **fields) -> None:
 
 
 def parsed(observation):
-    """입출력이 JSON 글로 오면(관측 v2) 값으로 되돌린다."""
+    """입출력이 JSON 글로 오면(관측 v2는 늘 글이다) 값으로 되돌린 사본. SDK 관측은 고정(frozen) 모델이라 고치지 않고 사본을 만든다."""
+    update = {}
     for field in ('input', 'output'):
         value = getattr(observation, field, None)
         if isinstance(value, str):
             try:
-                setattr(observation, field, json.loads(value))
-            except ValueError:
+                update[field] = json.loads(value)
+            except ValueError:   # JSON이 아닌 글은 그대로 둔다
                 pass
-    return observation
+    if not update:
+        return observation
+    if hasattr(observation, 'model_copy'):
+        return observation.model_copy(update=update)
+    return type(observation)(**{**vars(observation), **update})
