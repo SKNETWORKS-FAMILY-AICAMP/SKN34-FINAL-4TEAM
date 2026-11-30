@@ -92,7 +92,7 @@ class PublicationService(
         checkContent(number<=nextEpisodeNumber(id),409,"앞 회차부터 순서대로 공개해 주세요.")
         checkForkPublication(w)
         val action=if(e.publishedVersionId!=null) "replace" else if(e.publicationStatus=="suspended") "republish" else "publish"
-        val updateWorld=action=="publish" || (action=="replace" && e.publishedVersionId!=v.id)
+        val updateWorld=action!="replace" || e.publishedVersionId!=v.id
         apply(id,owner,number,v.id,action,trigger,updateWorld)
     }
     fun publishCurrent(id: String, owner: String, data: PublishRequest) {
@@ -164,7 +164,7 @@ class PublicationService(
     }
 
     /**
-     * 첫 발행이나 기존 발행본의 버전 교체가 커밋되면 세계관 초안 업데이트 접수를 시도한다.
+     * 첫 발행, 발행본의 버전 교체, 공개 중단 뒤 발행 API로 다시 발행이 커밋되면 세계관 초안 업데이트 접수를 시도한다.
      * 세계관이 없거나 최초 구축을 다시 접수할 수 있는 경우에는 첫 발행만 최초 구축까지 시도한다.
      * 조건 검사와 접수는 [ai.storyfork.content.preprocessing.service.PreprocessingService.startUpdate]가 하고 접수하지 않거나 실패해도 발행은 그대로 성공이라
      * 커밋 뒤 콜백에서 예외가 번지지 않게 막고 결과 코드만 로그에 남긴다(원고 금지). 트랜잭션이 없으면(단위 시험) 바로 시도한다.
