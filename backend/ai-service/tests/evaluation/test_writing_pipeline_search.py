@@ -71,3 +71,20 @@ def test_search_finds_retrieved_quotes_in_the_fixed_episode_and_scores_recall(mo
     monkeypatch.setattr(search, '_retrieved', lambda thread: None)
     assert search._qa(Session(), case, '질문', {'hp': {'work': 'w1'}}, fx) == {'score': None}
     assert utf16(body, start) == start
+
+
+def test_a_failed_trace_lookup_is_an_error_not_an_empty_search_and_text_output_is_parsed(monkeypatch):
+    from types import SimpleNamespace as N
+    monkeypatch.setattr(search.tracing, 'enabled', lambda: True)
+    monkeypatch.setattr(search.time, 'sleep', lambda s: None)
+
+    def broken(**query):
+        raise ConnectionError('langfuse down')
+    monkeypatch.setattr(search.tracing, 'client', lambda: N(api=N(observations=N(get_many=broken))))
+    import pytest
+    with pytest.raises(RuntimeError):
+        search._retrieved('t1')
+
+    page = N(data=[N(start_time=1, output='[{"id": "e1", "episode": 3, "quote": "인용"}]')])
+    monkeypatch.setattr(search.tracing, 'client', lambda: N(api=N(observations=N(get_many=lambda **query: page))))
+    assert search._retrieved('t1') == [{'id': 'e1', 'episode': 3, 'quote': '인용'}]

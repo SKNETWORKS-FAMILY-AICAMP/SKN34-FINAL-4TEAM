@@ -105,3 +105,22 @@ def test_roles_that_swap_module_functions_run_one_case_at_a_time(role, workers, 
     generation.run('r1', role, Fixtures({'frozen/generation.json': {role: {'c1': {'id': 'c1'}}}}))
 
     assert seen == [workers]   # 사례마다 모듈 함수를 바꿔 끼우는 역할을 동시에 돌리면 다른 사례의 대역이 섞인다(v3도 순차)
+
+
+def test_faithfulness_gets_the_answer_claims_as_the_response_and_the_given_evidence_as_contexts(monkeypatch):
+    seen = {}
+
+    async def faithfulness(question, claims, contexts):
+        seen.update(claims=claims, contexts=contexts)
+        return 1.0
+
+    async def geval(*args):
+        return 1.0
+    monkeypatch.setattr(judge, 'faithfulness', faithfulness)
+    monkeypatch.setattr(judge, 'geval', geval)
+    monkeypatch.setattr(judge, 'correct', lambda *a: True)
+    monkeypatch.setitem(generation.GENERATE, 'qa', lambda c, fx: {'claims': [{'text': '헤드위그를 받았다', 'sourceIds': ['e1']}], 'quotes': {'e1': '원고 근거'}})
+
+    generation._case('r1', 'qa', {'id': 'q1', 'question': '질문', 'answer': '답'}, Fixtures({}))
+
+    assert seen == {'claims': ['헤드위그를 받았다'], 'contexts': ['원고 근거']}

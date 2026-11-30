@@ -5,6 +5,7 @@
 - 결과 한 줄 = 점수 하나. 이름 `writing.<mode>.<role>.<metric>`, id는 결과 키(run·mode·role·case·rep·metric)에서 정해
   재시도·재채점·재이관이 같은 점수를 덮어쓴다(점수 시각 = 실행 시작 시각). 값이 있는 줄(채점·제품 실패 0점)은 NUMERIC, 없는 줄(미채점·비적용)은 상태 글의 CATEGORICAL이다.
 """
+import json
 from datetime import datetime
 from uuid import NAMESPACE_URL, uuid5
 
@@ -49,3 +50,15 @@ def scores(client: Langfuse, results: pd.DataFrame, at: datetime) -> None:
 
 def _event(client: Langfuse, run_id: str, name: str, **fields) -> None:
     client.start_observation(trace_context={'trace_id': trace_id(run_id)}, name=name, **fields).end()
+
+
+def parsed(observation):
+    """입출력이 JSON 글로 오면(관측 v2) 값으로 되돌린다."""
+    for field in ('input', 'output'):
+        value = getattr(observation, field, None)
+        if isinstance(value, str):
+            try:
+                setattr(observation, field, json.loads(value))
+            except ValueError:
+                pass
+    return observation

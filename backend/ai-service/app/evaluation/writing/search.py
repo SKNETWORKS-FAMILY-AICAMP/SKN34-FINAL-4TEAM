@@ -13,7 +13,7 @@ from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 
 from app import tracing
-from app.evaluation.writing import content
+from app.evaluation.writing import content, store
 from app.evaluation.writing.content import Session, uid
 from app.evaluation.writing.fixtures import Fixtures
 from app.evaluation.writing.metrics import recall_at_8, relation_accuracy, utf16
@@ -145,12 +145,15 @@ def _retrieved(thread: str) -> list[dict] | None:
     for wait in TRACE_WAIT:
         time.sleep(wait)
         try:
-            found = client.api.observations.get_many(name='retrieval', session_id=thread, fields='core,basic,io', from_start_time=since, limit=10).data
-        except Exception:
-            found = []
+            found = client.api.observations.get_many(name='retrieval', session_id=thread, fields='core,basic,io', parse_io_as_json=True,
+                                                     from_start_time=since, limit=10).data
+        except Exception:   # 조회 장애는 빈 검색으로 바꾸지 않는다(문항은 미채점, 로그에 예외 이름)
+            raise RuntimeError('Langfuse 검색 관측 조회 실패') from None
         if found:
-            output = min(found, key=lambda o: o.start_time).output
-            return output if isinstance(output, list) else []
+            output = store.parsed(min(found, key=lambda o: o.start_time)).output
+            if not isinstance(output, list):
+                raise RuntimeError('검색 관측 출력 형식이 달라요')
+            return output
     return None
 
 

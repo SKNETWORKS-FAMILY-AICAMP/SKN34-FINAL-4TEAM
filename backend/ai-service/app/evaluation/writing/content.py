@@ -7,12 +7,14 @@ CSRF 쿠키 때문에 로그인·변경 요청은 한 출처(WRITING_EVAL_BASE_U
 import hashlib
 import json
 import os
+import time
 import uuid
 from urllib.parse import urlparse
 
 import httpx
 
 NAMESPACE = uuid.UUID('03fd5631-9e70-4ff6-ab51-4f4e34c36413')  # seed.py와 같은 카드·관계 id 이름공간
+TOKEN_TTL = 20 * 60  # 작가 토큰은 30분 뒤 끝난다: 그 전에 다음 요청에서 미리 다시 받는다(실패한 요청을 다시 보내지 않는다)
 EVAL_NAMESPACE = uuid.UUID('3063a399-b65f-4a10-820b-39e1772052a9')  # v3 fixtures_v3.uid와 같다(관계 고정 자료 id)
 PREDICATES = {'custom_relation_directed': ('structural', 'directed'), 'custom_emotion': ('emotional', 'directed'), 'wary_of': ('emotional', 'directed'),
               'trusts': ('emotional', 'directed'), 'likes': ('emotional', 'directed'), 'hostile_to': ('emotional', 'directed')}
@@ -40,14 +42,17 @@ class Session:
         self.login()
 
     def login(self) -> None:
-        """작가로 로그인한다. 토큰은 30분 뒤 끝나므로 실행 도중 401이면 request가 한 번 다시 부른다."""
+        """작가로 로그인한다. 토큰은 30분 뒤 끝나므로 request가 TOKEN_TTL이 지난 토큰을 보내기 전에 다시 부른다."""
         email, password = os.environ.get('WRITING_EVAL_EMAIL', 'writer@example.test'), os.environ.get('WRITING_EVAL_PASSWORD', '')
         if not password:
             raise ContentCallFailed('POST', '/api/v1/auth/login', None)   # 비밀번호가 없으면 로그인하지 않고 실행을 실패로 끝낸다
         self.token = None
         self.token = self.call('POST', '/api/v1/auth/login', {'email': email, 'password': password})['accessToken']
+        self.logged_in = time.monotonic()
 
-    def request(self, method: str, path: str, body=None, retry: bool = True):
+    def request(self, method: str, path: str, body=None):
+        if self.token and time.monotonic() - self.logged_in > TOKEN_TTL:
+            self.login()
         headers = {'Accept': 'application/json'}
         if self.token:
             headers['Authorization'] = 'Bearer ' + self.token
@@ -57,9 +62,6 @@ class Session:
             response = self.http.request(method, path, json=body, headers=headers)
         except httpx.HTTPError:
             raise ContentCallFailed(method, path, None) from None
-        if response.status_code == 401 and self.token and retry:   # 만료된 토큰: 다시 로그인해 한 번만 다시 보낸다
-            self.login()
-            return self.request(method, path, body, retry=False)
         try:
             return response.status_code, response.json() if response.content else None
         except ValueError:

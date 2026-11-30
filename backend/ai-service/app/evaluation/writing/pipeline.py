@@ -14,7 +14,7 @@ from datetime import datetime, timedelta, timezone
 from pydantic import BaseModel
 
 from app import tracing
-from app.evaluation.writing import content, judge
+from app.evaluation.writing import content, judge, store
 from app.evaluation.writing.content import Session, card_payload, uid
 from app.evaluation.writing.fixtures import Fixtures
 from app.evaluation.writing.generation import ALLOWED, _fetch, _hp_snapshot, _relation_snapshot
@@ -147,7 +147,7 @@ def _guard(thread: str) -> tuple[list[dict], str | None]:
     for wait in TRACE_WAIT:
         time.sleep(wait)
         try:
-            found = client.api.observations.get_many(name='decision_guard', session_id=thread, fields='core,basic,io', from_start_time=since, limit=10).data
+            found = [store.parsed(o) for o in client.api.observations.get_many(name='decision_guard', session_id=thread, fields='core,basic,io', parse_io_as_json=True, from_start_time=since, limit=10).data]
         except Exception:  # 조회 실패는 판정 없음으로 둔다(Guard 지표가 미채점이 된다)
             found = []
         if found:
