@@ -14,7 +14,3 @@ export function commentFeedback(work: string, episode: number | null, offset: nu
   if (episode !== null) query.set('episode', String(episode))
   return api.request(`/works/${encodeURIComponent(work)}/comment-feedback?${query}`, inbox, 'GET', undefined, signal)
 }
-
-export async function commentFeedbackCount(work: string, signal?: AbortSignal) {
-  return (await commentFeedback(work, null, 0, 0, signal)).total
-}

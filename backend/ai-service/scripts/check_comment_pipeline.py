@@ -35,8 +35,8 @@ assert labels == [primary.labels([text])[0] for text in texts]
 os.environ["INTERNAL_TOKEN"] = "local-synthetic-only"
 headers = {"X-Internal-Token": os.environ["INTERNAL_TOKEN"]}
 with TestClient(app) as client:
-    single = [client.post("/internal/v1/comments/feedback", headers=headers,
-                          json={"text": t}).json() for t in texts]
+    single = [client.post("/internal/v1/comments/feedback/batch", headers=headers,
+                          json={"items": [{"id": "0", "text": t}]}).json()[0] for t in texts]
     times = []
     for _ in range(5):
         start = time.perf_counter()
