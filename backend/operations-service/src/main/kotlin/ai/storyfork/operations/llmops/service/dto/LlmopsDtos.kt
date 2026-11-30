@@ -115,6 +115,11 @@ data class EvaluationRequest(val dataset: String, val prompt: String, val versio
 /** [maxMetricCalls] is the GEPA budget (1..500, default 150 when absent). */
 data class OptimizationRequest(val version: Int, val maxMetricCalls: Int? = null)
 
+/** No role runs the whole writing pipeline (P); a role runs that role's G and S (#1029). */
+data class WritingEvaluationRequest(val role: String? = null)
+
+data class WritingEvaluationStartedResponse(val runId: String)
+
 data class OptimizationStartedResponse(val accepted: Boolean, val prompt: String, val version: Int, val maxMetricCalls: Int)
 
 data class EvaluationStartedResponse(val runId: String, val dataset: String, val prompt: String, val version: Int, val status: String)

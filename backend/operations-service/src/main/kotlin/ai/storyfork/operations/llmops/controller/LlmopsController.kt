@@ -24,6 +24,7 @@ class LlmopsController(
     private val pipelines: PipelineService,
     private val optimizations: OptimizationService,
     private val datasets: DatasetService,
+    private val writingEvaluations: WritingEvaluationService,
 ) {
     @GetMapping("/traces")
     fun traces(
@@ -91,6 +92,17 @@ class LlmopsController(
     @PostMapping("/evaluations")
     @ResponseStatus(HttpStatus.ACCEPTED)
     fun startEvaluation(@AuthenticationPrincipal member: OperationsMember, @RequestBody request: EvaluationRequest) = evaluations.start(member, request)
+
+    @GetMapping("/writing-evaluations")
+    fun writingEvaluations(@AuthenticationPrincipal member: OperationsMember) = writingEvaluations.list(member)
+
+    @GetMapping("/writing-evaluations/{runId}")
+    fun writingEvaluation(@AuthenticationPrincipal member: OperationsMember, @PathVariable runId: String) = writingEvaluations.detail(member, runId)
+
+    @PostMapping("/writing-evaluations")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    fun startWritingEvaluation(@AuthenticationPrincipal member: OperationsMember, @RequestBody request: WritingEvaluationRequest) =
+        writingEvaluations.start(member, request)
 
     @GetMapping("/datasets")
     fun datasets(@AuthenticationPrincipal member: OperationsMember) = datasets.list(member)

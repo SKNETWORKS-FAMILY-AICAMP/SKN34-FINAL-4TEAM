@@ -4,6 +4,7 @@ import ai.storyfork.operations.alert.service.AlertCleanupService
 import ai.storyfork.operations.alert.service.LlmAlertCheckService
 import ai.storyfork.operations.llmops.service.EvaluationService
 import ai.storyfork.operations.llmops.service.LeakSampleCheckService
+import ai.storyfork.operations.llmops.service.WritingEvaluationService
 import ai.storyfork.operations.llmops.service.dto.EvaluationRequest
 import java.time.Instant
 import java.time.temporal.ChronoUnit
@@ -67,4 +68,15 @@ class AlertCleanupJob(private val cleanup: AlertCleanupService) : ScheduledJobHa
     override val kind = "alert_cleanup"
 
     override fun run(params: Map<String, Any?>) = JobOutcome(done = cleanup.run().toInt())
+}
+
+/**
+ * Writing AI v3 evaluation on a schedule (#1029): `role` (optional) picks one role's G and S, no role is the whole pipeline (P).
+ * ponytail: like the regression evaluation the run record means "the AI service accepted it"; the result and its state are the Langfuse run its target names.
+ */
+@Component
+class WritingEvalJob(private val evaluations: WritingEvaluationService) : ScheduledJobHandler {
+    override val kind = "writing_eval"
+
+    override fun run(params: Map<String, Any?>) = JobOutcome(targetId = evaluations.startScheduled((params["role"] as? String)?.trim()?.takeIf { it.isNotEmpty() }))
 }
