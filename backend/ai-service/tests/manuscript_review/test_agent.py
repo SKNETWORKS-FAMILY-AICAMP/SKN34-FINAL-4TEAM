@@ -75,7 +75,7 @@ def test_spelling_is_no_longer_reviewed():
 
     with pytest.raises(ValidationError):
         finding(category='spelling')
-    assert 'spelling' not in INSTRUCTIONS['mechanical'] and '맞춤법·띄어쓰기와 설정 충돌·감정·인과는 보지 않는다' in INSTRUCTIONS['mechanical']
+    assert 'spelling' not in INSTRUCTIONS['mechanical'] and '다른 category로 바꿔 쓰지도 않는다' in INSTRUCTIONS['mechanical']
     assert '맞춤법' not in FEATURES['manuscript_review'] and '맞춤법' not in ask_manuscript_review.description
 
 
