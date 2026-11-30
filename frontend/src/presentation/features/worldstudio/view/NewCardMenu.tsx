@@ -17,6 +17,7 @@ type VM = ReturnType<typeof useWorldStudioViewModel>
 export function NewCardMenu({ vm, trigger, className, before }: { vm: VM; trigger: ReactNode; className?: string; before?: () => void }) {
   const { categories, isError, retry } = useCardCategories()
   const noteId = useId()
+  const lockId = useId()
   const add = (type: CardType) => {
     before?.()
     const id = vm.addCard(type)
@@ -33,8 +34,9 @@ export function NewCardMenu({ vm, trigger, className, before }: { vm: VM; trigge
     : <p id={noteId} className="pop-menu-note" role="status">카드 분류를 불러오고 있어요.</p>
   return (
     <PopMenu className={className} label="새 설정" icon={trigger}>
+      {vm.writeLock && <p id={lockId} className="pop-menu-note">{vm.writeLock}</p>}
       {categories
-        ? categoryChoices(categories).map((category) => <button key={category.code} type="button" role="menuitem" disabled={vm.busy} onClick={() => add(category.code)}>{categoryIcon(category)}</button>)
+        ? categoryChoices(categories).map((category) => <button key={category.code} type="button" role="menuitem" disabled={vm.busy || !!vm.writeLock} aria-describedby={vm.writeLock ? lockId : undefined} onClick={() => add(category.code)}>{categoryIcon(category)}</button>)
         : unavailable}
     </PopMenu>
   )

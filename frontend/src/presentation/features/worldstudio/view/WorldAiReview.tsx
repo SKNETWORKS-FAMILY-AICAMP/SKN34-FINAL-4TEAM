@@ -1,3 +1,5 @@
+import { useId } from 'react'
+
 import { Sheet } from '../../../shared/Sheet'
 import { reviewButtonLabel, reviewGroups } from '../viewmodel/reviewQueue'
 import { useInitialWorldReview } from '../viewmodel/useInitialWorldReview'
@@ -16,9 +18,11 @@ export function WorldAiReview({ studio }: { studio: VM }) {
   const vm = useInitialWorldReview(studio.reviewWorldId, true, studio.dirty || studio.relationDirty, studio.saved?.version, studio.reload, studio.setReviewBusy)
   const waiting = vm.demo ? (studio.saved?.analysis?.candidates.filter((c) => c.decision === 'pending').length ?? 0) : reviewGroups(vm.analysis).pending.length
   const close = () => studio.setReviewOpen(false)
+  const reason = useId()
   return (
     <>
-      <button type="button" className="btn sm" data-tour="world-review" aria-haspopup="dialog" onClick={() => studio.setReviewOpen(true)}>{reviewButtonLabel(studio.review.findings.length, waiting)}</button>
+      <button type="button" className="btn sm" data-tour="world-review" aria-haspopup="dialog" disabled={!!studio.writeLock} aria-describedby={studio.writeLock ? reason : undefined} onClick={() => studio.setReviewOpen(true)}>{reviewButtonLabel(studio.review.findings.length, waiting)}</button>
+      {studio.writeLock && <span id={reason} className="small muted">{studio.writeLock}</span>}
       {studio.reviewOpen && (
         <Sheet sid="W01" label="AI 검토" panelClass="sheet world-sheet" onClose={close}>
           <div className="world-sheet-head"><button type="button" className="btn sm" onClick={close}>닫기</button></div>

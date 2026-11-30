@@ -141,8 +141,9 @@ const draft = z.object({
   description: z.string(),
   cards: z.array(card),
   relationships: z.array(relation),
-  relationshipVersion: revision,
-  relationshipStatus: z.literal('current'),
+  // 한 번도 관계 저장을 끝내지 못한 세계관은 graph_version이 -1이다. 화면은 이 값으로 저장하지 않는다(#1017).
+  relationshipVersion: z.number().int().min(-1).max(Number.MAX_SAFE_INTEGER),
+  relationshipStatus: z.enum(['current', 'incomplete']),
   visibility: visibility.default('private'),
   genre: genre.default(null),
   hasCover: z.boolean().default(false),
@@ -257,6 +258,7 @@ function world(value: z.infer<typeof draft>, id: string): StudioWorld {
     linkedWorkId: value.linkedWorkId,
     settings,
     deletedTitles: Object.fromEntries(value.cards.filter((c) => c.lifecycle !== 'active').map((c) => [c.id, c.title])),
+    relationshipStatus: value.relationshipStatus,
     analysis: null,
   }
 }

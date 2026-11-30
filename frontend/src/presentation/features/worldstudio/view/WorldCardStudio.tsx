@@ -4,7 +4,7 @@ import { presentationPortrait } from '../../../../app/presentationPortraits'
 import { categoryChoices, categoryIcon, categoryName } from '../../../../domain/entities/cardCategory'
 import { cardTypeOf, isCard, settingAreas, type CardType } from '../../../../domain/entities/studioCards'
 import { identityBodyOf, relationDefinitions } from '../../../../domain/entities/studioRelations'
-import { cardRevealEpisode, invalidReveal, REVEAL_EPISODE_ERROR, studioLabelCleanup, type SettingItem } from '../../../../domain/entities/studioWorld'
+import { cardRevealEpisode, invalidReveal, RELATIONS_UNAVAILABLE, REVEAL_EPISODE_ERROR, studioLabelCleanup, WORLD_INCOMPLETE_NOTICE, type SettingItem } from '../../../../domain/entities/studioWorld'
 import { newRevealBeyondNovel, revealEpisodeInput } from '../../../../domain/entities/worldStudioWriting'
 import { BackChev, ComposeIcon, MoreVerticalIcon } from '../../../shared/icons'
 import { LazyMarkdownEditor } from '../../../shared/LazyMarkdownEditor'
@@ -118,6 +118,7 @@ export function WorldCardStudio({ vm, mcp, revisions, openVersions, chatOpen, on
   const [confirm, setConfirm] = useState('') // 삭제를 확인 중인 카드 id
   const listId = useId()
   const deleteReason = `${listId}-delete-lock`
+  const sealId = `${listId}-seal`
   const paneId = listId + '-pane'
   const panelId = listId + '-panel'
   const demo = import.meta.env.MODE === 'mockup'
@@ -158,7 +159,7 @@ export function WorldCardStudio({ vm, mcp, revisions, openVersions, chatOpen, on
   const portrait = cardTypeOf(item) === 'character' ? presentationPortrait(item.title) : undefined
   const deletion = confirm === item.id ? vm.cardDeletionInfo(item.id) : null
   const bodyEditor = (
-    <div className="world-card-editor" data-tour="card-doc-editor" inert={vm.busy}>
+      <div className="world-card-editor" data-tour="card-doc-editor" inert={vm.busy || !!vm.writeLock}>
       <Suspense fallback={<div className="world-card-editor-loading" aria-live="polite">편집기를 불러오고 있어요.</div>}>
         <LazyMarkdownEditor key={editorKey} startTab={entryKey === editorKey ? 'preview' : undefined} label={docs.person ? docs.name : '설정 본문'} initialValue={docs.text} placeholder={docs.person ? undefined : '어떤 인물인가요? 무엇이 중요한 장소인가요? 떠오르는 내용을 자유롭게 적어 보세요.'} onChange={docs.write} cardLinks={docs.doc === 'identity' ? { cards: linkChoices, open: openLinked } : undefined} />
       </Suspense>
@@ -176,7 +177,7 @@ export function WorldCardStudio({ vm, mcp, revisions, openVersions, chatOpen, on
         </button>
         {/* 항목마다 그 카드를 대상으로 하는 메뉴. 카드를 먼저 연 뒤 같은 삭제 확인을 보인다. */}
         <PopMenu className="writing-episode-more" label={`${title} 더보기`} icon={<MoreVerticalIcon />}>
-          <button type="button" role="menuitem" className="danger" disabled={vm.busy || !!vm.deleteLock} aria-describedby={vm.deleteLock ? deleteReason : undefined} onClick={() => { if (!on) vm.editCard(id); setConfirm(id) }}>삭제</button>
+          <button type="button" role="menuitem" className="danger" disabled={vm.busy || !!vm.deleteLock || !!vm.writeLock} aria-describedby={vm.writeLock || vm.deleteLock ? deleteReason : undefined} onClick={() => { if (!on) vm.editCard(id); setConfirm(id) }}>삭제</button>
         </PopMenu>
       </div>
     )
@@ -190,6 +191,7 @@ export function WorldCardStudio({ vm, mcp, revisions, openVersions, chatOpen, on
         </div>
         <div className="writing-bar writing-bar-end"><WorldSaveBar vm={vm} /><ScreenTour screen="card" steps={tour} tabs={cardTours} tab={pane} className="btn sm" /><ThemeButton className="btn sm" /></div>
       </header>
+      {vm.writeLock && <p role="status" className="ep-notice">{WORLD_INCOMPLETE_NOTICE}</p>}
       {vm.error && <p role="alert" className="ep-alert">{vm.error}</p>}
       {vm.message && <p role="status" className="writing-message">{vm.message}</p>}
       <McpChangeBanner {...mcp} />
@@ -225,7 +227,7 @@ export function WorldCardStudio({ vm, mcp, revisions, openVersions, chatOpen, on
           </div>
           <div className="editor writing-editor" role="region" aria-label="선택한 설정 편집">
             <WorldCardFindings key={item.id} vm={vm} cardId={item.id} onOpenCard={openLinked} onApplied={docs.reload} />
-            <fieldset className="world-fields" disabled={vm.busy}>
+            <fieldset className="world-fields" disabled={vm.busy || !!vm.writeLock}>
               <legend className="sr-only">설정 카드 작성</legend>
               {/* Chromium: fieldset의 직접 자식이 바뀌면(인물 ↔ 그 밖의 문서 구조, 편집기 교체) 같은 fieldset 안 컨테이너 쿼리 컨테이너(.world-card-header)의 하위가 레이아웃에서 빠져 머리가 0×0이 된다(#466). 내용은 이 래퍼 하나 안에서만 바뀌게 하고 래퍼에 key를 주지 않는다. */}
               <div>
@@ -233,7 +235,7 @@ export function WorldCardStudio({ vm, mcp, revisions, openVersions, chatOpen, on
                   <input ref={nameField} className="et writing-title" aria-label="설정 이름" required value={item.title} maxLength={200} placeholder="이 설정의 이름은 무엇인가요?" onChange={(e) => vm.update(item.id, { title: e.target.value })} />
                   {orderIssues.length > 0 && <button type="button" className="chip wait world-order-badge" onClick={() => vm.setPane('order')}>공개 순서 확인 {orderIssues.length}</button>}
                 </div>
-                <div id={paneId} role="tabpanel" aria-labelledby={paneId + '-tab-' + pane} className="world-pane">
+                <div id={pane === 'versions' ? undefined : paneId} role="tabpanel" hidden={pane === 'versions'} aria-labelledby={paneId + '-tab-' + pane} className="world-pane">
                   {pane === 'overview' && (
                     <div className="world-overview">
                       <CardImageControl vm={vm} cardId={item.id} title={item.title} imageId={setting.imageId} portrait={portrait} />
@@ -330,22 +332,14 @@ export function WorldCardStudio({ vm, mcp, revisions, openVersions, chatOpen, on
                     <>
                       <div className="world-pane-head">
                         <h2>연관 설정·관계 <span className="small muted">관계 {relationCount}</span></h2>
-                        <button className="btn sm world-relation-link" data-tour="card-relations-edit" type="button" onClick={() => vm.openRelations(item.id)}>관계 편집</button>
+                        <button className="btn sm world-relation-link" data-tour="card-relations-edit" type="button" disabled={!!vm.writeLock} aria-describedby={vm.writeLock ? deleteReason : undefined} onClick={() => vm.openRelations(item.id)}>관계 편집</button>
                       </div>
                       <section className="world-card-links" aria-label="연관 설정" data-tour="card-relations-map">
-                        <CardRelationMap center={{ id: item.id, title: item.title || '이름 없는 설정', kind: kindOf(cardTypeOf(item)) }} badge={reachBadge} entries={entries} revealEpisode={linked ? (reveal ?? null) : null} onOpen={openLinked} emptyAction={<button type="button" className="btn sm" onClick={() => vm.openRelations(item.id)}>관계 추가</button>} quietKinds={KNOWLEDGE_KINDS} />
+                        {vm.writeLock
+                          ? <p role="status">{RELATIONS_UNAVAILABLE}</p>
+                          : <CardRelationMap center={{ id: item.id, title: item.title || '이름 없는 설정', kind: kindOf(cardTypeOf(item)) }} badge={reachBadge} entries={entries} revealEpisode={linked ? (reveal ?? null) : null} onOpen={openLinked} emptyAction={<button type="button" className="btn sm" onClick={() => vm.openRelations(item.id)}>관계 추가</button>} quietKinds={KNOWLEDGE_KINDS} />}
                       </section>
                     </>
-                  )}
-                  {pane === 'versions' && (
-                    <section className="writing-graph" aria-label="버전 그래프" data-tour="card-versions-graph">
-                      <h2>버전 그래프</h2>
-                      <div className="world-graph-actions">
-                        <button type="button" className="btn sm" data-tour="card-versions-seal" aria-haspopup="dialog" disabled={!revisions.supported} onClick={openVersions}>확정 버전 남기기</button>
-                      </div>
-                      <VersionGraph rows={worldVersionRows(revisions.rows, vm.dirty, vm.saved?.currentRevisionId)} selectedId={revisions.detail?.revisionId ?? ''} disabled={revisions.busy} onPick={(id) => { void revisions.open(id); openVersions() }} />
-                      <p className="small muted world-graph-note">{revisions.supported ? '관계는 회차별로 기록해요(확정 버전에는 포함되지 않음).' : '목업에서는 확정 버전을 지원하지 않아요. 관계는 현재 상태만 보관해요.'}</p>
-                    </section>
                   )}
                   {pane === 'order' && (
                     <>
@@ -360,13 +354,26 @@ export function WorldCardStudio({ vm, mcp, revisions, openVersions, chatOpen, on
                 </div>
               </div>
             </fieldset>
+            {pane === 'versions' && (
+              <div id={paneId} role="tabpanel" aria-labelledby={paneId + '-tab-' + pane} className="world-pane">
+                <section className="writing-graph" aria-label="버전 그래프" data-tour="card-versions-graph">
+                  <h2>버전 그래프</h2>
+                  <div className="world-graph-actions">
+                    <button type="button" className="btn sm" data-tour="card-versions-seal" aria-haspopup="dialog" disabled={!revisions.supported || !!vm.writeLock} aria-describedby={vm.writeLock ? sealId : undefined} onClick={openVersions}>확정 버전 남기기</button>
+                  </div>
+                  {vm.writeLock && <p id={sealId} className="small muted">{vm.writeLock}</p>}
+                  <VersionGraph rows={worldVersionRows(revisions.rows, vm.dirty, vm.saved?.currentRevisionId)} selectedId={revisions.detail?.revisionId ?? ''} disabled={revisions.busy || !!vm.writeLock} describedBy={vm.writeLock ? sealId : undefined} onPick={(id) => { void revisions.open(id); openVersions() }} />
+                  <p className="small muted world-graph-note">{revisions.supported ? '관계는 회차별로 기록해요(확정 버전에는 포함되지 않음).' : '목업에서는 확정 버전을 지원하지 않아요. 관계는 현재 상태만 보관해요.'}</p>
+                </section>
+              </div>
+            )}
             {deletion && <CardDeletionConfirm deletion={deletion} onDelete={() => { if (vm.deleteCard(item.id)) setConfirm('') }} onCancel={() => setConfirm('')} />}
             <footer className="writing-foot">
               <p className={`small ${over ? 'world-over' : 'muted'}`}>{docs.person && `${docs.name} `}{docs.text.length.toLocaleString('ko-KR')} / {BODY_MAX.toLocaleString('ko-KR')}자{over && ' · 3,000자를 넘으면 저장할 수 없어요'}</p>
               <p role="status" className="sr-only">{over && (docs.person ? `${docs.name}가 3,000자를 넘었어요.` : '설명이 3,000자를 넘었어요.')}</p>
-              {vm.deleteLock && <p id={deleteReason} className="small muted">{vm.deleteLock}</p>}
+              {(vm.writeLock || vm.deleteLock) && <p id={deleteReason} className="small muted">{vm.writeLock || vm.deleteLock}</p>}
               <div className="writing-foot-actions">
-                <button type="button" className="btn sm world-danger" disabled={vm.busy || !!vm.deleteLock} aria-describedby={vm.deleteLock ? deleteReason : undefined} onClick={() => setConfirm(item.id)}>카드 삭제</button>
+                <button type="button" className="btn sm world-danger" disabled={vm.busy || !!vm.deleteLock || !!vm.writeLock} aria-describedby={vm.writeLock || vm.deleteLock ? deleteReason : undefined} onClick={() => setConfirm(item.id)}>카드 삭제</button>
               </div>
             </footer>
           </div>
