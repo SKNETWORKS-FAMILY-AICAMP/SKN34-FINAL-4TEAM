@@ -4,7 +4,7 @@ import { presentationPortrait } from '../../../../app/presentationPortraits'
 import { categoryChoices, categoryIcon, categoryName } from '../../../../domain/entities/cardCategory'
 import { cardTypeOf, isCard, settingAreas, type CardType } from '../../../../domain/entities/studioCards'
 import { identityBodyOf, relationDefinitions } from '../../../../domain/entities/studioRelations'
-import { cardRevealEpisode, invalidReveal, RELATIONS_UNAVAILABLE, REVEAL_EPISODE_ERROR, studioLabelCleanup, WORLD_INCOMPLETE_NOTICE, type SettingItem } from '../../../../domain/entities/studioWorld'
+import { cardEditLock, cardRevealEpisode, invalidReveal, RELATIONS_UNAVAILABLE, REVEAL_EPISODE_ERROR, studioLabelCleanup, visibleRelationCount, WORLD_INCOMPLETE_NOTICE, type SettingItem } from '../../../../domain/entities/studioWorld'
 import { newRevealBeyondNovel, revealEpisodeInput } from '../../../../domain/entities/worldStudioWriting'
 import { BackChev, ComposeIcon, MoreVerticalIcon } from '../../../shared/icons'
 import { LazyMarkdownEditor } from '../../../shared/LazyMarkdownEditor'
@@ -35,6 +35,7 @@ import { CardDeletionConfirm } from './CardDeletionConfirm'
 import { CardImageControl, CardThumb } from './WorldCardImage'
 import { WorldCardAttachments } from './WorldCardAttachments'
 import { CharacterDocs } from './CharacterDocs'
+import { CountMark } from './CountMark'
 import { NewCardMenu } from './NewCardMenu'
 import { WorldCardFindings } from './WorldCardFindings'
 import { WorldCardOrder } from './WorldCardOrder'
@@ -89,7 +90,7 @@ const BODY_MAX = 3000
  * - 가운데: 머리는 이름 입력 하나(모든 화면 위에 고정, 개요는 큰 제목·나머지는 작은 제목이고 공개 순서 문제가 있을 때만 이름 아래 `공개 순서 확인 N` 배지가 공개 순서 화면으로 간다) 아래에 고른 화면(탭 패널): 문서는 설명(마크다운 편집기 `MarkdownEditor`: Toast UI Editor, 쓰기·미리보기 탭, 편집 화면에서만 `React.lazy`로 늦게 불러온다) 등 기존 필드 · 한 줄 하단 바(글자 수·저장 상태·카드 삭제). 위 상단 바에는 `← 설정집`(들어온 보기의 이름: 관계도·시간선 같은 보기에서 열었으면 그 이름)과 상시 저장 영역, 사용법 버튼(작가 도구 투어, #971), 그 옆 끝에 테마 전환 버튼이 있다(집필실처럼 떠 있는 테마 버튼은 GlobalChrome이 이 화면에서 뺀다).
  *   설명은 마크다운 문자열 그대로 저장한다(`#`·`##`·`###` 제목이 공개 카드 페이지의 문단·목차가 된다). 편집기는 글자 수 제한이 없어 3000자를 넘으면 글자 수가 경고로 바뀌고 저장은 기존 검증이 막는다.
  *   글자 수 줄은 입력마다 바뀌므로 라이브 영역에 두지 않고, 3000자를 넘는 순간만 따로 둔 상태 문구로 한 번 알린다.
- *   저장 중에는 편집기를 `inert`로 잠가(글자 입력은 `fieldset disabled`가 닿지 않는다) 그사이 입력이 초안과 어긋나지 않게 한다. 편집기는 처음 값만 읽으므로 `key`로 카드마다(인물 카드는 문서마다), 그리고 초안을 서버 값으로 다시 읽을 때마다(`vm.relationKey`: 다른 곳(MCP)에서 바뀐 알림의 `refresh`·확정 버전 되돌리기) 다시 만든다.
+ *   저장 중에는 편집 영역 전체를 잠그고, 관계 미완료면 입력·편집기만 잠근다(문서 탭은 그대로, `cardEditLock`). 편집기 글자는 `fieldset disabled`가 닿지 않아 `inert`다. 편집기는 처음 값만 읽으므로 `key`로 카드마다(인물 카드는 문서마다), 그리고 초안을 서버 값으로 다시 읽을 때마다(`vm.relationKey`: 다른 곳(MCP)에서 바뀐 알림의 `refresh`·확정 버전 되돌리기) 다시 만든다.
  *   인물 카드는 설명 하나 대신 문서 네 종류로 쓴다(`CharacterDocs`·`useCharacterDocs`): 설명 자리에 문서 탭 줄(정체성 IDENTITY.md = 카드 본문 · 성격·말투 SOUL.md · '목표 · 선택' GOAL.md · 회차 기억 memory/NN회차.md)과 고른 문서의 같은 편집기를 두고,
  *   글자 수·3,000자 초과 알림은 고른 문서의 것이다. 인물이 아닌 유형으로 바꾼 카드에 문서가 남아 있으면 저장하지 않는다고 알린다(인물로 되돌리면 그대로다).
  *   개요 화면의 공개 범위(DEC-53): 소설이 연결된 세계관은 `공개 회차 N화부터 공개`(비우면 작가 전용, 기본)이다. 연결된 소설에 없는 회차는 정할 수 없다(결정 5): 소설의 마지막 회차(`vm.episodeLimit`)를 넘는 새 값은 `이 소설은 N화까지 있어요.`로 알리고(`role="alert"`·`aria-invalid`) 저장을 막으며(저장된 값은 오류도 저장 잠금도 없이 배지 `작가 전용 · N화는 아직 없어요`로만 보인다), 소설에 회차가 없으면 입력 없이 `회차를 쓰면 공개 회차를 정할 수 있어요.`만 보인다(회차 수를 읽기 전에 정한 새 값이 남아 있으면 그 이유(`role="alert"`)와 `작가 전용으로 바꾸기`가 함께 보여 지울 수 있다).
@@ -136,10 +137,12 @@ export function WorldCardStudio({ vm, mcp, revisions, openVersions, chatOpen, on
   const legacyItems = pageItems(legacy, legacyPage, 50)
   const entries = cardRelationEntries(world.settings, item.id)
   const relationCount = entries.filter((e) => !e.id.startsWith('link:')).length
+  const lock = cardEditLock(vm.busy, !!vm.writeLock)
+  const shownRelations = visibleRelationCount(world.relationshipStatus, relationCount)
   // 설정 링크(DEC-53)로 고를 수 있는 같은 세계관의 카드(편집 중인 카드와 카드가 아닌 기존 항목은 뺀다)와 이 카드에서 나온 공개 순서 경고
   const linkChoices = world.settings.flatMap((s) => (s.item.id !== item.id && isCard(s.item) ? [{ id: s.item.id, title: s.item.title || '이름 없는 설정', type: labelOf(s, categories), aliases: s.aliases }] : []))
   const orderIssues = board.orderIssues.filter((issue) => issue.cardId === item.id)
-  const badges = paneBadges({ relations: relationCount, versions: revisions.rows.length, dirty: vm.dirty, issues: orderIssues.length })
+  const badges = paneBadges({ relations: shownRelations ?? 0, versions: revisions.rows.length, dirty: vm.dirty, issues: orderIssues.length })
   const openLinked = (id: string) => { setConfirm(''); focusName.current = true; vm.editCard(id) }
   const identityBody = identityBodyOf(world.settings, item.id) // 이 카드가 「동일 인물」의 다른 이름 카드면 그 본체 카드(#485)
   const docs = useCharacterDocs(vm, setting) // 편집 중인 글: 인물 카드는 고른 문서, 그 밖은 카드 본문
@@ -159,7 +162,7 @@ export function WorldCardStudio({ vm, mcp, revisions, openVersions, chatOpen, on
   const portrait = cardTypeOf(item) === 'character' ? presentationPortrait(item.title) : undefined
   const deletion = confirm === item.id ? vm.cardDeletionInfo(item.id) : null
   const bodyEditor = (
-      <div className="world-card-editor" data-tour="card-doc-editor" inert={vm.busy || !!vm.writeLock}>
+      <div className="world-card-editor" data-tour="card-doc-editor" inert={lock.inputs}>
       <Suspense fallback={<div className="world-card-editor-loading" aria-live="polite">편집기를 불러오고 있어요.</div>}>
         <LazyMarkdownEditor key={editorKey} startTab={entryKey === editorKey ? 'preview' : undefined} label={docs.person ? docs.name : '설정 본문'} initialValue={docs.text} placeholder={docs.person ? undefined : '어떤 인물인가요? 무엇이 중요한 장소인가요? 떠오르는 내용을 자유롭게 적어 보세요.'} onChange={docs.write} cardLinks={docs.doc === 'identity' ? { cards: linkChoices, open: openLinked } : undefined} />
       </Suspense>
@@ -227,16 +230,17 @@ export function WorldCardStudio({ vm, mcp, revisions, openVersions, chatOpen, on
           </div>
           <div className="editor writing-editor" role="region" aria-label="선택한 설정 편집">
             <WorldCardFindings key={item.id} vm={vm} cardId={item.id} onOpenCard={openLinked} onApplied={docs.reload} />
-            <fieldset className="world-fields" disabled={vm.busy || !!vm.writeLock}>
+            <fieldset className="world-fields" disabled={lock.navigation}>
               <legend className="sr-only">설정 카드 작성</legend>
               {/* Chromium: fieldset의 직접 자식이 바뀌면(인물 ↔ 그 밖의 문서 구조, 편집기 교체) 같은 fieldset 안 컨테이너 쿼리 컨테이너(.world-card-header)의 하위가 레이아웃에서 빠져 머리가 0×0이 된다(#466). 내용은 이 래퍼 하나 안에서만 바뀌게 하고 래퍼에 key를 주지 않는다. */}
               <div>
                 <div className="world-card-header">
-                  <input ref={nameField} className="et writing-title" aria-label="설정 이름" required value={item.title} maxLength={200} placeholder="이 설정의 이름은 무엇인가요?" onChange={(e) => vm.update(item.id, { title: e.target.value })} />
+                  <input ref={nameField} className="et writing-title" aria-label="설정 이름" required disabled={lock.inputs} value={item.title} maxLength={200} placeholder="이 설정의 이름은 무엇인가요?" onChange={(e) => vm.update(item.id, { title: e.target.value })} />
                   {orderIssues.length > 0 && <button type="button" className="chip wait world-order-badge" onClick={() => vm.setPane('order')}>공개 순서 확인 {orderIssues.length}</button>}
                 </div>
                 <div id={pane === 'versions' ? undefined : paneId} role="tabpanel" hidden={pane === 'versions'} aria-labelledby={paneId + '-tab-' + pane} className="world-pane">
                   {pane === 'overview' && (
+                    <fieldset className="world-fields" disabled={lock.inputs}>
                     <div className="world-overview">
                       <CardImageControl vm={vm} cardId={item.id} title={item.title} imageId={setting.imageId} portrait={portrait} />
                       <div className="world-overview-fields">
@@ -295,15 +299,17 @@ export function WorldCardStudio({ vm, mcp, revisions, openVersions, chatOpen, on
                         <label className="field">태그 (쉼표로 구분)<input className="inp" value={setting.tags.join(',')} onChange={(e) => vm.update(item.id, {}, { tags: e.target.value.split(',') })} onBlur={() => { const tags = studioLabelCleanup(setting.tags); if (tags) vm.update(item.id, {}, { tags }) }} /></label>
                       </div>
                     </div>
+                    {vm.cardImages.supported && <div data-tour="card-overview-attach"><WorldCardAttachments vm={vm} cardId={item.id} /></div>}
+                    </fieldset>
                   )}
-                  {pane === 'overview' && vm.cardImages.supported && <div data-tour="card-overview-attach"><WorldCardAttachments vm={vm} cardId={item.id} /></div>}
                   {pane === 'doc' && (
                     <>
                       {docs.orphaned && <p role="status" className="small world-doc-orphaned">인물이 아닌 설정에는 SOUL.md·GOAL.md·회차별 기억을 저장하지 않아요. 유형을 인물로 되돌리면 이어 쓸 수 있고, 이대로 저장하면 사라져요.</p>}
                       {docs.person && identityBody && <p className="small muted world-card-help">이 카드는 {identityBody.item.title}의 다른 이름이에요. 성격·목표·회차 기억은 본체 카드에 적어 주세요. 이 카드의 것은 시뮬레이션에서 읽지 않아요.</p>}
-                      {docs.person ? <CharacterDocs docs={docs}>{bodyEditor}</CharacterDocs> : bodyEditor}
+                      {docs.person ? <CharacterDocs docs={docs} inputsLocked={lock.inputs}>{bodyEditor}</CharacterDocs> : bodyEditor}
                                       {docs.doc === 'identity' && <p className="small muted world-card-help"># · ## · ### 제목은 공개 페이지 목차에 나와요.</p>}
                       {(item.kind === 'event' || item.kind === 'relation') && (
+                        <fieldset className="world-fields" disabled={lock.inputs}>
                         <details className="world-additional" key={item.id}>
                           <summary>상세 설정 · 선택</summary>
                           {item.kind === 'event' && <label className="field">사건 시점<input className="inp" value={item.timeText} onChange={(e) => vm.update(item.id, { timeText: e.target.value })} /></label>}
@@ -325,13 +331,14 @@ export function WorldCardStudio({ vm, mcp, revisions, openVersions, chatOpen, on
                             </>
                           )}
                         </details>
+                        </fieldset>
                       )}
                     </>
                   )}
                   {pane === 'relations' && (
                     <>
                       <div className="world-pane-head">
-                        <h2>연관 설정·관계 <span className="small muted">관계 {relationCount}</span></h2>
+                        <h2>연관 설정·관계 <span className="small muted">관계 <CountMark count={shownRelations} /></span></h2>
                         <button className="btn sm world-relation-link" data-tour="card-relations-edit" type="button" disabled={!!vm.writeLock} aria-describedby={vm.writeLock ? deleteReason : undefined} onClick={() => vm.openRelations(item.id)}>관계 편집</button>
                       </div>
                       <section className="world-card-links" aria-label="연관 설정" data-tour="card-relations-map">

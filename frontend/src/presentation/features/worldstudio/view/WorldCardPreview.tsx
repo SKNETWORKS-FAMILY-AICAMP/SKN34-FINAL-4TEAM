@@ -10,6 +10,7 @@ import { KindChip } from '../../../shared/KindChip'
 import { relationAnchor } from '../../../shared/relationParagraph'
 import { kindOf, type BoardRow } from '../../../shared/worldBoard'
 import { cardRelationEntries } from '../viewmodel/cardRelationEntries'
+import { CountMark } from './CountMark'
 import { revealBadge } from '../viewmodel/cardVisibility'
 import { KNOWLEDGE_KINDS } from '../viewmodel/relationView'
 import { useCardImageUrl, type CardImages } from '../../../shared/useCardImages'
@@ -53,7 +54,7 @@ export function CardWikiPreview({ settings, setting, row, linked, limit, images,
         {setting.userCategory && <InfoRow k="내 분류">{setting.userCategory}</InfoRow>}
         {!!setting.aliases?.length && <InfoRow k="별칭">{setting.aliases.join(', ')}</InfoRow>}
         <InfoRow k="공개 범위">{revealBadge(reach, linked, limit)}</InfoRow>
-        <InfoRow k={row.kind === '인물' ? '관계' : '연결'}>{row.badge}개</InfoRow>
+        <InfoRow k={row.kind === '인물' ? '관계' : '연결'}>{relationsUnavailable ? <CountMark count={null} /> : <>{row.badge}개</>}</InfoRow>
         {setting.tags.length > 0 && <InfoRow k="태그"><ul className="worlds-tags">{setting.tags.map((tag) => <li key={tag} className="chip">{tag}</li>)}</ul></InfoRow>}
       </WikiInfoBox>
       {relationsUnavailable

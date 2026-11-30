@@ -134,6 +134,8 @@ html:has(.world-writing){scrollbar-gutter:stable}
 .world-step-nav [data-state=done] span{border-color:var(--pri);background:var(--pri-soft);color:var(--pri-ink);font-size:0}.world-step-nav [data-state=done] span::before{content:'✓';font-size:14px}.world-step-nav [data-state=now] span{border-color:var(--pri);background:var(--pri);color:var(--on-pri)}
 .world-step-title{font-size:20px;line-height:1.4;margin:0 0 16px}
 .world-fields{border:0;padding:0}.world-fields>legend.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}.world-basic{max-width:880px}.world-fields .field{margin-bottom:18px}
+/* 잠긴 이름·설명(#1024): .ep-main이 background를 정해 비활성 칸이 편집 칸과 같다. 배경만 흐리고 커서를 금지한다. */
+.world-info-edit :is(input,textarea):disabled,.world-fields:disabled :is(input,textarea,select),.world-card-studio .writing-title:disabled{background-color:var(--muted-bg);cursor:not-allowed}
 .world-natural-input{field-sizing:content;min-height:8rem;resize:vertical;line-height:1.8}.world-basic .world-natural-input{min-height:11rem}.world-form-row{display:grid;grid-template-columns:1fr 1fr;gap:16px}
 .world-step-actions{display:flex;gap:12px;flex-wrap:wrap;align-items:center;justify-content:flex-end;margin-top:32px;padding-top:20px;border-top:1px solid var(--line2)}.world-step-actions .btn:first-child{margin-right:auto}
 /* 1단계는 이전 단계를 그리지 않아 다음 단계(.pri)가 첫 자식이 된다: 왼쪽으로 밀리지 않고 오른쪽 끝에 둔다. */
