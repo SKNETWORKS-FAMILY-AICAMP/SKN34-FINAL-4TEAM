@@ -1,12 +1,13 @@
 import { useId, useMemo, useState, type ReactNode } from 'react'
 
-import { worldCoverError, type StudioWorld } from '../../../../domain/entities/studioWorld'
+import { visibleRelationCount, worldCoverError, type StudioWorld } from '../../../../domain/entities/studioWorld'
 import { cardLibraryRows } from '../../../../domain/entities/worldStudioWriting'
 import { AiCoverButton } from '../../../shared/AiCoverButton'
 import { coverSrc } from '../../../shared/cover'
 import { useLinkedWork } from '../viewmodel/useWorldNovelLink'
 import type { useWorldRevisions } from '../viewmodel/useWorldRevisions'
 import type { useWorldStudioViewModel } from '../viewmodel/useWorldStudioViewModel'
+import { CountMark } from './CountMark'
 import { PublicCardsNotice, PublishFields } from './WorldPublishFields'
 
 type VM = ReturnType<typeof useWorldStudioViewModel>
@@ -175,7 +176,7 @@ export function WorldOverviewMetrics({ vm, world, revisions }: { vm: VM; world: 
       <h3 id={titleId}>세계관 지표</h3>
       <dl className="ep-metrics">
         <Metric label="설정 카드">{number(counts.cards)}개</Metric>
-        <Metric label="관계">{number(counts.relations)}개</Metric>
+        <Metric label="관계"><CountMark count={visibleRelationCount(world.relationshipStatus, counts.relations)} unit="개" /></Metric>
         <Metric label="저장 버전">{number(world.version)}개</Metric>
         <RevisionMetric world={world} revisions={revisions} />
         {import.meta.env.MODE !== 'mockup' && <NovelMetric linkedWorkId={vm.linkedWorkId} />}
