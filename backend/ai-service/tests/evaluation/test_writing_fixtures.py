@@ -19,7 +19,12 @@ def test_items_carry_a_fixed_id_per_file_part_and_load_rebuilds_the_files():
     files = {'frozen/pipeline.json': [{'id': 'p1'}], 'hp/episodes/001.md': '1화 제목\n\n  본문 첫 줄\n'}
     items = fixtures.items(files)
     assert [i['id'] for i in items] == [i['id'] for i in fixtures.items(files)]
-    client = SimpleNamespace(get_dataset=lambda name: SimpleNamespace(items=[SimpleNamespace(input=i['input']) for i in reversed(items)]))
+    pages = [list(reversed(items))[:1], list(reversed(items))[1:]]
+
+    def listed(dataset_name, page, limit, request_options):
+        assert request_options['timeout_in_seconds'] >= 60   # 큰 자료라 SDK 기본 5초로 읽지 않는다
+        return SimpleNamespace(data=[SimpleNamespace(input=i['input']) for i in pages[page - 1]], meta=SimpleNamespace(total_pages=len(pages)))
+    client = SimpleNamespace(api=SimpleNamespace(dataset_items=SimpleNamespace(list=listed)))
 
     loaded = fixtures.load(client)
 

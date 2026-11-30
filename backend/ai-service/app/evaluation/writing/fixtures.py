@@ -7,6 +7,8 @@ import json
 from uuid import NAMESPACE_URL, uuid5
 
 DATASET = 'writing.v3.fixtures'
+PAGE = 25  # 쪽당 조각 수(조각 하나는 LIMIT 이하)
+READ_TIMEOUT = 120
 LIMIT = 300_000  # Langfuse 공개 API 요청 본문 한도 안에 넉넉히 들어가는 조각 크기(글자)
 
 
@@ -78,8 +80,15 @@ class Fixtures:
 
 
 def load(client) -> Fixtures:
-    """Langfuse에서 고정 자료를 모두 읽어 파일로 합친다(없으면 Langfuse가 404를 올린다: 업로드 명령을 먼저 돌려야 한다)."""
+    """Langfuse에서 고정 자료를 모두 읽어 파일로 합친다(없으면 Langfuse가 404를 올린다: 업로드 명령을 먼저 돌려야 한다).
+    약 1,500만 자라 다른 평가와 겹치면 SDK 기본 제한 시간(5초)을 넘겨 쪽마다 넉넉히 기다린다(E2E에서 확인)."""
     grouped: dict[str, dict[int, object]] = {}
-    for item in client.get_dataset(DATASET).items:
-        grouped.setdefault(item.input['key'], {})[item.input['part']] = item.input['data']
+    page = 1
+    while True:
+        batch = client.api.dataset_items.list(dataset_name=DATASET, page=page, limit=PAGE, request_options={'timeout_in_seconds': READ_TIMEOUT})
+        for item in batch.data:
+            grouped.setdefault(item.input['key'], {})[item.input['part']] = item.input['data']
+        if page >= batch.meta.total_pages:
+            break
+        page += 1
     return Fixtures({key: merge([parts[n] for n in sorted(parts)]) for key, parts in grouped.items()})
