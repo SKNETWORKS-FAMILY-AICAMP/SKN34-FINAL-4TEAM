@@ -160,7 +160,7 @@ def test_prompts_record_the_production_version_of_each_role_prompt():
 def test_observation_io_that_comes_back_as_json_text_is_parsed():
     from types import SimpleNamespace as N
     page = N(data=[N(name=store.ACCEPTED, trace_id='t', start_time=NOW, input='{"id": "a"}', output='{"status": "completed"}')], meta=N(cursor=None))
-    client = N(api=N(observations=N(get_many=lambda **query: page if query.get('parse_io_as_json') else pytest.fail('JSON 해석 없이 읽었다'))))
+    client = N(api=N(observations=N(get_many=lambda **query: page if 'parse_io_as_json' not in query else pytest.fail('Langfuse v4는 parseIoAsJson을 거절한다'))))
 
     found = runs._observations(client, name=store.ACCEPTED)
 

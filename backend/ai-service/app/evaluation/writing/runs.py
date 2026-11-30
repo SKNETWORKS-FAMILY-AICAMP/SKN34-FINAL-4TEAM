@@ -145,7 +145,7 @@ def _observations(client, **query) -> list:
     items, cursor = [], None
     try:
         while True:
-            page = client.api.observations.get_many(fields='core,basic,io', parse_io_as_json=True, limit=100, cursor=cursor, **query)
+            page = client.api.observations.get_many(fields='core,basic,io', limit=100, cursor=cursor, **query)
             items += [store.parsed(o) for o in page.data]
             cursor = page.meta.cursor if page.meta else None
             if not cursor:

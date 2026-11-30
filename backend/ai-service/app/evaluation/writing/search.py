@@ -145,7 +145,7 @@ def _retrieved(thread: str) -> list[dict] | None:
     for wait in TRACE_WAIT:
         time.sleep(wait)
         try:
-            found = client.api.observations.get_many(name='retrieval', session_id=thread, fields='core,basic,io', parse_io_as_json=True,
+            found = client.api.observations.get_many(name='retrieval', session_id=thread, fields='core,basic,io',
                                                      from_start_time=since, limit=10).data
         except Exception:   # 조회 장애는 빈 검색으로 바꾸지 않는다(문항은 미채점, 로그에 예외 이름)
             raise RuntimeError('Langfuse 검색 관측 조회 실패') from None
