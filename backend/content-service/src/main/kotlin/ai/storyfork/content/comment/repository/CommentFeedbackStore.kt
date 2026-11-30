@@ -17,9 +17,10 @@ class CommentFeedbackStore(@Qualifier("contentDataSource") source: DataSource) {
     /** 잠금은 이 단일 문장에서 끝난다. HTTP 호출 중 DB 잠금을 잡지 않는다. */
     fun claim(seconds: Long): ClaimedFeedback? = claimBatch(seconds, 1).singleOrNull()
 
-    // ponytail: attempts>=3 는 빼기만 한다. 만료된 RUNNING 을 FAILED 로 닫지 않아 재시도 API로는 못 돌린다. 닫을 일이 생기면 같은 문장에 give-up UPDATE.
     fun claimBatch(seconds: Long, limit: Int): List<ClaimedFeedback> {
         require(limit in 1..32)
+        db.update("""UPDATE episode_comment_feedback SET status='FAILED',failure='LEASE_EXPIRED',claim_id=NULL
+            WHERE status='RUNNING' AND due_at<=now() AND attempts>=3""")
         val token = UUID.randomUUID()
         return db.query("""
             WITH pick AS (
