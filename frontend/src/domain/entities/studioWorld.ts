@@ -90,6 +90,15 @@ export const RELATIONS_UNAVAILABLE = '관계를 불러올 수 없어요.'
 export function worldWriteLock(world: { relationshipStatus?: StudioWorld['relationshipStatus'] } | null | undefined): string | null {
   return world?.relationshipStatus === 'incomplete' ? WORLD_WRITE_LOCK : null
 }
+/** 카드 편집 잠금(#1024). 저장 중이면 문서 탭 이동까지 막고, 관계 미완료면 입력·편집기만 막는다. */
+export function cardEditLock(busy: boolean, writeLocked: boolean): { navigation: boolean; inputs: boolean } {
+  return { navigation: busy, inputs: busy || writeLocked }
+}
+/** 관계·연결 수를 화면에 쓸 값. 미완료면 수를 모르므로 null이고 화면은 `—`다(#1024). */
+export const RELATION_COUNT_UNKNOWN = '불러올 수 없음'
+export function visibleRelationCount(status: StudioWorld['relationshipStatus'] | undefined, count: number): number | null {
+  return status === 'incomplete' ? null : count
+}
 export const newSetting = (section:StudioSection='basic'):StudioSetting => ({userCategory:'설정',tags:[],item:{id:crypto.randomUUID(),title:'',text:'',topics:[],subjectId:null,targetId:null,predicate:null,polarity:'asserted',relatedIds:[],condition:'',timeText:'',afterId:null,orderEvidence:[],evidence:[],origin:'author_addition',authorText:'',decision:'approved',...sectionFields(section)}})
 export function authorEdit(setting:StudioSetting,patch:Partial<SettingItem>):StudioSetting {
  const item={...setting.item,...patch,origin:'author_addition' as const,decision:'approved' as const,evidence:[],orderEvidence:[]}
