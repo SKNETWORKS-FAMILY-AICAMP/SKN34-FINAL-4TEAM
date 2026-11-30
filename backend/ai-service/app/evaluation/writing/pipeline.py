@@ -48,8 +48,9 @@ def run(run_id: str, fx: Fixtures, session: Session) -> tuple[list[dict], list[d
     for rep in range(REPS):
         try:
             planned = seed(session, json.loads(json.dumps(plans)), rep, fx)
-        except Exception as error:  # 본문·토큰이 섞일 수 있어 예외 이름만 남긴다
-            logger.error('P 반복 %s 시드 실패: %s', rep, type(error).__name__)
+        except Exception as error:  # 본문·토큰이 섞일 수 있어 예외 이름만 남긴다(Content 호출 실패는 메서드·경로 끝 마디·상태뿐이라 함께)
+            detail = f' ({error})' if isinstance(error, content.ContentCallFailed) else ''
+            logger.error('P 반복 %s 시드 실패: %s%s', rep, type(error).__name__, detail)
             planned, failed = plans, {'type': type(error).__name__, 'http': getattr(error, 'status', None)}
         else:
             failed = None
