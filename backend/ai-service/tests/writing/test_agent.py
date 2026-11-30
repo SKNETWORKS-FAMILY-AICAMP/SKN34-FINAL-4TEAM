@@ -51,6 +51,35 @@ def test_patch_returns_before_and_after_for_the_selection_only(monkeypatch):
     assert result.providerResponseId == 'resp-1'
 
 
+def patched(monkeypatch, after, selection, following, preceding=''):
+    fake_openai(monkeypatch, text=after)
+    return agent.patch(PatchRequest(selection=selection, instruction='고쳐줘', precedingText=preceding, followingText=following))
+
+
+@pytest.mark.parametrize('selection, after, following, preceding', [
+    ('아빠는 나침반만 따라가면 되요라고 했어요.', '아빠는 나침반만 따라가면 돼요라고 했어요."', '"', '"배가 부서졌어요. '),  # #925: 대사 안쪽을 고치며 닫는 따옴표를 덧붙임
+    ('"아빠는 따라가면 되요라고 했어요.', '"아빠는 따라가면 돼요라고 했어요."', '" 그가 말했다.', ''),  # 여는 따옴표도 구간 안에 있다
+    ('"안녕하새요.', '"안녕하세요."', '"라고 말했다. "다음 대사."', ''),  # 뒤의 첫 따옴표는 지금 대사를 닫는다
+    ('아빠는 되요라고 했어요.', '아빠는 돼요라고 했어요.”', '” 그가 말했다.', '“배가 부서졌어요. '),  # 곡선 쌍따옴표
+])
+def test_patch_that_repeats_the_closing_quote_right_after_the_selection_is_a_failure_not_a_proposal(monkeypatch, selection, after, following, preceding):
+    with pytest.raises(WritingFailure) as error:
+        patched(monkeypatch, after, selection, following, preceding)
+    assert (error.value.status, error.value.retry) == (502, 'output')  # 같은 입력으로 한 번 다시 부르는 출력 문제(DEC-61)
+
+
+@pytest.mark.parametrize('selection, after, following', [
+    ('아빠는 되요라고 했어요."', '아빠는 돼요라고 했어요."', '"그가 말했다."'),  # 구간이 원래 닫는 따옴표를 갖고 있다
+    ('아빠는 되요라고 했어요.', '아빠는 돼요라고 했어요.', '"'),  # 따옴표를 덧붙이지 않았다
+    ('그는 문을 열었다.', '그는 "누구세요"', '"왔어?" 그가 물었다.'),  # 스스로 짝을 이룬 따옴표 뒤에 다음 대사가 열린다
+    ('"안녕하새요.', '"안녕하세요."', '"반가워요." 그가 말했다.'),  # 이어지는 다음 대사의 여는 따옴표는 유효하다
+    ('비가 왔다', '비가 왔다니까', '니까 그는 웃었다.'),  # 글자 반복은 따옴표가 아니면 막지 않는다
+    ('아빠는 되요라고 했어요.', '아빠는 돼요라고 했어요."', ' "'),  # 바로 뒤 글자가 따옴표가 아니다(공백을 일반화하지 않는다)
+])
+def test_patch_keeps_legitimate_quotes_and_repeated_characters(monkeypatch, selection, after, following):
+    assert patched(monkeypatch, after, selection, following).after == after
+
+
 def test_missing_model_settings_is_503(monkeypatch):
     fake_openai(monkeypatch)
     monkeypatch.delenv('OPENAI_MODEL')

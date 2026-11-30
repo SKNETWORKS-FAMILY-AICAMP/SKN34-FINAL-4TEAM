@@ -100,7 +100,7 @@ flowchart TD
 | `story_context` | `ask_story_qa` | `story_qa.service.answer` + 공통 Retrieval(`app/retrieval`) | `request`(질문) | `scope` 토큰(없으면 내부 API의 `inputs.story_context`, 공개 이어가기는 받지 않는다 #677), 최근 5턴 질문·답 |
 | `manuscript_review` | `ask_manuscript_review` | `manuscript_review.service.review` | `request`, `check?`(`mechanical`·`semantic`·`both`) | `target` 반영 회차, 작가가 보낸 `inputs.manuscript_review`가 있으면 우선 |
 | `world` | `ask_world` | `world_review.review`·`enrich`·`impact`(#546·#291) | `request`, `task`(`check`·`enrich`·`impact`) | `target` 작품의 연결 세계관, `impact`는 `work_context_read`·`story_plan_list` |
-| `writing_editing` | `ask_writing` | `writing.agent.plan`·`plan_and_draft`·`draft`·`patch`·`pick_plan`·`revise_plan`(#578) | `request`, `task`(`plan`·`draft`·`patch`·`revise_plan`), `fix?`(지적 번호) | `target`, Content MCP 허용 문맥, `previousPlans`, `inputs.writing_editing`, `revise_plan`은 `story_plan_list`·`story_plan_read` |
+| `writing_editing` | `ask_writing` | `writing.agent.plan`·`plan_and_draft`·`draft`·`patch`·`pick_plan`·`revise_plan`(#578) | `request`, `task`(`plan`·`draft`·`patch`·`revise_plan`), `fix?`(지적 번호), `requested_episode?`(작가가 쓸 회차로 말한 번호, #967) | `target`, Content MCP 허용 문맥, `previousPlans`, `inputs.writing_editing`, `revise_plan`은 `story_plan_list`·`story_plan_read` |
 | `research` | `ask_research` | `research.service.research`(`web`)·`research.service.platform`(`platform`, #547) | `task`(`web`·`platform`), `request?`(`platform`만 쓰는 찾을 설정 주제) | `web`: `inputs.research`(작가가 동의한 질문·500자 이하 맥락·외부 전송 동의). `platform`: 입력 없음(공개 세계관만 Content MCP로 읽는다). 단계에 `task`(`web`·`platform`)를 실어 화면이 '고증 조사'와 '공개 세계관 참고'로 이름을 가른다(#640, 그 전 기록은 결과 모양으로 가른다). #581 전 체크포인트의 `inputs.web_research`는 읽을 때 `research`로 본다(`tools.inputs`) |
 | `rating` | `ask_rating` | `rating.service.rate` | `request` | `target` 회차 하나 |
 | `character_simulation` | `ask_character_simulation` | `simulation.plan`·`plan_from_form`(계획만. 장면 에이전트는 바깥 `scene` 노드) | `request`(상황) | `target`·연결 세계관, 시작 양식 `simulation` |
@@ -180,6 +180,7 @@ flowchart TD
 2. **노출·한도:** 판정에 없는 도구, 기능당 2회째 호출, 턴당 4회째 호출은 실행 직전에 막는다.
 3. **실패 뒤 정지:** 서브 에이전트가 실패하거나 시간 초과되면 그 턴에서 새 서브 에이전트 호출을 막는다(출력 문제 502는 도구 안에서 같은 입력으로 한 번 다시 부른 뒤의 결과다, [DEC-61](#실패-분류와-자동-재시도-908)). Writing 실패 뒤에는 판정에 포함된 미실행 Manuscript Review만 저장 초안을 검수할 수 있다. 완료한 결과는 보존한다. 병렬 묶음에서 함께 시작한 호출은 취소하지 않고 끝까지 실행해 보존한다(#474).
 4. **집필 도구 경계:** Writing & Editing 서브 에이전트에는 Retrieval·Simulation이 없다. 허용 문맥은 Content MCP `work_context_read`(`includeSettings=false`, 옛 설정 문서 제외, #602)로 받고 설정(`settings`)은 Q&A·Review와 같은 WorldStudio(`content_mcp.linked_world`, 근거 회차 시점)로 바꾼다. 세계관이 없으면 빈 설정으로 실행하고 결과 `gaps`로 알린다(#523, [근거](07-retrieval-contract-and-mocks.md#qa-세계관-근거-490)).
+4-1. **쓸 회차 확인(#967):** 반영 회차는 요청 문장이 아니라 Content가 인가한 `turn.target.episode`(집필실에서 열린 회차)다. `ask_writing`의 `draft`·`patch`는 실행·입력 대기·승인 전에 원래 요청(`task(turn)`)이 가리키는 쓸 회차를 코드가 확인한다. 번호·`다음` 뒤에 회차 단위와 쓰기 동사가 바로 이어지는 정형 문구(예: `다음 회차인 3화 초안을 새로 써줘`, `2화에 이어서 써줘`, `다음 회차 초안을 써줘`는 열린 회차 + 1)만 대상으로 보고 `1화 설정을 참고해서`의 참조 회차는 대상이 아니다. 모델이 번호를 빠뜨려도 이 확인이 막고, 모델이 넘긴 선택 인자 `requested_episode`는 요청 문장의 `N화로`처럼 해당 번호가 대상을 가리킬 때만 정형 문구의 보조로 쓴다(없어도 호출할 수 있다). 대상이 열린 회차와 같거나 번호가 없으면 그대로 진행하고(`이어서 써줘`), 정형 문구가 서로 다른 회차를 가리키면 되묻는다. `1화는 쓰지 말고 2화로 새 초안 써줘`에서는 2화를 대상으로 본다. 열린 회차를 부정했는데 다른 대상이 없거나 지시가 서로 모순되면 원고를 쓰지 않고 대상을 확인한다. 다르면 아무것도 쓰지 않고 기존 Clarify 중단으로 끝낸다: Content MCP `episode_list`로 그 회차가 있으면 열고 다시 요청하라고, 없으면 만들고 열라고 안내한다. 회차를 자동으로 만들거나 열지 않고 추가 모델 호출도 없다. 목록 조회·응답 오류는 회차가 없다는 안내로 바꾸지 않고 단계 실패다. 검수 지적 수정(`fix`)과 원고 입력이 있는 `plan`에도 같은 회차 검사를 적용한다. 계획만 만드는 `plan`과 `revise_plan`은 계획을 다루므로 원고 회차를 검사하지 않는다. 메인 지시문(Langfuse `orchestration.main` 시드)은 바꾸지 않았다: 시드를 바꿔도 Langfuse production 프롬프트에는 자동 반영되지 않으며 이 차단은 지시문 문장이 아니라 코드가 맡는다.
 5. **조건부 수정:** `ask_writing(task=patch, fix=n)`은 이번 턴 `ask_manuscript_review` 결과가 상태에 있을 때만 받는다. 고른 지적이 확정이고 구절이 한 곳이며 초안 revision이 검수 때와 같아야 한다([조건부 수정](#조건부-수정-if_issues_found)). 메인 에이전트의 판단만으로 수정 입력을 만들지 않는다.
 6. **시뮬레이션:** Decision Guard가 명시적 요청으로 판정했거나 UI에서 고른 턴에만 노출한다.
 7. **외부 전송:** 웹 조사에는 작가가 동의한 질문·맥락 외의 원고·다른 결과·대화 기록을 보내지 않는다.
@@ -325,7 +326,7 @@ Decision Guard가 `manuscript_review`와 `writing_editing`을 함께 판정하�
 - 이번 턴 또는 가장 최근 턴에 Manuscript Review 결과가 있을 때 `ask_writing(task=patch)`의 수정 대상(2026-11-22 사용자 결정, #636. 2026-11-18 '확정 지적만' 결정을 선택 글에 한해 바꾼다):
   - `fix`(메인 에이전트 인자·작가 입력)가 있으면 선택한 글이 있어도 그 확정 지적을 고친다.
   - `fix`가 없고 선택한 글이 있으면 검수 결과와 관계없이 선택한 글을 고친다. 그래서 선택이 남아 있으면 지적 고르기 대기는 없고, 지적을 고치는 요청이면 메인 에이전트가 번호를 넣는다.
-  - 둘 다 없으면 이번 턴 검수일 때만 위 조건부 수정이다. 가장 최근 턴 검수(메인이 보는 최근 5턴 안의 가장 최근 검수)는 메인 에이전트가 `from_review=true`(또는 `fix`)로 검수 지적을 고친다고 밝힌 호출에만 쓰고(모델의 `fix` 번호는 다음 턴에 받지 못해 무시하고 작가가 고르며, 화면이 체크박스를 그리도록 그 검수 단계를 이번 턴 단계 앞에 싣는다), 밝히지 않은 `task=patch`는 지난 검수와 관계없이 작가가 구간을 고르는 수정이다(#873). 선택하지 않은 다른 구간을 고치려는 요청은 새 요청으로 받는다.
+  - 둘 다 없으면 이번 턴 검수일 때만 위 조건부 수정이다. 가장 최근 턴 검수(메인이 보는 최근 5턴 안의 가장 최근 검수)는 메인 에이전트가 `from_review=true`(또는 `fix`)로 검수 지적을 고친다고 밝힌 호출에만 쓰고(모델의 `fix` 번호는 다음 턴에 받지 못해 무시하고 작가가 고르며, 화면이 체크박스를 그리도록 그 검수 단계의 복사본을 이번 턴 단계 앞에 싣고 선택 필드 `source: "previous_turn"`을 단다. 이번 턴에 실행한 단계에는 없고 원본 기록은 바꾸지 않으며, 가드 기능 목록·검수 허용·지난 검수 찾기·완료 작업 안내는 복사본을 쓰지 않는다. 단계 목록에는 `지난 턴 원고 검수`로 보인다. 필드 없는 이전 기록은 그대로 읽고 소급 추정하지 않는다, #924), 밝히지 않은 `task=patch`는 지난 검수와 관계없이 작가가 구간을 고르는 수정이다(#873). 선택하지 않은 다른 구간을 고치려는 요청은 새 요청으로 받는다.
 
 ### Simulation 명시 요청 확인
 
@@ -358,6 +359,8 @@ Decision Guard가 `manuscript_review`와 `writing_editing`을 함께 판정하�
 
   로컬 compose의 Content는 원고 Q&A(색인)가 꺼져 있어 Retrieval 경로는 실패로 끝났고, 실패 뒤 남은 호출이 막혔다. 이 경로를 켜는 방법은 #484다. 사용량은 generation 41회·입력 80,217·출력 9,882 토큰이다(Decision Guard 호출 제외).
 - 추론 강도(2026-11-22 사용자 결정, #619): 메인 에이전트 모델의 `reasoning_effort`를 기본값(`medium`)에서 `high`로 올린다. effort별 비교 실험은 하지 않았고 위 확인은 기본값에서 한 것이다. Responses API에서 추론 토큰은 `max_tokens`에 포함되므로 추론 몫을 두려고 4000에서 8000으로 올렸고, 그래도 잘린 응답은 `MainModelMiddleware`가 고정 실패 문구로 끝낸다. Decision Guard(Decisions API, 기본값에서 81/81)는 바꾸지 않는다.
+- **작업 요청 없는 대화의 추론 강도(#831, 2026-11-29 사용자 결정):** 메인은 현행 `reasoning_effort=high`를 유지한다. 로컬 Langfuse에서 2026-11-24 00:00~11-29 15:38 KST의 `decision_guard` 관측 128건 중 허용·기능 없음인 trace 4건을 찾았다. 성공한 오케스트레이션 루트 하나와 `main_agent` generation 하나, 도구 호출·업무 단계 없음으로 제한해 `clarify` 경로에 해당하는 3건을 집계했다. Langfuse 루트는 `clarify`를 `success`로 기록하므로 실행 조건으로 구분했다.
+  - `gpt-6-luna` 표본 기간은 11-24 17:57~11-26 09:19 KST다. Main 지연 p50/p95는 **3.920/4.725초**, 입력 토큰은 **5,176/5,330**, 출력 토큰은 **366/546**이었다. Langfuse 기록 비용은 합계 **$0.0020105**, 평균 **$0.000670**이다. 표본이 3건이라 p95는 표본의 최댓값이다.
 
 ## 업무 Agent와 공통 Simulation의 경계
 

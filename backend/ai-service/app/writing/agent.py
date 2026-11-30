@@ -16,6 +16,8 @@ from app.writing.prompt import (DRAFT_INSTRUCTIONS, PATCH_INSTRUCTIONS, PICK_PLA
 
 BAD_PLAN = '기획 모델 응답을 확인할 수 없습니다.'
 BAD_REVISION = '계획 수정 모델 응답을 확인할 수 없습니다.'
+BAD_PATCH = '수정 결과가 구간 바로 뒤의 닫는 따옴표를 되풀이해 사용할 수 없습니다.'
+CLOSING_QUOTES = {'"': '"', '”': '“”'}  # 닫는 따옴표 → 같은 쌍의 따옴표 글자(작은따옴표는 아포스트로피와 구별되지 않아 다루지 않는다)
 
 
 def draft(data: DraftRequest) -> DraftResponse:
@@ -46,7 +48,22 @@ def plan_and_draft(data: PlanRequest) -> DraftResponse:
 def patch(data: PatchRequest) -> PatchResponse:
     """선택 구간 하나를 수정 지시대로 고친 before/after 제안을 만든다."""
     after, meta = _write('patch', 2000, PATCH_INSTRUCTIONS, data)
+    if _repeats_closing_quote(data, after):  # 반영은 구간만 바꾸므로 바로 뒤에 같은 따옴표가 이미 있으면 둘이 된다(#925). 자르지 않고 막는다.
+        raise agent_runtime.output_problem(WritingFailure(502, BAD_PATCH))
     return PatchResponse(before=data.selection, after=after, **meta)
+
+
+def _repeats_closing_quote(data: PatchRequest, after: str) -> bool:
+    """교체 구간의 새 닫는 따옴표가 바로 뒤에 남는 닫는 따옴표와 겹치는가."""
+    quote = after[-1:]
+    if quote not in CLOSING_QUOTES or data.selection.endswith(quote) or not data.followingText.startswith(quote):
+        return False
+    if quote == '"':
+        # shortcut: 같은 줄에서 바로 이어지는 온전한 대사를 여는 따옴표로 본다. 복합 인용까지 구별해야 하면 문맥 파서를 쓴다.
+        dialogue, closing, _ = data.followingText[1:].partition('\n')[0].partition(quote)
+        if closing and dialogue and dialogue == dialogue.strip():
+            return False
+    return sum(after.count(c) - data.selection.count(c) for c in CLOSING_QUOTES[quote]) % 2 == 1
 
 
 def pick_plan(data: PlanPickRequest) -> str | None:

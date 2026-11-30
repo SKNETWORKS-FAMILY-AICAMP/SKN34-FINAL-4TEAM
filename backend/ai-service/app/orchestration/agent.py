@@ -88,7 +88,7 @@ def _allowed(state: dict) -> set[str]:
     if state.get('mcpCalls', 0) < mcp_tools.MCP_CALLS and not state['decision'].get('operation'):
         available |= set(mcp_tools.NAMES)  # 실제 노출은 request.tools(Content가 알려 준 도구)와의 교집합이다
     available.add(tools.ask_author.name)  # 선택지로 되묻기(#794)는 판정 기능과 무관하게 쓸 수 있다
-    steps = state.get('steps', [])
+    steps = tools.current(state.get('steps', []))  # 지난 턴 검수 복사본은 이번 턴 검수가 아니다(#924)
     failed = {s['feature'] for s in steps if s['status'] == 'failed'}
     if failed:
         # 작성에 실패해도 판정에 포함된 검수는 저장된 초안으로 한 번 실행할 수 있다.
@@ -296,7 +296,7 @@ class MainModelMiddleware(AgentMiddleware):
         self.prompt = prompt
 
     async def awrap_model_call(self, request, handler):
-        done = any(s['status'] == 'completed' for s in request.state.get('steps') or [])
+        done = any(s['status'] == 'completed' for s in tools.current(request.state.get('steps') or []))
         text = MAIN_FAILED_MESSAGE if done else MAIN_FAILED_NOTHING_MESSAGE
         failed = ModelResponse(result=[AIMessage(content=text, name=FAILED)])
         with tracing.observe('main_agent', as_type='generation', model=request.model.model_name, prompt=self.prompt) as generation:

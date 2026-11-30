@@ -19,6 +19,8 @@ from app.manuscript_review.models import CATEGORIES, Finding, ReviewCandidate, R
 
 EMPTY_DRAFT = '검수할 초안 본문이 없어요.'
 NO_LINKED_WORLD = '이 작품에 연결된 세계관이 없어 설정 검수를 할 수 없어요.'
+# both에서 세계관이 없으면 맞춤법만 검수하고 이 안내를 gaps에 싣는다. 안내 문구는 오케스트레이션의 NO_WORLD_GUIDE와 같다(순환 import 방지로 따로 둔다).
+NO_WORLD_GAP = '이 작품에 연결된 세계관이 없어 설정 검수는 하지 못하고 맞춤법만 검수했어요. 작품 관리의 세계관 탭에서 원고로 세계관을 만들거나 내 세계관을 연결할 수 있어요.'
 BAD_CONTENT = 'Content 응답을 확인할 수 없습니다.'
 BAD_FINDING = '검수 모델 응답의 위치·근거를 확인할 수 없습니다.'
 DROPPED_FINDINGS = '인용·분류·근거를 확인할 수 없어 뺀 지적 {count}개'
@@ -50,7 +52,14 @@ def _review(data: ReviewRequest, body: str, revision: int, candidate: ReviewCand
     if not body.strip():
         raise ReviewFailure(422, EMPTY_DRAFT)
     checks = ('semantic', 'mechanical') if data.check == 'both' else (data.check,)
-    settings = episode_settings(_world(data.workId, data.episode), data.episode) if 'semantic' in checks else []
+    settings, gaps = [], []
+    if 'semantic' in checks:
+        if (world := _world(data.workId, data.episode)) is not None:
+            settings = episode_settings(world, data.episode)
+        elif data.check == 'both':  # 세계관이 정말 없을 때만 맞춤법으로 줄인다. 조회·형식 오류는 그대로 실패한다.
+            checks, gaps = ('mechanical',), [NO_WORLD_GAP]
+        else:
+            raise ReviewFailure(409, NO_LINKED_WORLD)
     inputs = [(c, body, settings if c == 'semantic' else []) for c in checks]
     if len(inputs) == 1:
         results = [agent.review(*inputs[0])]
@@ -58,7 +67,7 @@ def _review(data: ReviewRequest, body: str, revision: int, candidate: ReviewCand
         with ThreadPoolExecutor(len(inputs)) as pool:
             results = [run.result() for run in [pool.submit(contextvars.copy_context().run, agent.review, *i) for i in inputs]]
     refs = {s['ref'] for s in settings}
-    findings, gaps, metas, given = [], [], [], 0
+    findings, metas, given = [], [], 0
     for check, (result, meta) in zip(checks, results):
         findings += [_locate(body, found) for found in result.findings if _valid(check, body, found, refs)]
         given += len(result.findings)
@@ -70,7 +79,7 @@ def _review(data: ReviewRequest, body: str, revision: int, candidate: ReviewCand
         gaps.append(DROPPED_FINDINGS.format(count=dropped))
     usages = [m['usage'] for m in metas]
     usage = None if None in usages else {k: sum(u[k] for u in usages) for k in ('inputTokens', 'outputTokens')}
-    return ReviewResponse(workId=data.workId, episode=data.episode, revision=revision, check=data.check, findings=findings,
+    return ReviewResponse(workId=data.workId, episode=data.episode, revision=revision, check=checks[0] if len(checks) == 1 else 'both', findings=findings,
                           gaps=gaps, model=metas[0]['model'], providerResponseId=','.join(m['providerResponseId'] for m in metas),
                           usage=usage, candidate=candidate)
 
@@ -92,10 +101,10 @@ def _locate(body: str, found) -> Finding:
     return Finding(**found.model_dump(exclude={'status'}), status=status, start=None, end=None)
 
 
-def _world(work_id: str, episode: int) -> WorldSnapshot:
-    """작품에 연결된(없으면 Fork가 이어받는) 세계관을 그 회차 시점 관계로 읽는다. 둘 다 없으면 설정 검수를 할 수 없어 실패한다."""
+def _world(work_id: str, episode: int) -> WorldSnapshot | None:
+    """작품에 연결된(없으면 Fork가 이어받는) 세계관을 그 회차 시점 관계로 읽는다. 둘 다 없으면 None이다."""
     if (read := content_mcp.linked_world(work_id, episode)) is None:
-        raise ReviewFailure(409, NO_LINKED_WORLD)
+        return None
     try:
         return world_snapshot(read, episode)
     except ValueError:
