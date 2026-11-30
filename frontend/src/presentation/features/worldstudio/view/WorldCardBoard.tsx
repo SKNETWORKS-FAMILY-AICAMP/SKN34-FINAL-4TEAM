@@ -2,7 +2,7 @@ import { Fragment, useEffect, useId, useRef, useState } from 'react'
 
 import { categoryChoices } from '../../../../domain/entities/cardCategory'
 import { cardTypeOf, cardTypes } from '../../../../domain/entities/studioCards'
-import { beyondNovel, cardRevealEpisode, invalidReveal, missingEpisodeNote, REVEAL_EPISODE_ERROR, revealBeyondNovelError, type StudioSetting } from '../../../../domain/entities/studioWorld'
+import { beyondNovel, cardRevealEpisode, invalidReveal, missingEpisodeNote, REVEAL_EPISODE_ERROR, revealBeyondNovelError, visibleRelationCount, type StudioSetting } from '../../../../domain/entities/studioWorld'
 import { revealEpisodeInput } from '../../../../domain/entities/worldStudioWriting'
 import type { CardStatus } from '../../../../domain/entities/worldReview'
 import { Go } from '../../../shared/Go'
@@ -21,6 +21,7 @@ import { cardPath } from '../../worlds/worldDetail'
 import { CardCategoryNotice } from './CardCategoryNotice'
 import { CardThumb } from './WorldCardImage'
 import { CardWikiPreview } from './WorldCardPreview'
+import { CountMark } from './CountMark'
 import { NewCardMenu } from './NewCardMenu'
 import { WorldImportSheet } from './WorldImportSheet'
 
@@ -55,7 +56,7 @@ function StatusChips({ chips, onOpen }: { chips: StatusChip[]; onOpen: (pane: Ca
  * 본문이 좁으면 번호·분류·요약·연결 칸이 숨는다(world-studio.css의 컨테이너 규칙). 그때 분류와 요약을 잃지 않도록 제목 아래 한 줄(`.world-row-sub`)에도 두고, 넓은 본문에서는 CSS가 그 줄을 숨긴다.
  * 760px 이하에서는 상태 칸도 숨고 같은 칩이 제목 아래 한 줄(`.world-row-status`)로 보인다(`.world-row-sub`처럼 CSS만으로 둘 중 하나만 보이므로 브라우저의 접근성 트리에는 늘 한 벌이다. 화면 테스트는 CSS가 없어 두 벌이 다 있으니 상태 칸에서 칩을 찾는다).
  */
-function Row({ row, setting, status, images, picked, linked, limit, previewing, previewId, onPick, onOpen, onToggle }: { row: BoardRow; setting?: StudioSetting; status?: CardStatus; images: CardImages; picked: boolean; linked: boolean; limit?: number; previewing: boolean; previewId: string; onPick: (id: string, on: boolean) => void; onOpen: (id: string, pane: CardPane) => void; onToggle: (id: string) => void }) {
+function Row({ row, setting, status, images, picked, linked, limit, countsKnown, previewing, previewId, onPick, onOpen, onToggle }: { row: BoardRow; setting?: StudioSetting; status?: CardStatus; images: CardImages; picked: boolean; linked: boolean; limit?: number; countsKnown: boolean; previewing: boolean; previewId: string; onPick: (id: string, on: boolean) => void; onOpen: (id: string, pane: CardPane) => void; onToggle: (id: string) => void }) {
   const reveal = setting && cardRevealEpisode(setting)
   const late = linked && reveal !== undefined && beyondNovel(reveal, limit) // 연결된 소설에 없는 회차로 정해진 카드
   const chips = [...(status ? statusChips(row.title, status) : []), ...(setting?.needsReview ? [reviewChip(row.title)] : [])]
@@ -69,7 +70,8 @@ function Row({ row, setting, status, images, picked, linked, limit, previewing, 
       <td className="col-title">
         <CardThumb images={images} imageId={setting?.imageId} />
         <button type="button" data-card={row.cardId} aria-label={`${row.title} ${row.type}`} aria-expanded={previewing} aria-controls={previewing ? previewId : undefined} onClick={(e) => { e.stopPropagation(); onToggle(row.cardId) }}>{row.title}</button>
-        {row.badge > 0 && <span className="worlds-badge"><span className="world-count" aria-hidden="true">[{row.badge}]</span><span className="sr-only">{row.kind === '인물' ? '관계' : '연결'} {row.badge}개</span></span>}
+        {countsKnown && row.badge > 0 && <span className="worlds-badge"><span className="world-count" aria-hidden="true">[{row.badge}]</span><span className="sr-only">{row.kind === '인물' ? '관계' : '연결'} {row.badge}개</span></span>}
+        {!countsKnown && <span className="worlds-badge world-count"><CountMark count={null} /></span>}
         {setting?.importedFrom && <><span className="worlds-badge">가져옴</span><small className="world-imported-from">{importedSource(setting.importedFrom)}</small></>}
         {chips.length > 0 && <span className="world-row-status"><StatusChips chips={chips} onOpen={open} /></span>}
         <span className="world-row-sub"><KindChip kind={row.kind} label={row.type} />{row.text && <span>{row.text}</span>}</span>
@@ -77,7 +79,7 @@ function Row({ row, setting, status, images, picked, linked, limit, previewing, 
       <td className="col-status">{chips.length > 0 ? <StatusChips chips={chips} onOpen={open} /> : <><span aria-hidden="true">—</span><span className="sr-only">없음</span></>}</td>
       <td className="col-sum">{row.text}</td>
       <td className="col-vis" data-public={shownPublicly(reveal, linked, limit)} title={late ? missingEpisodeNote(reveal) : undefined}>{revealLabel(reveal, linked, limit)}</td>
-      <td className="col-num">{row.connections}</td>
+      <td className="col-num">{countsKnown ? row.connections : <CountMark count={null} />}</td>
     </tr>
   )
 }
@@ -193,6 +195,7 @@ export function WorldCardBoard({ vm, onPreviewEdit }: { vm: VM; onPreviewEdit?: 
   const previewBase = useId()
   const lockId = useId()
   const locked = !!vm.writeLock
+  const countsKnown = visibleRelationCount(world.relationshipStatus, 0) !== null
   const toggle = (id: string) => setPreview((current) => (current === id ? '' : id))
   const closePreview = (id: string) => {
     setPreview('')
@@ -305,7 +308,7 @@ export function WorldCardBoard({ vm, onPreviewEdit }: { vm: VM; onPreviewEdit?: 
                     const previewId = `${previewBase}-${row.cardId}`
                     return (
                       <Fragment key={row.cardId}>
-                        <Row row={row} setting={byId.get(row.cardId)} status={board.statuses.get(row.cardId)} images={vm.cardImages} picked={selected.has(row.cardId)} linked={linked} limit={limit} previewing={preview === row.cardId} previewId={previewId} onPick={pick} onOpen={vm.editCard} onToggle={toggle} />
+                        <Row row={row} setting={byId.get(row.cardId)} status={board.statuses.get(row.cardId)} images={vm.cardImages} picked={selected.has(row.cardId)} linked={linked} limit={limit} countsKnown={countsKnown} previewing={preview === row.cardId} previewId={previewId} onPick={pick} onOpen={vm.editCard} onToggle={toggle} />
                         {preview === row.cardId && <RowPreview id={previewId} row={row} setting={byId.get(row.cardId)} settings={world.settings} linked={linked} limit={limit} publicPath={vm.publicHref && shownPublicly(reveal(row.cardId), linked, limit) ? cardPath(world.id, row.cardId) : null} images={vm.cardImages} onOpen={openFromPreview} onClose={() => closePreview(row.cardId)} relationsUnavailable={locked} />}
                       </Fragment>
                     )
