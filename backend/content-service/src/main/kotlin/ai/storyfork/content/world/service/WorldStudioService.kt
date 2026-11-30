@@ -1,5 +1,6 @@
 package ai.storyfork.content.world.service
 
+import ai.storyfork.content.world.domain.WorldLimits
 import ai.storyfork.content.world.domain.WorldConflict
 import ai.storyfork.content.world.domain.WorldNotFound
 import ai.storyfork.content.world.domain.WorldRestoreBlocked
@@ -528,7 +529,7 @@ class WorldStudioService(
         requireCardCategories(request.cards,loaded.draft.cards,activeOnly=applicationId==null && stepId==null && expanded==null)
         val mergedCards=mergeCards(loaded.draft.cards,request)
         val known=mergedCards.filter { it.lifecycle=="active" }.map { it.id }.toSet()
-        require(known.size<=10000) { "설정 카드는 10,000개까지 저장할 수 있습니다." }
+        WorldLimits.requireCards(known.size)
         val current=graph.read(worldId,request.episode)
         val alreadyApplied=current.version==Math.incrementExact(loaded.graphVersion) && current.key==request.key && current.hash==hash
         if(current.worldId!=worldId || (!alreadyApplied && current.version!=loaded.graphVersion)) throw WorldStudioFailure.mismatch()
