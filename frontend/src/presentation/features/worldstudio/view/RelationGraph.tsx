@@ -140,7 +140,8 @@ export default function RelationGraph({ vm, editing, find, filters, addTypes = c
   // 대규모 모드는 둘 다 고정(외톨이 표시, 접기 끔): 접히면 다음 뷰포트 조회가 화면에 남은 노드만 묻는다.
   const largeMode = !!largeWorld?.enabled
   const large = model.nodes.length > AUTO_MAX, noLinks = model.links.length === 0
-  const showOrphans = largeMode || (settings.orphans ?? !large) || noLinks
+  // 상위 N장 모드는 외톨이를 '이 그래프에서 선이 없는 카드'로 본다: 다른 유형·N장 밖과만 이어진 카드도 숨긴다(조회는 placed=N장 전부 그대로).
+  const showOrphans = largeMode ? !ranking || settings.orphans === true || noLinks : (settings.orphans ?? !large) || noLinks
   const shown = useMemo(() => (showOrphans ? model.nodes : model.nodes.filter((n) => n.degree > 0)), [model, showOrphans])
   const folding = useMemo<Folding<GNode, GLink>>(() => (!largeMode && settings.fold && large ? foldSatellites(shown, model.links, expanded) : { nodes: shown, links: model.links, folded: new Map(), hubs: new Map() }), [shown, model, settings.fold, large, expanded, largeMode])
   const graphData = useMemo(() => ({ nodes: folding.nodes, links: folding.links }), [folding])

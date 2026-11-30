@@ -993,6 +993,24 @@ it('대규모 세계관은 노드가 61개여도 외톨이를 숨기지 않고 �
  expect(query.mock.lastCall?.[0]).toEqual([orphan.id])
 })
 
+it('상위 N장 모드는 조회한 선이 하나도 없는 카드를 기본으로 숨기고, 외톨이 표시를 켜면 보인다(조회는 그대로 N장 전부)', async () => {
+ vi.useFakeTimers()
+ const a = newSetting('people'), b = newSetting('people'), c = newSetting('people')
+ a.item.title = '가람'; b.item.title = '나래'; c.item.title = '다온'
+ const rel = putRelation([a, b, c], { subjectId: a.item.id, targetId: b.item.id, predicate: 'friend_of', polarity: 'asserted' }).find((s) => s.item.kind === 'relation')!
+ const query = vi.fn().mockResolvedValue({ relationships: [rel], truncated: false })
+ const degrees = new Map([[a.item.id, 5], [b.item.id, 4], [c.item.id, 3]]) // 다온도 관계는 있지만 이 N장 안의 상대가 없다
+ render(<Graph rows={[a, b, c]} editing={actions()} largeWorld={{ enabled: true, query, degrees }} />)
+ expect(nodeNames()).toEqual(expect.arrayContaining(['가람', '나래', '다온'])) // 선이 오기 전에는 모두 보인다
+ act(() => props().onZoom({ k: 1, x: 0, y: 0 }))
+ await act(async () => { await vi.advanceTimersByTimeAsync(300) })
+ expect(query.mock.lastCall?.[0]).toHaveLength(3)
+ expect(nodeNames()).not.toContain('다온')
+ fireEvent.click(screen.getByRole('button', { name: '그래프 설정' }))
+ fireEvent.click(screen.getByRole('checkbox', { name: '외톨이 표시' }))
+ expect(nodeNames()).toContain('다온')
+})
+
 it('대규모 세계관은 조회한 선에 편집본 관계를 id로 합친다(같은 id는 편집본, 편집본에만 있는 선도 보인다)', async () => {
  vi.useFakeTimers()
  const a = newSetting('people'), b = newSetting('people'), c = newSetting('people')
