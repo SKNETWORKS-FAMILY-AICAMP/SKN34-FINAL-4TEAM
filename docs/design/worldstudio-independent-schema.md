@@ -57,7 +57,21 @@ RETURN id, startNode(e).id AS source, endNode(e).id AS target, e.payload
 
 같은 미완료를 `draft`(기본)·`draftForReview`·MCP `world_studio_read`·초기 입력·자율 연재·원고 구축 등 다른 읽기와 쓰기(`edit`·`save`·`restore`)는 `RELATIONSHIP_WRITE_INCOMPLETE`로 거절한다. 같은 키·같은 입력의 재시도 완료는 그대로다.
 
-2단계(미완료를 풀고 Neo4j를 정리하며 `graph_version` −1을 처리)는 결정 대기이며 구현하지 않는다.
+미완료를 푸는 정리는 [미완료 정리](#미완료-정리-1025)다.
+
+### 미완료 정리 (#1025)
+
+소유자만 한다. 화면의 `미완료 정리`는 확인 뒤 `POST /api/v1/world-studios/{id}/relationship-state/reset`(본문 없음)을 보낸다. 응답은 `GET /{id}`와 같은 초안이다. 운영자 전용 경로와 시간 초과 자동 정리는 없다. 카드 본문은 미완료 마무리 전에만 저장되므로 초안은 그대로 두고, 관계만 마지막 완료 버전으로 맞춘다.
+
+- 이미 `completed`면 아무것도 바꾸지 않고 현재 초안을 돌려준다. 미완료인데 확장 시드가 진행 중이면 409 `WORLD_CONFLICT`다.
+- 생성 중단(`graph_version=-1`)은 `create`와 같이 빈 관계로 Neo4j v0을 만들고 PG를 `graph_version=0`, `completed=true`로 둔다. request key/hash는 비우고 `expected_draft_revision=-1`이다. 이미 같은 key/hash의 v0이면 다시 쓰지 않는다.
+- (A) Neo4j `version==graph_version`이면 미완료 요청은 Neo4j에 쓰지 않은 것이다. 연결은 바꾸지 않고 버전만 `graph_version+1`로 올리는 CAS(`bump`)로 울타리를 친 뒤 PG를 그 버전·`completed=true`로 맞춘다. 정리 키는 미완료 요청 키와 다르게 정해, 같은 요청의 재시도가 이미 반영된 것으로 통과하지 못하게 한다. CAS가 지면 409 `RELATIONSHIP_VERSION_MISMATCH`이고 PG는 그대로다. bump까지 된 뒤 PG만 실패했으면 같은 정리 키를 알아 다시 누르면 PG만 마친다.
+- (B) Neo4j `version==graph_version+1`이고 key/hash가 미완료 요청과 같으면 관계는 이미 반영됐고, Neo4j는 같은 관계·같은 회차를 덮어써 이전 연결을 복원할 이력이 없다. 409 `RELATIONSHIP_ALREADY_APPLIED`로 거절하고 성공처럼 처리하지 않는다.
+- 그 사이 버전은 409 `RELATIONSHIP_VERSION_MISMATCH`다.
+- 초기 세계관 적용(`applying`/`unknown`)은 종료 실패 칸이 없고 재시도되므로 409 `WORLD_CONFLICT`로 거절한다. 원고 구축(`loading`/`unknown`)은 실패 코드가 있으면 그 코드를 유지한 채 `failed`로 표시하고 정리하고, 없으면 409 `WORLD_CONFLICT`다.
+- 정리의 PG 트랜잭션은 다시 소유 잠금을 잡고 `completed=false`와 처음 읽은 `graph_version`이 같은지 확인한 뒤에만 바꾼다.
+
+한계: bump가 성공한 뒤 다른 쓰기가 PG를 먼저 바꾸면 409이며 Neo4j 버전만 앞설 수 있다. 원고 구축을 `failed`로 둔 뒤에도 이전 실행 토큰을 가진 워커가 그 작업을 다시 claim하면 미완료가 다시 생길 수 있고, 그때의 관계 쓰기는 버전 불일치로 거절된다.
 
 ### 저장
 
@@ -223,7 +237,7 @@ RETURN id, startNode(e).id AS source, endNode(e).id AS target, e.payload
    일반 편집의 upsert(`replace=false`)는 요청한 카드만 갱신하며, 전체 교체(`replace=true`)는 생략된 카드를 삭제 상태로 반영한다.
 4. Neo4j 성공 뒤 PG 실패나 응답 유실은 분산 rollback으로 숨기지 않는다. pending 조회는 실패하고, **원래 expected revision·key·입력 그대로** 재시도하면 PG finalization을 재개한다. 마지막 완료 receipt만 보관하므로 후속 저장 이후 낡은 요청을 영구 replay하는 계약은 아니다.
 
-Frontend HTTP adapter는 같은 세계관·초안 revision·회차의 조회 기준과 현재 편집값을 비교해 변경·삭제 카드와 관계만 `replace=false`로 보낸다. 기준이 없거나 revision·회차가 다르면 입력을 보존하고 전송 전에 거절한다. 변경·삭제 카드 또는 관계가 각각 1,000건을 넘거나 요청 크기 추정치가 1,999,000바이트를 넘으면 전송 전에 거절하며 자동으로 분할하거나 부분 저장하지 않는다(서버의 2 MB 검사를 위한 여유 포함). Frontend HTTP adapter는 원래 요청 body/key를 탭 메모리에만 보존하고 모호한 실패 뒤 바뀐 입력의 재전송을 차단하며, 미확인 요청은 조회 기준을 다시 검사하기 전에 원래 body/key 그대로 재시도한다. 확실한 `422 WORLD_INPUT_INVALID`와 `409 WORLD_WRITE_REJECTED`만 pending을 해제하여 재조회·수정·새 key를 허용한다. `WORLD_WRITE_REJECTED`는 기존 pending/같은 완료 요청이 아닌 prepare 전 stale draft 거절 또는 위 graph 확정 비적용 후 PG 해제 완료에만 사용한다. 일반 `WORLD_CONFLICT`·관계 token 불일치·503은 같은 body/key를 유지한다. 새로고침·프로세스 종료로 원래 body를 잃으면 자동 복구할 수 없다. 대기 요청을 버리거나 다른 내용으로 강제 완료하는 관리 기능·worker는 이번에 만들지 않았다. 원래 입력을 보존해야 하며 승인 없는 실제 DB 복구/수동 변환은 하지 않는다.
+Frontend HTTP adapter는 같은 세계관·초안 revision·회차의 조회 기준과 현재 편집값을 비교해 변경·삭제 카드와 관계만 `replace=false`로 보낸다. 기준이 없거나 revision·회차가 다르면 입력을 보존하고 전송 전에 거절한다. 변경·삭제 카드 또는 관계가 각각 1,000건을 넘거나 요청 크기 추정치가 1,999,000바이트를 넘으면 전송 전에 거절하며 자동으로 분할하거나 부분 저장하지 않는다(서버의 2 MB 검사를 위한 여유 포함). Frontend HTTP adapter는 원래 요청 body/key를 탭 메모리에만 보존하고 모호한 실패 뒤 바뀐 입력의 재전송을 차단하며, 미확인 요청은 조회 기준을 다시 검사하기 전에 원래 body/key 그대로 재시도한다. 확실한 `422 WORLD_INPUT_INVALID`와 `409 WORLD_WRITE_REJECTED`만 pending을 해제하여 재조회·수정·새 key를 허용한다. `WORLD_WRITE_REJECTED`는 기존 pending/같은 완료 요청이 아닌 prepare 전 stale draft 거절 또는 위 graph 확정 비적용 후 PG 해제 완료에만 사용한다. 일반 `WORLD_CONFLICT`·관계 token 불일치·503은 같은 body/key를 유지한다. 새로고침·프로세스 종료로 원래 body를 잃으면 자동 복구할 수 없다. 대기 요청을 버리거나 다른 내용으로 강제 완료하는 관리 기능·worker는 이번에 만들지 않았다. 소유자가 화면에서 미완료를 마지막 완료 버전으로 되돌리는 정리는 [미완료 정리](#미완료-정리-1025)다. 원래 입력을 보존해야 하며 승인 없는 실제 DB 복구/수동 변환은 하지 않는다.
 
 ### 공개 API와 화면
 
@@ -239,6 +253,7 @@ nginx/Vite의 `/api/v1/world-studios` exact 및 하위 경로는 Content:8081로
 | `GET /{id}/revisions/{revisionId}` | 기존 카드 revision 조회. `relationships=null`, `relationshipStatus=not_recorded` |
 | `POST /{id}/revisions/{revisionId}/restore` | 확정 버전의 **카드만** 초안으로 되돌린다(본문 `expectedDraftRevision`, 응답은 되돌린 초안). 관계·이름·새 확정 버전은 그대로([규칙](#확정-버전으로-카드-되돌리기와-세계관-삭제-2026-11-17), 2026-11-17) |
 | `DELETE /{id}` | 세계관 소프트 삭제(204, V9). 연결된 소설이 있으면 409 `WORLD_LINKED`([규칙](#확정-버전으로-카드-되돌리기와-세계관-삭제-2026-11-17), 2026-11-17) |
+| `POST /{id}/relationship-state/reset` | 소유자가 미완료 관계 저장을 마지막 완료 버전으로 되돌린다(본문 없음, 응답은 `GET /{id}`와 같은 초안, [미완료 정리](#미완료-정리-1025)) |
 | `PUT /{id}/publication` | 세계관 단위 공개 범위(`private`/`public`)·장르 설정(V6, [DEC-45](decisions.md)). 카드·관계·revision은 바꾸지 않는다 |
 | `PUT·DELETE·GET /{id}/cover` | 세계관 표지(PNG·JPEG·WebP 5MB 이하 multipart `file`) 저장·교체·삭제·소유자 읽기(V7). 바이트는 객체 저장소, DB에는 키·형식만 두며 카드·관계·revision은 바꾸지 않는다 |
 
@@ -258,6 +273,7 @@ nginx/Vite의 `/api/v1/world-studios` exact 및 하위 경로는 Content:8081로
 | `RELATIONSHIP_HISTORY_UNSUPPORTED` | 409 | 관계를 포함한 과거 세계관 전체 복원 미지원 |
 | `WORLD_RESTORE_BLOCKED` | 409 | 확정 버전으로 되돌리면 사라질 설정에 현재 관계가 이어져 있음(설정 이름을 알린다) |
 | `WORLD_LINKED` | 409 | 연결된 소설이 있어 세계관을 삭제할 수 없음 |
+| `RELATIONSHIP_ALREADY_APPLIED` | 409 | 미완료 요청이 Neo4j에 이미 반영돼 이전 연결을 되돌릴 수 없음([미완료 정리](#미완료-정리-1025)) |
 
 현재 관계를 과거 revision에 끼워 넣지 않는다. 확정 버전 복원은 **카드만 초안으로** 되돌리며(아래 절, 2026-11-17 사용자 결정) 관계는 과거 값으로 되돌리지 않는다. 회차 시점 관계 조회는 DEC-51로 지원하지만 관계를 과거 값으로 되돌리는 복원과 관계까지 포함한 체크포인트/Fork는 미지원이다(`RELATIONSHIP_HISTORY_UNSUPPORTED`는 Q&A 문맥의 과거 관계 요청에 쓴다). 원고·인물·설정의 기존 버전 데이터와 관계 없는 버전 기능은 유지한다.
 

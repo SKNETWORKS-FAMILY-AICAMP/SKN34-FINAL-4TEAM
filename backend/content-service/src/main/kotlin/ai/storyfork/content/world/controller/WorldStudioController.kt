@@ -44,6 +44,10 @@ class WorldStudioController(private val service:WorldStudioService,private val c
     fun read(@PathVariable id:UUID,principal:Principal,@RequestParam(required=false) episode:String?=null)=
         linked(service.draft(id,UUID.fromString(principal.name),episodeFromText(episode),allowIncomplete=true))
 
+    /** 소유자가 끝나지 않은 관계 저장을 마지막으로 완료된 버전으로 되돌린다(#1025). 본문 없음. 응답은 GET과 같은 초안이다. */
+    @PostMapping("/{id}/relationship-state/reset")
+    fun resetRelationship(@PathVariable id:UUID,principal:Principal)=linked(service.resetIncomplete(id,UUID.fromString(principal.name)))
+
     /** 예상 revision과 요청 키로 `episode`(생략하면 최신 회차) 시점의 관계를 저장한다(DEC-51). 확정 비적용 409는 재조회·수정하며 결과 미확인 충돌은 동일 입력으로 재시도한다. */
     @PutMapping("/{id}/draft")
     fun edit(@PathVariable id:UUID,principal:Principal,@RequestBody request:EditWorldDraftRequest)=linked(service.edit(id,UUID.fromString(principal.name),request))
