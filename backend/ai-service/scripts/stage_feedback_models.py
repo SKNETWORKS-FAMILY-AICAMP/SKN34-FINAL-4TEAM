@@ -1,0 +1,86 @@
+"""Stage the approved Hugging Face revision in two immutable Docker volumes."""
+import argparse
+import csv
+import hashlib
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+BUNDLES = {"service-binary-v13-5097": "FEEDBACK_MODEL_VOLUME", "primary-g2": "FEEDBACK_G2_VOLUME"}
+FILES = ("model.onnx", "tokenizer.json", "manifest.json")
+MANIFEST = Path(__file__).with_name("feedback_release") / "artifact_sha256.csv"
+LABEL = "ai.storyfork.feedback.revision"
+
+# Publish only verified files. A retry fills missing entries; existing bytes are never overwritten.
+INSTALL = r"""
+set -eu
+cd /volume
+tmp=$(mktemp -d /volume/.stage.XXXXXX)
+trap 'rm -rf "$tmp"' EXIT
+for name in model.onnx tokenizer.json manifest.json; do
+    if [ -L "$name" ]; then exit 1; fi
+    if [ ! -e "$name" ]; then
+        cp "/source/$name" "$tmp/$name"
+        (cd "$tmp" && printf '%s\n' "$1" | grep "  $name$" | sha256sum -c - >&2)
+        chmod 0444 "$tmp/$name"
+        ln "$tmp/$name" "$name" || test -f "$name"
+    fi
+done
+printf '%s\n' "$1" | sha256sum -c - >&2
+"""
+
+
+def verify(path, size, expected):
+    with path.open("rb") as source:
+        if path.stat().st_size != size or hashlib.file_digest(source, "sha256").hexdigest() != expected:
+            raise ValueError(f"Size or SHA256 mismatch: {path}")
+
+
+def stage(repo, revision, destination, image):
+    if not re.fullmatch(r"[0-9a-f]{40}", revision):
+        raise ValueError("revision must be a full 40-character lowercase commit SHA")
+    if not re.fullmatch(r"[\w.-]+/[\w.-]+", repo) or repo.startswith("-"):
+        raise ValueError("expected a Hugging Face model ID in namespace/name format")
+    with MANIFEST.open(encoding="utf-8-sig", newline="") as f:
+        entries = list(csv.DictReader(f))
+    paths = [r["path"] for r in entries]
+    expected = {f"{bundle}/{name}" for bundle in BUNDLES for name in FILES}
+    if len(paths) != len(expected) or set(paths) != expected:
+        raise ValueError("invalid release file list")
+    directory = destination.resolve() / revision
+    # Keep stdout reserved for the two Compose settings.
+    subprocess.run(["hf", "download", repo, *paths, "--revision", revision, "--local-dir", str(directory)],
+                   check=True, stdout=sys.stderr)
+    for r in entries:
+        verify(directory / r["path"], int(r["bytes"]), r["sha256"])
+    subprocess.run(["docker", "image", "inspect", image], check=True, stdout=subprocess.DEVNULL)
+    volumes = {}
+    for bundle, setting in BUNDLES.items():
+        name = f"storyfork-{bundle}-{revision}"
+        subprocess.run(["docker", "volume", "create", "--label", f"{LABEL}={revision}", name],
+                       check=True, stdout=subprocess.DEVNULL)
+        label = subprocess.run(["docker", "volume", "inspect", "--format",
+                                '{{index .Labels "' + LABEL + '"}}', name],
+                               check=True, capture_output=True, text=True).stdout.strip()
+        if label != revision:
+            raise ValueError(f"volume ownership mismatch: {name}")
+        sums = "\n".join(r["sha256"] + "  " + Path(r["path"]).name for r in entries
+                         if r["path"].startswith(bundle + "/"))
+        subprocess.run(["docker", "run", "--rm", "--pull=never", "--network=none", "--read-only",
+                        "--mount", f"type=bind,source={directory / bundle},target=/source,readonly",
+                        "--mount", f"type=volume,source={name},target=/volume,volume-nocopy",
+                        "--entrypoint", "sh", image, "-c", INSTALL, "stage", sums], check=True)
+        volumes[setting] = name
+    return volumes
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("repo_id")
+    parser.add_argument("revision")
+    parser.add_argument("destination", type=Path)
+    parser.add_argument("--helper-image", default="busybox:1.37")
+    args = parser.parse_args()
+    for key, value in stage(args.repo_id, args.revision, args.destination, args.helper_image).items():
+        print(f"{key}={value}")

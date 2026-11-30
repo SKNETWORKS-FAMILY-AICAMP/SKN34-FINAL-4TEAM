@@ -151,3 +151,19 @@ items에 서로 다른 id와 text를 1~32개 전달한다. Content 워커의 배
 4. 배포 전에 실제 환경의 FEEDBACK_THRESHOLD를 0.50으로 확인한다. Compose 환경변수 변경은 AI 컨테이너를 재생성해 적용한다. 롤백 시 이전 배포에서 기록한 임계값과 번들 revision을 복구한다. 기존 결과에는 원래 임계값이 남으며 집계는 각 버전과 임계값을 구분한다. 감정·공격성 및 기존 멀티라벨 결과는 독립적으로 보존한다.
 
 이전 개발 브랜치의 댓글용 V48이 이력에 있으면 적용을 중단한다. 해당 DB를 백업·보존하고 새 스키마에서 검증한다. 공유 DB에서 이력을 덮어쓰거나 자동 repair하지 않는다.
+
+### 댓글 모델 다운로드와 외부 볼륨 준비
+
+모델 공개 승인을 받아 HF 저장소에 올린 뒤, 다운로드 호스트에서 Python 3.11 이상, Hugging Face CLI(`hf`), 로컬 Linux Docker 엔진을 사용한다. 비공개 저장소는 읽기 권한으로 미리 인증한다. 다운로드와 캐시 공간은 각각 확인한다. 로컬 QA는 D 드라이브, Docker 호스트는 두 모델을 저장할 여유 공간이 필요하다.
+
+~~~bash
+# 저장소 루트에서 실행. WSL의 D 드라이브를 사용하는 예.
+export HF_HOME=/mnt/d/STORYFORK-cache/huggingface
+export HF_HUB_CACHE="$HF_HOME/hub"
+export HF_XET_CACHE="$HF_HOME/xet"
+docker pull busybox:1.37
+python3 backend/ai-service/scripts/stage_feedback_models.py \
+  "$HF_MODEL_REPO" "$HF_MODEL_COMMIT" /mnt/d/STORYFORK-checkpoints/feedback-downloads
+~~~
+
+`HF_MODEL_REPO`에는 승인된 파생 모델 저장소 ID를, `HF_MODEL_COMMIT`에는 두 번들이 함께 등록된 40자리 전체 커밋 SHA를 지정한다. 스크립트가 여섯 파일의 크기와 [고정 SHA256](scripts/feedback_release/artifact_sha256.csv)을 검증하고 revision별 볼륨에 적재한 뒤 볼륨 안의 해시를 재검증한다. 성공한 경우에만 표준 출력에 나오는 두 줄을 배포 설정의 `FEEDBACK_MODEL_VOLUME`, `FEEDBACK_G2_VOLUME`으로 사용한다. 기존 Compose가 두 볼륨을 읽기 전용으로 연결한다. 같은 revision 재실행은 유효한 파일을 보존하며, 손상된 기존 파일이나 소유 라벨이 다른 볼륨은 오류로 중단한다. 롤백 시 보존된 이전 볼륨 두 개와 당시 임계값을 함께 지정한다. [모델 카드 및 공개 범위](scripts/feedback_release/README.md)
