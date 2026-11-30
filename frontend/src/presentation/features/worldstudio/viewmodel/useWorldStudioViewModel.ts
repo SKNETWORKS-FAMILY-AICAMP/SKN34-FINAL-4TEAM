@@ -612,6 +612,20 @@ export function useWorldStudioViewModel(
     supportsCover: useCase.supportsCover,
     /** 세계관 삭제 저장소가 있는지(서버·메모리 데모는 있고 일부 대역은 없다). */
     supportsDelete: useCase.supportsDelete,
+    /** 끝나지 않은 관계 저장을 마지막으로 완료된 상태로 되돌린다. 확인 전에는 보내지 않고, 성공하면 잠금이 풀리며 거절은 서버 문구를 그대로 알린다. */
+    resetIncomplete: () => {
+      if (!saved || !writeLock) return
+      if (!window.confirm('마지막으로 완료된 상태로 되돌리고, 끝나지 않은 저장 내용은 버립니다. 정리할까요?')) return
+      return perform(async (signal) => {
+        const current = generation.current
+        const next = await useCase.resetIncomplete(saved.id, signal)
+        if (generation.current !== current) return
+        install(next)
+        setEpisode(null)
+        setRelationKey((value) => value + 1)
+        setMessage('미완료 저장을 정리했어요.')
+      })
+    },
     /** 세계관을 지운다(서버는 소프트 삭제). 성공하면 내 세계관 목록으로 가고, 거절(연결된 소설 등)은 서버의 이유를 오류로 알리며 이동하지 않는다. */
     deleteWorld: () =>
       perform(async (signal) => {
