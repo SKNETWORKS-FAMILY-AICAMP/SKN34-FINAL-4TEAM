@@ -90,7 +90,11 @@ class CommentFeedbackStorePostgresTest {
             }
             assertNull(store.claim(60))
             assertEquals(3, db.queryForObject("select attempts from episode_comment_feedback where comment_id='capped'", Int::class.java))
-            assertEquals("RUNNING", store.read("w", 1, "capped")!!.status)
+            val capped = store.read("w", 1, "capped")!!
+            assertEquals("FAILED", capped.status)
+            assertEquals("LEASE_EXPIRED", capped.failure)
+            assertTrue(store.retryFailed("w", 1, "capped"))
+            assertEquals("PENDING", store.read("w", 1, "capped")!!.status)
             db.update("delete from episode_comment where id='capped'")
             db.update("""insert into episode_comment(id,body,episode_number) values
                 ('pend','대기',1),('run','진행',1),('bad','실패',2),('done','완료',1),('neg','음성',1)""")
