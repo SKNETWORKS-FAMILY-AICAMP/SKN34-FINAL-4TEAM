@@ -3,7 +3,7 @@ services:
   ai-service:
     environment:
       FEEDBACK_MODEL_DIR: /app/models/service-binary-v13-5097
-      FEEDBACK_THRESHOLD: "${FEEDBACK_THRESHOLD:-0.9904975295066833}"
+      FEEDBACK_THRESHOLD: "${FEEDBACK_THRESHOLD:-0.50}"
       FEEDBACK_G2_DIR: /app/models/primary-g2
     volumes:
       - primary-g2:/app/models/primary-g2:ro

@@ -74,7 +74,7 @@ def test_invalid_config(monkeypatch, tmp_path):
 
 def test_final_batch_keeps_threshold_equality_negative(client):
     class Binary:
-        threshold = 0.9904975295066833
+        threshold = 0.50
         def probabilities(self, texts):
             return [self.threshold, 1.]
     class Primary:
@@ -113,3 +113,10 @@ def test_frozen_class_mapping():
 
     model._scores = lambda texts, classes: Scores()
     assert model.labels(["문장"] * 8) == ["plot","logic","character","style","typo","schedule","overall_work","other"]
+
+def test_classifier_defaults_to_final_threshold(monkeypatch):
+    from app.comment_feedback import service
+
+    monkeypatch.delenv("FEEDBACK_THRESHOLD", raising=False)
+    monkeypatch.setattr(service, "FeedbackClassifier", lambda directory, threshold: threshold)
+    assert service.load_classifier() == 0.50

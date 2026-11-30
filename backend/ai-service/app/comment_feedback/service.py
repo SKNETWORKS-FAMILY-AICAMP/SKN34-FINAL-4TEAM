@@ -16,7 +16,7 @@ def digest(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-DEFAULT_THRESHOLD = "0.9904975295066833"
+DEFAULT_THRESHOLD = "0.50"
 G2_VERSION = "kcelectra-g2-5129-8456e235"
 CLASSES = ("plot", "logic", "character", "style", "typo", "schedule", "overall_work", "other")
 
