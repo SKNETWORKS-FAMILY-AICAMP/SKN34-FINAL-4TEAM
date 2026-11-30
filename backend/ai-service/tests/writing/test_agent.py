@@ -51,6 +51,56 @@ def test_patch_returns_before_and_after_for_the_selection_only(monkeypatch):
     assert result.providerResponseId == 'resp-1'
 
 
+def patched(monkeypatch, after, selection, following, preceding=''):
+    fake_openai(monkeypatch, text=after)
+    return agent.patch(PatchRequest(selection=selection, instruction='고쳐줘', precedingText=preceding, followingText=following))
+
+
+@pytest.mark.parametrize('selection, after, following, preceding', [
+    ('아빠는 나침반만 따라가면 되요라고 했어요.', '아빠는 나침반만 따라가면 돼요라고 했어요."', '"', '"배가 부서졌어요. '),  # #925: 대사 안쪽을 고치며 닫는 따옴표를 덧붙임
+    ('"아빠는 따라가면 되요라고 했어요.', '"아빠는 따라가면 돼요라고 했어요."', '" 그가 말했다.', ''),  # 여는 따옴표도 구간 안에 있다
+    ('"안녕하새요.', '"안녕하세요."', '"라고 말했다. "다음 대사."', ''),  # 뒤의 첫 따옴표는 지금 대사를 닫는다
+    ('아빠는 되요라고 했어요.', '아빠는 돼요라고 했어요.”', '” 그가 말했다.', '“배가 부서졌어요. '),  # 곡선 쌍따옴표
+    # #1011: 대사 안쪽의 구간 전체를 따옴표로 감싸도 닫는 따옴표는 겹친다(따옴표가 짝수로 늘어도 막는다)
+    ('되요라고 했어요.', '"돼요라고 했어요."', '"', '"배가 부서졌어요. '),
+    ('되요라고 했어요.', '“돼요라고 했어요.”', '”', '“배가 부서졌어요. '),
+    ('되요라고 했어요.', '"돼요라고 했어요."', '"', '"닫히지 않은 앞 줄\n"배가 부서졌어요. '),  # 구간 끝이 놓인 줄만 본다
+    # #1011: 공백 없이 붙은 서술 뒤의 따옴표도 앞 대사를 닫는다(다음 대사의 여는 따옴표로 보지 않는다)
+    ('아빠는 되요라고 했어요.', '아빠는 돼요라고 했어요."', '"라며"응"', '"배가 부서졌어요. '),
+    ('아빠는 되요라고 했어요.', '아빠는 돼요라고 했어요."', '"\n"그런데요,\n저기"', '"배가 부서졌어요. '),  # 닫는 따옴표 뒤 줄에서 줄을 넘기는 다음 대사가 열려도 앞의 따옴표는 닫는 쪽이다
+    # 여러 문단에 걸친 대사는 구간 끝이 놓인 줄만 봐서는 안쪽으로 보이지 않지만, 짝 없이 덧붙인 닫는 따옴표는 겹친다
+    ('하지만 나는 기억해요.', '하지만 나는 기억합니다."', '"', '"그는 오래전에 떠났어요.\n'),
+    ('"안녕하새요.', '"안녕하세요. "그럼요"', '"', ''),  # 여는 따옴표가 구간 안에 있다: 안쪽 인용으로 끝나 따옴표가 짝수로 늘어도 바깥 대사는 구간 안에서 닫히지 않았다
+])
+def test_patch_that_repeats_the_closing_quote_right_after_the_selection_is_a_failure_not_a_proposal(monkeypatch, selection, after, following, preceding):
+    with pytest.raises(WritingFailure) as error:
+        patched(monkeypatch, after, selection, following, preceding)
+    assert (error.value.status, error.value.retry) == (502, 'output')  # 같은 입력으로 한 번 다시 부르는 출력 문제(DEC-61)
+
+
+def test_patch_failure_tells_the_author_to_ask_again_without_internal_terms():
+    assert '다시 요청' in agent.BAD_PATCH and '구간' not in agent.BAD_PATCH
+
+
+@pytest.mark.parametrize('selection, after, following', [
+    ('아빠는 되요라고 했어요."', '아빠는 돼요라고 했어요."', '"그가 말했다."'),  # 구간이 원래 닫는 따옴표를 갖고 있다
+    ('아빠는 되요라고 했어요.', '아빠는 돼요라고 했어요.', '"'),  # 따옴표를 덧붙이지 않았다
+    ('그는 문을 열었다.', '그는 "누구세요"', '"왔어?" 그가 물었다.'),  # 스스로 짝을 이룬 따옴표 뒤에 다음 대사가 열린다
+    ('"안녕하새요.', '"안녕하세요."', '"반가워요." 그가 말했다.'),  # 이어지는 다음 대사의 여는 따옴표는 유효하다
+    ('"안녕하새요.', '"안녕하세요."', '"그런데요,\n저기"'),  # 다음 대사가 줄을 넘겨도 그 여는 따옴표는 유효하다(#1011)
+    ('비가 왔다', '비가 왔다니까', '니까 그는 웃었다.'),  # 글자 반복은 따옴표가 아니면 막지 않는다
+    ('아빠는 되요라고 했어요.', '아빠는 돼요라고 했어요."', ' "'),  # 바로 뒤 글자가 따옴표가 아니다(공백을 일반화하지 않는다)
+])
+def test_patch_keeps_legitimate_quotes_and_repeated_characters(monkeypatch, selection, after, following):
+    assert patched(monkeypatch, after, selection, following).after == after
+
+
+def test_patch_after_a_dialogue_already_closed_on_the_same_line_ends_outside_a_dialogue(monkeypatch):
+    # 앞 대사가 같은 줄에서 닫혀 있어 구간 끝은 대사 밖이다: 짝을 이룬 따옴표를 붙였으니 뒤 따옴표가 닫는 쪽 같아 보여도 겹친다고 보지 않는다
+    after = '아빠는 "돼요"'
+    assert patched(monkeypatch, after, '아빠는 되요라고 했어요.', '" 그가 웃었다.', '"배가 부서졌어요." 그가 말했다. ').after == after
+
+
 def test_missing_model_settings_is_503(monkeypatch):
     fake_openai(monkeypatch)
     monkeypatch.delenv('OPENAI_MODEL')

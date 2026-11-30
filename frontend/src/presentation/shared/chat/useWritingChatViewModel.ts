@@ -98,7 +98,7 @@ export function useWritingChatViewModel(workId: string | null, basis: ChatBasis 
     // 고증 조사는 한 턴에 web·platform 둘일 수 있어(#640) task가 다른 단계는 덧붙인다. 계획(plan)의 자리 단계에는 task가 없다.
     if (event.type === 'step') {
       const { feature, task } = event.step
-      const own = feature === 'content_action' ? -1 : turn.steps.findIndex((s) => s.feature === feature && (!s.task || !task || s.task === task))
+      const own = feature === 'content_action' ? -1 : turn.steps.findIndex((s) => s.feature === feature && !s.source && (!s.task || !task || s.task === task))
       return { ...turn, running: turn.running.filter((f) => f !== feature), steps: own < 0 ? [...turn.steps, event.step] : turn.steps.map((s, i) => (i === own ? event.step : s)) }
     }
     return turn

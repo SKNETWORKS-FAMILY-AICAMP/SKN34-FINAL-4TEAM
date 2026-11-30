@@ -4,7 +4,6 @@ import contextlib
 import json
 import re
 import threading
-import time
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -42,6 +41,7 @@ from app.writing.models import PatchResponse
 from .stubs import (BEAT, CLOSING, CONTEXT, COVERAGE, DRAFT, FORM, LINE, OPENING, PATCH, PLAN_READ, PLAN_REVISION, QA, RANGE_PATCH, REVIEW, SCENE_TEXT, SCOPE,
                     WEB, NO_WORLD, WORLD, WORLD_ENRICH, WORLD_PLANS, WORLD_REVIEW, WORLD_REVIEW_REQUEST, Step, fake_agents, fake_main, fake_scene, plan)
 
+REAL_PATCH = tools.writing.patch  # fake_agents가 바꾸기 전의 실제 부분 수정
 REAL_WORLD = {name: getattr(world_review, name) for name in ('linked_request', 'review', 'linked_world', 'enrich', 'impact')}  # fake_agents가 바꾸기 전의 실제 함수
 
 
@@ -109,11 +109,15 @@ def test_router_failure_propagates(monkeypatch):
         run(inputs={'story_context': QA})
 
 
-def stream(request='요청', activities=False, **body):
-    """SSE 이벤트 (이름, data). 진행 목록(activity, #784)은 activities=True일 때만 남긴다."""
+def stream(request='요청', activities=False, on_event=None, **body):
+    """SSE 이벤트 (이름, data). 진행 목록(activity, #784)은 activities=True일 때만 남긴다. on_event(이름, data)는 이벤트를 받는 즉시 부른다."""
     async def collect():
-        return [(e.event, e.data) async for e in service.stream(OrchestrationRequest(request=request, **body))
-                if activities or e.event != 'activity']
+        events = []
+        async for e in service.stream(OrchestrationRequest(request=request, **body)):
+            on_event and on_event(e.event, e.data)
+            if activities or e.event != 'activity':
+                events.append((e.event, e.data))
+        return events
     return asyncio.run(collect())
 
 
@@ -158,15 +162,18 @@ def test_stream_stops_starting_steps_after_failure(monkeypatch):
     assert events[-1][1]['status'] == 'failed'
 
 
-def slow_qa(monkeypatch, seconds=0.3):
-    real = tools.story_qa.answer
-    monkeypatch.setattr(tools.story_qa, 'answer', lambda data: (time.sleep(seconds), real(data))[1])
-
-
 def test_stream_of_a_batch_sends_steps_as_they_finish_and_done_in_call_order(monkeypatch):
     fake_agents(monkeypatch, plan(['story_context', 'research']))
-    slow_qa(monkeypatch)
-    events = stream(inputs={'story_context': QA, 'research': WEB})
+    research_sent, waited, qa = threading.Event(), [], tools.story_qa.answer
+
+    def qa_after_research_step(data):  # Q&A는 research step을 소비자가 받은 뒤에야 끝난다. 5초 안에 못 받으면 waited에 False가 남는다
+        waited.append(research_sent.wait(5))
+        return qa(data)
+
+    monkeypatch.setattr(tools.story_qa, 'answer', qa_after_research_step)
+    events = stream(inputs={'story_context': QA, 'research': WEB},
+                    on_event=lambda name, data: name == 'step' and data['feature'] == 'research' and research_sent.set())
+    assert waited == [True], '순차 실행으로 돌아감?'  # 이벤트 단언보다 먼저: 시간 초과가 error 이벤트 뒤에 가려지지 않게 한다
     assert [name for name, _ in events] == ['plan', 'started', 'started', 'step', 'step', 'done']
     assert [data['feature'] for name, data in events if name == 'step'] == ['research', 'story_context']  # 먼저 끝난 결과가 먼저
     assert [s['feature'] for s in events[-1][1]['steps']] == ['story_context', 'research']  # 모델이 부른 순서
@@ -174,15 +181,29 @@ def test_stream_of_a_batch_sends_steps_as_they_finish_and_done_in_call_order(mon
 
 def test_batched_steps_are_overlapping_spans_of_the_same_trace(monkeypatch, spans):
     fake_agents(monkeypatch, plan(['story_context', 'research']))
-    slow_qa(monkeypatch)
-    # 웹 조사도 시간이 걸려야 두 단계가 겹친다. 즉시 끝나면 Q&A 스레드가 늦게 시작할 때 겹치지 않아 흔들린다.
-    web = tools.research.research
-    monkeypatch.setattr(tools.research, 'research', lambda data: (time.sleep(0.3), web(data))[1])
+    both_running, met = threading.Barrier(2), []  # 두 단계가 모두 실행에 들어와야 풀린다. 5초 안에 못 모이면 met에 False가 남는다
+
+    def meet(module, name):
+        real = getattr(module, name)
+
+        def call(data):
+            try:
+                both_running.wait(5)
+                met.append(True)
+            except threading.BrokenBarrierError:
+                met.append(False)
+            return real(data)
+
+        monkeypatch.setattr(module, name, call)
+
+    meet(tools.story_qa, 'answer')
+    meet(tools.research, 'research')
     run(inputs={'story_context': QA, 'research': WEB})
+    assert met == [True, True], '순차 실행으로 돌아감?'  # 시간 초과가 BrokenBarrierError 추적으로 가려지지 않게 span 단언보다 먼저 확인한다
     found = {s.name: s for s in spans()}
     qa, web, root = found['step.story_context'], found['step.research'], found['orchestration']
     assert qa.parent.span_id == web.parent.span_id == root.context.span_id
-    assert web.start_time < qa.end_time and qa.start_time < web.end_time
+    assert web.start_time <= qa.end_time and qa.start_time <= web.end_time  # 동시 실행은 Barrier가 보장한다. 바로 끝나는 두 구간은 시계 해상도 때문에 같은 시각일 수 있다
 
 
 def test_stream_without_execution_ends_with_done_status(monkeypatch):
@@ -1039,6 +1060,50 @@ def test_the_models_fix_number_is_ignored_for_a_review_of_an_earlier_turn(monkey
     assert 'patch' not in names(calls)
 
 
+def test_the_review_shown_from_an_earlier_turn_is_marked_and_the_stored_one_is_untouched(monkeypatch):
+    """#924: 화면용 복사본에만 source=previous_turn을 달고, 이번 턴 단계와 저장된 원본에는 달지 않는다."""
+    result, _ = review_then_fix(monkeypatch, found('서윤은 웃엇다.'), found('바람이 차가왔다.'))
+    assert [(s.feature, s.source) for s in result.steps] == [('manuscript_review', 'previous_turn'), ('writing_editing', None)]
+    assert 'source' not in result.model_dump(mode='json', exclude_none=True)['steps'][1]
+
+
+def test_a_failed_fix_of_an_earlier_review_still_lets_the_guard_run_the_requested_review(monkeypatch):
+    """#924: 지난 턴 검수의 지적을 고치다 DRAFT_CHANGED로 실패해도 가드가 요청한 이번 턴 검수는 저장 초안으로 한 번 실행한다."""
+    thread, reviews = str(uuid4()), []
+    fake_agents(monkeypatch, plan('manuscript_review'))
+
+    def review(data):
+        reviews.append(data.check)
+        return ReviewResponse(workId=data.workId, episode=data.episode, revision=4, check=data.check, gaps=[], model='m', providerResponseId='r',
+                              usage=None, findings=[found('서윤은 웃엇다.'), found('바람이 차가왔다.')])
+
+    monkeypatch.setattr(tools.manuscript_review, 'review', review)
+    write_turn(thread, request='검수해줘', target=TARGET, inputs={'manuscript_review': REVIEW})
+    planned = plan(Step('writing_editing', 'if_issues_found'), Step('manuscript_review', check='mechanical'))
+    (name, args), check = planned.calls
+    fake_agents(monkeypatch, planned._replace(calls=[(name, {**args, 'from_review': True}), check]))
+    monkeypatch.setattr(tools.manuscript_review, 'review', review)  # fake_agents가 바꾼 검수 대역을 세는 대역으로 되돌린다
+    monkeypatch.setattr(tools.content_mcp, 'call', lambda tool, args: {'draft': {'title': '3화', 'body': BODY, 'revision': 5}})
+    result = write_turn(thread, request='확정된 문제 고치고 다시 검수해줘', target=TARGET, inputs={'writing_editing': {'fix': [0]}})
+    assert [(s.feature, s.status, s.source) for s in result.steps] == [
+        ('manuscript_review', 'completed', 'previous_turn'), ('writing_editing', 'failed', None), ('manuscript_review', 'completed', None)]
+    assert result.steps[1].error == tools.DRAFT_CHANGED and reviews == ['mechanical', 'mechanical']
+
+
+def test_a_turn_with_only_the_shown_copy_is_not_the_review_turn_for_the_guard_or_the_next_fix():
+    done = {'feature': 'manuscript_review', 'status': 'completed', 'result': {'workId': 'work', 'episode': 3, 'findings': []}}
+    copy = {**done, 'source': 'previous_turn'}
+    turns = [{'request': '검수', 'reply': {'steps': [done]}}, {'request': '고쳐', 'reply': {'steps': [copy, {'feature': 'writing_editing', 'status': 'failed'}]}}]
+    assert tools.last_review({'target': TARGET, 'turns': turns}, []) is done  # 복사본이 든 턴이 아니라 실제 검수를 한 턴을 찾는다
+    assert tools.last_review({'target': TARGET, 'turns': turns[1:]}, [copy]) is None  # 이번 턴 복사본도 이번 턴 검수가 아니다
+    assert [t['features'] for t in tools.guard_history({'turns': turns})] == [['manuscript_review'], ['writing_editing']]
+
+
+def test_a_stored_review_without_the_field_is_still_read_as_the_last_review():
+    done = {'feature': 'manuscript_review', 'status': 'completed', 'result': {'workId': 'work', 'episode': 3, 'findings': []}}
+    assert tools.last_review({'target': TARGET, 'turns': [{'reply': {'steps': [done]}}]}, []) is done
+
+
 def test_a_review_outside_the_turns_the_model_sees_is_not_used():
     done = {'feature': 'manuscript_review', 'status': 'completed', 'result': {'workId': 'work', 'episode': 3, 'findings': []}}
     other = {'request': '다른 일', 'reply': {'steps': []}}
@@ -1433,6 +1498,32 @@ def test_declining_in_the_middle_of_a_scene_cancels_the_run_and_keeps_the_turns_
     step = done.steps[0]
     assert (done.status, done.message) == ('cancelled', service.CANCELLED_MESSAGE)
     assert (step.result.status, step.result.stopReason, len(step.result.turns)) == ('paused', None, 2) and step.error is None  # 호출 한도가 끊은 것이 아니다
+
+
+def test_declining_a_scene_after_work_finished_in_the_same_turn_says_the_earlier_work_stays(monkeypatch):
+    thread, *_ = start_scene(monkeypatch, steps=(Step('manuscript_review', check='mechanical'), 'character_simulation'))
+    scene_turn(thread)
+    done = write_turn(thread, resume={'approved': False})
+    assert (done.status, done.message) == ('cancelled', service.DECLINED_AFTER_WORK_MESSAGE) and done.steps[0].status == 'completed'
+
+
+def test_declining_a_scene_when_only_a_shown_copy_of_an_earlier_review_is_completed_is_a_plain_cancel(monkeypatch):
+    # #1006: 지난 턴 검수 복사본(source=previous_turn)은 이번 턴에 끝낸 작업이 아니다. 같은 턴의 수정은 건너뛰어 끝난 작업이 없다.
+    thread = str(uuid4())
+    fake_agents(monkeypatch, plan('manuscript_review'))
+    monkeypatch.setattr(tools.manuscript_review, 'review', lambda data: ReviewResponse(
+        workId=data.workId, episode=data.episode, revision=4, check=data.check, gaps=[], model='m', providerResponseId='r', usage=None,
+        findings=[found('비가', status='suspected')]))  # 확정 지적이 없어 다음 턴의 수정은 건너뛴다
+    write_turn(thread, request='검수해줘', target=TARGET, inputs={'manuscript_review': REVIEW})
+    later = plan(Step('writing_editing', 'if_issues_found'), 'character_simulation')
+    (name, args), simulate = later.calls
+    fake_agents(monkeypatch, later._replace(calls=[(name, {**args, 'from_review': True}), simulate]))
+    fake_scene(monkeypatch)
+    opened = write_turn(thread, request='확정된 문제를 고치고 장면도 써줘', scope=SCOPE, target=TARGET)
+    assert [(s.feature, s.status, s.source) for s in opened.steps[:2]] == [('manuscript_review', 'completed', 'previous_turn'), ('writing_editing', 'skipped', None)]
+    scene_turn(thread)
+    done = write_turn(thread, resume={'approved': False})
+    assert (done.status, done.message) == ('cancelled', service.CANCELLED_MESSAGE)
 
 
 def test_a_scene_goes_on_when_the_content_service_says_the_manuscript_search_is_unavailable_and_the_response_says_so(monkeypatch):
@@ -3285,6 +3376,18 @@ def test_a_pick_list_with_a_finding_that_is_not_confirmed_fails_the_edit(monkeyp
     assert done.status == 'failed' and done.steps[1].error == tools.BAD_FIX and 'patch' not in names(calls)
 
 
+def test_picked_findings_whose_patch_repeats_the_closing_quote_are_retried_once_and_fail_without_a_proposal(monkeypatch):
+    # #925: 구간(대사 안쪽) 바로 뒤에 이미 닫는 따옴표가 있는데 모델이 또 덧붙이면 제안으로 올리지 않는다
+    thread, calls = picked(monkeypatch, '서윤은 웃엇다.', '바람이 차가왔다.', body='"비가 왔다. 서윤은 웃엇다. 바람이 차가왔다."')
+    written = []
+    monkeypatch.setattr(tools.writing, 'patch', REAL_PATCH)
+    monkeypatch.setattr(tools.writing, '_write', lambda *args: written.append(args) or ('서윤은 웃었다. 바람이 차가웠다."', {'model': 'm', 'providerResponseId': 'r', 'usage': None}))
+    done = write_turn(thread, resume={'approved': True, 'inputs': {'writing_editing': {'fix': [0, 1]}}})
+    assert done.status == 'failed' and done.steps[1].error == tools.writing.BAD_PATCH and done.awaitingApproval is None
+    assert len(written) == 2  # 출력 문제라 같은 입력으로 한 번 더 부른다(DEC-61)
+    assert written[0][3].followingText == '"'
+
+
 def versions(monkeypatch):
     """부를 때마다 다른 수정안을 내는 Writing patch 대역. 받은 입력을 순서대로 남긴다."""
     seen = []
@@ -3347,10 +3450,15 @@ def test_rewriting_also_reruns_the_same_turns_candidate_review_on_the_new_result
     assert third.steps[1].result.providerResponseId == 'r3'
 
 
-def test_rewriting_also_runs_a_candidate_review_that_failed_the_first_time(monkeypatch):
+@pytest.mark.parametrize(('review_step', 'sent', 'check'), [
+    ('manuscript_review', {'manuscript_review': REVIEW}, 'mechanical'),  # 작가가 보낸 check
+    (Step('manuscript_review', check='semantic'), {}, 'semantic'),  # 작가가 안 보내면 모델이 고른 check가 첫 검수가 실패한 뒤에도 남는다(#1008)
+    (Step('manuscript_review', check='both'), {}, 'both'),
+])
+def test_rewriting_also_runs_a_candidate_review_that_failed_the_first_time(monkeypatch, review_step, sent, check):
     from app.manuscript_review.errors import ReviewFailure
 
-    fake_agents(monkeypatch, plan('writing_editing', 'manuscript_review'))
+    fake_agents(monkeypatch, plan('writing_editing', review_step))
     versions(monkeypatch)
     reviewed = []
 
@@ -3363,30 +3471,34 @@ def test_rewriting_also_runs_a_candidate_review_that_failed_the_first_time(monke
 
     monkeypatch.setattr(tools.manuscript_review, 'review_candidate', review_candidate)
     thread = str(uuid4())
-    first = write_turn(thread, request='고치고 검수해줘', target=TARGET, inputs={'writing_editing': PATCH, 'manuscript_review': REVIEW})
+    first = write_turn(thread, request='고치고 검수해줘', target=TARGET, inputs={'writing_editing': PATCH, **sent})
     assert (first.steps[1].status, first.steps[1].result) == ('failed', None)
     again = rewrite(thread)
-    assert [(d.workId, d.episode, d.check, after) for d, after in reviewed] == [('work', 3, 'mechanical', '버전1'), ('work', 3, 'mechanical', '버전2')]
+    assert [(d.workId, d.episode, d.check, after) for d, after in reviewed] == [('work', 3, check, '버전1'), ('work', 3, check, '버전2')]
     assert (again.steps[1].status, again.steps[1].error, again.steps[1].result.providerResponseId) == ('completed', None, 'r2')
 
 
-def test_rewriting_reruns_the_review_with_the_check_the_model_chose_when_the_author_sent_none(monkeypatch):
-    fake_agents(monkeypatch, plan('writing_editing', Step('manuscript_review', check='semantic')))
+@pytest.mark.parametrize(('requested', 'effective'), [('semantic', 'semantic'), ('both', 'mechanical')])
+def test_rewriting_reruns_the_review_with_the_check_the_model_chose_when_the_author_sent_none(monkeypatch, requested, effective):
+    fake_agents(monkeypatch, plan('writing_editing', Step('manuscript_review', check=requested)))
     versions(monkeypatch)
     reviewed = []
 
     def review_candidate(data, base, written):
         reviewed.append((data.check, written['after']))
-        return ReviewResponse(workId=data.workId, episode=data.episode, revision=base['revision'], check=data.check, gaps=[], model='m',
+        check = effective if data.check == requested else data.check
+        gaps = [tools.manuscript_review.NO_WORLD_GAP] if check != data.check else []
+        return ReviewResponse(workId=data.workId, episode=data.episode, revision=base['revision'], check=check, gaps=gaps, model='m',
                               providerResponseId=f'r{len(reviewed)}', usage=None, findings=[], candidate={'selection': None})
 
     monkeypatch.setattr(tools.manuscript_review, 'review_candidate', review_candidate)
     thread = str(uuid4())
     first = write_turn(thread, request='고치고 검수해줘', target=TARGET, inputs={'writing_editing': PATCH})  # 작가가 manuscript_review 입력을 보내지 않았다
-    assert (first.steps[1].status, first.steps[1].result.check) == ('completed', 'semantic')
+    assert (first.steps[1].status, first.steps[1].result.check) == ('completed', effective)
     again = rewrite(thread)
-    assert reviewed == [('semantic', '버전1'), ('semantic', '버전2')]  # 다시 쓴 뒤에도 첫 검수 결과의 check로 돈다
-    assert (again.steps[1].status, again.steps[1].result.check, again.steps[1].result.providerResponseId) == ('completed', 'semantic', 'r2')
+    assert reviewed == [(requested, '버전1'), (requested, '버전2')]
+    assert (again.steps[1].status, again.steps[1].result.check, again.steps[1].result.providerResponseId) == ('completed', effective, 'r2')
+    assert again.steps[1].result.gaps == first.steps[1].result.gaps
 
 
 def test_rewriting_is_observed_as_the_pipeline_node_step_writing_editing(monkeypatch, spans):

@@ -119,10 +119,11 @@ function SceneWait({ reply, onOpenStage }: { reply: ChatReply; onOpenStage?: () 
 
 /** 승인·입력 대기 카드 안의 같은 턴에 먼저 끝난 단계 목록(#493·#587·#661). */
 function FinishedSteps({ steps }: { steps: ChatStep[] }) {
-  if (!steps.length) return null
+  const finished = steps.filter((s) => !s.source)
+  if (!finished.length) return null
   return <>
     <p className="chat-note" aria-hidden="true">같이 끝난 작업</p>
-    <ul className="chat-hitl-others" tabIndex={0} aria-label="같이 끝난 작업">{steps.map((s, i) => <li key={`${s.feature}-${i}`}>
+    <ul className="chat-hitl-others" tabIndex={0} aria-label="같이 끝난 작업">{finished.map((s, i) => <li key={`${s.feature}-${i}`}>
       <span className="chat-step-name">{stepName(s)}</span>
       {/* AI가 정한 계획·확인 못 함 알림은 긴 원고 제안이 160px 창을 채워도 가려지지 않게 본문 앞에 둔다(replyText와 같은 줄). */}
       {s.status === 'completed' && [usedPlan(s), draftNotice(s)].filter(Boolean).map((line) => <p key={line}>{line}</p>)}
@@ -163,7 +164,7 @@ export function ApprovalCard({ reply, pending, unsaved = false, compare, onResum
   const notice = draft ? draftNotice(draft) : ''
   // 같은 턴에 끝난 다른 단계(심의 등급 등). 승인을 기다리는 동안 대기 응답은 메시지 목록에 없어 여기서만 보인다(#493).
   // 같은 턴의 후보 검수(#538)는 반영 여부를 정할 근거라 부가 작업 목록에 묻지 않고 미리보기 바로 아래에 따로 보인다.
-  const candidateReview = reply.steps.find((s) => s.feature === 'manuscript_review' && s.status === 'completed' && s.manuscriptReview?.candidate)
+  const candidateReview = reply.steps.find((s) => s.feature === 'manuscript_review' && s.status === 'completed' && !s.source && s.manuscriptReview?.candidate)
   const others = reply.steps.filter((s) => (s.status === 'completed' || s.status === 'failed') && s !== draft && s !== candidateReview)
   // World 제안이 여럿이면 칸마다 반영할지 고른다(#795). 모두 고르면 번호 없이 승인한다(전체 반영과 같다).
   const proposals = world && draft?.world?.task === 'enrich' ? draft.world.fixes : []
@@ -242,7 +243,9 @@ function Waiting({ workId, request, reply, pending, onResume, onOpenStage, onOpe
     if (view && onOpenProposal) return <ProposalLine view={view} onOpen={onOpenProposal} />
     return <ApprovalCard reply={reply} pending={pending} onResume={onResume} onRefreshProposal={onRefreshProposal} />
   }
-  const reviewed = reply.steps.find((s) => s.feature === 'manuscript_review')
+  // 서버 last_review와 같은 규칙(#1011): 이번 턴에 완료된 마지막 검수, 없으면 이전 턴에서 복사해 보인 검수(#924). 실패한 검수는 고를 지적이 없어 건너뛴다.
+  const done = reply.steps.filter((s) => s.feature === 'manuscript_review' && s.status === 'completed')
+  const reviewed = done.findLast((s) => !s.source) ?? done[0]
   // 조건부 수정은 검수 결과를 아래에 따로 보이므로 끝난 작업 목록에서 뺀다.
   const preview = needs.includes('writing_editing') && fixing ? reviewed : undefined
   const confirmed = (reviewed?.manuscriptReview?.findings ?? [])

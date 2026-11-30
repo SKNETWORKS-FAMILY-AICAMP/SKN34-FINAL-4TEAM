@@ -1,5 +1,6 @@
 package ai.storyfork.content.world.service
 
+import ai.storyfork.content.world.domain.WorldLimits
 import ai.storyfork.content.world.domain.WorldConflict
 import ai.storyfork.content.world.domain.WorldNotFound
 import ai.storyfork.content.world.domain.WorldRestoreBlocked
@@ -360,11 +361,17 @@ class WorldStudioService(
         return allVersions.size==versionIds.size && allVersions.map { it.id }.toSet()==versionIds
     }
 
-    /** 소유한 저장 초안이다. 관계는 [episode]화 시점의 것이며 생략하면 최신 회차다. */
-    fun draft(worldId:UUID,subject:UUID,episode:Int?=null):WorldDraftResponse = draft(worldId,subject,episode,false)
+    /** 소유한 저장 초안이다. 관계는 [episode]화 시점의 것이며 생략하면 최신 회차다. [allowIncomplete]는 소유자 REST GET만 true다. 미완료면 카드만 주고 관계는 비우며 Neo4j를 읽지 않는다. */
+    fun draft(worldId:UUID,subject:UUID,episode:Int?=null,allowIncomplete:Boolean=false):WorldDraftResponse =
+        draft(worldId,subject,episode,review=false,allowIncomplete=allowIncomplete)
 
-    private fun draft(worldId:UUID,subject:UUID,episode:Int?,review:Boolean):WorldDraftResponse {
-        val loaded=tx { val world=owned(worldId,subject);if(review) guardNoExpanded(worldId);val state=state(worldId);ready(state);readDraft(world,state) }
+    private fun draft(worldId:UUID,subject:UUID,episode:Int?,review:Boolean,allowIncomplete:Boolean=false):WorldDraftResponse {
+        val loaded=tx {
+            val world=owned(worldId,subject);if(review) guardNoExpanded(worldId);val state=state(worldId)
+            if(allowIncomplete && !state.completed) return@tx readDraft(world,state).copy(relationships=emptyList(),relationshipEpisodes=emptyMap(),relationshipStatus="incomplete")
+            ready(state);readDraft(world,state)
+        }
+        if(loaded.relationshipStatus=="incomplete") return loaded
         val stored=graph.read(worldId,episode)
         if(stored.worldId!=worldId || stored.version!=loaded.relationshipVersion) throw WorldStudioFailure.mismatch()
         // 지난 회차의 관계는 그 뒤에 삭제된 카드를 끝점으로 가질 수 있어, 삭제된 카드도 이 세계관의 카드로 본다. 다른 세계관의 카드를 가리키면 어긋남이다.
@@ -381,7 +388,7 @@ class WorldStudioService(
     /** 소유한 세계관 [worldId]의 초안에 삭제되지 않은 카드 [cardId]가 있는가. 남의 세계관은 404다. 관계 저장소를 읽지 않는 가벼운 확인이다(집필 AI 채팅의 화면 정보 검증). */
     fun hasCard(worldId:UUID,subject:UUID,cardId:UUID):Boolean = tx { owned(worldId,subject);cardDrafts.findById(cardId).filter { it.worldId==worldId && it.fields.lifecycle!="removed" }.isPresent }
 
-    internal fun draftForReview(worldId:UUID,subject:UUID):WorldDraftResponse = draft(worldId,subject,null,true)
+    internal fun draftForReview(worldId:UUID,subject:UUID):WorldDraftResponse = draft(worldId,subject,null,review=true)
 
     /** 소유한 저장 초안을 읽어 입력 원문과 현재 관계 기준을 고정한다. */
     internal fun prepareInitialWorldInput(worldId:UUID,subject:UUID,analysisId:UUID):InitialWorldInput =
@@ -528,7 +535,7 @@ class WorldStudioService(
         requireCardCategories(request.cards,loaded.draft.cards,activeOnly=applicationId==null && stepId==null && expanded==null)
         val mergedCards=mergeCards(loaded.draft.cards,request)
         val known=mergedCards.filter { it.lifecycle=="active" }.map { it.id }.toSet()
-        require(known.size<=10000) { "설정 카드는 10,000개까지 저장할 수 있습니다." }
+        WorldLimits.requireCards(known.size)
         val current=graph.read(worldId,request.episode)
         val alreadyApplied=current.version==Math.incrementExact(loaded.graphVersion) && current.key==request.key && current.hash==hash
         if(current.worldId!=worldId || (!alreadyApplied && current.version!=loaded.graphVersion)) throw WorldStudioFailure.mismatch()
@@ -744,6 +751,60 @@ class WorldStudioService(
         if(linked) throw WorldStudioFailure.linked()
         world.deletedAt=Instant.now()
     } }
+
+    /**
+     * 소유자가 끝나지 않은 관계 저장을 마지막으로 완료된 버전으로 되돌린다(#1025).
+     * 이미 완료면 그대로 돌려준다. 생성 중단(graphVersion −1)은 빈 관계로 완료한다.
+     * Neo4j가 아직 그 버전이면 연결은 유지한 채 버전만 올려 재시도를 막고, 미완료 요청이 이미 반영됐으면 거절한다.
+     */
+    fun resetIncomplete(worldId:UUID,subject:UUID):WorldDraftResponse {
+        data class Plan(val done:Boolean,val version:Long,val key:String,val hash:String)
+        val plan=tx {
+            owned(worldId,subject);val current=state(worldId)
+            if(current.completed) Plan(true,current.graphVersion,"","")
+            else { guardNoExpanded(worldId);releaseResetHold(worldId);Plan(false,current.graphVersion,current.requestKey,current.requestHash) }
+        }
+        if(plan.done) return draft(worldId,subject)
+        if(plan.version==-1L) {
+            val stored=graph.replace(worldId,-1,plan.key,plan.hash,emptyList())
+            if(stored.worldId!=worldId || stored.version!=0L || stored.key!=plan.key || stored.hash!=plan.hash) throw WorldConflict()
+            return finishReset(worldId,subject,-1L,0L)
+        }
+        val current=graph.read(worldId)
+        if(current.worldId!=worldId) throw WorldStudioFailure.mismatch()
+        val next=Math.incrementExact(plan.version)
+        val (resetKey,resetHash)=resetFence(worldId,plan.version,plan.key,plan.hash)
+        // ponytail: Neo4j는 같은 관계·같은 회차를 덮어써 이전 연결을 복원할 이력이 없다. 미완료 요청이 이미 반영된 경우(B)는 정리로 되돌리지 않고 거절한다.
+        if(current.version==next && current.key==plan.key && current.hash==plan.hash) throw WorldStudioFailure.applied()
+        if(current.version==next && current.key==resetKey && current.hash==resetHash) return finishReset(worldId,subject,plan.version,next)
+        if(current.version!=plan.version) throw WorldStudioFailure.mismatch()
+        val bumped=graph.bump(worldId,plan.version,resetKey,resetHash)
+        if(bumped.worldId!=worldId || bumped.version!=next || bumped.key!=resetKey || bumped.hash!=resetHash) throw WorldStudioFailure.mismatch()
+        return finishReset(worldId,subject,plan.version,bumped.version)
+    }
+
+    private fun finishReset(worldId:UUID,subject:UUID,expectedVersion:Long,version:Long):WorldDraftResponse {
+        tx {
+            owned(worldId,subject);val current=state(worldId)
+            if(current.completed || current.graphVersion!=expectedVersion) throw WorldConflict()
+            current.graphVersion=version;current.completed=true;current.requestKey="";current.requestHash="";current.expectedDraftRevision=-1
+            states.flush()
+        }
+        return draft(worldId,subject)
+    }
+
+    /** 이 미완료를 잡은 작업이 있으면 정리 전에 가른다. 초기 세계관 적용은 종료 실패 칸이 없어 409다. 원고 구축은 이미 실패 코드가 있으면 failed로 두고 진행하고, 없으면 409다. */
+    private fun releaseResetHold(worldId:UUID) {
+        if(applications.findFirstByWorldIdAndStatusIn(worldId,listOf("applying","unknown"))!=null) throw WorldConflict()
+        val build=buildJobs.findFirstByWorldIdAndStatusIn(worldId,listOf("loading","unknown")) ?: return
+        if(build.failureCode==null) throw WorldConflict()
+        build.status="failed";buildJobs.flush()
+    }
+
+    private fun resetFence(worldId:UUID,version:Long,requestKey:String,requestHash:String):Pair<String,String> {
+        val digest=hash("reset",worldId,listOf(version,requestKey,requestHash))
+        return "reset:$digest" to digest
+    }
 
     private class RestorePlan(val graphVersion:Long,val changes:Map<UUID,CardFields>,val vanishing:Map<UUID,String>)
 

@@ -1,6 +1,7 @@
 package ai.storyfork.content.world
 
 import ai.storyfork.content.work.repository.GenreRepository
+import ai.storyfork.content.world.domain.WorldLimits
 import ai.storyfork.content.world.domain.WorldConflict
 import ai.storyfork.content.world.domain.WorldNotFound
 import ai.storyfork.content.world.domain.WorldRestoreBlocked
@@ -42,6 +43,7 @@ class WorldStudioServiceTest {
     private val templatePublications=mock(TemplatePublicationOnceRepository::class.java)
     private val expandedSeeds=mock(ExpandedSeedProgressRepository::class.java)
     private val images=mock(SettingCardImageRepository::class.java)
+    private val applications=mock(InitialWorldApplicationRepository::class.java)
     private val graph=mock(Neo4jRelationshipRepository::class.java)
     private val genres=mock(GenreRepository::class.java)
     private val buildJobs=mock(ManuscriptBuildJobRepository::class.java)
@@ -52,7 +54,7 @@ class WorldStudioServiceTest {
     }
     private val mapper=JsonMapper.builder().addModule(KotlinModule.Builder().build()).build()
     private val events=mock(org.springframework.context.ApplicationEventPublisher::class.java)
-    private val service=WorldStudioService(worlds,drafts,cards,cardDrafts,cardVersions,revisions,revisionCards,requests,states,templatePublications,expandedSeeds,mock(InitialWorldApplicationRepository::class.java),images,graph,manager,mapper,genres,buildJobs,buildSteps,cardCategories,events)
+    private val service=WorldStudioService(worlds,drafts,cards,cardDrafts,cardVersions,revisions,revisionCards,requests,states,templatePublications,expandedSeeds,applications,images,graph,manager,mapper,genres,buildJobs,buildSteps,cardCategories,events)
     private val world=UUID.randomUUID()
     private val actor=UUID.randomUUID()
     private val draft=WorldDraft(worldId=world,name="편집본",draftRevision=2)
@@ -787,6 +789,28 @@ class WorldStudioServiceTest {
         `when`(graph.read(world)).thenReturn(RelationshipStateResult(world,4,"other","other",emptyList()))
         assertEquals("RELATIONSHIP_VERSION_MISMATCH",assertThrows(WorldStudioFailure::class.java) { service.draft(world,actor) }.code)
     }
+    @Test fun `incomplete owner read returns stored cards with empty relations and skips the graph`() {
+        owned();state.completed=false;state.graphVersion=-1;draft.description="개요"
+        val card=cardDraft(UUID.randomUUID())
+        `when`(cardDrafts.findAllByWorldId(world)).thenReturn(listOf(card))
+        val opened=service.draft(world,actor,2,allowIncomplete=true)
+        assertEquals(listOf(card.cardId),opened.cards.map { it.id })
+        assertEquals("카드",opened.cards.single().title)
+        assertTrue(opened.relationships.isEmpty());assertTrue(opened.relationshipEpisodes.isEmpty())
+        assertEquals("incomplete",opened.relationshipStatus);assertEquals(-1L,opened.relationshipVersion)
+        assertEquals("편집본",opened.name);assertEquals("개요",opened.description);assertEquals(2L,opened.draftRevision)
+        verifyNoInteractions(graph)
+        assertEquals(WorldStudioFailure.Reason.INCOMPLETE,assertThrows(WorldStudioFailure::class.java) { service.draft(world,actor) }.reason)
+        assertEquals(WorldStudioFailure.Reason.INCOMPLETE,assertThrows(WorldStudioFailure::class.java) { service.draftForReview(world,actor) }.reason)
+        verifyNoInteractions(graph)
+        clearInvocations(graph);owned();state.completed=true;state.graphVersion=3
+        val current=service.draft(world,actor,allowIncomplete=true)
+        assertEquals("current",current.relationshipStatus);assertEquals(listOf(card.cardId),current.cards.map { it.id })
+        verify(graph).read(world,null)
+        clearInvocations(graph);owned(false)
+        assertEquals(WorldStudioFailure.Reason.MIGRATION,assertThrows(WorldStudioFailure::class.java) { service.draft(world,actor,allowIncomplete=true) }.reason)
+        verifyNoInteractions(graph)
+    }
     @Test fun `matching token with foreign graph endpoints is not a coherent current view`() {
         owned()
         val foreign=RelationshipPayload(UUID.randomUUID(),UUID.randomUUID(),UUID.randomUUID(),"structural","foreign")
@@ -1394,7 +1418,7 @@ class WorldStudioServiceTest {
     @Test fun `relationship replacement at the limit is validated before graph preparation`() {
         owned()
         `when`(cardDrafts.findAllByWorldId(world)).thenReturn(listOf(cardDraft(cardA),cardDraft(cardB)))
-        val existing=(1..10000).map { RelationshipPayload(UUID.randomUUID(),cardA,cardB,"structural","관계") }
+        val existing=List(WorldLimits.MAX_ACTIVE_RELATIONSHIPS) { RelationshipPayload(UUID.randomUUID(),cardA,cardB,"structural","관계") }
         val added=RelationshipPayload(UUID.randomUUID(),cardA,cardB,"emotional","새 관계")
         var graphRelations=existing
         `when`(graph.read(world,null)).thenAnswer { RelationshipStateResult(world,state.graphVersion,state.requestKey,state.requestHash,graphRelations) }
@@ -1521,14 +1545,14 @@ class WorldStudioServiceTest {
         val updates=listOf(payload(existing[0].cardId).copy(title="수정"),payload(existing[1].cardId,"removed"),payload(removed.cardId))
         assertEquals(3L,service.edit(world,actor,EditWorldDraftRequest(2,"x","",updates,key="update-at-limit")).draftRevision)
     }
-    @Test fun `active card total rejects ten thousand and one before preparing any writes`() {
+    @Test fun `active card total rejects one million and one before preparing any writes`() {
         owned()
-        val existing=(1..10000).map { cardDraft(UUID.randomUUID()) }
+        val existing=List(WorldLimits.MAX_ACTIVE_CARDS) { cardDraft(UUID.randomUUID()) }
         `when`(cardDrafts.findAllByWorldId(world)).thenReturn(existing)
         val error=assertThrows(IllegalArgumentException::class.java) {
             service.edit(world,actor,EditWorldDraftRequest(2,"변경","",listOf(payload(UUID.randomUUID())),key="over-limit"))
         }
-        assertEquals("설정 카드는 10,000개까지 저장할 수 있습니다.",error.message)
+        assertEquals("설정 카드는 1,000,000개까지 저장할 수 있습니다.",error.message)
         nothingPrepared();assertEquals("previous",state.requestKey);assertEquals("previous",state.requestHash)
     }
     @Test fun `a single request still rejects one thousand and one cards and duplicate ids`() {
@@ -1680,5 +1704,106 @@ class WorldStudioServiceTest {
         for(value in listOf("2.7","3.0","\"3\"","\"x\"","true","[3]","{}"))
             assertThrows(IllegalArgumentException::class.java,{ service.validateEditRequest(request(value)) },value)
         assertThrows(tools.jackson.databind.DatabindException::class.java) { request("null") } // null은 Kotlin 모듈이 본문 형식 오류(400)로 먼저 거절한다
+    }
+
+    private fun openIncomplete() {
+        state.completed=false
+        owned()
+        `when`(expandedSeeds.findById(world)).thenReturn(Optional.empty())
+        `when`(cardDrafts.findAllByWorldId(world)).thenReturn(emptyList())
+    }
+    private fun stubBump() {
+        `when`(graph.bump(anyUUID(),anyLong(),anyString(),anyString())).thenAnswer { call ->
+            RelationshipStateResult(call.getArgument(0),call.getArgument<Long>(1)+1,call.getArgument(2),call.getArgument(3),emptyList())
+        }
+    }
+
+    @Test fun `reset of a completed world changes nothing`() {
+        owned();`when`(cardDrafts.findAllByWorldId(world)).thenReturn(emptyList())
+        val response=service.resetIncomplete(world,actor)
+        assertEquals("current",response.relationshipStatus)
+        assertEquals(3L,state.graphVersion);assertTrue(state.completed)
+        assertEquals("previous",state.requestKey);assertEquals("previous",state.requestHash);assertEquals(1L,state.expectedDraftRevision)
+        verify(graph,never()).bump(anyUUID(),anyLong(),anyString(),anyString())
+        verify(graph,never()).replace(anyUUID(),anyLong(),anyString(),anyString(),anyList(),anyEpisode())
+    }
+    @Test fun `reset of an aborted create finishes an empty relationship at version zero`() {
+        state.graphVersion=-1;state.completed=false;state.requestKey="create-key";state.requestHash="create-hash";state.expectedDraftRevision=4
+        owned();`when`(expandedSeeds.findById(world)).thenReturn(Optional.empty());`when`(cardDrafts.findAllByWorldId(world)).thenReturn(emptyList())
+        `when`(graph.replace(anyUUID(),anyLong(),anyString(),anyString(),anyList(),anyEpisode())).thenAnswer { call ->
+            assertEquals(-1L,call.getArgument<Long>(1));assertEquals("create-key",call.getArgument(2));assertEquals("create-hash",call.getArgument(3))
+            assertEquals(emptyList<Any>(),call.getArgument(4))
+            RelationshipStateResult(world,0,"create-key","create-hash",emptyList())
+        }
+        val response=service.resetIncomplete(world,actor)
+        assertEquals(0L,state.graphVersion);assertTrue(state.completed)
+        assertEquals("",state.requestKey);assertEquals("",state.requestHash);assertEquals(-1L,state.expectedDraftRevision)
+        assertEquals("current",response.relationshipStatus);assertEquals(0L,response.relationshipVersion)
+        verify(graph,never()).bump(anyUUID(),anyLong(),anyString(),anyString())
+    }
+    @Test fun `reset bumps the graph version when neo4j still has the last completed version`() {
+        openIncomplete();stubBump()
+        val response=service.resetIncomplete(world,actor)
+        assertEquals(4L,state.graphVersion);assertTrue(state.completed)
+        assertEquals("",state.requestKey);assertEquals("",state.requestHash);assertEquals(-1L,state.expectedDraftRevision)
+        assertEquals("current",response.relationshipStatus);assertEquals(4L,response.relationshipVersion)
+        val key=ArgumentCaptor.forClass(String::class.java);val hash=ArgumentCaptor.forClass(String::class.java)
+        verify(graph).bump(eq(world) ?: world,eq(3L) ?: 3L,key.capture() ?: "",hash.capture() ?: "")
+        assertTrue(key.value.startsWith("reset:"));assertEquals(key.value.removePrefix("reset:"),hash.value)
+    }
+    @Test fun `reset refuses when neo4j already applied the incomplete request`() {
+        openIncomplete()
+        `when`(graph.read(world)).thenReturn(RelationshipStateResult(world,4,state.requestKey,state.requestHash,emptyList()))
+        val error=assertThrows(WorldStudioFailure::class.java) { service.resetIncomplete(world,actor) }
+        assertEquals("RELATIONSHIP_ALREADY_APPLIED",error.code);assertTrue(error.detail.contains("되돌릴 수 없어요"))
+        assertFalse(state.completed);assertEquals(3L,state.graphVersion);assertEquals("previous",state.requestKey)
+        verify(graph,never()).bump(anyUUID(),anyLong(),anyString(),anyString())
+    }
+    @Test fun `reset leaves postgres when the version bump loses the race`() {
+        openIncomplete()
+        `when`(graph.bump(anyUUID(),anyLong(),anyString(),anyString())).thenThrow(WorldStudioFailure.mismatch())
+        val error=assertThrows(WorldStudioFailure::class.java) { service.resetIncomplete(world,actor) }
+        assertEquals("RELATIONSHIP_VERSION_MISMATCH",error.code)
+        assertFalse(state.completed);assertEquals(3L,state.graphVersion);assertEquals("previous",state.requestKey)
+    }
+    @Test fun `reset of someone else's world is not found`() {
+        assertThrows(WorldNotFound::class.java) { service.resetIncomplete(world,UUID.randomUUID()) }
+        assertTrue(state.completed);assertEquals(3L,state.graphVersion)
+        verify(graph,never()).bump(anyUUID(),anyLong(),anyString(),anyString())
+        verify(graph,never()).replace(anyUUID(),anyLong(),anyString(),anyString(),anyList(),anyEpisode())
+    }
+    @Test fun `reset finishes postgres when the cleanup bump already landed`() {
+        openIncomplete()
+        val digest=java.util.HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(
+            mapper.writeValueAsBytes(listOf("reset",world,listOf(state.graphVersion,state.requestKey,state.requestHash)))))
+        `when`(graph.read(world)).thenReturn(RelationshipStateResult(world,4,"reset:$digest",digest,emptyList()))
+        val response=service.resetIncomplete(world,actor)
+        assertTrue(state.completed);assertEquals(4L,state.graphVersion);assertEquals("current",response.relationshipStatus)
+        verify(graph,never()).bump(anyUUID(),anyLong(),anyString(),anyString())
+    }
+    @Test fun `an applying initial world blocks reset without touching the graph`() {
+        openIncomplete()
+        `when`(applications.findFirstByWorldIdAndStatusIn(world,listOf("applying","unknown"))).thenReturn(InitialWorldApplication(
+            worldId=world,analysisId=UUID.randomUUID(),requestKey="k",requestHash="h",baseDraftRevision=1,relationshipVersion=3,additionPayload=emptyMap()))
+        assertThrows(WorldConflict::class.java) { service.resetIncomplete(world,actor) }
+        assertFalse(state.completed)
+        verify(graph,never()).read(anyUUID(),isNull())
+        verify(graph,never()).bump(anyUUID(),anyLong(),anyString(),anyString())
+    }
+    @Test fun `a build that already recorded a failure is marked failed and then the reset completes`() {
+        openIncomplete();stubBump()
+        val job=ManuscriptBuildJob(workId="work",worldId=world,ownerSubject=actor,requestKey="build",requestHash="a".repeat(64),manifest=emptyMap(),status="unknown")
+        job.failureCode="LOAD_RESULT_UNCONFIRMED"
+        `when`(buildJobs.findFirstByWorldIdAndStatusIn(world,listOf("loading","unknown"))).thenReturn(job)
+        service.resetIncomplete(world,actor)
+        assertEquals("failed",job.status);assertEquals("LOAD_RESULT_UNCONFIRMED",job.failureCode);assertTrue(state.completed)
+    }
+    @Test fun `a build still in flight without a failure blocks reset`() {
+        openIncomplete()
+        val job=ManuscriptBuildJob(workId="work",worldId=world,ownerSubject=actor,requestKey="build",requestHash="a".repeat(64),manifest=emptyMap(),status="loading")
+        `when`(buildJobs.findFirstByWorldIdAndStatusIn(world,listOf("loading","unknown"))).thenReturn(job)
+        assertThrows(WorldConflict::class.java) { service.resetIncomplete(world,actor) }
+        assertEquals("loading",job.status);assertFalse(state.completed)
+        verify(graph,never()).bump(anyUUID(),anyLong(),anyString(),anyString())
     }
 }

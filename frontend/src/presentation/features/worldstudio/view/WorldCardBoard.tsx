@@ -2,7 +2,7 @@ import { Fragment, useEffect, useId, useRef, useState } from 'react'
 
 import { categoryChoices } from '../../../../domain/entities/cardCategory'
 import { cardTypeOf, cardTypes } from '../../../../domain/entities/studioCards'
-import { beyondNovel, cardRevealEpisode, invalidReveal, missingEpisodeNote, REVEAL_EPISODE_ERROR, revealBeyondNovelError, type StudioSetting } from '../../../../domain/entities/studioWorld'
+import { beyondNovel, cardRevealEpisode, invalidReveal, missingEpisodeNote, REVEAL_EPISODE_ERROR, revealBeyondNovelError, visibleRelationCount, type StudioSetting } from '../../../../domain/entities/studioWorld'
 import { revealEpisodeInput } from '../../../../domain/entities/worldStudioWriting'
 import type { CardStatus } from '../../../../domain/entities/worldReview'
 import { Go } from '../../../shared/Go'
@@ -21,6 +21,7 @@ import { cardPath } from '../../worlds/worldDetail'
 import { CardCategoryNotice } from './CardCategoryNotice'
 import { CardThumb } from './WorldCardImage'
 import { CardWikiPreview } from './WorldCardPreview'
+import { CountMark } from './CountMark'
 import { NewCardMenu } from './NewCardMenu'
 import { WorldImportSheet } from './WorldImportSheet'
 
@@ -55,7 +56,7 @@ function StatusChips({ chips, onOpen }: { chips: StatusChip[]; onOpen: (pane: Ca
  * 본문이 좁으면 번호·분류·요약·연결 칸이 숨는다(world-studio.css의 컨테이너 규칙). 그때 분류와 요약을 잃지 않도록 제목 아래 한 줄(`.world-row-sub`)에도 두고, 넓은 본문에서는 CSS가 그 줄을 숨긴다.
  * 760px 이하에서는 상태 칸도 숨고 같은 칩이 제목 아래 한 줄(`.world-row-status`)로 보인다(`.world-row-sub`처럼 CSS만으로 둘 중 하나만 보이므로 브라우저의 접근성 트리에는 늘 한 벌이다. 화면 테스트는 CSS가 없어 두 벌이 다 있으니 상태 칸에서 칩을 찾는다).
  */
-function Row({ row, setting, status, images, picked, linked, limit, previewing, previewId, onPick, onOpen, onToggle }: { row: BoardRow; setting?: StudioSetting; status?: CardStatus; images: CardImages; picked: boolean; linked: boolean; limit?: number; previewing: boolean; previewId: string; onPick: (id: string, on: boolean) => void; onOpen: (id: string, pane: CardPane) => void; onToggle: (id: string) => void }) {
+function Row({ row, setting, status, images, picked, linked, limit, countsKnown, previewing, previewId, onPick, onOpen, onToggle }: { row: BoardRow; setting?: StudioSetting; status?: CardStatus; images: CardImages; picked: boolean; linked: boolean; limit?: number; countsKnown: boolean; previewing: boolean; previewId: string; onPick: (id: string, on: boolean) => void; onOpen: (id: string, pane: CardPane) => void; onToggle: (id: string) => void }) {
   const reveal = setting && cardRevealEpisode(setting)
   const late = linked && reveal !== undefined && beyondNovel(reveal, limit) // 연결된 소설에 없는 회차로 정해진 카드
   const chips = [...(status ? statusChips(row.title, status) : []), ...(setting?.needsReview ? [reviewChip(row.title)] : [])]
@@ -69,7 +70,8 @@ function Row({ row, setting, status, images, picked, linked, limit, previewing, 
       <td className="col-title">
         <CardThumb images={images} imageId={setting?.imageId} />
         <button type="button" data-card={row.cardId} aria-label={`${row.title} ${row.type}`} aria-expanded={previewing} aria-controls={previewing ? previewId : undefined} onClick={(e) => { e.stopPropagation(); onToggle(row.cardId) }}>{row.title}</button>
-        {row.badge > 0 && <span className="worlds-badge"><span className="world-count" aria-hidden="true">[{row.badge}]</span><span className="sr-only">{row.kind === '인물' ? '관계' : '연결'} {row.badge}개</span></span>}
+        {countsKnown && row.badge > 0 && <span className="worlds-badge"><span className="world-count" aria-hidden="true">[{row.badge}]</span><span className="sr-only">{row.kind === '인물' ? '관계' : '연결'} {row.badge}개</span></span>}
+        {!countsKnown && <span className="worlds-badge world-count"><CountMark count={null} /></span>}
         {setting?.importedFrom && <><span className="worlds-badge">가져옴</span><small className="world-imported-from">{importedSource(setting.importedFrom)}</small></>}
         {chips.length > 0 && <span className="world-row-status"><StatusChips chips={chips} onOpen={open} /></span>}
         <span className="world-row-sub"><KindChip kind={row.kind} label={row.type} />{row.text && <span>{row.text}</span>}</span>
@@ -77,7 +79,7 @@ function Row({ row, setting, status, images, picked, linked, limit, previewing, 
       <td className="col-status">{chips.length > 0 ? <StatusChips chips={chips} onOpen={open} /> : <><span aria-hidden="true">—</span><span className="sr-only">없음</span></>}</td>
       <td className="col-sum">{row.text}</td>
       <td className="col-vis" data-public={shownPublicly(reveal, linked, limit)} title={late ? missingEpisodeNote(reveal) : undefined}>{revealLabel(reveal, linked, limit)}</td>
-      <td className="col-num">{row.connections}</td>
+      <td className="col-num">{countsKnown ? row.connections : <CountMark count={null} />}</td>
     </tr>
   )
 }
@@ -90,14 +92,14 @@ function Row({ row, setting, status, images, picked, linked, limit, previewing, 
  * `Esc`는 미리보기 안 어디서든 닫고 제목으로 초점을 돌려준다(`닫기`와 같다).
  * ponytail: 게시판 폭이 1,000px 이상(채팅 닫힘 + 사이드바 접힘 + 1440px 이상)일 때의 옆 패널(표 | 미리보기)은 만들지 않는다. 필요해지면 `@container worlds-board (min-width:1000px)`에서 이 줄을 sticky 옆 칸으로 옮긴다.
  */
-function RowPreview({ id, row, setting, settings, linked, limit, publicPath, images, onOpen, onClose }: { id: string; row: BoardRow; setting?: StudioSetting; settings: readonly StudioSetting[]; linked: boolean; limit?: number; publicPath: string | null; images: CardImages; onOpen: (id: string) => void; onClose: () => void }) {
+function RowPreview({ id, row, setting, settings, linked, limit, publicPath, images, onOpen, onClose, relationsUnavailable }: { id: string; row: BoardRow; setting?: StudioSetting; settings: readonly StudioSetting[]; linked: boolean; limit?: number; publicPath: string | null; images: CardImages; onOpen: (id: string) => void; onClose: () => void; relationsUnavailable?: boolean }) {
   const section = useRef<HTMLElement>(null)
   useEffect(() => { section.current?.scrollIntoView?.({ block: 'nearest' }) }, []) // 미리보기는 열릴 때마다 새로 그려진다(jsdom에는 scrollIntoView가 없다)
   return (
     <tr className="world-row-preview" role="presentation">
       <td colSpan={linked ? 8 : 7} role="presentation">
         <section ref={section} id={id} className="world-preview" aria-label={`${row.title} 미리보기`} onKeyDown={(e) => { if (e.key === 'Escape') onClose() }}>
-          {setting && <CardWikiPreview settings={settings} setting={setting} row={row} linked={linked} limit={limit} images={images} onOpen={onOpen} />}
+          {setting && <CardWikiPreview settings={settings} setting={setting} row={row} linked={linked} limit={limit} images={images} onOpen={onOpen} relationsUnavailable={relationsUnavailable} />}
           <div className="world-preview-actions">
             <button type="button" className="btn pri sm" onClick={() => onOpen(row.cardId)}>수정하기</button>
             {publicPath && <Go to={publicPath} target="_blank" rel="noopener noreferrer" className="btn sm">공개 화면 보기</Go>}
@@ -191,6 +193,9 @@ export function WorldCardBoard({ vm, onPreviewEdit }: { vm: VM; onPreviewEdit?: 
   // 미리보기는 한 번에 한 줄이고, 게시판은 편집 화면 뒤에서도 지우지 않아 편집 화면에 다녀와도 열린 채다.
   const [preview, setPreview] = useState('')
   const previewBase = useId()
+  const lockId = useId()
+  const locked = !!vm.writeLock
+  const countsKnown = visibleRelationCount(world.relationshipStatus, 0) !== null
   const toggle = (id: string) => setPreview((current) => (current === id ? '' : id))
   const closePreview = (id: string) => {
     setPreview('')
@@ -220,6 +225,7 @@ export function WorldCardBoard({ vm, onPreviewEdit }: { vm: VM; onPreviewEdit?: 
   return (
     <fieldset className="world-fields" disabled={vm.busy}>
       <legend className="sr-only">설정집</legend>
+      {vm.writeLock && <p id={lockId} className="small muted">{vm.writeLock}</p>}
       {vm.deletedCard && (
         <p role="status" className="world-delete-notice">
           <span>‘{vm.deletedCard.title || '이름 없는 설정'}’ 설정이 삭제됐어요. 저장해야 반영돼요.</span>
@@ -242,7 +248,7 @@ export function WorldCardBoard({ vm, onPreviewEdit }: { vm: VM; onPreviewEdit?: 
           <div className="worlds-board-main">
             {emptyType && <div className="world-empty world-board-empty">
               <p role="status">아직 {emptyType.label} 설정이 없어요.</p>
-              <button type="button" className="btn pri sm" disabled={!emptyAddable} onClick={addFirstCard}>+ {emptyType.label} 설정 추가</button>
+              <button type="button" className="btn pri sm" disabled={!emptyAddable || locked} aria-describedby={locked ? lockId : undefined} onClick={addFirstCard}>+ {emptyType.label} 설정 추가</button>
               {categories && !emptyAddable && <p className="small muted">운영에서 숨긴 분류라 새로 추가할 수 없어요.</p>}
             </div>}
             <div className="worlds-board-tools world-compact" data-tour="world-book-tools">
@@ -260,7 +266,7 @@ export function WorldCardBoard({ vm, onPreviewEdit }: { vm: VM; onPreviewEdit?: 
                 {/* 검색·분류·보완 필터가 걸린 동안에만 결과 수를 알린다. */}
                 <p className="muted small" role="status">{vm.cardQuery || board.kind || board.todo ? `설정 ${board.rows.length}개` : ''}</p>
               </>}
-              <button type="button" className="btn sm" aria-haspopup="dialog" onClick={() => setImporting(true)}>다른 세계관에서 가져오기</button>
+              <button type="button" className="btn sm" aria-haspopup="dialog" disabled={locked} aria-describedby={locked ? lockId : undefined} onClick={() => setImporting(true)}>다른 세계관에서 가져오기</button>
               {!emptyType && <NewCardMenu vm={vm} className="world-new-menu" trigger={<><span aria-hidden="true">+</span> 새 설정</>} before={board.reset} />}
             </div>
             {!emptyType && linked && <details className="world-bulk" data-tour="world-book-bulk" open={bulkOpen} onToggle={(e) => setBulkOpen(e.currentTarget.open)}>
@@ -281,10 +287,10 @@ export function WorldCardBoard({ vm, onPreviewEdit }: { vm: VM; onPreviewEdit?: 
                       {episode === undefined && <p id={`${episodeId}-error`} role="alert" className="small world-field-error">{episodeError}</p>}
                     </>
                   )}
-                {limit !== 0 && <button type="button" className="btn sm" disabled={!picked.length || episode === undefined} onClick={() => change(true)}>선택 공개</button>}
-                <button type="button" className="btn sm" disabled={!picked.length} onClick={() => change(false)}>선택 비공개</button>
-                {limit !== 0 && <button type="button" className="btn sm" disabled={allPublic === world.settings} onClick={() => changeAll(allPublic, `모든 설정 ${board.total}개를 ${episode}화부터 공개로 뒀어요.`)}>전체 공개</button>}
-                <button type="button" className="btn sm" disabled={allHidden === world.settings} onClick={() => changeAll(allHidden, `모든 설정 ${board.total}개를 비공개로 뒀어요.`)}>전체 비공개</button>
+                {limit !== 0 && <button type="button" className="btn sm" disabled={locked || !picked.length || episode === undefined} aria-describedby={locked ? lockId : undefined} onClick={() => change(true)}>선택 공개</button>}
+                <button type="button" className="btn sm" disabled={locked || !picked.length} aria-describedby={locked ? lockId : undefined} onClick={() => change(false)}>선택 비공개</button>
+                {limit !== 0 && <button type="button" className="btn sm" disabled={locked || allPublic === world.settings} aria-describedby={locked ? lockId : undefined} onClick={() => changeAll(allPublic, `모든 설정 ${board.total}개를 ${episode}화부터 공개로 뒀어요.`)}>전체 공개</button>}
+                <button type="button" className="btn sm" disabled={locked || allHidden === world.settings} aria-describedby={locked ? lockId : undefined} onClick={() => changeAll(allHidden, `모든 설정 ${board.total}개를 비공개로 뒀어요.`)}>전체 비공개</button>
               </div>
             </details>}
             {!emptyType && <div className="world-board-scroll" data-tour="world-book-list">
@@ -302,8 +308,8 @@ export function WorldCardBoard({ vm, onPreviewEdit }: { vm: VM; onPreviewEdit?: 
                     const previewId = `${previewBase}-${row.cardId}`
                     return (
                       <Fragment key={row.cardId}>
-                        <Row row={row} setting={byId.get(row.cardId)} status={board.statuses.get(row.cardId)} images={vm.cardImages} picked={selected.has(row.cardId)} linked={linked} limit={limit} previewing={preview === row.cardId} previewId={previewId} onPick={pick} onOpen={vm.editCard} onToggle={toggle} />
-                        {preview === row.cardId && <RowPreview id={previewId} row={row} setting={byId.get(row.cardId)} settings={world.settings} linked={linked} limit={limit} publicPath={vm.publicHref && shownPublicly(reveal(row.cardId), linked, limit) ? cardPath(world.id, row.cardId) : null} images={vm.cardImages} onOpen={openFromPreview} onClose={() => closePreview(row.cardId)} />}
+                        <Row row={row} setting={byId.get(row.cardId)} status={board.statuses.get(row.cardId)} images={vm.cardImages} picked={selected.has(row.cardId)} linked={linked} limit={limit} countsKnown={countsKnown} previewing={preview === row.cardId} previewId={previewId} onPick={pick} onOpen={vm.editCard} onToggle={toggle} />
+                        {preview === row.cardId && <RowPreview id={previewId} row={row} setting={byId.get(row.cardId)} settings={world.settings} linked={linked} limit={limit} publicPath={vm.publicHref && shownPublicly(reveal(row.cardId), linked, limit) ? cardPath(world.id, row.cardId) : null} images={vm.cardImages} onOpen={openFromPreview} onClose={() => closePreview(row.cardId)} relationsUnavailable={locked} />}
                       </Fragment>
                     )
                   })}

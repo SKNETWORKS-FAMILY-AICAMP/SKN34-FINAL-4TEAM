@@ -86,6 +86,8 @@ export type ChatStep = {
   applied?: { episode: number; revision: number } | null
   /** World 보강 제안 중 작가가 골라 반영한 수정안 번호(#795). 없으면 모두 반영했다. */
   selected?: number[] | null
+  /** 화면에 보이려고 이전 턴에서 복사한 단계(#924). 이번 턴에 실행한 단계가 아니다. 없거나 null이면 이번 턴 단계다. */
+  source?: 'previous_turn' | null
 }
 /** 작가의 승인을 기다리는 Content 쓰기 도구(#554). 모델의 요약이 아니라 실제로 실행할 도구와 인자다. label은 서버의 도구별 고정 문구다. */
 export type PendingAction = { tool: string; label: string; args: Record<string, unknown> }
@@ -446,13 +448,15 @@ export function replyText(reply: ChatReply): string {
 }
 
 /** 입력 대기의 취소 안내(#661). 취소해도 이미 끝난 작업(저장한 쓰기 포함)은 되돌아가지 않는다. */
-export const cancelNotice = (reply: ChatReply): string => (reply.steps.some((s) => s.status === 'completed')
+export const cancelNotice = (reply: ChatReply): string => (reply.steps.some((s) => s.status === 'completed' && !s.source)
   ? '취소하면 남은 작업은 실행하지 않아요. 이미 끝난 작업은 그대로예요.'
   : '취소하면 아무 작업도 실행하지 않아요.')
 
 /** 단계 이름. 고증 조사의 platform은 다른 작가의 공개 세계관 참고다(#640). task가 없는 옛 기록은 참고안(references) 모양으로 가른다. */
-export const stepName = (s: ChatStep) =>
-  s.feature === 'research' && (s.task === 'platform' || s.result?.references) ? '공개 세계관 참고' : featureLabel[s.feature] ?? s.feature
+export const stepName = (s: ChatStep) => {
+  if (s.source === 'previous_turn') return '지난 턴 원고 검수'
+  return s.feature === 'research' && (s.task === 'platform' || s.result?.references) ? '공개 세계관 참고' : featureLabel[s.feature] ?? s.feature
+}
 const stepLabel = (s: ChatStep) => `[${stepName(s)}]`
 const appliedLine = (s: ChatStep) => (s.applied
   ? (s.feature === 'world' ? `→ ${s.selected && s.world?.task === 'enrich' ? `${s.world.fixes.length}개 중 ${s.selected.length}개를 ` : ''}설정집 초안에 반영했어요.` : s.feature === 'content_action' ? '→ 승인한 작업을 실행했어요.' : s.task === 'revise_plan' ? '→ 계획에 저장했어요.' : `→ ${s.applied.episode}화 초안에 반영했어요.`)

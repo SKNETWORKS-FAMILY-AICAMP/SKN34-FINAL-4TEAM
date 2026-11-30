@@ -302,7 +302,7 @@ async def scene(state: State, config: RunnableConfig) -> State:
     steps[index] = context.step(final)
     done: State = {'steps': steps, 'sceneAction': None, 'scene': final.model_dump(mode='json')}
     if final.declined:  # 작가가 장면을 반영하지 않기로 했다
-        kept = any(i != index and s['status'] == 'completed' for i, s in enumerate(steps))
+        kept = any(i != index and s['status'] == 'completed' and s.get('source') != tools.PREVIOUS_TURN for i, s in enumerate(steps))  # 지난 턴 검수 복사본(#924)은 이번 턴에 끝낸 작업이 아니다
         done.update(status='cancelled', message=DECLINED_AFTER_WORK_MESSAGE if kept else CANCELLED_MESSAGE)
     return done
 

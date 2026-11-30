@@ -36,12 +36,17 @@ class WorldStudioController(private val service:WorldStudioService,private val c
     fun create(principal:Principal,@RequestBody request:CreateWorldRequest)=linked(service.create(UUID.fromString(principal.name),request))
 
     /**
-     * 소유자의 카드 초안과 일치하는 Neo4j 관계를 반환한다. 관계는 `episode`(연결된 소설의 회차 순번, 1 이상) 시점의 것이며 생략하면 최신 회차다(DEC-51).
-     * 미전환/불일치는 409, 미완료는 503, `episode` 값 오류는 422다(문자열로 받아 Spring 타입 변환 400이 되지 않게 한다).
+     * 소유자의 카드 초안과, 관계 저장이 끝났으면 그 시점의 Neo4j 관계를 반환한다. 관계는 `episode`(연결된 소설의 회차 순번, 1 이상) 시점의 것이며 생략하면 최신 회차다(DEC-51).
+     * 관계 저장이 미완료면 HTTP 200으로 카드·개요만 주고 관계는 비우며 `relationshipStatus=incomplete`다(Neo4j를 읽지 않는다).
+     * 미전환/불일치는 409, `episode` 값 오류는 422다(문자열로 받아 Spring 타입 변환 400이 되지 않게 한다).
      */
     @GetMapping("/{id}")
     fun read(@PathVariable id:UUID,principal:Principal,@RequestParam(required=false) episode:String?=null)=
-        linked(service.draft(id,UUID.fromString(principal.name),episodeFromText(episode)))
+        linked(service.draft(id,UUID.fromString(principal.name),episodeFromText(episode),allowIncomplete=true))
+
+    /** 소유자가 끝나지 않은 관계 저장을 마지막으로 완료된 버전으로 되돌린다(#1025). 본문 없음. 응답은 GET과 같은 초안이다. */
+    @PostMapping("/{id}/relationship-state/reset")
+    fun resetRelationship(@PathVariable id:UUID,principal:Principal)=linked(service.resetIncomplete(id,UUID.fromString(principal.name)))
 
     /** 예상 revision과 요청 키로 `episode`(생략하면 최신 회차) 시점의 관계를 저장한다(DEC-51). 확정 비적용 409는 재조회·수정하며 결과 미확인 충돌은 동일 입력으로 재시도한다. */
     @PutMapping("/{id}/draft")

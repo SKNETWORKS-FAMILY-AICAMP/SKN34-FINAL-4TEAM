@@ -229,3 +229,83 @@ def test_both_drops_the_bad_findings_of_one_check_and_counts_the_total(monkeypat
 
     assert [f.category for f in result.findings] == ['spelling']
     assert result.gaps == [service.DROPPED_FINDINGS.format(count=2)]
+
+
+def both():
+    return ReviewRequest(workId=WORK, episode=3, check='both')
+
+
+def test_both_without_any_world_runs_only_mechanical_once_and_says_why_settings_were_skipped(monkeypatch):
+    calls = fake_content(monkeypatch, linked='other-work')
+    seen = []
+
+    def review(check, draft, settings):
+        seen.append((check, settings))
+        usage = {'inputTokens': 10, 'outputTokens': 2}
+        return ReviewResult(findings=[finding()], gaps=['날짜 비교 대상 없음']), {'model': 'm', 'providerResponseId': 'resp-m', 'usage': usage}
+
+    monkeypatch.setattr(service.agent, 'review', review)
+    result = service.review(both())
+
+    assert [tool for tool, _ in calls] == ['episode_read', 'world_studio_list', 'work_inherited_world']
+    assert seen == [('mechanical', [])]
+    # 실제로 한 검수만 돌았으므로 응답 check도 mechanical이고, 설정 검수를 못 한 이유와 해결 방법을 기존 gaps에 싣는다.
+    assert result.check == 'mechanical' and [f.category for f in result.findings] == ['spelling']
+    assert result.gaps == [service.NO_WORLD_GAP, '날짜 비교 대상 없음']
+    assert '세계관 탭' in service.NO_WORLD_GAP and '연결된 세계관이 없어' in service.NO_WORLD_GAP
+    assert (result.providerResponseId, result.usage.inputTokens, result.usage.outputTokens) == ('resp-m', 10, 2)
+
+
+def test_both_candidate_review_without_a_world_takes_the_same_mechanical_only_path(monkeypatch):
+    fake_content(monkeypatch, linked='other-work')
+    seen = fake_agent(monkeypatch, finding())
+
+    result = service.review_candidate(both(), {'body': '비가 왔다.', 'revision': 4}, {'text': '서윤은 웃엇다.'})
+
+    assert seen['check'] == 'mechanical' and seen['draft'] == '비가 왔다.\n\n서윤은 웃엇다.' and seen['settings'] == []
+    assert (result.check, result.gaps, result.revision) == ('mechanical', [service.NO_WORLD_GAP], 4)
+
+
+def test_both_with_an_inherited_world_still_runs_both(monkeypatch):
+    inherited = {**NO_INHERITED, 'worldId': 'world-1', 'upto': 3, 'cards': [{**WORLD['cards'][0], 'semanticMetadata': {'revealFromEpisode': 1}}]}
+    fake_content(monkeypatch, linked='other-work', inherited=inherited)
+    seen = []
+
+    def review(check, draft, settings):
+        seen.append(check)
+        return ReviewResult(findings=[], gaps=[]), {'model': 'm', 'providerResponseId': check, 'usage': None}
+
+    monkeypatch.setattr(service.agent, 'review', review)
+    result = service.review(both())
+
+    assert sorted(seen) == ['mechanical', 'semantic'] and result.check == 'both' and result.gaps == []
+
+
+@pytest.mark.parametrize('world', [[], None])
+def test_both_with_a_world_read_that_is_not_an_object_is_an_error_not_a_mechanical_only_success(monkeypatch, world):
+    fake_content(monkeypatch, world=world)
+    seen = fake_agent(monkeypatch)
+    with pytest.raises(ContentMcpFailure) as error:
+        service.review(both())
+    assert error.value.status == 502 and seen == {}
+
+
+def test_both_with_a_malformed_world_is_502_not_a_mechanical_only_success(monkeypatch):
+    fake_content(monkeypatch, world={'worldId': 'world-1'})
+    seen = fake_agent(monkeypatch)
+    with pytest.raises(ReviewFailure) as error:
+        service.review(both())
+    assert (error.value.status, str(error.value), seen) == (502, service.BAD_CONTENT, {})
+
+
+def test_both_with_a_failing_world_lookup_is_the_content_failure(monkeypatch):
+    def call(tool, arguments):
+        if tool == 'episode_read':
+            return {'draft': {'title': '3화', 'body': '비가 왔다.', 'revision': 4, 'authorNote': None}}
+        raise ContentMcpFailure(503, 'Content MCP 연결 실패')
+
+    monkeypatch.setattr(service.content_mcp, 'call', call)
+    seen = fake_agent(monkeypatch)
+    with pytest.raises(ContentMcpFailure) as error:
+        service.review(both())
+    assert error.value.status == 503 and seen == {}

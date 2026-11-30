@@ -13,6 +13,7 @@ import ai.storyfork.core.credit.service.CreditService
 import ai.storyfork.core.credit.service.dto.CreditBalanceItem
 import ai.storyfork.core.credit.service.dto.CreditBalanceResponse
 import ai.storyfork.core.credit.service.dto.CreditHistoryItem
+import ai.storyfork.core.credit.service.dto.CreditSource
 import ai.storyfork.core.credit.service.dto.CreditHistoryResponse
 import java.math.BigDecimal
 import java.time.Instant
@@ -95,7 +96,7 @@ class CreditAdminApiIntegrationTest {
         `when`(members.findById(reader)).thenReturn(Optional.of(AuthMember(reader, "reader@example.test", "hash", "Reader")))
         `when`(members.existsById(target)).thenReturn(true)
         `when`(credits.balance(eq(target), anyTime())).thenReturn(balance)
-        `when`(credits.history(target)).thenReturn(CreditHistoryResponse(listOf(CreditHistoryItem("revoke", "operator", BigDecimal("5"), Instant.parse("2026-11-10T01:00:00Z")))))
+        `when`(credits.history(target)).thenReturn(CreditHistoryResponse(listOf(CreditHistoryItem("revoke", "operator", BigDecimal("5"), Instant.parse("2026-11-10T01:00:00Z"), "operator-revoke", listOf(CreditSource("operator", BigDecimal("5")))))))
     }
 
     @Test

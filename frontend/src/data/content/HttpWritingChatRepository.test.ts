@@ -398,6 +398,31 @@ describe('설정집 검토 단계 결과(#479)', () => {
   })
 })
 
+describe('이전 턴에서 복사한 단계의 출처(source, #924)', () => {
+  const done = 'event: done\ndata: {"status":"completed","steps":[],"missingInputs":[]}\n\n'
+  const review = { check: 'mechanical', episode: 2, revision: 4, gaps: [], findings: [] }
+  const read = async (source?: string | null) => {
+    const events: ChatEvent[] = []
+    const step = { feature: 'manuscript_review', status: 'completed', result: review, ...(source === undefined ? {} : { source }) }
+    await new HttpWritingChatRepository(vi.fn().mockResolvedValue(sse(`event: step\ndata: ${JSON.stringify(step)}\n\n`, done))).send('w1', 't1', input, (e) => events.push(e))
+    return events.flatMap((e) => (e.type === 'step' ? [e.step] : []))[0]
+  }
+
+  it('previous_turn은 그대로 읽고, 없거나 서버가 보낸 null인 단계는 그대로 읽는다', async () => {
+    expect(await read('previous_turn')).toMatchObject({ feature: 'manuscript_review', status: 'completed', source: 'previous_turn', manuscriptReview: { episode: 2 } })
+    expect((await read())?.source).toBeUndefined()
+    expect(await read(null)).toMatchObject({ status: 'completed', manuscriptReview: { episode: 2 } })
+  })
+
+  it('저장된 대화의 응답에서도 읽는다', async () => {
+    const turns = [{ request: '고쳐줘', reply: { status: 'waiting', steps: [{ feature: 'manuscript_review', status: 'completed', result: review, source: 'previous_turn' },
+      { feature: 'writing_editing', status: 'not_started', source: null }], missingInputs: [] } }]
+    const repo = new HttpWritingChatRepository(vi.fn().mockResolvedValue(new Response(JSON.stringify({ threadId: 't1', title: '', turns }), { headers: { 'Content-Type': 'application/json' } })))
+    const steps = (await repo.history('w1', 't1')).turns[0].reply!.steps
+    expect(steps.map((s) => s.source ?? null)).toEqual(['previous_turn', null])
+  })
+})
+
 describe('Research platform 단계 결과(#547)', () => {
   const done = 'event: done\ndata: {"status":"completed","steps":[],"missingInputs":[]}\n\n'
   const run = async (result: unknown) => {

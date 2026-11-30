@@ -85,6 +85,7 @@ class Step(NamedTuple):
     check: str | None = None
     task: str | None = None
     fix: int | None = None
+    episode: int | None = None  # 집필 도구의 선택 인자 requested_episode(#967). 비우면 모델이 번호를 빠뜨린 호출이다
 
 
 class Planned(NamedTuple):
@@ -98,7 +99,8 @@ def call(step: Step) -> tuple[str, dict]:
     """기능 단계를 메인 에이전트의 도구 호출로 바꾼다. 조건부 수정은 task=patch, 작업 종류가 없는 집필은 draft다."""
     if step.feature == 'writing_editing':
         task = 'patch' if step.when == 'if_issues_found' else step.task or 'draft'
-        return 'ask_writing', {'task': task, **({'fix': step.fix} if step.fix is not None else {})}
+        return 'ask_writing', {'task': task, **({'fix': step.fix} if step.fix is not None else {}),
+                               **({'requested_episode': step.episode} if step.episode is not None else {})}
     if step.feature == 'world':
         return 'ask_world', {'task': step.task or 'check'}
     if step.feature == 'research':

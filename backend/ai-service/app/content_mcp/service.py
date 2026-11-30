@@ -121,6 +121,17 @@ def list_plans(work_id: str) -> list[PlanItem]:
         raise ContentMcpFailure(502, 'Content 계획 목록 응답을 확인할 수 없습니다.') from None
 
 
+BAD_EPISODE_LIST = 'Content 회차 목록 응답을 확인할 수 없습니다.'
+
+
+def episode_numbers(work_id: str) -> set[int]:
+    """작가 권한으로 작품에 있는 회차 번호를 읽는다(episode_list). 응답이 목록이 아니면 회차가 없다고 보지 않고 실패한다."""
+    listed = call('episode_list', {'id': work_id})
+    if not isinstance(listed, list) or not all(isinstance(e, dict) and type(e.get('number')) is int for e in listed):
+        raise ContentMcpFailure(502, BAD_EPISODE_LIST)
+    return {e['number'] for e in listed}
+
+
 def read_plan(work_id: str, plan_id: str) -> StoryPlan:
     """작가 권한으로 계획 하나의 최신 값과 revision을 읽는다. 삭제·다른 작품이면 Content가 404로 답한다."""
     try:

@@ -38,6 +38,7 @@ const stepFields = {
   approval: z.enum(['approved', 'declined']).nullish(),
   applied: z.object({ episode: z.number().int(), revision: z.number().int() }).nullish(),
   selected: z.array(z.number().int().nonnegative()).nullish(), // World 보강 제안 중 골라 반영한 번호(#795)
+  source: z.literal('previous_turn').nullish(), // 이전 턴에서 복사해 보이는 단계(#924)
 }
 // 원고 검수(#59) 단계 결과. AI ReviewResponse 중 화면이 쓰는 값만 계약의 열거값으로 받는다.
 const manuscriptReview: z.ZodType<ChatReview> = z.object({

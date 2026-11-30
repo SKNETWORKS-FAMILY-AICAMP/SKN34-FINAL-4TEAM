@@ -7,6 +7,8 @@ export interface WorldStudioRepository {
  restoreRevision?(id:string,revisionId:string,expected:number,signal?:AbortSignal):Promise<StudioWorld>
  /** 세계관을 지운다(서버는 소프트 삭제라 목록·공개에서만 사라지고, 연결된 소설이 있으면 거절한다). */
  deleteStudio?(id:string,signal?:AbortSignal):Promise<void>
+ /** 끝나지 않은 관계 저장을 마지막으로 완료된 상태로 되돌린다. 서버 저장소만 구현하고 데모는 없다. */
+ resetIncomplete?(id:string,signal?:AbortSignal):Promise<StudioWorld>
  pendingConfirmation?(id:string):{expectedDraftRevision:number;key:string}|null
  acknowledgeConfirmation?(id:string):void
  /** 관계를 회차 시점으로 읽고 쓰는지(DEC-51). 서버 저장소만 true이고 메모리 데모는 없다(회차를 받지 않는다). */

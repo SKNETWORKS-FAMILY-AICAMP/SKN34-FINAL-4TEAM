@@ -85,7 +85,7 @@ class WorkWorldControllerTest {
         val create = CreateWorldRequest("세계관", "", world)
         val edit = EditWorldDraftRequest(1, "세계관", "", key = "save")
         `when`(studio.create(owner, create)).thenReturn(draft(revision = 0))
-        `when`(studio.draft(world, owner)).thenReturn(draft())
+        `when`(studio.draft(world, owner, null, true)).thenReturn(draft())
         `when`(studio.edit(world, owner, edit)).thenReturn(draft(revision = 2))
         `when`(links.linkedWorkIds(listOf(world))).thenReturn(mapOf(world to "work"))
 
@@ -95,15 +95,15 @@ class WorkWorldControllerTest {
 
         // 연결이 없는 세계관은 null이다.
         val other = UUID.randomUUID()
-        `when`(studio.draft(other, owner)).thenReturn(draft(other))
+        `when`(studio.draft(other, owner, null, true)).thenReturn(draft(other))
         assertNull(studios.read(other, principal).linkedWorkId)
     }
     @Test fun `the owner reads a draft as of an episode and a malformed episode is an input error that never reaches the service`() {
-        `when`(studio.draft(world, owner, 3)).thenReturn(draft())
+        `when`(studio.draft(world, owner, 3, true)).thenReturn(draft())
         `when`(links.linkedWorkIds(listOf(world))).thenReturn(mapOf(world to "work"))
 
         assertEquals(draft().copy(linkedWorkId = "work"), studios.read(world, principal, "3"))
-        verify(studio).draft(world, owner, 3)
+        verify(studio).draft(world, owner, 3, true)
         for (bad in listOf("0", "-2", "abc", "1.5", "")) assertThrows(IllegalArgumentException::class.java, { studios.read(world, principal, bad) }, bad)
         verifyNoMoreInteractions(studio)
     }

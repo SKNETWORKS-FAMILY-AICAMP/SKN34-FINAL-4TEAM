@@ -1,6 +1,6 @@
 """메인 에이전트의 서브 에이전트 도구 `ask_*` 7종(#473)과 작가에게 선택지로 되묻는 `ask_author`(#794). 각 서브 에이전트 도구는 기존 업무 Agent 서비스를 그대로 감싼다.
 
-모델이 정하는 인자는 작업 지시 `request`(2,000자 이하)와 열거형(`check`·`task`·`fix`)뿐이다. 작품·회차·revision·scope 토큰·선택 구간·
+모델이 정하는 인자는 작업 지시 `request`(2,000자 이하)와 열거형(`check`·`task`·`fix`), 집필의 선택 번호 `requested_episode`(요청에 적힌 회차만 인정, #967)뿐이다. 작품·회차·revision·scope 토큰·선택 구간·
 외부 전송 동의는 도구가 Content가 확인한 상태(바깥 그래프 상태 = 실행 context, 메인 에이전트 상태의 inputs·retrievalScope)에서 읽는다.
 모델이 만든 ID·문구는 인가 근거가 아니다. 결과는 단계(steps[])에 기능·상태·원본 결과로 남기고, ToolMessage의 content는 메인 에이전트가
 읽을 요약 JSON, artifact는 원본 결과다. 기능 실패는 `[실패] <기능>: <고정 문구>`와 단계 failed, 조건이 거짓이면 skipped다.
@@ -14,6 +14,7 @@ resume마다 계획 모델 호출이 interrupt 앞에서 다시 일어나기 때
 """
 
 import json
+import re
 from collections.abc import Callable
 from typing import Annotated, Literal
 from uuid import uuid4
@@ -56,6 +57,7 @@ from app.writing.errors import WritingFailure
 from app.writing.models import DraftRequest, PatchRequest, PlanBrief, PlanPickRequest, PlanRequest, PlanReviseRequest
 
 Request = Annotated[str, Field(max_length=REQUEST_MAX, description='서브 에이전트에게 줄 작업 지시. 작가 요청과 이번 턴 앞선 결과의 요약을 담을 수 있다.')]
+PREVIOUS_TURN = 'previous_turn'  # 화면에 보이려고 복사한 지난 턴 단계의 source 값(#924)
 # shortcut: 최근 5턴만 넘기고 요약하지 않는다. 긴 대화의 앞부분 지칭이 필요해지면 요약을 검토한다.
 HISTORY_TURNS = 5
 GUARD_TURNS, GUARD_REPLY = 3, 300  # Decision Guard가 받는 이전 턴 수와 답변 앞부분 글자 수(#781). 판정 입력을 짧게 두어 끌려감·지연을 줄인다
@@ -87,6 +89,16 @@ NO_SAVED_PLANS = '저장된 플롯·장면 계획이 없어 고칠 수 없어요
 NO_PLAN_CHANGE = '요청대로 바꿀 내용이 없어요. 고칠 방향을 더 구체적으로 알려 주세요.'
 PLAN_EPISODE_MISSING = '연결한 회차가 삭제됐어요. 계획 패널에서 회차 연결을 해제한 뒤 다시 요청해 주세요.'
 PLAN_CANDIDATES = 5  # 되묻기에 보이는 후보 계획 제목 수
+# 요청이 쓰라고 한 회차(#967): 번호나 '다음' 뒤에 회차 단위와 (글 이름·조사·부사) 쓰기 동사가 바로 이어질 때만 대상으로 본다.
+# '1화 설정을 참고해서'의 1화는 참조라 걸리지 않는다. 숫자 뒤 단위는 화·회차뿐이고('3회 다듬어줘'의 3회는 횟수) 단독 '회'는 '다음 회'에서만 받는다.
+# '쓸' 뒤에 낱말이 이어지면('다음 화에 쓸 복선') 관형형이라 쓰라는 말이 아니다. shortcut: 정형 문구만 인식한다. 그 밖의 말은 모델이 넘긴 requested_episode(요청에 대상을 가리키는 'N화로'가 있을 때)로 잇고,
+# 둘 다 없고 열린 회차를 쓰지 말라는 지시도 없으면 열린 회차에 쓴다. 새 표현을 놓치면 이 식을 넓힌다.
+EPISODE_TARGET = re.compile(r'(\d+(?=\s*(?:화|회차))|다음)\s*(?:화|회차|회)(?:의|로|에)?\s*(?:(?:새(?:로운)?\s+)?(?:초안|원고|본문|글|내용)\s*)?(?:[을를은는도]\s*)?(?:(?:새로|처음부터|다시|좀)\s*)*'
+                            r'(?:써|쓰|쓸(?!\s+[가-힣])|작성|집필|완성|만들|고쳐|고치|수정|다듬|이어\s*서?\s*[써쓰])((?:하)?(?:\s*주)?지\s*(?:말|마|않))?')
+AMBIGUOUS_EPISODE = '어느 회차에 쓸지 정할 수 없어요. 지금은 {open}화가 열려 있어요. 쓸 회차를 열고 한 회차만 말해서 다시 요청해 주세요.'
+# '다음 회차'는 열린 회차 + 1이라 같은 문장을 다시 보내라고 하면 새로 연 회차에서 또 막힌다. 회차를 뺀 문장을 알려 준다(#1007).
+EPISODE_EXISTS = '{want}화는 지금 열린 {open}화가 아니라서 쓰지 않았어요. {want}화를 연 뒤 회차 없이 "이어서 써줘"처럼 다시 요청해 주세요.'
+EPISODE_MISSING = '{want}화는 아직 없어요. 지금 열린 {open}화에는 쓰지 않았어요. 새 회차를 만들어 연 뒤 회차 없이 "이어서 써줘"처럼 다시 요청해 주세요.'
 # 판정 기능 → 메인에 노출할 도구 이름. 판정 기능마다 도구가 있어 미구현으로 끝내는 기능이 없다.
 TOOL_NAMES = {'story_context': 'ask_story_qa', 'manuscript_review': 'ask_manuscript_review', 'world': 'ask_world', 'writing_editing': 'ask_writing',
               'research': 'ask_research', 'rating': 'ask_rating', 'character_simulation': 'ask_character_simulation'}
@@ -174,9 +186,15 @@ def previous(turn: dict) -> list[dict]:
     return [] if turn.get('replaceHistory') else turn.get('turns', [])
 
 
+def current(steps: list[dict]) -> list[dict]:
+    """그 턴에 실제 실행한 단계. 화면에 보이려고 이전 턴에서 복사한 단계(source=previous_turn, #924)는 뺀다."""
+    return [s for s in steps if s.get('source') != PREVIOUS_TURN]
+
+
 def last_review(turn: dict, steps: list[dict]) -> dict | None:
-    """조건부 수정(#370·#873)이 고칠 검수: 이번 턴에 완료된 마지막 검수, 없으면 메인이 보는 최근 HISTORY_TURNS턴 중 가장 최근 검수. 이번 대상(작품·회차)과 다르면 없다."""
-    reviews = lambda items: [s for s in items if s['feature'] in ('manuscript_review', 'review') and s['status'] == 'completed']  # noqa: E731
+    """조건부 수정(#370·#873)이 고칠 검수: 이번 턴에 완료된 마지막 검수, 없으면 메인이 보는 최근 HISTORY_TURNS턴 중 가장 최근 검수. 이번 대상(작품·회차)과 다르면 없다.
+    복사본(#924)은 검수를 실행한 턴이 아니라서 건너뛰고 원래 검수를 찾는다."""
+    reviews = lambda items: [s for s in current(items) if s['feature'] in ('manuscript_review', 'review') and s['status'] == 'completed']  # noqa: E731
     found = reviews(steps)[-1:] or next((r[-1:] for t in reversed(previous(turn)[-HISTORY_TURNS:]) if (r := reviews((t.get('reply') or {}).get('steps', [])))), [])
     target = turn.get('target') or {}
     return found[0] if found and (found[0]['result']['workId'], found[0]['result']['episode']) == (target.get('workId'), target.get('episode')) else None
@@ -195,7 +213,7 @@ def guard_history(turn: dict) -> list[dict]:
     """
     kept = [t for t in previous(turn) if (t.get('reply') or {}).get('status') != 'rejected']
     return [{'request': t['request'], 'reply': ((t.get('reply') or {}).get('message') or '')[:GUARD_REPLY],
-             'features': [f for f in dict.fromkeys(current_feature(s['feature']) for s in (t.get('reply') or {}).get('steps') or []) if f in FEATURES]}
+             'features': [f for f in dict.fromkeys(current_feature(s['feature']) for s in current((t.get('reply') or {}).get('steps') or [])) if f in FEATURES]}
             for t in kept[-GUARD_TURNS:]]
 
 
@@ -290,8 +308,8 @@ def _ask(runtime: ToolRuntime, feature: str, call, needs=lambda inputs, scope: F
 
     needs(inputs, scope)가 참이면 작가 입력을 기다린다(대화가 없으면 needs_input, 거절이면 cancelled). needs·call이 올리는 기능 실패는
     단계 failed, Skipped는 skipped다. interrupt는 추적 span 밖에서 걸어 대기를 실패로 남기지 않는다.
-    단계는 자기 것 하나만 덧붙이고(steps reducer) inputs·retrievalScope는 입력을 받았을 때만 쓴다. 병렬 묶음의 도구는 입력을 기다리지
-    않으므로(#474) 같은 키를 동시에 쓰지 않는다. shown은 자기 단계 앞에 함께 남길 다른 턴의 단계다(지난 턴 검수, #873).
+    단계는 자기 것 하나만 덧붙이고(steps reducer) inputs·retrievalScope는 입력을 받았을 때만 쓴다. 후보 검수는 다시 쓰기용으로 최초 check를 inputs에 남긴다(#984).
+    병렬 묶음의 도구는 입력을 기다리지 않으므로(#474) 같은 키를 동시에 쓰지 않는다. shown은 자기 단계 앞에 함께 남길 다른 턴의 단계다(지난 턴 검수, #873).
     """
     turn, steps = runtime.context, [*runtime.state.get('steps', []), *shown]
     step = {'feature': feature, 'when': when, 'status': 'not_started', **({'task': task_kind} if task_kind else {})}
@@ -388,17 +406,21 @@ def ask_manuscript_review(request: Request, runtime: ToolRuntime, check: Literal
 
     check는 mechanical(맞춤법·표기), semantic(설정·개연성), both 중 요청에서 알 수 있는 것이며 모르면 비운다(작가가 고른다).
     """
-    turn = runtime.context
+    turn, saved = runtime.context, {}
 
     def run(inputs, scope):
         target = _target(turn, ReviewFailure, NO_REVIEW_TARGET)
         data = ReviewRequest(workId=target['workId'], episode=target['episode'], check=_check(inputs, check))
         if base := runtime.state.get('writingBase'):
             written = next(s['result'] for s in runtime.state['steps'] if s['feature'] == 'writing_editing' and s['status'] == 'completed')
+            if not _check(inputs, None):  # 작가가 check를 보내지 않았다: 첫 후보 검수가 실패해도 다시 쓰기가 최초 검수 요청을 쓰게 호출 전에 남긴다(#984)
+                saved['inputs'] = {**inputs, 'manuscript_review': {'check': data.check}}
             return manuscript_review.review_candidate(data, base, written)
         return manuscript_review.review(data)
 
-    return _ask(runtime, 'manuscript_review', run, needs=lambda inputs, scope: WAITS['ask_manuscript_review'](turn, inputs, scope, {'check': check}))
+    command = _ask(runtime, 'manuscript_review', run, needs=lambda inputs, scope: WAITS['ask_manuscript_review'](turn, inputs, scope, {'check': check}))
+    command.update.update(saved)
+    return command
 
 
 @tool
@@ -451,9 +473,31 @@ def ask_research(task: Literal['web', 'platform'], runtime: ToolRuntime, request
     return _ask(runtime, 'research', run, needs=lambda inputs, scope: WAITS['ask_research'](runtime.context, inputs, scope, {'task': task}), task_kind=task)
 
 
+def _only_open_episode(turn: dict, argument: int | None) -> None:
+    """원고를 쓰거나 고치라는 원래 요청(task(turn))이 열린 회차(turn.target.episode)가 아닌 회차를 가리키면 Clarify로 멈춘다(#967).
+
+    가리킨 회차가 하나로 정해지지 않으면 되묻고, 하나면 Content 회차 목록에서 있는 회차는 열라고, 없는 회차는 만들고 열라고 안내한다.
+    목록을 읽지 못한 오류는 회차가 없다는 안내로 바꾸지 않고 단계 실패로 둔다.
+    """
+    if not (target := turn.get('target')):
+        return
+    text, opened = task(turn), target['episode']
+    mentions = [(opened + 1 if n == '다음' else int(n), negated) for n, negated in EPISODE_TARGET.findall(text)]
+    wanted = {n for n, negated in mentions if not negated}
+    forbidden = {n for n, negated in mentions if negated}
+    if not wanted and argument and argument not in forbidden and re.search(rf'(?<!\d){argument}\s*(?:화|회차|회)로', text):
+        wanted = {argument}
+    if len(wanted) > 1 or wanted & forbidden or (not wanted and opened in forbidden):
+        raise Clarify(AMBIGUOUS_EPISODE.format(open=opened))
+    if not wanted or wanted == {opened}:
+        return
+    (want,) = wanted
+    raise Clarify((EPISODE_EXISTS if want in content_mcp.episode_numbers(target['workId']) else EPISODE_MISSING).format(want=want, open=target['episode']))
+
+
 @tool
 def ask_writing(request: Request, task: Literal['plan', 'draft', 'patch', 'revise_plan'], runtime: ToolRuntime, fix: int | None = None,
-                from_review: bool = False) -> Command:
+                from_review: bool = False, requested_episode: int | None = None) -> Command:
     """기획·집필·수정(Writing & Editing): plan은 전개 기획만(저장하지 않는다), draft는 계획을 세워 새 원고까지, patch는 기존 문장 수정안이다.
 
     revise_plan은 작가가 이미 저장한 플롯·장면 계획의 제목·내용을 고치는 수정안이다(request에 고칠 계획과 방향을 적는다). 원고 문장은 고치지 않는다.
@@ -462,20 +506,24 @@ def ask_writing(request: Request, task: Literal['plan', 'draft', 'patch', 'revis
     이번 턴 ask_manuscript_review 결과의 확정 지적을 고칠 때는 task=patch에 fix(그 지적의 fix 번호)를 더한다. 선택한 글이 없고 확정 지적이 하나면 fix를 비워도 된다.
     이전 턴 검수의 확정 지적을 고칠 때는 task=patch에 from_review=true를 더하고 fix는 비운다(확정 지적이 여럿이면 작가가 고른다).
     선택한 글이 남아 있어도 요청이 검수에서 나온 문제를 고치라는 것이면 확정 지적이 있을 때만 부르고 fix를 꼭 넣는다(fix를 비우면 선택한 글을 고친다).
+
+    draft·patch는 시스템이 정한 열린 회차에만 쓴다. 작가가 쓸 회차를 번호로 말했으면(참고만 하는 회차 말고) requested_episode에 그 번호를 넣는다.
+    열린 회차와 다르면 쓰지 않고 시스템이 그 회차를 열거나 만든 뒤 다시 요청하라고 안내한다. 번호를 말하지 않았으면 비운다.
     """
     if task == 'revise_plan':
         return _revise_plan(runtime, request)
     turn, steps = runtime.context, runtime.state.get('steps', [])
     selected = (turn.get('page') or {}).get('selection')  # 작가가 편집기에서 고른 글(#554, Content가 확인한 화면 정보)
     reviewed = last_review(turn, steps)
-    reviewed_now = any(s['feature'] in ('manuscript_review', 'review') and s['status'] == 'completed' for s in steps)  # 초안 읽기(writingBase)는 이번 턴 검수만 본다
+    reviewed_now = any(s['feature'] in ('manuscript_review', 'review') and s['status'] == 'completed' for s in current(steps))  # 초안 읽기(writingBase)는 이번 턴 검수만 본다
     given = (runtime.state.get('inputs') or {}).get('writing_editing') or {}
     # 지난 턴 검수는 고치라고 밝힌 호출(fix·from_review)에만 쓴다. 아니면 검수한 회차의 '3문단 고쳐줘'까지 지적 고치기로 바뀐다(#873).
     fixing = 'fix' in given or fix is not None or (task == 'patch' and (from_review or ('patch' not in given and reviewed_now and not selected)))
     if fixing:
         earlier = reviewed is not None and not reviewed_now
         # 다음 턴 모델은 지난 검수의 fix 번호를 받지 못해 추측하므로 작가가 고른 번호만 쓴다. 화면이 체크박스를 그리도록 그 검수 단계를 이번 턴 앞에 싣는다.
-        return _fix(runtime, reviewed, None if earlier else fix, shown=[reviewed] if earlier else [])
+        return _fix(runtime, reviewed, None if earlier else fix, shown=[{**reviewed, 'source': PREVIOUS_TURN}] if earlier else [],
+                    requested_episode=requested_episode)
 
     base, recipe = None, {}
 
@@ -507,8 +555,13 @@ def ask_writing(request: Request, task: Literal['plan', 'draft', 'patch', 'revis
             return writing.plan(planned).model_copy(update={'gaps': gaps})
         return _recorded(recipe, 'plan_and_draft', planned, gaps)
 
-    # 부분 수정은 Content·작가가 주는 선택 구간이 있어야 한다. 기획·바로 집필은 요청과 반영 대상으로 실행한다(#387).
-    needs = lambda inputs, scope: task == 'patch' and not selected and not {'patch', 'draft'} & set(inputs.get('writing_editing') or {})  # noqa: E731
+    def needs(inputs, scope):
+        given = inputs.get('writing_editing') or {}
+        manuscript_input = 'patch' in given or 'draft' in given
+        if task != 'plan' or manuscript_input:
+            _only_open_episode(turn, requested_episode)
+        return task == 'patch' and not selected and not manuscript_input
+
     return _written(_ask(runtime, 'writing_editing', run, needs=needs, task_kind=task), recipe, base)
 
 
@@ -556,7 +609,7 @@ def _revise_plan(runtime: ToolRuntime, request: str) -> Command:
     return _ask(runtime, 'writing_editing', run, task_kind='revise_plan')
 
 
-def _fix(runtime: ToolRuntime, reviewed: dict | None, fix: int | None, shown: list[dict]) -> Command:
+def _fix(runtime: ToolRuntime, reviewed: dict | None, fix: int | None, shown: list[dict], requested_episode: int | None) -> Command:
     """조건부 수정(#370): 이번 턴 또는 가장 최근 턴 Review의 확정 지적을 부분 수정한다. 메인 에이전트의 판단만으로 수정 입력을 만들지 않는다.
 
     확정 지적(위치가 하나로 정해진 지적)만 고친다. 작가가 고른 번호(inputs.writing_editing.fix, 하나 또는 여럿 #795) > 메인 에이전트의 fix > 유일한 확정 지적 순이며,
@@ -567,6 +620,7 @@ def _fix(runtime: ToolRuntime, reviewed: dict | None, fix: int | None, shown: li
     pick = lambda inputs: (inputs.get('writing_editing') or {}).get('fix', fix)  # noqa: E731
 
     def needs(inputs, scope):
+        _only_open_episode(turn, requested_episode)
         if reviewed is None or reviewed['result'].get('candidate') is not None:
             raise WritingFailure(422, BAD_FIX)
         findings = reviewed['result']['findings']
