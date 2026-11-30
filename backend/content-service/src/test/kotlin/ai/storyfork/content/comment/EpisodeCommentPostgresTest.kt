@@ -45,6 +45,7 @@ import tools.jackson.databind.json.JsonMapper
 @SpringBootTest(webEnvironment=SpringBootTest.WebEnvironment.RANDOM_PORT,properties=[
     "DATABASE_URL=\${TEST_CONTENT_DATABASE_URL}",
     "DATABASE_USER=content_test","DATABASE_PASSWORD=", "COMMENT_FEEDBACK_INTERVAL_MS=\${TEST_COMMENT_FEEDBACK_INTERVAL_MS:3600000}",
+    "comment.feedback.worker.enabled=true",
     "CONTENT_CORE_AUTH_TOKEN=content-test-service-credential-at-least-32",
 ])
 @Import(ContentTestConfig::class)

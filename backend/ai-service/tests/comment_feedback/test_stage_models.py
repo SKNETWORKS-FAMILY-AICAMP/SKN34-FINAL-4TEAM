@@ -58,6 +58,8 @@ def test_volume_load_retry_and_corruption(tmp_path, monkeypatch):
                 (directory / name).write_bytes(content)
                 writer.writerow([bundle + "/" + name, len(content), hashlib.sha256(content).hexdigest()])
     monkeypatch.setattr(stage, "MANIFEST", sums)
+    # The installer must work on filesystems without hard links (e.g. exFAT).
+    monkeypatch.setattr(stage, "INSTALL", "ln() { return 1; }\n" + stage.INSTALL)
     # Only the Hub transfer is simulated; source files above represent its completed snapshot.
     hf = tmp_path / "hf"
     hf.write_text("#!/bin/sh\nexit 0\n")

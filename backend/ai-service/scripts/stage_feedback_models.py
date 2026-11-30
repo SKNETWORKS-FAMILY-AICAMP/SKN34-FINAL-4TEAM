@@ -16,7 +16,8 @@ LABEL = "ai.storyfork.feedback.revision"
 INSTALL = r"""
 set -eu
 cd /volume
-tmp=$(mktemp -d /volume/.stage.XXXXXX)
+tmp=/volume/.feedback-stage
+mkdir "$tmp" || { echo "Volume staging is locked: $tmp" >&2; exit 1; }
 trap 'rm -rf "$tmp"' EXIT
 for name in model.onnx tokenizer.json manifest.json; do
     if [ -L "$name" ]; then exit 1; fi
@@ -24,7 +25,7 @@ for name in model.onnx tokenizer.json manifest.json; do
         cp "/source/$name" "$tmp/$name"
         (cd "$tmp" && printf '%s\n' "$1" | grep "  $name$" | sha256sum -c - >&2)
         chmod 0444 "$tmp/$name"
-        ln "$tmp/$name" "$name" || test -f "$name"
+        mv "$tmp/$name" "$name"
     fi
 done
 printf '%s\n' "$1" | sha256sum -c - >&2

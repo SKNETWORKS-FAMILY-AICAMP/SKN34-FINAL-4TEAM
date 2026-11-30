@@ -8,6 +8,15 @@ from app.comment_feedback.service import VERSION, G2_VERSION
 router = APIRouter()
 
 
+@router.get("/internal/v1/comments/feedback/ready")
+def feedback_ready(request: Request, x_internal_token: str = Header(default="")):
+    require_internal_token(x_internal_token)
+    if (request.app.state.feedback_classifier is None or
+            request.app.state.feedback_primary is None):
+        raise HTTPException(503, "댓글 분석 모델을 사용할 수 없습니다.")
+    return {"status": "ready"}
+
+
 @router.post("/internal/v1/comments/feedback", response_model=FeedbackOutput)
 def classify_feedback(data: FeedbackInput, request: Request, x_internal_token: str = Header(default=""),
                       x_user_authorization: str = Header(default="")) -> FeedbackOutput:

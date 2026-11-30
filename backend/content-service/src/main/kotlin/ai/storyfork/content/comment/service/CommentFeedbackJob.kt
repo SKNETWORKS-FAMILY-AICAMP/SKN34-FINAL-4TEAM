@@ -2,6 +2,7 @@ package ai.storyfork.content.comment.service
 
 import ai.storyfork.content.comment.client.CommentFeedbackClient
 import ai.storyfork.content.comment.repository.CommentFeedbackStore
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.scheduling.annotation.Scheduled
@@ -17,6 +18,7 @@ class CommentFeedbackScheduler {
 }
 
 @Service
+@ConditionalOnProperty(name = ["comment.feedback.worker.enabled"], havingValue = "true")
 class CommentFeedbackJob(private val store: CommentFeedbackStore, private val ai: CommentFeedbackClient) {
     @Scheduled(fixedDelayString = "\${COMMENT_FEEDBACK_INTERVAL_MS:1000}", initialDelayString = "\${COMMENT_FEEDBACK_INTERVAL_MS:1000}",
         scheduler = "feedbackScheduler")

@@ -154,16 +154,51 @@ items에 서로 다른 id와 text를 1~32개 전달한다. Content 워커의 배
 
 ### 댓글 모델 다운로드와 외부 볼륨 준비
 
-모델 공개 승인을 받아 HF 저장소에 올린 뒤, 다운로드 호스트에서 Python 3.11 이상, Hugging Face CLI(`hf`), 로컬 Linux Docker 엔진을 사용한다. 비공개 저장소는 읽기 권한으로 미리 인증한다. 다운로드와 캐시 공간은 각각 확인한다. 로컬 QA는 D 드라이브, Docker 호스트는 두 모델을 저장할 여유 공간이 필요하다.
+Private 저장소 `anstjdghdyd/storyfork-comment-feedback-onnx`의 배포 revision은 `19b9ec11e63c818d352670c2c89cab88bb6fe187`이다. 배포 호스트에서 Python 3.11 이상, `hf`, Linux Docker 엔진과 `busybox:1.37` 이미지가 필요하다. 아래 명령은 해당 호스트에서 앱을 중지하기 전에 실행한다. 다운로드 경로와 Docker 볼륨은 같은 Docker 호스트에서 접근할 수 있어야 한다. 두 번들의 합계는 약 878 MB이며 다운로드본·볼륨·캐시·이전 revision 보관 공간을 따로 확보한다.
 
-~~~bash
-# 저장소 루트에서 실행. WSL의 D 드라이브를 사용하는 예.
-export HF_HOME=/mnt/d/STORYFORK-cache/huggingface
-export HF_HUB_CACHE="$HF_HOME/hub"
-export HF_XET_CACHE="$HF_HOME/xet"
-docker pull busybox:1.37
-python3 backend/ai-service/scripts/stage_feedback_models.py \
-  "$HF_MODEL_REPO" "$HF_MODEL_COMMIT" /mnt/d/STORYFORK-checkpoints/feedback-downloads
+1. 모델 저장소로 제한한 읽기 토큰을 준비 프로세스의 `HF_TOKEN`으로 주입하거나 호스트 배포 계정의 `hf` 읽기 인증을 사용한다. CI를 사용하는 경우 담당자가 승인한 secret을 SSH 표준 입력으로 전달하고 셸 추적을 끈다. 토큰은 앱의 .env, Compose 환경, 이미지, 출력 파일에 넣지 않는다.
+2. 배포할 앱 커밋에서 아래 파일을 함께 전달한다. `scripts/prepare_feedback_release.sh`, `scripts/stage_feedback_models.py`, `scripts/feedback_release/artifact_sha256.csv`, `infrastructure/docker-compose.feedback.yaml`이 필요하다. 다음 예시는 저장소 루트와 릴리즈별 디렉터리가 있는 배포 호스트에서 실행한다. `RELEASE_DIR`은 새 앱 릴리즈 경로이고 `MODEL_DOWNLOAD_DIR`은 영속 캐시 경로다.
+
+~~~sh
+(
+  set -eu
+  : "${RELEASE_DIR:?}" "${MODEL_DOWNLOAD_DIR:?}"
+  umask 077
+  pending=$(mktemp "$RELEASE_DIR/feedback.env.XXXXXX")
+  trap 'rm -f "$pending"' EXIT
+  sh backend/ai-service/scripts/prepare_feedback_release.sh "$MODEL_DOWNLOAD_DIR" > "$pending"
+  mv "$pending" "$RELEASE_DIR/feedback.env"
+)
 ~~~
 
-`HF_MODEL_REPO`에는 승인된 파생 모델 저장소 ID를, `HF_MODEL_COMMIT`에는 두 번들이 함께 등록된 40자리 전체 커밋 SHA를 지정한다. 스크립트가 여섯 파일의 크기와 [고정 SHA256](scripts/feedback_release/artifact_sha256.csv)을 검증하고 revision별 볼륨에 적재한 뒤 볼륨 안의 해시를 재검증한다. 성공한 경우에만 표준 출력에 나오는 두 줄을 배포 설정의 `FEEDBACK_MODEL_VOLUME`, `FEEDBACK_G2_VOLUME`으로 사용한다. 기존 Compose가 두 볼륨을 읽기 전용으로 연결한다. 같은 revision 재실행은 유효한 파일을 보존하며, 손상된 기존 파일이나 소유 라벨이 다른 볼륨은 오류로 중단한다. 롤백 시 보존된 이전 볼륨 두 개와 당시 임계값을 함께 지정한다. [모델 카드 및 공개 범위](scripts/feedback_release/README.md)
+3. 준비 명령이 성공한 경우에만 다음 배포 단계로 이동한다. 성공 파일에는 두 revision 전용 외부 볼륨 이름과 `FEEDBACK_THRESHOLD=0.50`만 있다. 같은 이름의 기존 볼륨도 소유 라벨과 파일 해시를 다시 확인한다. 누락된 파일은 볼륨 안에서 임시 복사·검증 후 같은 파일시스템에서 rename한다. 동시 설치는 디렉터리 잠금으로 차단한다. 강제 종료 뒤 잠금이 남았다면 해당 볼륨에 실행 중인 설치 컨테이너가 없는지 확인한 다음 그 볼륨의 `.feedback-stage` 임시 디렉터리만 정리하고 재시도한다.
+4. 기존 배포의 프로젝트명, .env, Compose 파일 순서와 이미지 선택 방식을 유지한다. **동일한 배포 셸에서** `set -a; . "$RELEASE_DIR/feedback.env"; set +a`로 검증한 값을 적용하고, 기존 파일 목록의 마지막에 feedback 오버레이를 추가한다. 같은 조합으로 `docker compose config --quiet`를 먼저 실행한다. 이후 기존 배포 명령의 `up --wait`는 AI 컨테이너의 내부 인증 readiness 검사까지 기다린다. `/internal/v1/comments/feedback/ready`는 시작 시 무결성 검사와 ONNX 세션 로딩을 마친 두 모델이 모두 있을 때 200, 하나라도 없으면 503이다. 일반 AI health의 기존 계약은 유지된다.
+5. 준비 단계 실패 시 기존 컨테이너와 이전 릴리즈 설정을 유지한다. 서비스 교체 후 장애가 발생하면 기존 배포 절차에서 이전 앱 이미지·Compose 조합과 그 릴리즈의 볼륨 이름·임계값을 함께 복원한다. 댓글 분석 도입 전 버전으로 돌아가면 해당 버전의 기존 Compose 목록을 사용한다. 이전 볼륨은 보존한다.
+
+**인프라 연동 경계** — develop CD는 `.github/workflows/publish-images.yml`에서 CI 성공 후 SSH로 Compose 파일을 전송한다. 현재 전송 목록에는 feedback 오버레이·적재기가 없다. [시연 인프라 PR #1039](https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/1039)는 AWS에서 prod + demo 조합의 수동 배포를 다루고, [이슈 #919](https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/issues/919)의 main CD는 별도 협의 사항이다. 기본 브랜치 main과 develop의 CD 정의에는 차이가 있으므로 workflow_run을 수신하는 기본 브랜치의 변경 경로도 확인한다. 인프라 담당자가 대상 환경과 실행 계정을 정한 뒤 서비스 중지 전 준비 명령, 배포 파일 전송, 오버레이 선택, 롤백 시 릴리즈 설정 복원을 해당 경로에 연결한다. 모델과 API가 포함된 이미지가 게시된 이후에만 이 오버레이를 사용한다.
+
+### #919 AWS 시연 서버에 연결할 때
+
+develop CD는 기존 Tailscale 개발 서버 전용이다. 모델 오버레이 없이 배포하면 Content의 댓글 분석 워커는 기본적으로 등록되지 않는다. 댓글과 분석 대기 기록은 저장되며, 미설치로 인한 503 재시도 소진 없이 PENDING으로 남는다. 일반 AI health와 댓글 조회는 기존대로 동작한다. 모델이 준비된 환경에서만 feedback 오버레이가 워커를 활성화한다. 이때 양쪽 모델의 readiness가 성공해야 Content를 기동한다. 오버레이 없이 직접 실행하는 환경도 워커를 사용하려면 COMMENT_FEEDBACK_WORKER_ENABLED=true를 명시해야 한다.
+
+시연 서버에서는 #999와 #1039를 포함하는 이미지·Compose 버전을 고정한다. 적용 전에 대상 DB의 Flyway 이력에서 V48이 기존 콘텐츠 이벤트 SQL인지, 이미 적용된 V49·V50의 이름·체크섬이 배포본과 일치하는지 확인한다. 과거 댓글용 V48이 적용된 환경은 배포를 중지한다. 모델을 비활성화해도 Flyway는 실행되므로 이 확인은 개발 서버에도 필요하다.
+
+아래는 인프라 담당자가 승인 후 **EC2 배포 계정**으로 실행할 명령이다. 배포할 앱 소스와 scripts/feedback_release/artifact_sha256.csv를 같은 Git revision에서 준비하고, ~/storyfork에는 #1039의 다섯 Compose 파일과 동일 릴리즈의 docker-compose.feedback.yaml 및 기존 서버 .env를 둔다. 기존 Compose 프로젝트명과 이미지 선택은 그대로 유지한다. RELEASE_DIR은 새 앱 릴리즈의 전용 디렉터리, MODEL_DOWNLOAD_DIR은 재사용할 다운로드 경로다. 앞 절의 준비 명령이 성공해 feedback.env가 완성된 뒤 다음 단계로 넘어간다.
+
+~~~bash
+set -eu
+cd ~/storyfork
+set -a
+. "${RELEASE_DIR:?}/feedback.env"
+set +a
+stack() {
+  docker compose --env-file .env -f docker-compose.yaml -f docker-compose.prod.yaml \
+    -f docker-compose.demo.yaml -f docker-compose.feedback.yaml "$@"
+}
+stack config --quiet
+stack pull
+stack up -d --no-build --wait --wait-timeout 600
+# 백엔드 재생성으로 web이 오래된 upstream을 유지하면 #1039의 web 재시작 절차 적용
+~~~
+
+모델 읽기 토큰은 지정된 Private HF 저장소만 읽도록 발급해 준비 프로세스에서만 사용한다. #919의 S3·CloudFront 배포용 AWS 자격과 분리한다. 시연 서버의 CPU·메모리·디스크 실측값, ghcr 이미지 digest, DB 이력, 이전 릴리즈의 복원 가능 여부는 인프라 담당자가 배포 전에 확인한다. 승인된 셸에서는 free -h, df -h, docker info, docker system df, docker compose ps 및 flyway_schema_history의 성공·버전·스크립트·체크섬 조회만으로 사전 확인할 수 있다. 서버 .env나 컨테이너 전체 환경 출력은 필요하지 않다.

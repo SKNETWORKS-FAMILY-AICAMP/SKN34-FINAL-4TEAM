@@ -120,3 +120,11 @@ def test_classifier_defaults_to_final_threshold(monkeypatch):
     monkeypatch.delenv("FEEDBACK_THRESHOLD", raising=False)
     monkeypatch.setattr(service, "FeedbackClassifier", lambda directory, threshold: threshold)
     assert service.load_classifier() == 0.50
+
+@pytest.mark.parametrize("binary,primary,status", [(None, object(), 503), (object(), None, 503), (object(), object(), 200)])
+def test_feedback_readiness_requires_both_loaded_models(client, binary, primary, status):
+    client.app.state.feedback_classifier = binary
+    client.app.state.feedback_primary = primary
+    path = "/internal/v1/comments/feedback/ready"
+    assert client.get(path, headers={"X-Internal-Token": "unit-test"}).status_code == status
+    assert client.get(path).status_code in (401, 403)
