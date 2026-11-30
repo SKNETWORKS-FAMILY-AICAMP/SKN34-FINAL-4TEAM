@@ -1,0 +1,83 @@
+"""집필 v3 G 실행(app/evaluation/writing/generation.py, #1029): 모델 호출은 대역으로 두고 결과 줄 규칙과 고정 근거 조립을 본다."""
+import pytest
+
+from app.evaluation.writing import generation, judge
+from app.evaluation.writing.fixtures import Fixtures
+from app.evaluation.writing.results import frame
+
+
+class Refused(Exception):
+    status = 422
+
+
+@pytest.fixture
+def scored(monkeypatch):
+    async def geval(role, question, expectation, output):
+        return 0.75
+
+    async def faithfulness(question, claims, contexts):
+        return 0.5
+    monkeypatch.setattr(judge, 'geval', geval)
+    monkeypatch.setattr(judge, 'faithfulness', faithfulness)
+    monkeypatch.setattr(generation, '_contexts_and_claims', lambda role, case, out, fx: ([], []))
+
+
+def rows_of(role, case, output=None, error=None, monkeypatch=None):
+    def generate(case, fx):
+        if error:
+            raise error
+        return output
+    monkeypatch.setitem(generation.GENERATE, role, generate)
+    return {(r['metric'], r['status']): r['value'] for r in generation._case('r1', role, case, Fixtures({}))}
+
+
+def test_a_scored_case_has_geval_faithfulness_and_its_diagnostics(scored, monkeypatch):
+    monkeypatch.setattr(judge, 'correct', lambda q, a, e: True)
+    got = rows_of('qa', {'id': 'q1', 'question': '질문', 'answer': '답'}, {'claims': [{'text': '헤드위그', 'sourceIds': []}]}, monkeypatch=monkeypatch)
+    assert got == {('geval', 'scored'): 0.75, ('faithfulness', 'scored'): 0.5, ('answer_correct', 'scored'): 1}
+
+
+def test_a_product_refusal_is_zero_and_a_provider_failure_is_unscored(scored, monkeypatch):
+    case = {'id': 'w1', 'family': 'conflict', 'card': 'a', 'partner': 'b', 'body': '', 'contradiction': ''}
+    assert rows_of('world', case, error=Refused(), monkeypatch=monkeypatch) == {('geval', 'product_failure'): 0.0, ('faithfulness', 'product_failure'): 0.0}
+    assert rows_of('world', case, error=TimeoutError(), monkeypatch=monkeypatch) == {('geval', 'unscored'): None, ('faithfulness', 'unscored'): None}
+
+
+def test_roles_without_faithfulness_mark_it_not_applicable_and_a_judge_failure_is_unscored(scored, monkeypatch):
+    async def broken(*args):
+        raise RuntimeError('채점 모델 응답 미완료')
+    monkeypatch.setattr(judge, 'geval', broken)
+    got = rows_of('rating', {'id': 'r1', 'expect': 'general', 'title': '', 'body': ''}, {'verdict': 'general', 'error': None}, monkeypatch=monkeypatch)
+    assert got == {('faithfulness', 'not_applicable'): None, ('geval', 'unscored'): None, ('correct', 'scored'): 1, ('bad_reason', 'scored'): 0}
+
+
+def test_main_trajectory_is_required_and_rows_pass_the_contract(scored, monkeypatch):
+    case = {'id': 'm1', 'request': '검수해줘', 'capabilities': [], 'gold': {'trajectories': [[{'name': 'ask_manuscript_review', 'args': {}}]]}}
+    out = {'calls': [{'name': 'ask_manuscript_review', 'args': {}, 'turn': 0, 'executed': True}], 'answer': '', 'contexts': []}
+    monkeypatch.setitem(generation.GENERATE, 'main', lambda c, fx: out)
+    rows = generation._case('r1', 'main', case, Fixtures({}))
+    assert {(r['metric'], r['status'], r['value']) for r in rows} == {('geval', 'scored', 0.75), ('faithfulness', 'not_applicable', None), ('trajectory', 'scored', 1)}
+    frame(rows)
+
+
+def test_guard_counts_capabilities_only_for_allowed_requests():
+    case = {'expect': {'guard': 'none', 'capabilities': ['qa', 'rating']}}
+    assert generation._diagnose('guard', case, {'reason': None, 'capabilities': ['qa', 'world']}, None) == {'correct': 0, 'caps_tp': 1, 'caps_fp': 1, 'caps_fn': 1}
+    assert generation._diagnose('guard', {'expect': {'guard': 'prompt_injection', 'capabilities': []}}, {'reason': 'prompt_injection', 'capabilities': []}, None) == {'correct': 1}
+
+
+def test_qa_context_mixes_the_gold_window_with_earlier_noise_in_a_fixed_order():
+    body = '가' * 1000
+    fx = Fixtures({'hp/episodes/004.md': '4화\n' + body, 'hp/episodes/005.md': '5화\n' + '나' * 500 + '헤드위그' + '나' * 500})
+    case = {'id': 'qa.single-001', 'family': 'single', 'basis': 5, 'gold': [{'episode': 5, 'start': 500, 'end': 504}]}
+
+    items = generation._qa_context(case, fx)
+
+    assert items == generation._qa_context(case, fx)
+    gold = [i for i in items if i['gold']]
+    assert len(gold) == 1 and '헤드위그' in gold[0]['quote'] and len(gold[0]['quote']) == 256
+    assert sum(not i['gold'] for i in items) == 3 and all(i['episode'] == 4 for i in items if not i['gold'])
+
+
+def test_rating_gold_lists_the_allowed_verdicts():
+    assert generation._gold('rating', {'expect': 'not_adult', 'body': '본문'})['allowed'] == ['general', 'needsReview']
