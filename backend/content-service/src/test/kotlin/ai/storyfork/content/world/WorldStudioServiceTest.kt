@@ -1411,6 +1411,9 @@ class WorldStudioServiceTest {
     // --- 회차별 관계(DEC-51) ---
     private val cardA=UUID.randomUUID();private val cardB=UUID.randomUUID();private val cardC=UUID.randomUUID()
     private fun cardDraft(id:UUID,lifecycle:String="active")=SettingCardDraft(id,world,CardFields(title="카드",cardType="character",lifecycle=lifecycle))
+    private fun fatDraft()=SettingCardDraft(cardA,world,CardFields(title="해리",body="본문\n그대로",cardType="character",classification="주인공",
+        aliases=listOf("해리"),tags=listOf("마법"),semanticMetadata=linkedMapOf("revealFromEpisode" to 3,"imageId" to "img",
+            "characterDocs" to mapOf("soul" to "영혼"),"studio" to linkedMapOf("item" to mapOf("text" to "사본"),"userCategory" to "인물"))))
     private fun at(episode:Int?,vararg relations:RelationshipPayload) {
         `when`(graph.read(world,episode)).thenAnswer { RelationshipStateResult(world,state.graphVersion,state.requestKey,state.requestHash,relations.toList()) }
     }
@@ -1893,5 +1896,59 @@ class WorldStudioServiceTest {
         assertEquals(expected,state.requestHash)
         assertTrue(saved.relationships.isEmpty());assertTrue(saved.relationshipEpisodes.isEmpty());assertEquals(7,saved.relationshipCount);assertEquals(degrees,saved.relationshipDegrees)
         verify(graph,times(1)).read(eq(world) ?: world,isNull())
+    }
+    @Test fun `summary lightens each card and a plain draft keeps the full card`() {
+        owned()
+        `when`(cardDrafts.findAllByWorldId(world)).thenReturn(listOf(fatDraft()))
+        `when`(graph.countAsOf(eq(world) ?: world,isNull())).thenReturn(RelationshipStateResult(world,state.graphVersion,state.requestKey,state.requestHash,emptyList(),activeCount=4))
+        val plain=service.draft(world,actor)
+        assertEquals("본문\n그대로",plain.cards.single().body)
+        assertTrue(plain.cards.single().semanticMetadata.containsKey("characterDocs"))
+        assertTrue((plain.cards.single().semanticMetadata["studio"] as Map<*,*>).containsKey("item"))
+        assertNull(plain.cards.single().summary);assertNull(plain.cardsLite)
+        val card=service.draft(world,actor,summary=true).cards.single()
+        val opened=service.draft(world,actor,summary=true)
+        assertEquals("",card.body);assertEquals("본문 그대로",card.summary)
+        assertFalse(card.semanticMetadata.containsKey("characterDocs"))
+        assertEquals("인물",(card.semanticMetadata["studio"] as Map<*,*>)["userCategory"])
+        assertFalse((card.semanticMetadata["studio"] as Map<*,*>).containsKey("item"))
+        assertEquals(3,card.semanticMetadata["revealFromEpisode"]);assertEquals("img",card.semanticMetadata["imageId"])
+        assertEquals("해리",card.title);assertEquals(listOf("해리"),card.aliases)
+        assertEquals(true,opened.cardsLite);assertEquals(4,opened.relationshipCount)
+    }
+    @Test fun `an incomplete summary still lightens cards and does not read the graph`() {
+        state.completed=false;owned()
+        `when`(cardDrafts.findAllByWorldId(world)).thenReturn(listOf(fatDraft()))
+        val opened=service.draft(world,actor,allowIncomplete=true,summary=true)
+        assertEquals("",opened.cards.single().body);assertEquals(true,opened.cardsLite);assertNull(opened.relationshipCount)
+        verifyNoInteractions(graph)
+    }
+    @Test fun `summary save returns lite cards`() {
+        owned()
+        `when`(cardDrafts.findAllByWorldId(world)).thenReturn(listOf(fatDraft()))
+        doAnswer { RelationshipStateResult(world,4,it.arguments[2] as String,it.arguments[3] as String,emptyList()) }
+            .`when`(graph).replace(anyUUID(),anyLong(),anyString(),anyString(),anyList(),anyEpisode())
+        `when`(graph.countAsOf(eq(world) ?: world,isNull())).thenReturn(RelationshipStateResult(world,4,state.requestKey,state.requestHash,emptyList(),activeCount=1))
+        val saved=service.edit(world,actor,EditWorldDraftRequest(2,"x","",key="lite"),summary=true)
+        assertEquals("",saved.cards.single().body);assertEquals("본문 그대로",saved.cards.single().summary);assertEquals(true,saved.cardsLite)
+        assertFalse(saved.cards.single().semanticMetadata.containsKey("characterDocs"))
+    }
+    @Test fun `reading one card returns the stored card and a missing card is not found`() {
+        owned()
+        `when`(cardDrafts.findById(cardA)).thenReturn(Optional.of(fatDraft()))
+        `when`(cardDrafts.findById(cardB)).thenReturn(Optional.of(cardDraft(cardB,"removed")))
+        `when`(cardDrafts.findById(cardC)).thenReturn(Optional.empty())
+        val read=service.readCard(world,actor,cardA.toString(),4)
+        assertEquals("본문\n그대로",read.card.body);assertEquals("영혼",(read.card.semanticMetadata["characterDocs"] as Map<*,*>)["soul"])
+        assertTrue((read.card.semanticMetadata["studio"] as Map<*,*>).containsKey("item"));assertNull(read.card.summary)
+        assertThrows(WorldNotFound::class.java) { service.readCard(world,actor,"not-a-uuid",null) }
+        assertThrows(WorldNotFound::class.java) { service.readCard(world,actor,cardB.toString(),null) }
+        assertThrows(WorldNotFound::class.java) { service.readCard(world,actor,cardC.toString(),null) }
+        `when`(cardDrafts.findById(cardA)).thenReturn(Optional.of(SettingCardDraft(cardA,UUID.randomUUID(),CardFields(title="남의"))))
+        assertThrows(WorldNotFound::class.java) { service.readCard(world,actor,cardA.toString(),null) }
+        assertThrows(WorldNotFound::class.java) { service.readCard(world,UUID.randomUUID(),cardA.toString(),null) }
+        state.completed=false
+        assertEquals("RELATIONSHIP_WRITE_INCOMPLETE",assertThrows(WorldStudioFailure::class.java) { service.readCard(world,actor,cardA.toString(),null) }.code)
+        verify(graph,never()).read(anyUUID(),anyEpisode());verify(graph,never()).touching(anyUUID(),anyUUID(),anyEpisode())
     }
 }

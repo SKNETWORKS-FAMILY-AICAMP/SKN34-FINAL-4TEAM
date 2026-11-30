@@ -9,6 +9,7 @@ import ai.storyfork.content.world.domain.cardImageId
 import ai.storyfork.content.world.domain.isListed
 import ai.storyfork.content.world.domain.requireCardMetadata
 import ai.storyfork.content.world.domain.requireRelationshipMetadata
+import ai.storyfork.content.world.domain.liteCard
 import ai.storyfork.content.world.domain.validEpisode
 import ai.storyfork.content.world.domain.worldVisibility
 import ai.storyfork.content.world.helper.RelationshipInputHelper
@@ -361,20 +362,33 @@ class WorldStudioService(
         return allVersions.size==versionIds.size && allVersions.map { it.id }.toSet()==versionIds
     }
 
-    /** 소유한 저장 초안이다. 관계는 [episode]화 시점의 것이며 생략하면 최신 회차다. [allowIncomplete]는 소유자 REST GET만 true다. 미완료면 카드만 주고 관계는 비우며 Neo4j를 읽지 않는다. [summary]면 카드는 그대로 두고 관계 대신 개수와 카드별 끝점 수를 준다(#1038). */
+    /** 소유한 저장 초안이다. 관계는 [episode]화 시점의 것이며 생략하면 최신 회차다. [allowIncomplete]는 소유자 REST GET만 true다. 미완료면 카드만 주고 관계는 비우며 Neo4j를 읽지 않는다. [summary]면 관계는 개수·카드별 끝점 수이고 카드는 [liteCard]다(#1038). */
     fun draft(worldId:UUID,subject:UUID,episode:Int?=null,allowIncomplete:Boolean=false,summary:Boolean=false):WorldDraftResponse =
         draft(worldId,subject,episode,review=false,allowIncomplete=allowIncomplete,summary=summary)
 
     private fun draft(worldId:UUID,subject:UUID,episode:Int?,review:Boolean,allowIncomplete:Boolean=false,summary:Boolean=false):WorldDraftResponse {
         val loaded=tx {
             val world=owned(worldId,subject);if(review) guardNoExpanded(worldId);val state=state(worldId)
-            if(allowIncomplete && !state.completed) return@tx readDraft(world,state).copy(relationships=emptyList(),relationshipEpisodes=emptyMap(),relationshipStatus="incomplete")
+            if(allowIncomplete && !state.completed) return@tx readDraft(world,state).copy(relationships=emptyList(),relationshipEpisodes=emptyMap(),relationshipStatus="incomplete").let { if(summary) it.liteCards() else it }
             ready(state);readDraft(world,state)
         }
         if(loaded.relationshipStatus=="incomplete") return loaded
         val stored=checked(worldId,subject,loaded,if(summary) graph.countAsOf(worldId,episode) else graph.read(worldId,episode),review)
-        return if(summary) loaded.copy(relationships=emptyList(),relationshipEpisodes=emptyMap(),relationshipCount=stored.activeCount,relationshipDegrees=stored.degrees)
+        return if(summary) loaded.copy(relationships=emptyList(),relationshipEpisodes=emptyMap(),relationshipCount=stored.activeCount,relationshipDegrees=stored.degrees).liteCards()
             else loaded.copy(relationships=stored.relationships,relationshipEpisodes=stored.episodes)
+    }
+
+    private fun WorldDraftResponse.liteCards()=copy(cards=cards.map(::liteCard),cardsLite=true)
+
+    /** 기본 GET의 그 카드. 인가·404·미완료는 [cardRelationships]와 같다. 카드 본문은 회차별로 다르지 않다(#1038). */
+    fun readCard(worldId:UUID,subject:UUID,cardId:String,episode:Int?):CardReadResponse {
+        val id=try { UUID.fromString(cardId) } catch(_:IllegalArgumentException) { throw WorldNotFound() }
+        return tx {
+            owned(worldId,subject);ready(state(worldId))
+            val card=cardDrafts.findById(id).orElse(null)
+            if(card==null || card.worldId!=worldId || card.fields.lifecycle!="active") throw WorldNotFound()
+            CardReadResponse(payload(card.cardId,card.fields))
+        }
     }
 
     /** 그 시점 활성 관계 중 이 카드가 끝점인 것. 없거나 지운 카드·UUID가 아니면 404. 미완료면 503(#1038). */

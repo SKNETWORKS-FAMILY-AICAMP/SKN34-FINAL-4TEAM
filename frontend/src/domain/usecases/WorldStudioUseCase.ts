@@ -37,6 +37,12 @@ export class WorldStudioUseCase {
   if(episode!==undefined)this.checkEpisode(episode)
   return this.repository.readSummary!(id,signal,episode)
  }
+ async readCard(id:string,cardId:string,episode?:number,signal?:AbortSignal){
+  this.requireLazy()
+  if(!this.repository.readCard)throw new Error('데모에서는 관계 지연 로딩을 지원하지 않습니다.')
+  if(episode!==undefined)this.checkEpisode(episode)
+  return this.repository.readCard(id,cardId,episode,signal)
+ }
  async readCardRelations(id:string,cardId:string,episode?:number,signal?:AbortSignal){
   this.requireLazy()
   if(episode!==undefined)this.checkEpisode(episode)

@@ -68,6 +68,15 @@ it('starts in loading and drops back to off when the card or loader disappears',
   expect(screen.getByText('off:0')).toBeTruthy()
 })
 
+it('shows a lite card as loading or failed instead of an empty body', () => {
+  const lite = { ...ga, lite: true as const, summary: '앞 여든 자', item: { ...ga.item, text: '' } }
+  const view = render(<MemoryRouter><CardWikiPreview settings={[lite]} setting={lite} row={row} linked={false} images={images} onOpen={() => undefined} /></MemoryRouter>)
+  expect(screen.getByRole('status').textContent).toContain('카드를 불러오는 중이에요')
+  expect(screen.queryByText('본문을 아직 쓰지 않았어요.')).toBeNull()
+  view.rerender(<MemoryRouter><CardWikiPreview settings={[lite]} setting={lite} row={row} linked={false} images={images} onOpen={() => undefined} loadError="카드를 불러오지 못했어요." /></MemoryRouter>)
+  expect(screen.getByRole('alert').textContent).toContain('카드를 불러오지 못했어요.')
+})
+
 it('does not keep a loaded relation paragraph after the loader is removed', async () => {
   let finish!: (rows: StudioSetting[]) => void
   const load = vi.fn(() => new Promise<StudioSetting[]>((resolve) => { finish = resolve }))

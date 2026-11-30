@@ -20,6 +20,8 @@ export interface WorldStudioRepository {
  readSummary?(id:string,signal?:AbortSignal,episode?:number):Promise<{world:StudioWorld,relationshipCount:number|null,relationshipDegrees:Record<string,number>|null}>
  /** 카드 하나의 관계. 회차는 각 행의 `fromEpisode`에 실린다. */
  readCardRelations?(id:string,cardId:string,episode?:number,signal?:AbortSignal):Promise<StudioSetting[]>
+ /** 카드 하나 전체(본문·인물 문서·studio.item). summary의 가벼운 카드를 열 때 쓴다. */
+ readCard?(id:string,cardId:string,episode?:number,signal?:AbortSignal):Promise<StudioSetting>
  /** 보이는 카드끼리의 관계. */
  queryRelations?(id:string,cardIds:string[],episode?:number,signal?:AbortSignal):Promise<{relationships:StudioSetting[],truncated:boolean}>
  create(name:string,description:string,signal?:AbortSignal):Promise<StudioWorld>

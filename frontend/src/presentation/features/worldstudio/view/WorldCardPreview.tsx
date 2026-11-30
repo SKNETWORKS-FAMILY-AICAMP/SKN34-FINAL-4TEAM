@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 
 import { cardTypeOf, isCard, settingAreas } from '../../../../domain/entities/studioCards'
 import { cardRevealEpisode, RELATIONS_UNAVAILABLE, type StudioSetting } from '../../../../domain/entities/studioWorld'
+import { LITE_CARD_LOADING } from '../viewmodel/useWorldStudioViewModel'
 import { CardMarkdown, type CardLinkRender } from '../../../shared/CardMarkdown'
 import { CardRelationMap } from '../../../shared/CardRelationMap'
 import { CardWikiBody, InfoRow, WikiInfoBox } from '../../../shared/cardWiki'
@@ -31,13 +32,23 @@ function PreviewImage({ images, imageId, title }: { images: CardImages; imageId:
  * 본문의 설정 링크·관계도의 이웃·관계 문단의 상대는 모두 그 카드의 편집 화면을 연다(편집기의 설정 링크와 같은 규칙, [onOpen]). 설정집에 없는 카드의 링크는 글자만 남는다.
  * 높이는 CSS가 제한하고(긴 설정은 안에서 스크롤) 이 덩어리는 키보드로 스크롤할 수 있게 초점을 받는다.
  */
-export function CardWikiPreview({ settings, setting, row, linked, limit, images, onOpen, relationsUnavailable, loadRelations }: {
+export function CardWikiPreview({ settings, setting, row, linked, limit, images, onOpen, relationsUnavailable, loadRelations, loadError }: {
   settings: readonly StudioSetting[]; setting: StudioSetting; row: BoardRow; linked: boolean; limit?: number; images: CardImages; onOpen: (id: string) => void; relationsUnavailable?: boolean
   /** 대규모 모드에서 이 카드의 관계만 읽는다. 없으면 초안에 있는 관계를 그대로 쓴다. */
   loadRelations?: (cardId: string) => Promise<StudioSetting[]>
+  /** 가벼운 카드 본문을 받지 못했을 때의 문구. 없으면 받는 중이다. */
+  loadError?: string
 }) {
   const { item } = setting
-  const lazy = useLazyCardRelations(loadRelations ? item.id : null, loadRelations)
+  const lazy = useLazyCardRelations(setting.lite || !loadRelations ? null : item.id, loadRelations)
+  if (setting.lite) {
+    const title = item.title || '이름 없는 설정'
+    return (
+      <div className="nw world-preview-doc" role="group" aria-label={`${title} 문서`}>
+        <p role={loadError ? 'alert' : 'status'}>{loadError || LITE_CARD_LOADING}</p>
+      </div>
+    )
+  }
   const source = lazy.status === 'ready' ? [...settings.filter((s) => s.item.kind !== 'relation'), ...lazy.rows] : settings
   const title = item.title || '이름 없는 설정'
   const kind = kindOf(cardTypeOf(item))

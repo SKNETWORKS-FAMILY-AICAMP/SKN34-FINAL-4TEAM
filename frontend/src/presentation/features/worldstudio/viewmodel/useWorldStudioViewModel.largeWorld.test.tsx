@@ -17,13 +17,21 @@ const person = (title: string) => {
   return row
 }
 
-function open(count: number | null, options: { summary?: boolean; degrees?: boolean } = {}) {
+function open(count: number | null, options: { summary?: boolean; degrees?: boolean; lite?: boolean } = {}) {
   const ga = person('가람'), na = person('나래')
   const relations = putRelation([ga, na], { subjectId: ga.item.id, targetId: na.item.id, predicate: 'friend_of', polarity: 'asserted' }).filter((s) => s.item.kind === 'relation')
   const cards = [ga, na]
+  if (options.lite) for (const c of cards) c.item.text = '본문에만 ' + c.item.title
   const full: StudioWorld = { id: 'qa', name: '세계', description: '', version: 2, settings: [...cards, ...relations], analysis: null, linkedWorkId: 'work-1' }
-  const summary: StudioWorld = { ...full, settings: [...cards] }
+  const summary: StudioWorld = {
+    ...full,
+    settings: options.lite ? cards.map((c) => ({ ...c, lite: true as const, summary: '요약 ' + c.item.title, item: { ...c.item, text: '' } })) : [...cards],
+  }
   const read = vi.fn(async () => structuredClone(full))
+  const readCard = vi.fn(async (_id: string, cardId: string) => {
+    const found = cards.find((c) => c.item.id === cardId)!
+    return { ...found, item: { ...found.item, text: '전체 본문 ' + found.item.title }, characterDocs: { soul: '말투', goal: '', episodes: {} } }
+  })
   const relationshipDegrees = options.degrees ? { [cards[0].item.id]: 5, [cards[1].item.id]: 1 } : null
   const readSummary = vi.fn(async () => ({ world: structuredClone(summary), relationshipCount: count, relationshipDegrees }))
   const readCardRelations = vi.fn(async (_id: string, _cardId: string) => structuredClone(relations))
@@ -33,7 +41,7 @@ function open(count: number | null, options: { summary?: boolean; degrees?: bool
   const repository: WorldStudioRepository = {
     listStudio: async () => [summary], read, create: vi.fn(), saveStudio, setPublication: vi.fn(),
     relationEpisodes: true,
-    ...(options.summary === false ? {} : { readSummary, readCardRelations, queryRelations, saveStudioSummary }),
+    ...(options.summary === false ? {} : { readSummary, readCardRelations, queryRelations, saveStudioSummary, ...(options.lite ? { readCard } : {}) }),
   }
   const useCase = new WorldStudioUseCase(repository)
   const wrapper = ({ children }: { children: ReactNode }) => (
@@ -42,7 +50,7 @@ function open(count: number | null, options: { summary?: boolean; degrees?: bool
     </MemoryRouter>
   )
   const hook = renderHook(() => useWorldStudioViewModel(useCase), { wrapper })
-  return { ...hook, read, readSummary, readCardRelations, queryRelations, saveStudio, saveStudioSummary, relations, cards }
+  return { ...hook, read, readSummary, readCard, readCardRelations, queryRelations, saveStudio, saveStudioSummary, relations, cards }
 }
 
 it('keeps a world at the 3000 boundary on the full read', async () => {
@@ -166,6 +174,54 @@ it('forgets cached relations after a successful save or reread of the same view'
   await act(async () => { await result.current.open('qa') })
   await act(async () => { await result.current.queryRelations(['a'], signal) })
   expect(queryRelations).toHaveBeenCalledTimes(3)
+})
+
+it('loads a lite card into the draft and the saved baseline without becoming dirty', async () => {
+  const { result, readCard, cards } = open(3001, { lite: true })
+  await waitFor(() => expect(result.current.largeWorld).toBe(true))
+  expect(result.current.editing?.settings[0].lite).toBe(true)
+  await act(async () => { await result.current.ensureCard(cards[0].item.id) })
+  expect(readCard).toHaveBeenCalledWith('qa', cards[0].item.id, undefined, expect.any(AbortSignal))
+  expect(result.current.editing?.settings.find((s) => s.item.id === cards[0].item.id)?.item.text).toBe('전체 본문 가람')
+  expect(result.current.saved?.settings.find((s) => s.item.id === cards[0].item.id)?.item.text).toBe('전체 본문 가람')
+  expect(result.current.editing?.settings.find((s) => s.item.id === cards[0].item.id)?.lite).toBeUndefined()
+  expect(result.current.dirty).toBe(false)
+  expect(result.current.cardLoad).toBeNull()
+})
+
+it('shows a card load failure and leaves the lite card unsaved', async () => {
+  const { result, readCard, cards } = open(3001, { lite: true })
+  await waitFor(() => expect(result.current.largeWorld).toBe(true))
+  readCard.mockRejectedValueOnce(new Error('카드를 불러오지 못했어요.'))
+  await act(async () => { await result.current.ensureCard(cards[0].item.id) })
+  expect(result.current.cardLoad).toMatchObject({ id: cards[0].item.id, status: 'error', message: '카드를 불러오지 못했어요.' })
+  expect(result.current.editing?.settings[0].lite).toBe(true)
+  expect(result.current.dirty).toBe(false)
+})
+
+it('refuses a patch that would save a lite card and leaves the draft', async () => {
+  const { result, cards } = open(3001, { lite: true })
+  await waitFor(() => expect(result.current.largeWorld).toBe(true))
+  const before = result.current.editing!.settings
+  act(() => result.current.patch({ settings: before.map((s) => s.item.id === cards[0].item.id ? { ...s, revealFromEpisode: 2 } : s) }))
+  expect(result.current.error).toContain('대규모 세계관에서는 아직 지원하지 않아요')
+  expect(result.current.editing!.settings).toBe(before)
+  expect(result.current.dirty).toBe(false)
+})
+
+it('searches a large world by summary and a small world by body', async () => {
+  const large = open(3001, { lite: true })
+  await waitFor(() => expect(large.result.current.largeWorld).toBe(true))
+  act(() => large.result.current.setCardQuery('요약 가람'))
+  expect(large.result.current.cardRows.map((s) => s.item.title)).toEqual(['가람'])
+  act(() => large.result.current.setCardQuery('본문에만 가람'))
+  expect(large.result.current.cardRows).toEqual([])
+  large.unmount()
+  const small = open(3000, { lite: true })
+  await waitFor(() => expect(small.result.current.editing?.id).toBe('qa'))
+  expect(small.result.current.largeWorld).toBe(false)
+  act(() => small.result.current.setCardQuery('본문에만 가람'))
+  expect(small.result.current.cardRows.map((s) => s.item.title)).toEqual(['가람'])
 })
 
 it('keeps only the 20 most recent relation query keys', async () => {

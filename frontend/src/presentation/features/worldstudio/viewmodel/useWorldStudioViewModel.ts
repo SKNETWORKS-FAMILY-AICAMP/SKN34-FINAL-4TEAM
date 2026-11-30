@@ -38,6 +38,8 @@ import type { WorldStudioUseCase } from '../../../../domain/usecases/WorldStudio
 const AI_DRAFT_CHANGED = '설정집 초안이 AI 반영으로 바뀌었어요. 저장하지 않은 변경을 정리한 뒤 다시 불러오세요.'
 /** 대규모 세계관에서 관계 전체를 지우거나 바꿀 수 있는 기능을 막을 때. */
 export const LARGE_WORLD_UNSUPPORTED = '대규모 세계관에서는 아직 지원하지 않아요'
+export const LITE_CARD_LOADING = '카드를 불러오는 중이에요.'
+export const LITE_ORDER_NOTE = '본문을 아직 열지 않은 카드의 공개 순서는 확인하지 않아요.'
 const LARGE_RELATION_LIMIT = 3000
 const degreeMap = (large: boolean, degrees: Record<string, number> | null | undefined) => (large && degrees ? new Map(Object.entries(degrees)) : new Map<string, number>())
 const RELATION_CACHE_LIMIT = 20
@@ -101,7 +103,8 @@ export function useWorldStudioViewModel(
   const [relationRequest, setRelationRequest] = useState<{ id: string; seq: number } | null>(null)
   const [relationKey, setRelationKey] = useState(0)
   const [episode, setEpisode] = useState<number | null>(null) // 관계 기준 회차(DEC-51, '이 회차 시점으로 보기'). null이면 최신 회차이고, 읽기가 이 회차 시점의 관계를 쓴다. 저장은 바뀐 관계마다의 N화부터(`fromEpisode`)로 기록하고, 삭제한 관계만 이 회차에서 끝난다.
-  const [largeWorld, setLargeWorld] = useState(false) // 관계 수가 3000을 넘으면 관계를 처음 받지 않는다. 카드는 그대로다.
+  const [largeWorld, setLargeWorld] = useState(false) // 관계 수가 3000을 넘으면 관계를 처음 받지 않는다. 카드 본문은 열 때 받는다.
+  const [cardLoad, setCardLoad] = useState<{ id: string; status: 'loading' | 'error'; message: string } | null>(null)
   const [relationDegrees, setRelationDegrees] = useState<ReadonlyMap<string, number>>(() => new Map())
   const relationCache = useRef(new Map<string, { relationships: StudioSetting[]; truncated: boolean }>())
   const returnCard = useRef('')
@@ -172,8 +175,9 @@ export function useWorldStudioViewModel(
   }
   /** 설정 카드의 편집 화면을 연다([pane]이 있으면 그 본문 화면으로, 게시판 상태 칩이 칩에 맞는 화면으로 연다. 없으면 지금 화면 그대로). 게시판에서 들어올 때는 기록을 쌓아 뒤로가기·'← 설정집'이 게시판으로 돌아오게 하고, 편집 화면 안에서 다른 카드로 옮길 때는 같은 기록을 바꾼다. */
   const editCard = (id: string, pane?: CardPane) => {
+    const scope = largeWorld ? 'summary' as const : 'full' as const
     const row = editing?.settings.find((item) => item.item.id === id)
-    if (row && cardLibraryRows([row], 'all', '').length && !cardLibraryRows([row], cardFilter, cardQuery).length) {
+    if (row && cardLibraryRows([row], 'all', '', scope).length && !cardLibraryRows([row], cardFilter, cardQuery, scope).length) {
       setCardFilter('all')
       setCardQuery('')
     }
@@ -201,6 +205,7 @@ export function useWorldStudioViewModel(
   }, [useCase])
   const generation = useRef(0)
   const mutation = useRef<AbortController | null>(null)
+  const cardAbort = useRef<AbortController | null>(null)
   const install = (w: StudioWorld) => {
     relationCache.current.clear()
     setCardUndo(null)
@@ -208,6 +213,7 @@ export function useWorldStudioViewModel(
     setEditing(structuredClone(w))
     setSaveState('idle')
     setDirty(false)
+    setCardLoad(null)
     setWorlds((ws) => [...ws.filter((x) => x.id !== w.id), w])
   }
   useEffect(() => {
@@ -220,6 +226,7 @@ export function useWorldStudioViewModel(
     setDirty(false)
     setEpisode(null)
     setLargeWorld(false)
+    setCardLoad(null)
     setRelationDegrees(new Map())
     relationCache.current.clear()
     setError('')
@@ -246,6 +253,7 @@ export function useWorldStudioViewModel(
     })
     return () => {
       controller.abort()
+      cardAbort.current?.abort()
       mutation.current?.abort()
       mutation.current = null
       generation.current = current + 1
@@ -282,6 +290,13 @@ export function useWorldStudioViewModel(
   const writeLock = worldWriteLock(editing ?? saved)
   const patch = (p: Partial<StudioWorld>) => {
     if (writeLock) return
+    if (p.settings && editing) {
+      const before = new Map(editing.settings.map((row) => [row.item.id, row]))
+      if (p.settings.some((row) => row.lite && JSON.stringify(row) !== JSON.stringify(before.get(row.item.id)))) {
+        setError(LARGE_WORLD_UNSUPPORTED)
+        return
+      }
+    }
     setCardUndo(null)
     setEditing((w) => w ? { ...w, ...p } : null)
     setDirty(true)
@@ -373,6 +388,35 @@ export function useWorldStudioViewModel(
     return result
   }, [episode, useCase, worldId])
   const cardRelations = useCallback((cardId: string) => useCase.readCardRelations(worldId, cardId, episode ?? undefined), [episode, useCase, worldId])
+  const editingRef = useRef(editing)
+  editingRef.current = editing
+  const loadingCard = useRef('')
+  const ensureCard = useCallback((cardId: string) => {
+    const row = editingRef.current?.settings.find((item) => item.item.id === cardId)
+    if (!row?.lite) return Promise.resolve()
+    if (loadingCard.current === cardId) return Promise.resolve()
+    cardAbort.current?.abort()
+    const controller = new AbortController()
+    cardAbort.current = controller
+    loadingCard.current = cardId
+    setCardLoad({ id: cardId, status: 'loading', message: '' })
+    return useCase.readCard(worldId, cardId, episode ?? undefined, controller.signal).then((full) => {
+      if (controller.signal.aborted) return
+      const swap = (w: StudioWorld | null) => w && { ...w, settings: w.settings.map((item) => item.item.id === cardId && item.lite ? full : item) }
+      setSaved(swap)
+      setEditing(swap)
+      setCardLoad((cur) => cur?.id === cardId ? null : cur)
+    }).catch((e: unknown) => {
+      if (controller.signal.aborted || (e instanceof Error && e.name === 'AbortError')) return
+      setCardLoad({ id: cardId, status: 'error', message: e instanceof Error ? e.message : '카드를 불러오지 못했어요.' })
+    }).finally(() => {
+      if (loadingCard.current === cardId) loadingCard.current = ''
+    })
+  }, [episode, useCase, worldId])
+  const selectedLite = !!editing?.settings.some((row) => row.item.id === selected && row.lite)
+  useEffect(() => {
+    if (selected && selectedLite) void ensureCard(selected)
+  }, [selected, selectedLite, ensureCard])
   return {
     reviewWorldId:worldId,
     /** 처음 읽기를 같은 주소 그대로 다시 한다. */
@@ -454,7 +498,7 @@ export function useWorldStudioViewModel(
       if (returnCard.current) editCard(returnCard.current)
       else goStep('cards')
     },
-    cardRows: cardLibraryRows(editing?.settings ?? [], cardFilter, cardQuery),
+    cardRows: cardLibraryRows(editing?.settings ?? [], cardFilter, cardQuery, largeWorld ? 'summary' : 'full'),
     writingIssues,
     /** 저장 전 확인 사유가 가리키는 곳을 연다: 설정의 문제면 그 설정의 편집 화면, 관계의 문제면 그 관계의 편집 패널, 세계관 자체의 문제(이름)면 기본 정보 단계다. */
     openIssue: (issue: WritingIssue) => (issue.step === 'relations' ? editRelation(issue.id!) : issue.id ? editCard(issue.id) : goStep('info')),
@@ -521,6 +565,10 @@ export function useWorldStudioViewModel(
     queryRelations,
     /** 카드 하나의 관계. 대규모 모드의 미리보기·편집 문단이 부른다. */
     cardRelations,
+    /** 가벼운 카드의 본문을 받아 편집본과 저장 기준을 함께 바꾼다. 이미 받은 카드는 다시 묻지 않는다. */
+    ensureCard,
+    /** 가벼운 카드를 받는 중·실패. 없으면 null. */
+    cardLoad,
     /** 관계 기준 회차(DEC-51, 연결된 소설의 회차 순번). null이면 최신 회차다. */
     episode,
     /** 「동일 인물」(#485)을 끝낼 회차: 새로 쓰거나 바꾸는 것은 관계 행의 N화부터가 정하고, 끝내는(삭제하는) 것은 정한 관계 기준 회차가 정한다(정하지 않았으면 null, 연결하지 않은 세계관은 1화 하나뿐이라 1). */

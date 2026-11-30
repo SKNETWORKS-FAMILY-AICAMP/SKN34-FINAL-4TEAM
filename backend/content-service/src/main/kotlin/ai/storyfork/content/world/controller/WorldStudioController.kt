@@ -45,6 +45,11 @@ class WorldStudioController(private val service:WorldStudioService,private val c
     fun read(@PathVariable id:UUID,principal:Principal,@RequestParam(required=false) episode:String?=null,@RequestParam(required=false) view:String?=null)=
         linked(service.draft(id,UUID.fromString(principal.name),episodeFromText(episode),allowIncomplete=true,summary=summaryView(view)))
 
+    /** 기본 GET의 그 카드 전체(#1038). UUID가 아니거나 없거나 지운 카드는 404. */
+    @GetMapping("/{id}/cards/{cardId}")
+    fun readCard(@PathVariable id:UUID,@PathVariable cardId:String,principal:Principal,@RequestParam(required=false) episode:String?=null)=
+        service.readCard(id,UUID.fromString(principal.name),cardId,episodeFromText(episode))
+
     /** 그 시점 활성 관계 중 이 카드가 끝점인 것(#1038). UUID가 아니거나 없거나 지운 카드는 404. */
     @GetMapping("/{id}/cards/{cardId}/relationships")
     fun cardRelationships(@PathVariable id:UUID,@PathVariable cardId:String,principal:Principal,@RequestParam(required=false) episode:String?=null)=

@@ -3,6 +3,7 @@ import { stripCardLinks } from '../../../../domain/entities/cardLinks'
 import type { StudioSetting } from '../../../../domain/entities/studioWorld'
 import { useElementSize } from '../../../shared/useElementSize'
 import { CARD_COLORS, CARD_KIND } from '../../../shared/worldBoard'
+import { LARGE_WORLD_UNSUPPORTED } from '../viewmodel/useWorldStudioViewModel'
 import { COLUMN_CAP, PAGE_COLUMNS, buildTimeline, type Timeline } from '../viewmodel/worldTimeline'
 import './world-timeline.css'
 
@@ -94,7 +95,9 @@ function TimelineBoard({ timeline, settings, onOpenCard }: { timeline: Timeline;
         <div className="world-timeline-description" aria-live="polite">
           <span className="chip">{current.item.timeText || '시점 미지정'}</span>{current.episode !== null && <span className="chip">{current.episode}화</span>}
           <h4>{current.item.title}</h4>
-          <p className="world-prose">{stripCardLinks(current.item.text)}</p>
+          {settings.find((row) => row.item.id === current.item.id)?.lite
+            ? <p role="status">{LARGE_WORLD_UNSUPPORTED}</p>
+            : <p className="world-prose">{stripCardLinks(current.item.text)}</p>}
           {current.item.afterId && <p className="small muted">앞선 사건 · {titleOf.get(current.item.afterId) ?? '알 수 없는 항목'}</p>}
           <div className="world-timeline-related">{related.map(([id, title]) => (onOpenCard ? <button type="button" className="chip" key={id} onClick={() => onOpenCard(id)}>{title}</button> : <span className="chip" key={id}>{title}</span>))}</div>
         </div>

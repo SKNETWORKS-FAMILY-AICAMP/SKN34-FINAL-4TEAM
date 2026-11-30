@@ -51,6 +51,13 @@ it('인물 카드여도 IDENTITY.md를 고치는 중이면 카드 이름·본문
   expect(page(vmOf(), undefined, 'soul').getPage().content).toBeUndefined()
 })
 
+it('본문을 아직 받지 않은 카드는 빈 본문을 채팅 문맥으로 싣지 않는다', () => {
+  const lite = { ...setting('k', '카엘', ''), lite: true, summary: '앞 여든 자' }
+  const chat = page(vmOf({ dirty: true, editing: { settings: [lite] }, saved: { settings: [lite] } }))
+  expect(chat.getPage().content).toBeUndefined()
+  expect(chat.cardOf('k')).toBeUndefined()
+})
+
 it('카드 이름이 아직 비어 있으면 제목은 문서 이름만이다', () => {
   const vm = vmOf({ dirty: true, editing: { settings: [setting('k', '', '', { soul: '말이 짧다', goal: '', episodes: {} })] } })
   expect(page(vm, undefined, 'soul').getPage().content).toEqual({ title: 'SOUL.md', body: '말이 짧다', unsaved: true })

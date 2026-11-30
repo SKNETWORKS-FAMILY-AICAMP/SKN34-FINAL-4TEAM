@@ -104,6 +104,69 @@ it('refuses a summary save that would remove every relation loaded in the baseli
   expect(fetcher).toHaveBeenCalledTimes(1)
 })
 
+it('marks summary cards lite and keeps the summary line when cardsLite is true', async () => {
+  const imageId = crypto.randomUUID()
+  const lite = { ...cardWire(a), body: '서버가 남긴 본문', summary: '원문 앞부분', aliases: ['별'], semanticMetadata: { revealFromEpisode: 3, imageId, studio: { userCategory: '분류', tags: ['태그'], aliases: ['별'], item: { ...a.item, text: '복제 본문' } }, characterDocs: { soul: '비밀', goal: '', episodes: {} } } }
+  const other = { ...cardWire(b), body: '다른 본문', summary: '다른 요약' }
+  const fetcher = vi.fn(async () => Response.json(draft(2, [], { relationshipCount: 82020, relationshipEpisodes: {}, cardsLite: true, cards: [lite, other] })))
+  const summary = await new HttpWorldStudioRepository(fetcher).readSummary!(id)
+  const row = summary.world.settings.find((s) => s.item.id === a.item.id)!
+  expect(row.lite).toBe(true)
+  expect(row.item.text).toBe('')
+  expect(row.summary).toBe('원문 앞부분')
+  expect(row.characterDocs).toBeUndefined()
+  expect(row.revealFromEpisode).toBe(3)
+  expect(row.imageId).toBe(imageId)
+  expect(row.aliases).toEqual(['별'])
+  expect(summary.world.settings.find((s) => s.item.id === b.item.id)).toMatchObject({ lite: true, summary: '다른 요약', item: { text: '' } })
+})
+
+it('leaves card bodies in place when a summary response has no cardsLite flag', async () => {
+  const fetcher = vi.fn(async () => Response.json(draft(2, [], { relationshipCount: 1, relationshipEpisodes: {} })))
+  const summary = await new HttpWorldStudioRepository(fetcher).readSummary!(id)
+  expect(summary.world.settings.find((s) => s.item.id === a.item.id)?.item.text).toBe('원문')
+  expect(summary.world.settings.every((s) => s.lite !== true)).toBe(true)
+})
+
+it('reads one full card on the card path', async () => {
+  const full = { ...cardWire(a), body: '전체 본문', semanticMetadata: { studio: { ...a, item: { ...a.item, text: '전체 본문' } }, characterDocs: { soul: '말투', goal: '', episodes: { '1': '기억' } } } }
+  const fetcher = vi.fn()
+  fetcher.mockImplementation(async () => Response.json({ card: full }))
+  const row = await new HttpWorldStudioRepository(fetcher).readCard!(id, a.item.id, 4)
+  expect(fetcher.mock.calls[0][0]).toBe(`/api/v1/world-studios/${id}/cards/${a.item.id}?episode=4`)
+  expect(row.item.text).toBe('전체 본문')
+  expect(row.lite).toBeUndefined()
+  expect(row.characterDocs).toMatchObject({ soul: '말투' })
+})
+
+it('does not send a summary save when a changed card is still lite', async () => {
+  const lite = { ...cardWire(a), body: '', summary: '앞' }
+  const fetcher = vi.fn(async () => Response.json(draft(2, [], { relationshipCount: 10, relationshipEpisodes: {}, cardsLite: true, cards: [lite, { ...cardWire(b), body: '', summary: '뒤' }] })))
+  const repo = new HttpWorldStudioRepository(fetcher)
+  const loaded = (await repo.readSummary!(id)).world
+  const edited: StudioWorld = { ...loaded, settings: loaded.settings.map((s) => s.item.id === a.item.id ? { ...s, item: { ...s.item, title: '변경' } } : s) }
+  await expect(repo.saveStudioSummary!(edited)).rejects.toThrow('대규모 세계관에서는 아직 지원하지 않아요')
+  expect(fetcher).toHaveBeenCalledTimes(1)
+})
+
+it('keeps a loaded card body in the baseline so a later summary save does not send that card empty', async () => {
+  const lite = (row: StudioSetting, summary: string) => ({ ...cardWire(row), body: '', summary })
+  const full = { ...cardWire(a), body: '전체 본문', semanticMetadata: { studio: a } }
+  const fetcher = vi.fn()
+    .mockResolvedValueOnce(Response.json(draft(2, [], { relationshipCount: 10, relationshipEpisodes: {}, cardsLite: true, cards: [lite(a, '앞'), lite(b, '뒤')] })))
+    .mockResolvedValueOnce(Response.json({ card: full }))
+    .mockResolvedValueOnce(Response.json(draft(3, [], { relationshipCount: 10, relationshipEpisodes: {}, cardsLite: true, cards: [lite(a, '앞'), lite(b, '뒤')] })))
+  const repo = new HttpWorldStudioRepository(fetcher)
+  const loaded = (await repo.readSummary!(id)).world
+  const opened = await repo.readCard!(id, a.item.id)
+  const edited: StudioWorld = { ...loaded, description: '고침', settings: loaded.settings.map((s) => s.item.id === opened.item.id ? opened : s) }
+  const saved = await repo.saveStudioSummary!(edited)
+  const body = JSON.parse(fetcher.mock.calls[2][1].body)
+  expect(body.cards).toEqual([])
+  expect(saved.settings.find((s) => s.item.id === a.item.id)?.item.text).toBe('전체 본문')
+  expect(saved.settings.find((s) => s.item.id === a.item.id)?.lite).toBeUndefined()
+})
+
 it('refuses a summary save that removes one relation while another relation is saved in the same request', async () => {
   const other: StudioSetting = { ...relation, item: { ...relation.item, id: crypto.randomUUID(), title: '다른 관계', text: '남김' } }
   const fetcher = vi.fn().mockResolvedValue(Response.json(draft(2, [relationWire(relation), relationWire(other)])))
