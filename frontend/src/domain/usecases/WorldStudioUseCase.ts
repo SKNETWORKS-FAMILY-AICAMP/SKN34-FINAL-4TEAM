@@ -20,6 +20,7 @@ export class WorldStudioUseCase {
  confirm(id:string,expected:number,signal?:AbortSignal){if(!this.repository.confirm)throw new Error('데모에서는 확정 버전을 지원하지 않습니다.');return this.repository.confirm(id,expected,signal)}
  restoreRevision(id:string,revision:string,expected:number,signal?:AbortSignal){if(!this.repository.restoreRevision)throw new Error('데모에서는 확정 버전 되돌리기를 지원하지 않습니다.');return this.repository.restoreRevision(id,revision,expected,signal)}
  deleteWorld(id:string,signal?:AbortSignal){if(!this.repository.deleteStudio)throw new Error('데모에서는 세계관 삭제를 지원하지 않습니다.');return this.repository.deleteStudio(id,signal)}
+ resetIncomplete(id:string,signal?:AbortSignal){if(!this.repository.resetIncomplete)throw new Error('데모에서는 미완료 정리를 지원하지 않습니다.');return this.repository.resetIncomplete(id,signal)}
  pendingConfirmation(id:string){return this.repository.pendingConfirmation?.(id)??null}
  acknowledgeConfirmation(id:string){this.repository.acknowledgeConfirmation?.(id)}
  list(signal?:AbortSignal){return this.repository.listStudio(signal)}

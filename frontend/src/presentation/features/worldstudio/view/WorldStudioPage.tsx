@@ -133,7 +133,7 @@ export function WorldStudioPage() {
   // 오류·상태·AI 변경 알림은 세계관이 열려 있으면 내용 열(WorldEditor) 맨 위에 그린다: 사이드바 위에 끼면 화면 높이를 다 쓰는 사이드바가 그만큼 아래로 밀려 맨 아래 줄(계정)이 화면 밖으로 잘린다(상태 알림은 다음 동작까지 남는다).
   // 편집 화면이 열려 있는 동안은 같은 오류·알림을 그 화면이 보인다(숨은 설정집 화면에 같은 글이 겹쳐 있지 않게 한다).
   const alertLine = !editingCard && vm.error && <p role="alert" className="ep-alert">{vm.error}</p>
-  const incompleteNotice = vm.writeLock && <p role="status" className="ep-notice">{WORLD_INCOMPLETE_NOTICE}</p>
+  const incompleteNotice = vm.writeLock && <p role="status" className="ep-notice">{WORLD_INCOMPLETE_NOTICE} <button type="button" className="btn sm" disabled={vm.busy} onClick={vm.resetIncomplete}>미완료 정리</button></p>
   const statusLine = !editingCard && vm.message && <p role="status" className="ep-notice">{vm.message}</p>
   const changeBanner = !editingCard && <McpChangeBanner {...mcp} />
   return (
