@@ -9,6 +9,7 @@ import os
 import httpx
 
 from app.evaluation import service as evaluation
+from app.evaluation.writing import runs as writing_evaluation
 from app.jobs.models import JobRunRequest
 from app.optimization import service as optimization
 from app.preprocessing.worker import celery
@@ -28,6 +29,15 @@ def run_optimization(job: dict) -> None:
     ponytail: 죽은 워커의 개선은 자동으로 이어 받지 않는다(끝나지 않은 trace가 남고 다시 누르면 처음부터 돈다).
     """
     optimization.run_job(job)
+
+
+@celery.task(name="writing_eval.run", queue="jobs", acks_late=False)
+def run_writing_evaluation(run: dict) -> None:
+    """집필 v3 평가(#1029). 격리 작품 시드와 집필 채팅까지 수십 분 걸려 자동 개선과 같은 이유로 받자마자 확인한다.
+
+    ponytail: 죽은 워커의 평가는 이어 받지 않는다. 조회 쪽이 실행 제한 시간이 지나면 실패로 보이고 다시 누르면 처음부터 돈다.
+    """
+    writing_evaluation.run_job(run)
 
 
 @celery.task(name="operations.run_job", queue="jobs")
