@@ -11,9 +11,9 @@ pytestmark = pytest.mark.integration
 class FixedModel:
     threshold = 0.5
 
-    def probability(self, text):
-        assert text == "즐겁게 읽었습니다."
-        return 0.5
+    def probabilities(self, texts):
+        assert texts == ["즐겁게 읽었습니다."]
+        return [0.5]
 
 
 @pytest.fixture
@@ -26,15 +26,17 @@ def client(monkeypatch):
 
 
 def post(client, text, token="unit-test"):
-    return client.post("/internal/v1/comments/feedback", json={"text": text},
+    return client.post("/internal/v1/comments/feedback/batch",
+                       json={"items": [{"id": "1", "text": text}]},
                        headers={"X-Internal-Token": token})
 
 
 def test_strict_threshold(client):
     response = post(client, " 즐겁게 읽었습니다. ")
     assert response.status_code == 200
-    assert response.json() == {"feedbackProbability": 0.5, "isFeedback": False,
-                               "threshold": 0.5, "modelVersion": "service-binary-v13-5097-epoch3"}
+    assert response.json() == [{"id": "1", "feedbackProbability": 0.5, "isFeedback": False,
+                               "threshold": 0.5, "modelVersion": "service-binary-v13-5097-epoch3",
+                               "primaryAspect": None, "aspectVersion": "kcelectra-g2-5129-8456e235"}]
 
 
 @pytest.mark.parametrize("text", ["", "   ", "가" * 501, "😀" * 251, "가\x00나", None, 123])
@@ -56,7 +58,7 @@ def test_inference_failure(client, monkeypatch):
     def fail(_):
         raise RuntimeError("internal details")
 
-    monkeypatch.setattr(client.app.state.feedback_classifier, "probability", fail)
+    monkeypatch.setattr(client.app.state.feedback_classifier, "probabilities", fail)
     response = post(client, "본문")
     assert response.status_code == 503
     assert "internal details" not in response.text
@@ -100,7 +102,10 @@ def test_positive_batch_requires_loaded_g2(client):
     body = {"items":[{"id":"a", "text":"문장"}]}
     assert client.post("/internal/v1/comments/feedback/batch",json=body,
                        headers={"X-Internal-Token":"unit-test"}).status_code == 503
-    assert post(client,"즐겁게 읽었습니다.").status_code == 200
+    client.app.state.feedback_classifier.probabilities = lambda texts: [0.5]
+    negative = post(client, "즐겁게 읽었습니다.")
+    assert negative.status_code == 200
+    assert negative.json()[0]["isFeedback"] is False
 
 
 def test_frozen_class_mapping():
