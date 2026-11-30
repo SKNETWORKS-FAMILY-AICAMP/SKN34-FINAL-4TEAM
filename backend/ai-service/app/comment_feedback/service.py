@@ -57,9 +57,6 @@ class FeedbackClassifier:
     def probabilities(self, texts):
         return self._scores(texts, 2)[:,1].tolist()
 
-    def probability(self, text):
-        return self.probabilities([text])[0]
-
 
 class PrimaryClassifier(FeedbackClassifier):
     source_sha = "8456e235a78aaf19ab018b9459bf9857394308057ce5ee9f8f87b793b256cd6c"
