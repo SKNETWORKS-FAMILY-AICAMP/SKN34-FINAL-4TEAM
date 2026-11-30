@@ -76,7 +76,10 @@ def list_runs(now: datetime | None = None) -> WritingRuns:
 
 def get_run(run_id: str, now: datetime | None = None) -> WritingRunDetail:
     now = now or datetime.now(timezone.utc)
-    seen = _observations(_client(), trace_id=store.trace_id(run_id))
+    client, trace = _client(), store.trace_id(run_id)
+    # trace id만으로 거르면 Langfuse가 전 기간을 훑어 수 분 걸린다(E2E): 목록과 같은 이름·기간으로 읽고 여기서 거른다
+    seen = [o for name in (store.ACCEPTED, store.STARTED, store.FINISHED)
+            for o in _observations(client, name=name, from_start_time=now - LOOKBACK) if o.trace_id == trace]
     accepted = _latest_per_trace([o for o in seen if o.name == store.ACCEPTED])
     if not accepted:
         raise WritingEvaluationFailure(404, '평가 실행을 찾을 수 없어요.')

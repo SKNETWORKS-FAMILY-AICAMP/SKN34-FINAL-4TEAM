@@ -165,3 +165,16 @@ def test_observation_io_that_comes_back_as_json_text_is_parsed():
     found = runs._observations(client, name=store.ACCEPTED)
 
     assert found[0].input == {'id': 'a'} and found[0].output == {'status': 'completed'}
+
+
+def test_a_run_detail_reads_by_name_within_the_window_never_by_trace_alone(monkeypatch):
+    queries = []
+
+    def observations(client, **query):
+        queries.append(query)
+        return [accepted('v3', NOW - timedelta(days=3))] if query.get('name') == store.ACCEPTED else []
+    monkeypatch.setattr(runs, '_observations', observations)
+    monkeypatch.setattr(runs, '_client', lambda: SimpleNamespace(flush=lambda: None))
+
+    assert runs.get_run('v3', NOW).status == 'failed'   # 접수만 있고 오래돼 워커 없음
+    assert queries and all('name' in q and 'from_start_time' in q and 'trace_id' not in q for q in queries)   # trace만으로 거르면 Langfuse가 전 기간을 훑어 느리다(E2E)
