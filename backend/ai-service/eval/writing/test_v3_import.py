@@ -119,3 +119,12 @@ def test_upload_needs_langfuse_keys(v3, monkeypatch):
     monkeypatch.setattr(v3_import.tracing, 'enabled', lambda: False)
 
     assert v3_import.main([str(v3), '--upload']) == 2
+
+
+def test_import_refuses_a_nan_in_the_original_aggregate(v3):
+    text = (v3 / 'aggregate.json').read_text(encoding='utf8')
+    aggregate = json.loads(text)
+    (v3 / 'aggregate.json').write_text(text.replace(json.dumps(aggregate['pipeline']['points']), 'NaN'), encoding='utf8')
+
+    with pytest.raises(ValueError, match='official'):
+        v3_import.rebuild(v3)

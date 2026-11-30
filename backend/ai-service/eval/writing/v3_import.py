@@ -12,6 +12,7 @@ import argparse
 from datetime import datetime
 import hashlib
 import json
+import math
 import sys
 from pathlib import Path
 
@@ -161,7 +162,7 @@ def _compare(summary: dict, aggregate: dict) -> None:
     problems = []
 
     def same(label, ours, theirs):
-        if (ours is None) != (theirs is None) or (ours is not None and abs(ours - theirs) > TOLERANCE):
+        if (ours is None) != (theirs is None) or (ours is not None and not (math.isfinite(theirs) and abs(ours - theirs) <= TOLERANCE)):
             problems.append(f'{label}: {ours} != {theirs}')
 
     for index, mode in enumerate(('S', 'G', 'P')):

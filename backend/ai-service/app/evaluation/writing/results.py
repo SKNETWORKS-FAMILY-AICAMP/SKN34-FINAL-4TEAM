@@ -7,6 +7,7 @@
 - not_applicable: 정상 거절·취소 이후 단계 등 적용되지 않는 지표. 계획에서 빠진다.
 같은 키가 여러 번 오면 마지막 줄이 이긴다(재시도·재채점이 덮어쓴다). 집계는 여기서만 하고 운영·화면은 결과를 옮기기만 한다.
 """
+import numpy as np
 import pandas as pd
 import pandera.pandas as pa
 
@@ -24,7 +25,7 @@ _VALUED = ('scored', 'product_failure')
 def _consistent(frame: pd.DataFrame) -> pd.Series:
     """상태와 값이 맞는 줄: 채점은 값이 있고 범위 안(개수 지표는 0 이상 정수), 제품 실패는 0, 미채점·비적용은 값이 없다."""
     value, status, counts = frame['value'], frame['status'], frame['metric'].isin(COUNTS)
-    in_range = (~counts & value.between(0, 1)) | (counts & (value >= 0) & (value == value.round()))
+    in_range = (~counts & value.between(0, 1)) | (counts & np.isfinite(value) & (value >= 0) & (value == value.round()))
     return (((status == 'scored') & value.notna() & in_range) | ((status == 'product_failure') & (value == 0))
             | (status.isin(['unscored', 'not_applicable']) & value.isna()))
 
@@ -47,9 +48,12 @@ RESULTS = pa.DataFrameSchema(
 
 def frame(rows) -> pd.DataFrame:
     """결과 줄 목록을 같은 키의 마지막 줄만 남겨 검증한 표로 만든다. 계약을 어기면 pandera SchemaErrors(모든 위반을 함께)."""
-    table = pd.DataFrame(list(rows), columns=[*KEY, 'value', 'status'])
-    table['value'] = pd.to_numeric(table['value'], errors='coerce').astype('float64')  # None·정수 섞임을 float/NaN으로 맞춘다(글자 값은 NaN이 되어 상태 검사에 걸린다)
-    return RESULTS.validate(table.drop_duplicates(KEY, keep='last').reset_index(drop=True), lazy=True)
+    table = pd.DataFrame(list(rows), columns=[*KEY, 'value', 'status']).drop_duplicates(KEY, keep='last').reset_index(drop=True)
+    numbers = pd.to_numeric(table['value'], errors='coerce').astype('float64')  # None·정수 섞임을 float/NaN으로 맞춘다
+    if (table['value'].notna() & numbers.isna()).any():   # 숫자가 아닌 값을 결측으로 바꿔 통과시키지 않는다
+        raise ValueError('결과 value에 숫자가 아닌 값이 있어요.')
+    table['value'] = numbers
+    return RESULTS.validate(table, lazy=True)
 
 
 def summarize(results: pd.DataFrame, scenarios: list[dict] | None = None, executions: list[dict] | None = None) -> dict:

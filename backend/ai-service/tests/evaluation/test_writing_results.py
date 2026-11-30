@@ -164,3 +164,9 @@ def test_f1_leaves_cases_whose_counts_are_all_not_applicable_out_of_the_plan():
 
     f1 = metric(summary, 'guard', 'G', 'f1')
     assert (f1['planned'], f1['unscored'], f1['notApplicable']) == (1, 0, 1)
+
+
+@pytest.mark.parametrize('bad', [row('G', 'guard', 'g1', 'caps_tp', float('inf')), row('G', 'qa', 'q1', 'geval', 'oops', 'unscored')])
+def test_infinite_counts_and_non_numeric_values_are_rejected(bad):
+    with pytest.raises((pandera.errors.SchemaErrors, ValueError)):
+        frame([bad])
