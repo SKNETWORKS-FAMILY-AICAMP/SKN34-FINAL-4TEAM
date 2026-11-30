@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useLocation } from 'react-router'
 
 import { FEEDBACK_TYPES, REPORT_TYPES, type FeedbackType, type Sentence } from '../../../../domain/entities/feedback'
@@ -7,13 +7,14 @@ import type { Work } from '../../../../domain/entities/work'
 import type { Look } from '../../../shared/ui/uiSlice'
 import { ReportWorkForm } from '../../../shared/reports/ReportWorkForm'
 import { Go } from '../../../shared/Go'
+import { Flag } from '../../../shared/icons'
 import { Sheet } from '../../../shared/Sheet'
 import { useFeedbackViewModel } from '../viewmodel/useFeedbackViewModel'
 import { useInlineFailure } from '../viewmodel/useInlineFailure'
 import { useLook } from '../viewmodel/useLook'
 import { SheetReceipt } from './SheetReceipt'
 
-const Head = ({ title, onClose }: { title: string; onClose: () => void }) => (
+const Head = ({ title, onClose }: { title: ReactNode; onClose: () => void }) => (
   <div className="sh-h"><h3>{title}</h3><button type="button" className="x" aria-label="닫기" onClick={onClose}>✕</button></div>
 )
 
@@ -28,7 +29,7 @@ export function ReportSheet({ work, onClose }: { work: Work; onClose: () => void
   if (!work.canonical) return <DemoReportSheet work={work} onClose={onClose} />
   return (
     <Sheet sid="U06" label="소설 신고" onClose={onClose}>
-      <Head title={`🚩 소설 신고 · ${work.title}`} onClose={onClose} />
+      <Head title={<><Flag /> 소설 신고 · {work.title}</>} onClose={onClose} />
       <ReportWorkForm key={work.id} target={{ workId: work.id }} title={work.title} alwaysOpen />
     </Sheet>
   )
@@ -38,7 +39,7 @@ export function ReportSheet({ work, onClose }: { work: Work; onClose: () => void
 export function EpisodeReportSheet({ work, n, onClose }: { work: Work; n: number; onClose: () => void }) {
   return (
     <Sheet sid="U06" label="회차 신고" onClose={onClose}>
-      <Head title={`🚩 회차 신고 · ${work.title} ${n}화`} onClose={onClose} />
+      <Head title={<><Flag /> 회차 신고 · {work.title} {n}화</>} onClose={onClose} />
       <ReportWorkForm key={`${work.id}/${n}`} target={{ targetType: 'episode', workId: work.id, episodeNumber: n }} title={`${work.title} ${n}화`} alwaysOpen />
     </Sheet>
   )
@@ -54,7 +55,7 @@ function DemoReportSheet({ work, onClose }: { work: Work; onClose: () => void })
   const failure = useInlineFailure()
   return (
     <Sheet sid="U06" label="소설 신고" onClose={onClose}>
-      <Head title={`🚩 소설 신고 · ${work.title}`} onClose={onClose} />
+      <Head title={<><Flag /> 소설 신고 · {work.title}</>} onClose={onClose} />
       <p className="small muted" style={{ margin: '6px 0 12px' }}>문장별 신고가 아니라 소설 전체에 대한 신고예요.</p>
       <label className="field">신고 유형
         <select className="inp" aria-label="신고 유형" disabled={!!done} value={type} onChange={(e) => setType(e.target.value)}>{REPORT_TYPES.map(([k]) => <option key={k}>{k}</option>)}</select>

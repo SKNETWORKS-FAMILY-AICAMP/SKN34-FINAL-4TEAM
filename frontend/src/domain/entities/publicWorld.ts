@@ -101,3 +101,8 @@ export type PublicWorld = {
   lineage?: PublicWorldLineage
   works?: readonly PublicWorldWork[]
 }
+
+/** 관리 링크는 로그인한 회원의 세계관 목록으로 소유가 확인된 실제 세계관에만 표시한다. */
+export function isOwnedPublicWorld(world: Pick<PublicWorld, 'id' | 'demo'> | undefined, owned: readonly { id: string }[] | undefined) {
+  return world !== undefined && !world.demo && owned?.some(({ id }) => id === world.id) === true
+}

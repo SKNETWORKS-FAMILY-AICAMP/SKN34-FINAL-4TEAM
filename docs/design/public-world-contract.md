@@ -216,6 +216,12 @@ PublicWorld        = { "id", "name", "description", "genre", "authorNickname", "
 - 상세의 `id`가 UUID 형식이 아니면 400, 형식이 맞는데 없으면 404다.
 - 표지 응답의 `Content-Type`은 저장한 형식(`image/png`·`image/jpeg`·`image/webp`)이고 `Cache-Control: private, no-store`·`X-Content-Type-Options: nosniff`이다(기존 작품 공개 표지와 같은 관례). 화면은 `hasCover`가 `true`일 때만 `<img src="/api/v1/public/world-studios/{id}/cover">`로 직접 읽고, `false`이면 기본 표지(`/default-work-cover.svg`)를 쓴다. `id`가 UUID 형식이 아니면 400이다.
 
+### 공개 화면의 소유자 동작 (#1015)
+
+- 로그인한 회원이 공개 상세나 카드 페이지를 열면 기존 `GET /api/v1/world-studios` 응답의 세계관 ID로 소유를 확인한다. 비회원과 데모에는 소유 확인 요청을 보내지 않고, 조회 중·실패·미소유에는 기존 공개 읽기 상태와 적용되는 신고 동작을 유지한다.
+- 소유가 확인되면 공개 상세에 `내 세계관`이라고 표시하고 `세계관 신고` 자리를 같은 탭의 `내 세계관 관리` 링크(`/worldstudio/:id`)로 바꾼다. 확인 전에 열린 신고 창은 닫는다. 공개 카드 페이지에는 기존 가져오기 옆에 같은 탭의 `세계관에서 편집` 링크(`/worldstudio/:id?card=:cardId`)를 표시한다. 저장과 편집 권한은 기존 소유자 경로에서 검증한다.
+- 소설·회차·세계관의 React 신고 창과 공개 세계관 헤더는 같은 깃발 아이콘을 쓰고 제목과 버튼의 접근 가능한 이름은 신고 문구로 제공한다.
+
 ### 라우팅·보안
 
 - Content `ContentSecurityConfig`에서 `GET /api/v1/public/world-studios`와 `/api/v1/public/world-studios/**`를 `permitAll`로 연다. 다른 메서드는 기존대로 거부한다.
