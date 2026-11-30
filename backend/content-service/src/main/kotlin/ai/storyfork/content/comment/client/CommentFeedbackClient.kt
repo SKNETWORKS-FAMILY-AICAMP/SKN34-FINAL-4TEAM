@@ -14,10 +14,6 @@ class CommentFeedbackClient(builder: RestClient.Builder, props: AiServiceClientP
     // 리스는 HTTP 요청의 연결 및 응답 시간 제한보다 길어야 한다.
     val leaseSeconds = (props.connectTimeout + props.readTimeout).seconds + 60
 
-    fun classify(body: String): FeedbackPrediction =
-        checkNotNull(http.post().uri("/internal/v1/comments/feedback").header("X-Internal-Token", token)
-            .body(FeedbackInput(body)).retrieve().body(FeedbackPrediction::class.java)?.takeIf { it.valid() })
-
     fun classifyBatch(items: Map<String,String>): Map<String,FeedbackPrediction> {
         val input = items.map { (id,text) -> mapOf("id" to id, "text" to text) }
         val rows = checkNotNull(http.post().uri("/internal/v1/comments/feedback/batch").header("X-Internal-Token", token)

@@ -17,13 +17,15 @@ class CommentFeedbackStore(@Qualifier("contentDataSource") source: DataSource) {
     /** 잠금은 이 단일 문장에서 끝난다. HTTP 호출 중 DB 잠금을 잡지 않는다. */
     fun claim(seconds: Long): ClaimedFeedback? = claimBatch(seconds, 1).singleOrNull()
 
+    // ponytail: attempts>=3 는 빼기만 한다. 만료된 RUNNING 을 FAILED 로 닫지 않아 재시도 API로는 못 돌린다. 닫을 일이 생기면 같은 문장에 give-up UPDATE.
     fun claimBatch(seconds: Long, limit: Int): List<ClaimedFeedback> {
         require(limit in 1..32)
         val token = UUID.randomUUID()
         return db.query("""
             WITH pick AS (
                 SELECT f.comment_id,c.body FROM episode_comment_feedback f JOIN episode_comment c ON c.id=f.comment_id
-                WHERE f.status IN ('PENDING','RUNNING') AND f.due_at <= now() AND c.deleted_at IS NULL AND NOT c.hidden
+                WHERE f.status IN ('PENDING','RUNNING') AND f.due_at <= now() AND f.attempts<3
+                AND c.deleted_at IS NULL AND NOT c.hidden
                 AND f.body_sha256 = encode(sha256(convert_to(c.body,'UTF8')),'hex')
                 ORDER BY f.due_at,f.comment_id LIMIT ? FOR UPDATE OF f SKIP LOCKED
             )
@@ -44,18 +46,22 @@ class CommentFeedbackStore(@Qualifier("contentDataSource") source: DataSource) {
             retry,reason,job.id,job.token)
 
     data class Entry(val id: String, val episodeNumber: Int, val body: String)
-    data class Inbox(val total: Long, val items: List<Entry>)
+    data class Inbox(val total: Long, val pending: Long, val failed: Long, val items: List<Entry>)
 
     fun inbox(work: String, episode: Int?, offset: Int, size: Int): Inbox {
-        val filter = """FROM episode_comment_feedback f JOIN episode_comment c ON c.id=f.comment_id
-            WHERE c.work_id=? AND c.deleted_at IS NULL AND NOT c.hidden
-            AND f.status='COMPLETED' AND f.feedback""" + if (episode == null) "" else " AND c.episode_number=?"
+        val scope = """FROM episode_comment_feedback f JOIN episode_comment c ON c.id=f.comment_id
+            WHERE c.work_id=? AND c.deleted_at IS NULL AND NOT c.hidden""" +
+            if (episode == null) "" else " AND c.episode_number=?"
         val args = listOfNotNull<Any>(work, episode).toTypedArray()
-        val total = db.queryForObject("SELECT count(*) $filter", Long::class.java, *args)!!
+        val counts = db.queryForMap("""SELECT
+            count(*) FILTER (WHERE f.status='COMPLETED' AND f.feedback) AS total,
+            count(*) FILTER (WHERE f.status IN ('PENDING','RUNNING')) AS pending,
+            count(*) FILTER (WHERE f.status='FAILED') AS failed $scope""", *args)
         val items = if (size == 0) emptyList() else db.query(
-            "SELECT c.id,c.episode_number,c.body $filter ORDER BY c.created_at DESC,c.id DESC LIMIT ? OFFSET ?",
+            "SELECT c.id,c.episode_number,c.body $scope AND f.status='COMPLETED' AND f.feedback ORDER BY c.created_at DESC,c.id DESC LIMIT ? OFFSET ?",
             { rs, _ -> Entry(rs.getString(1), rs.getInt(2), rs.getString(3)) }, *args, size, offset)
-        return Inbox(total, items)
+        return Inbox((counts["total"] as Number).toLong(), (counts["pending"] as Number).toLong(),
+            (counts["failed"] as Number).toLong(), items)
     }
 
     fun read(work: String, episode: Int, id: String): CommentFeedbackResult? =

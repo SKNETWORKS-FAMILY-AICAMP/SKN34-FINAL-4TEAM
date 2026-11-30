@@ -1,6 +1,7 @@
 package ai.storyfork.content.comment
 
 import ai.storyfork.content.comment.client.CommentFeedbackClient
+import ai.storyfork.content.comment.client.dto.FeedbackPrediction
 import ai.storyfork.content.comment.repository.*
 import ai.storyfork.content.comment.service.CommentFeedbackJob
 import org.junit.jupiter.api.Test
@@ -30,4 +31,14 @@ class CommentFeedbackJobTest {
     @Test fun timeout() = failed(ResourceAccessException("timeout"),"AI_CONNECTION_OR_TIMEOUT",true)
     @Test fun unauthorized() = failed(HttpClientErrorException(HttpStatus.FORBIDDEN),"AI_HTTP_403",false)
     @Test fun missingModel() = failed(HttpServerErrorException(HttpStatus.SERVICE_UNAVAILABLE),"AI_HTTP_503",true)
+    @Test fun `invalid batch fails without retry`() = failed(IllegalStateException("batch"),"AI_INVALID_RESPONSE",false)
+
+    @Test fun `accepted batch completes the claim`() {
+        val result = FeedbackPrediction(true,0.9,"model",0.5,claim.id,"plot","G2")
+        `when`(store.claimBatch(0,8)).thenReturn(listOf(claim))
+        `when`(ai.classifyBatch(mapOf(claim.id to claim.body))).thenReturn(mapOf(claim.id to result))
+        CommentFeedbackJob(store,ai).processOne()
+        verify(store).complete(claim,result)
+        verifyNoMoreInteractionsAfterClaim()
+    }
 }

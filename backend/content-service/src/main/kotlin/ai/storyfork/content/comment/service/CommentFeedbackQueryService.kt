@@ -24,12 +24,14 @@ class CommentFeedbackQueryService(private val access: WorkAccessService, private
         return store.read(work,episode,comment) ?: throw ContentFailure(404,"댓글 분석 결과를 찾을 수 없어요.")
     }
 
+    @Transactional(transactionManager = "contentTransactionManager")
     fun counts(work: String, episode: Int?, viewer: String): List<CommentFeedbackStore.AspectCount> {
         access.own(work, viewer)
         if (episode != null && episode < 1) throw ContentFailure(400, "회차를 확인해 주세요.")
         return store.counts(work,episode)
     }
 
+    @Transactional(transactionManager = "contentTransactionManager")
     fun retry(work: String, episode: Int, id: String, viewer: String) {
         access.own(work,viewer)
         if (!store.retryFailed(work,episode,id)) throw ContentFailure(409,"재처리할 실패 결과가 없습니다.")

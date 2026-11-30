@@ -1,7 +1,5 @@
 package ai.storyfork.content.comment.client.dto
 
-data class FeedbackInput(val text: String)
-
 /** 외부 응답의 필수 필드 누락을 false나 0으로 해석하지 않는다. */
 data class FeedbackPrediction(val isFeedback: Boolean?, val feedbackProbability: Double?,
                               val modelVersion: String?, val threshold: Double?, val id: String? = null,

@@ -33,7 +33,7 @@ class CommentFeedbackStorePostgresTest {
         try {
             val source = DriverManagerDataSource(url + (if ("?" in url) "&" else "?") + "currentSchema=$schema","content_test","")
             val db = JdbcTemplate(source)
-            db.execute("create table episode_comment(id varchar(36) primary key, body text, hidden boolean default false, deleted_at timestamptz, work_id text default 'w', episode_number int default 1)")
+            db.execute("create table episode_comment(id varchar(36) primary key, body text, hidden boolean default false, deleted_at timestamptz, work_id text default 'w', episode_number int default 1, created_at timestamptz default now())")
             db.update("insert into episode_comment(id,body) values ('old','기존 댓글')")
             val migration = javaClass.getResource("/db/migration/work/V49__episode_comment_feedback.sql")!!.readText()
             db.execute(migration)
@@ -77,6 +77,44 @@ class CommentFeedbackStorePostgresTest {
             val stale = store.claim(60)!!
             db.update("update episode_comment set deleted_at=now() where id='new'")
             assertEquals(0,store.complete(stale,result))
+            db.update("insert into episode_comment(id,body) values ('stale-body','원문')")
+            val held = store.claim(60)!!
+            assertEquals("stale-body", held.id)
+            db.update("update episode_comment set body='수정된 원문' where id='stale-body'")
+            assertEquals(0, store.complete(held, result))
+            db.update("delete from episode_comment where id='stale-body'")
+            db.update("insert into episode_comment(id,body) values ('capped','상한')")
+            repeat(3) {
+                assertEquals("capped", store.claim(60)!!.id)
+                db.update("update episode_comment_feedback set due_at=now() where comment_id='capped'")
+            }
+            assertNull(store.claim(60))
+            assertEquals(3, db.queryForObject("select attempts from episode_comment_feedback where comment_id='capped'", Int::class.java))
+            assertEquals("RUNNING", store.read("w", 1, "capped")!!.status)
+            db.update("delete from episode_comment where id='capped'")
+            db.update("""insert into episode_comment(id,body,episode_number) values
+                ('pend','대기',1),('run','진행',1),('bad','실패',2),('done','완료',1),('neg','음성',1)""")
+            db.update("update episode_comment_feedback set status='RUNNING', claim_id=? where comment_id='run'", UUID.randomUUID())
+            db.update("update episode_comment_feedback set status='FAILED', failure='x' where comment_id='bad'")
+            db.update("""update episode_comment_feedback set status='COMPLETED', feedback=true, probability=0.8,
+                model_version='m', threshold=0.5 where comment_id='done'""")
+            db.update("""update episode_comment_feedback set status='COMPLETED', feedback=false, probability=0.2,
+                model_version='m', threshold=0.5 where comment_id='neg'""")
+            val all = store.inbox("w", null, 0, 20)
+            assertEquals(1L, all.total)
+            assertEquals(2L, all.pending)
+            assertEquals(1L, all.failed)
+            assertEquals(listOf("done"), all.items.map { it.id })
+            val first = store.inbox("w", 1, 0, 20)
+            assertEquals(1L, first.total)
+            assertEquals(2L, first.pending)
+            assertEquals(0L, first.failed)
+            val second = store.inbox("w", 2, 0, 20)
+            assertEquals(0L, second.total)
+            assertEquals(0L, second.pending)
+            assertEquals(1L, second.failed)
+            assertTrue(second.items.isEmpty())
+            db.update("delete from episode_comment where id in ('pend','run','bad','done','neg')")
             System.getenv("TEST_FEEDBACK_AI_URL")?.let { endpoint ->
                 val client = CommentFeedbackClient(RestClient.builder(), AiServiceClientProperties(
                     URI(endpoint),Duration.ofSeconds(5),Duration.ofSeconds(60)), "local-synthetic-only")
