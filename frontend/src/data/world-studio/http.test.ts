@@ -862,6 +862,21 @@ it('reports the server reason when a restore is refused and reports no restore f
  await expect(new HttpWorldStudioRepository(vi.fn().mockResolvedValue(Response.json({...wire(5),worldId:crypto.randomUUID()}))).restoreRevision(id,revisionId,4)).rejects.toThrow('응답')
  await expect(new HttpWorldStudioRepository(vi.fn().mockResolvedValue(Response.json({ok:true}))).restoreRevision(id,revisionId,4)).rejects.toThrow('응답')
 })
+it('resets an incomplete relationship with an empty post and uses the answer as the next save baseline',async()=>{
+ const fetcher=vi.fn().mockResolvedValueOnce(Response.json({...wire(5),relationshipStatus:'current'})).mockResolvedValueOnce(Response.json(wire(6)))
+ const repo=new HttpWorldStudioRepository(fetcher)
+ const loaded=await repo.resetIncomplete(id)
+ const [url,init]=fetcher.mock.calls[0]
+ expect([url,init.method,init.body]).toEqual([`/api/v1/world-studios/${id}/relationship-state/reset`,'POST',undefined])
+ expect(init.headers).toEqual(expect.objectContaining({Authorization:'Bearer studio-bearer','X-CSRF-TOKEN':'studio-csrf'}))
+ expect([loaded.relationshipStatus,loaded.version]).toEqual(['current',5])
+ await expect(repo.saveStudio(loaded)).resolves.toMatchObject({version:6})
+})
+it('reports the server reason when a relationship reset is refused',async()=>{
+ const refused={code:'RELATIONSHIP_ALREADY_APPLIED',detail:'관계는 이미 반영돼 되돌릴 수 없어요. 미완료 저장이 관계를 바꿔 이전 연결이 없어 정리로 되돌리지 않습니다.'}
+ await expect(new HttpWorldStudioRepository(vi.fn().mockResolvedValue(Response.json(refused,{status:409}))).resetIncomplete(id)).rejects.toThrow('되돌릴 수 없어요')
+ await expect(new HttpWorldStudioRepository(vi.fn()).resetIncomplete('x')).rejects.toThrow()
+})
 it('deletes the world with CSRF and accepts the 204 without a body',async()=>{
  const fetcher=vi.fn().mockResolvedValue(new Response(null,{status:204}))
  await expect(new HttpWorldStudioRepository(fetcher).deleteStudio(id)).resolves.toBeUndefined()
