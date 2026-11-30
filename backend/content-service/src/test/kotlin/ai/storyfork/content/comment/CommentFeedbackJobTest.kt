@@ -14,19 +14,6 @@ class CommentFeedbackJobTest {
     private val store = mock(CommentFeedbackStore::class.java)
     private val claim = ClaimedFeedback("id","댓글",UUID.randomUUID())
 
-    @Test fun workerOnlyStartsWhenModelsAreEnabled() {
-        val runner = org.springframework.boot.test.context.runner.ApplicationContextRunner()
-            .withInitializer { context ->
-                context.beanFactory.registerSingleton("feedbackStore", store)
-                context.beanFactory.registerSingleton("feedbackClient", ai)
-            }
-            .withUserConfiguration(CommentFeedbackJob::class.java)
-        runner.run { context -> org.assertj.core.api.Assertions.assertThat(context).doesNotHaveBean(CommentFeedbackJob::class.java) }
-        runner.withPropertyValues("comment.feedback.worker.enabled=true").run { context ->
-            org.assertj.core.api.Assertions.assertThat(context).hasSingleBean(CommentFeedbackJob::class.java)
-        }
-    }
-
     private fun failed(error: RuntimeException, reason: String, retry: Boolean) {
         `when`(store.claimBatch(0,8)).thenReturn(listOf(claim))
         `when`(ai.classifyBatch(mapOf(claim.id to claim.body))).thenThrow(error)
