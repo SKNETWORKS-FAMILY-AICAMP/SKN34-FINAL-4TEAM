@@ -81,3 +81,27 @@ def test_qa_context_mixes_the_gold_window_with_earlier_noise_in_a_fixed_order():
 
 def test_rating_gold_lists_the_allowed_verdicts():
     assert generation._gold('rating', {'expect': 'not_adult', 'body': '본문'})['allowed'] == ['general', 'needsReview']
+
+
+@pytest.mark.parametrize('role, workers', [('main', 1), ('review', 1), ('research', 1), ('guard', generation.WORKERS), ('qa', generation.WORKERS)])
+def test_roles_that_swap_module_functions_run_one_case_at_a_time(role, workers, monkeypatch):
+    seen = []
+
+    class Pool:
+        def __init__(self, max_workers):
+            seen.append(max_workers)
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def map(self, fn, items):
+            return map(fn, items)
+    monkeypatch.setattr(generation, 'ThreadPoolExecutor', Pool)
+    monkeypatch.setattr(generation, '_case', lambda run_id, role, case, fx: [])
+
+    generation.run('r1', role, Fixtures({'frozen/generation.json': {role: {'c1': {'id': 'c1'}}}}))
+
+    assert seen == [workers]   # 사례마다 모듈 함수를 바꿔 끼우는 역할을 동시에 돌리면 다른 사례의 대역이 섞인다(v3도 순차)

@@ -22,6 +22,7 @@ from app.evaluation.writing.fixtures import Fixtures
 logger = logging.getLogger(__name__)
 
 WORKERS = 4  # v3와 같이 역할 하나를 4개씩 동시에 돈다(제공사 한도)
+PARALLEL = ('guard', 'qa', 'world', 'editing', 'rating')  # 메인·검수·고증은 사례마다 모듈 함수를 바꿔 끼워(patch) 동시에 돌리면 대역이 섞인다(v3도 순차)
 WINDOW = 256
 ABSTAIN = ('future', 'none')
 BASIS = 199  # 세계관 검토(일반 사례)가 보는 세계관 시점(v3 world.BASIS)
@@ -49,7 +50,7 @@ class Match(BaseModel):
 def run(run_id: str, role: str, fx: Fixtures) -> list[dict]:
     """역할 하나의 동결 문항을 모두 돌려 결과 줄(results 계약)을 돌려준다."""
     cases = list(fx.json('frozen/generation.json')[role].values())
-    with ThreadPoolExecutor(max_workers=WORKERS) as pool:
+    with ThreadPoolExecutor(max_workers=WORKERS if role in PARALLEL else 1) as pool:
         return [row for rows in pool.map(lambda case: _case(run_id, role, case, fx), cases) for row in rows]
 
 
