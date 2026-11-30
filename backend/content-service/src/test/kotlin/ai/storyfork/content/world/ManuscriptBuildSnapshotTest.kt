@@ -68,7 +68,8 @@ class ManuscriptBuildSnapshotTest {
     }
     @Test fun `published reads only the bodies selected by number and content version id`() {
         published()
-        val input=service.readPublished("work") { number,version -> number>=4 && version!="old-4" }!!
+        val wanted=mapOf(4 to "saved-4",5 to "saved-5")
+        val input=checkNotNull(service.readPublished("work") { number,version -> wanted[number]==version })
         assertEquals(listOf(4,5),input.episodes.map { it.number })
         assertEquals(listOf("episode-4","episode-5"),input.episodes.map { it.episodeId })
         assertEquals(listOf("saved-4","saved-5"),input.episodes.map { it.versionId })
