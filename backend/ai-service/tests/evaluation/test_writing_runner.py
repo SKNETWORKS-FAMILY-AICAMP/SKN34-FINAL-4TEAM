@@ -1,0 +1,38 @@
+"""집필 v3 평가 실행기(app/evaluation/writing/runner.py, #1029): 모드·역할에 따라 G·S·P를 고르고 결과를 계약으로 검증한다."""
+from types import SimpleNamespace
+
+import pytest
+
+from app.evaluation.writing import fixtures, generation, pipeline, runner, search
+
+
+def row(mode, role, metric='geval'):
+    return {'run': 'r1', 'mode': mode, 'role': role, 'case': 'c1', 'rep': 0, 'metric': metric, 'value': 1.0, 'status': 'scored'}
+
+
+@pytest.fixture
+def calls(monkeypatch):
+    seen = []
+    monkeypatch.setattr(fixtures, 'load', lambda client: 'fx')
+    monkeypatch.setattr(runner.tracing, 'client', lambda: None)
+    monkeypatch.setattr(runner, 'Session', lambda: seen.append('session') or 'session')
+    monkeypatch.setattr(generation, 'run', lambda run_id, role, fx: seen.append(('G', role)) or [row('G', role)])
+    monkeypatch.setattr(search, 'run', lambda run_id, role, fx, session: seen.append(('S', role, session)) or [row('S', role, 'recall_at_8')])
+    monkeypatch.setattr(pipeline, 'run', lambda run_id, fx, session: seen.append(('P', session)) or ([row('P', 'guard')], [{'case': 'c1'}], [{'case': 'c1', 'rep': 0}]))
+    return seen
+
+
+def test_a_role_run_does_generation_then_search_for_that_role_only(calls):
+    results, scenarios, executions = runner.run({'id': 'r1', 'modes': ['G', 'S'], 'roles': ['qa']})
+
+    assert calls == ['session', ('G', 'qa'), ('S', 'qa', 'session')]
+    assert len(results) == 2 and scenarios is None and executions is None
+
+
+def test_generation_alone_needs_no_writer_session_and_the_pipeline_returns_its_scenarios(calls):
+    runner.run({'id': 'r1', 'modes': ['G'], 'roles': ['guard']})
+    assert calls == [('G', 'guard')]
+
+    calls.clear()
+    results, scenarios, executions = runner.run({'id': 'r1', 'modes': ['P'], 'roles': ['guard']})
+    assert calls == ['session', ('P', 'session')] and scenarios == [{'case': 'c1'}] and executions == [{'case': 'c1', 'rep': 0}]
