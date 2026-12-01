@@ -1385,7 +1385,7 @@ def test_the_first_request_plans_writes_the_opening_turn_and_waits_for_the_autho
     assert planned(calls) == ['judge', 'sim_plan'] and calls[1][1] == (REQUEST, [], TARGET)
     step = result.steps[0]
     assert (step.status, step.result.status, [t.kind for t in step.result.turns], step.result.turns[0].prose) == ('not_started', 'paused', ['narration'], OPENING)
-    assert log.director == [['narration']] and applied == []
+    assert log.director == [['narration'], ['monologue', 'speech']] and applied == []  # 두 번째는 검사 중 겹친 다음 턴이라 멈출 때 버린다
 
 
 def test_each_resume_writes_one_more_turn_and_the_finished_scene_waits_for_approval(monkeypatch):
@@ -1397,7 +1397,8 @@ def test_each_resume_writes_one_more_turn_and_the_finished_scene_waits_for_appro
     assert (done.status, done.awaitingApproval, done.awaitingScene, done.approvalEpisode) == ('waiting', 'character_simulation', None, 3)
     assert '시뮬레이션' in done.message and (done.steps[0].status, done.steps[0].result.status, len(done.steps[0].result.turns)) == ('completed', 'completed', 4)
     assert planned(calls) == ['judge', 'sim_plan'] and applied == []  # 승인 전에는 쓰지 않고 라우팅·계획을 다시 하지 않는다
-    assert log.director == [['narration'], ['monologue', 'speech'], ['narration', 'monologue', 'speech'], ['end']]
+    assert log.director == [['narration'], ['monologue', 'speech'], ['monologue', 'speech'], ['narration', 'monologue', 'speech'],
+                            ['narration', 'monologue', 'speech'], ['narration', 'monologue', 'speech'], ['end']]  # 붙인 턴 사이사이에 검사 중 겹쳤다가 버린 연출이 있다
 
 
 def test_a_scene_wait_and_the_history_that_restores_it_carry_the_reflection_episode_like_the_approval_question(monkeypatch):
@@ -1472,7 +1473,7 @@ def test_a_turn_that_cannot_pass_the_checks_stops_the_scene_but_it_waits_for_the
     assert (stopped.status, stopped.awaitingScene, stopped.awaitingApproval) == ('waiting', 'character_simulation', None)
     step = stopped.steps[0]
     assert (step.status, step.result.status, step.result.stopReason, len(step.result.turns)) == ('failed', 'stopped', 'check_failed', 1)
-    assert '검사를 통과하지 못해' in step.error and len(log.act) == 3
+    assert '검사를 통과하지 못해' in step.error and len(log.act) == 5  # 대사 3번과, 나레이션·첫 대사 검사 중에 만들었다가 버린 턴 2번
     asked = scene_turn(thread, 'stop')  # 멈춘 장면도 작가가 끝내면 지금까지를 승인할 수 있다
     assert (asked.awaitingApproval, asked.steps[0].result.status) == ('character_simulation', 'completed') and applied == []
 

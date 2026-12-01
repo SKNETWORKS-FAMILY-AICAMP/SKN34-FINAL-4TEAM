@@ -1,7 +1,7 @@
 """검사 중에 다음 턴의 연출·생성을 먼저 시작한다(#1052).
 
 통과한 턴만 장면·step에 남고, 검사가 실패하거나 통과 뒤 규칙이 받아들이지 않는 미리 만든 턴은 버린다.
-pausing·다시 말하기·끼어들기·마무리·턴 한도는 겹치지 않는다.
+다시 말하기·끼어들기·마무리·턴 한도는 겹치지 않는다(대화 안 pausing도 겹친다).
 """
 
 import asyncio
@@ -75,19 +75,22 @@ def test_a_failed_check_drops_the_prebuilt_turn_and_rewrites_with_feedback(monke
     assert '말투 섞임' in scene.error
 
 
-def test_pausing_does_not_start_the_next_turn_during_the_check(monkeypatch):
-    started = threading.Event()
+def test_pausing_chat_scene_also_generates_the_next_turn_during_the_check(monkeypatch):
+    # 대화 안도 검사 중에 다음 턴을 만든다. 턴이 붙어 멈추면 그 턴은 장면에 남기지 않는다.
+    started, gate = threading.Event(), threading.Event()
 
     def review(payload):
-        started.set()
+        _block(started, gate)
         return verdict(payload)
 
     def act(payload):
-        raise AssertionError('pausing에서는 검사가 끝난 요청 안에서 다음 턴을 만들지 않는다')
+        assert started.wait(2)
+        gate.set()
+        return action()
 
-    h = staged(monkeypatch, speech(KAEL), reviews=review, acts=act, verdicts=lambda payload: verdict(payload, scene_complete=True))
+    staged(monkeypatch, speech(KAEL), reviews=review, acts=act, verdicts=lambda payload: verdict(payload, scene_complete=True))
     run = Run().start()
-    assert started.is_set() and 'act' not in h.order
+    assert gate.is_set() and run.waiting['awaitingScene'] == 'character_simulation'
     assert [t.kind for t in run.scene.result.turns] == ['narration']
 
 

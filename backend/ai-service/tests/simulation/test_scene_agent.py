@@ -216,7 +216,7 @@ def test_beat_refusal_stops_as_a_planning_problem_without_regenerating(monkeypat
 
 
 def test_after_the_author_fixes_the_refusing_card_retrying_continues_from_that_beat_with_the_fixed_docs_and_the_turns_kept(monkeypatch):
-    h = setup(monkeypatch, speech(KAEL), acts=[action(refuses=True, reason='REASON 자존심'), action()], verdicts=lambda payload: verdict(payload, beat_done=True))
+    h = setup(monkeypatch, speech(KAEL), acts=[action(refuses=True, reason='REASON 자존심'), action(refuses=True, reason='REASON 자존심'), action()], verdicts=lambda payload: verdict(payload, beat_done=True))
     run = Run(PLAN_FLOW).start().next()  # 첫 지문 뒤 카엘이 첫 비트를 거부한다
     assert (run.shown['status'], run.shown['result']['stopReason']) == ('failed', 'beat_rejected')
     assert [(b['status'], b['rejectedBy']) for b in run.shown['result']['beats']] == [('rejected', KAEL), ('pending', None)]
@@ -227,9 +227,9 @@ def test_after_the_author_fixes_the_refusing_card_retrying_continues_from_that_b
     run.next()  # 같은 장면을 다시 시도한다: AI는 요청마다 세계관을 새로 읽는다
     assert run.scene.result.turns[0] == opening and [t.kind for t in run.scene.result.turns] == ['narration', 'character']  # 쌓은 턴은 그대로다
     assert [(b.status, b.rejectedBy) for b in run.scene.result.beats] == [('done', None), ('pending', None)]
-    retried = text(h.calls.act[1])
+    retried = text(h.calls.act[2])  # 0은 첫 나레이션 검사 중에 버렸다
     assert 'KAEL-SOUL-FIXED' in retried and 'KAEL-SOUL 말이 짧고' not in retried  # 고친 문서로 이어 쓴다
-    assert h.calls.act[1]['direction']['currentBeat']['ref'] == 'beat:0'  # 거부했던 그 비트부터다
+    assert h.calls.act[2]['direction']['currentBeat']['ref'] == 'beat:0'  # 거부했던 그 비트부터다
 
 
 def test_a_card_blanked_while_the_scene_waits_stops_the_next_try_with_the_empty_docs_named(monkeypatch):
@@ -237,8 +237,9 @@ def test_a_card_blanked_while_the_scene_waits_stops_the_next_try_with_the_empty_
     run = Run().start()
     blanked = card(KAEL, '카엘', 'KAEL-IDENTITY 북문을 지키는 기사', docs={'soul': '', 'goal': 'KAEL-GOAL 왕가를 지킨다', 'episodes': {}})
     fake_content(monkeypatch, read={**READ, 'cards': [blanked, *READ['cards'][1:]]})  # 그 사이 작가가 SOUL.md를 비웠다
+    seen = len(h.calls.act)  # 첫 나레이션 검사 중에 만들었다가 버린 생성
     run.next()
-    assert run.waiting and (run.scene.result.status, h.calls.act) == ('failed', [])  # 빈 문서로 연기하지 않고 멈춰서 작가가 채우게 한다
+    assert run.waiting and run.scene.result.status == 'failed' and len(h.calls.act) == seen  # 빈 문서로 연기하지 않고 멈춰서 작가가 채우게 한다
     assert 'SOUL.md' in run.scene.error and '카엘' in run.scene.error
 
 
@@ -366,13 +367,15 @@ def counts(h):
 
 
 def test_each_request_writes_exactly_one_turn_and_waits_for_the_author_until_the_scene_is_completed(monkeypatch):
-    h = setup(monkeypatch, speech(KAEL), speech(LINA), verdicts=when_checked([0], 2))
+    h = setup(monkeypatch, speech(KAEL), speech(KAEL), speech(LINA), speech(LINA), verdicts=when_checked([0], 2))  # 붙는 결정 앞에, 검사 중 만들었다가 버리는 같은 결정이 한 번씩 있다
     run = Run().start()
-    assert run.waiting['awaitingScene'] == 'character_simulation' and h.order == ['director', 'narrate', 'review']
+    assert run.waiting['awaitingScene'] == 'character_simulation'
+    assert [h.order.count(name) for name in ('director', 'narrate', 'review', 'act', 'check')] == [2, 1, 1, 1, 0]  # 나레이션 검사 중에 다음 턴 연출·생성을 한 번 더 하고 멈출 때 버린다
     assert (run.shown['status'], run.shown['result']['status'], len(run.shown['result']['turns'])) == ('not_started', 'paused', 1)
     assert run.scene.result.turns[0].kind == 'narration' and 'error' not in run.shown
     run.next()
-    assert [t['characterName'] for t in run.shown['result']['turns']] == ['나레이션', '카엘'] and h.order[3:] == ['director', 'act', 'check']
+    assert [t['characterName'] for t in run.shown['result']['turns']] == ['나레이션', '카엘']
+    assert [h.order.count(name) for name in ('director', 'narrate', 'review', 'act', 'check')] == [4, 1, 1, 3, 1]
     run.next()
     assert [t['characterName'] for t in run.shown['result']['turns']] == ['나레이션', '카엘', '리나']
     run.next()  # 마무리 나레이션까지 쓰면 에이전트가 끝나 바깥 그래프로 돌아간다
@@ -381,7 +384,7 @@ def test_each_request_writes_exactly_one_turn_and_waits_for_the_author_until_the
 
 
 def test_edit_changes_only_the_text_and_waits_again_and_the_next_character_reads_the_edited_line(monkeypatch):
-    h = setup(monkeypatch, speech(KAEL), speech(LINA), verdicts=when_checked([0], 2))
+    h = setup(monkeypatch, speech(KAEL), speech(KAEL), speech(LINA), speech(LINA), verdicts=when_checked([0], 2))
     run = Run().start().next()
     seen = counts(h)
     run.resume(SceneAction(action='edit', turn=1, text='AUTHOR-LINE "비켜."'))
@@ -395,7 +398,7 @@ def test_edit_changes_only_the_text_and_waits_again_and_the_next_character_reads
 
 
 def test_redo_writes_that_turn_again_for_the_same_character_with_the_recorded_direction_and_the_note(monkeypatch):
-    h = setup(monkeypatch, speech(KAEL, f'limited:{KAEL}'), speech(LINA), verdicts=when_checked([0], 3))
+    h = setup(monkeypatch, speech(KAEL, f'limited:{KAEL}'), speech(KAEL, f'limited:{KAEL}'), speech(LINA), speech(LINA), verdicts=when_checked([0], 3))
     run = Run().start().next().next()
     asked_director = len(h.director)
     run.resume(SceneAction(action='redo', turn=1, note='REDO-NOTE 더 퉁명스럽게'))
@@ -456,7 +459,7 @@ def test_a_stopped_scene_waits_for_the_author_and_next_tries_again(monkeypatch):
     assert run.shown['status'] == 'not_started' and 'error' not in run.shown and run.scene.error is None
     assert [t['characterName'] for t in run.shown['result']['turns']] == ['나레이션', '카엘']
     run.next()
-    assert run.scene.result.turns[1].regenerated == 0 and len(h.calls.act) == 5
+    assert run.scene.result.turns[1].regenerated == 0 and len(h.calls.act) == 9  # 붙인 생성과, 검사 중에 만들었다가 버린 생성
 
 
 def test_a_scene_that_failed_before_any_turn_cannot_be_continued_so_the_run_ends(monkeypatch):
