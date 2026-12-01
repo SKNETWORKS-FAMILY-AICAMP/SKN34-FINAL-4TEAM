@@ -303,5 +303,6 @@ body:has(.ep-menu-account) .thm-float{display:none}
 .feedback-episode-toggle .d {display:block}
 .feedback-episode-toggle > span:last-child {margin-left:auto;white-space:nowrap;color:var(--tsub)}
 .feedback-episode-comments {padding:0 20px 16px}
+.feedback-aspect-counts {display:grid;grid-template-columns:repeat(auto-fit,minmax(9rem,1fr));gap:6px 16px;list-style:none;padding:0}
 .feedback-episode-comments .cm{grid-template-columns:minmax(0,1fr)}
 .feedback-episode-comments article {border-top:1px solid var(--tline)}
