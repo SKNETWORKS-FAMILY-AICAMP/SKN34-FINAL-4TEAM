@@ -29,7 +29,8 @@ from app import agent_runtime, tracing
 from app.content_mcp import service as content_mcp
 from app.content_mcp.errors import ContentMcpFailure
 from app.intent.prompt import CAPABILITY_NAMES, FEATURES
-from app.novelbrain.service import SETTINGS_TRIMMED, bm25_rank, context as novelbrain_context
+from app.novelbrain.models import world_snapshot
+from app.novelbrain.service import SETTINGS_TRIMMED, bm25_rank, context as novelbrain_context, episode_settings
 from app.rating import service as rating
 from app.rating.errors import RatingFailure
 from app.rating.models import RatingRequest
@@ -418,8 +419,8 @@ def ask_manuscript_review(request: Request, runtime: ToolRuntime, check: Literal
             written = next(s['result'] for s in runtime.state['steps'] if s['feature'] == 'writing_editing' and s['status'] == 'completed')
             if not _check(inputs, None):  # 작가가 check를 보내지 않았다: 첫 후보 검수가 실패해도 다시 쓰기가 최초 검수 요청을 쓰게 호출 전에 남긴다(#984)
                 saved['inputs'] = {**inputs, 'manuscript_review': {'check': data.check}}
-            return manuscript_review.review_candidate(data, base, written, scope=scope)
-        return manuscript_review.review(data, scope=scope)
+            return manuscript_review.review_candidate(data, base, written)
+        return manuscript_review.review(data)
 
     command = _ask(runtime, 'manuscript_review', run, needs=lambda inputs, scope: WAITS['ask_manuscript_review'](turn, inputs, scope, {'check': check}))
     command.update.update(saved)
@@ -440,11 +441,11 @@ def ask_world(request: Request, task: Literal['check', 'enrich', 'impact'], runt
         target = _target(turn, WorldReviewFailure, NO_WORLD_TARGET)
         episode = target.get('baseEpisode') or target['episode']
         if task == 'check':
-            return world_review.review(world_review.linked_request(target['workId'], episode, request, scope=scope))
+            return world_review.review(world_review.linked_request(target['workId'], episode, request))
         if task == 'enrich':
             return world_review.enrich(request, *world_review.linked_world(target['workId']))
         # impact는 허용 문맥을 writing과 같은 방식으로 읽고(Retrieval이 아니다) 계획 목록(정본 아님)을 더해 분석한다.
-        data = world_review.linked_request(target['workId'], episode, request, scope=scope)
+        data = world_review.linked_request(target['workId'], episode, request)
         return world_review.impact(request, data, _read_context(target, request), content_mcp.call('story_plan_list', {'workId': target['workId']}))
 
     return _ask(runtime, 'world', run, task_kind=task)
@@ -545,7 +546,10 @@ def ask_writing(request: Request, task: Literal['plan', 'draft', 'patch', 'revis
                 patch.context, _ = _allowed_context(target, patch.instruction, scope)
             return _recorded(recipe, 'patch', patch)
         if task == 'patch' and selected and 'draft' not in data:  # 선택한 글이 있으면 입력 대기 없이 그 글을 수정한다. 반영 때 초안에 한 번만 있어야 한다
-            return _recorded(recipe, 'patch', PatchRequest(selection=selected, instruction=request or '선택한 문장을 다듬어 주세요.'))
+            patch = PatchRequest(selection=selected, instruction=request or '선택한 문장을 다듬어 주세요.')
+            if target:  # 채팅 구간 수정과 같은 허용 문맥(#1057). 고른 글의 인물·설정을 찾게 그 글도 질의어에 넣는다. gaps는 PatchResponse에 없어 버린다
+                patch.context, _ = _allowed_context(target, f'{selected}\n{patch.instruction}', scope)
+            return _recorded(recipe, 'patch', patch)
         if 'draft' in data:
             draft, gaps = DraftRequest.model_validate(data['draft']), []
             if target and not draft.context:
@@ -661,14 +665,34 @@ def _fix(runtime: ToolRuntime, reviewed: dict | None, fix: int | None, shown: li
         if content_mcp.place(body, body[start:end]) != start:  # 반영은 고칠 구간이 초안에 한 곳만 있어야 한다
             raise ContentMcpFailure(409, DRAFT_CHANGED)
         lines = [f"{f['reason']} 제안: {f['suggestion']}" for _, f in chosen]
+        cited = {ref for _, f in chosen for ref in f.get('evidenceRefs') or []}
         instruction = lines[0] if len(lines) == 1 else '\n'.join(f'{n}. "{f["quote"]}": {line}' for n, ((_, f), line) in enumerate(zip(chosen, lines), 1))
         if len(lines) > 1 and len(instruction) > 2000:
             raise WritingFailure(422, FIX_DETAILS_TOO_LONG)
-        # shortcut: 허용 문맥(context) 없이 지적의 이유·제안만 지시로 보낸다. 설정을 고쳐 써야 하는 수정이 약하면 Semantic 근거 설정을 context로 넘긴다.
         return _recorded(recipe, 'patch', PatchRequest(selection=body[start:end], instruction=instruction[:2000],
-                                                        precedingText=body[:start][-2000:], followingText=body[end:][:2000]))
+                                                        precedingText=body[:start][-2000:], followingText=body[end:][:2000],
+                                                        context=_cited_settings(target['workId'], reviewed['result']['episode'], cited)))
 
     return _written(_ask(runtime, 'writing_editing', run, needs=needs, when='if_issues_found', task_kind='patch', shown=shown), recipe, base or None)
+
+
+def _cited_settings(work_id: str, episode: int, refs: set[str]) -> str:
+    """지적이 근거로 든 설정·관계(`card:`·`relation:` ref)의 본문을 검수와 같은 회차 시점 세계관에서 찾아 허용 문맥 JSON으로 돌려준다(#1057).
+
+    새로 검색하지 않는다. 근거가 없거나 세계관이 없으면 빈 문맥이다.
+    shortcut: 원고 발췌 근거(`manuscript:`)는 검수 때 자른 조각을 다시 만들 수 없어 넣지 않는다. 앞뒤 원문(preceding·followingText)이 그 몫을 한다.
+    """
+    if not refs or (read := content_mcp.linked_world(work_id, episode)) is None:
+        return ''
+    try:
+        world = world_snapshot(read, episode)
+    except ValueError:
+        raise WritingFailure(502, BAD_WORLD) from None
+    settings = [item for item in episode_settings(world, episode) if item['ref'] in refs]
+    text = json.dumps({'settings': settings}, ensure_ascii=False, separators=(',', ':')) if settings else ''
+    if len(text) > 60000:  # PatchRequest.context 한도. 인물 카드는 회차 기억이 붙어 길어질 수 있다
+        raise WritingFailure(422, CONTEXT_TOO_LONG)
+    return text
 
 
 def _previous_plans(turn: dict) -> list[dict]:
@@ -694,7 +718,9 @@ def _qa_excerpts(settings: list[dict], passages: list[dict], episode: int, query
         quote = item['text'][:QUOTE_LIMIT]
         if quote.strip() and len(found) < 8:
             found.append(Excerpt(id=item['ref'][:100], episode=item['episode'], quote=quote, title=(item['title'] or '')[:256], kind='manuscript'))
-    order = {ref: rank for rank, (ref, _) in enumerate(bm25_rank(query, [(item['ref'], item.get('text') or '') for item in settings]))}
+    # 관계의 양 끝 이름은 제목('A → B')에만 있어 제목도 색인한다(#1056).
+    order = {ref: rank for rank, (ref, _) in enumerate(bm25_rank(query, [(item['ref'], f"{item.get('title') or ''}\n{item.get('text') or ''}")
+                                                                          for item in settings]))}
     settings = sorted(settings, key=lambda item: (item['ref'] not in order, order.get(item['ref'], 0)))
     for item in settings:
         if len(found) >= 16:
@@ -727,7 +753,7 @@ def _allowed_context(target: dict, query: str, scope: dict | None = None) -> tup
 
     try:
         world = content_mcp.linked_world(target['workId'], episode)
-        fitted = novelbrain_context(target['workId'], episode, query, 60_000, world=world, measure=measure, scope=scope)
+        fitted = novelbrain_context(target['workId'], episode, query, 60_000, world=world, measure=measure, scope=scope, tail=True)
     except ValueError:
         raise WritingFailure(502, BAD_WORLD) from None
     if fitted is None:  # 한도(60,000자)는 모델 입력 한도다. Content는 Jackson 직렬화 길이로 재서 여기 직렬화가 더 길 수 있다.

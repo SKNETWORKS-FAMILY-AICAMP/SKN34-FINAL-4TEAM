@@ -1554,11 +1554,11 @@ it('프롬프트·평가 쪽은 에이전트별 평가 표를 입구로 열어 �
   const names = within(table).getAllByRole('row').slice(1).map((tr) => within(tr).getAllByRole('cell')[0].textContent)
   expect(names).toEqual(expect.arrayContaining([
     '인물 시뮬레이션 · 인물 대사(act) character_simulation.act', '인물 시뮬레이션 · 나레이션·독백(narrate) character_simulation.narrate', '메인 에이전트 · 작가 요청 처리(main) orchestration.main',
-    'Q&A · 작품 질문 답변(answer) story_context.answer', 'Manuscript Review · 원고 검수(manuscript_review.*)', 'World · 설정 충돌 지적', 'Q&A · 설정·관계 발췌(world_excerpts)',
+    'Q&A · 작품 질문 답변(answer) story_context.answer', 'Manuscript Review · 원고 검수(manuscript_review.*)', 'World · 설정 충돌 지적', 'Q&A · 설정·관계 발췌(_qa_excerpts)',
   ]))
   expect(new Set(names).size).toBe(names.length)
   rowOf('orchestration.main').getByRole('button', { name: '메인 에이전트 · 작가 요청 처리(main) 프롬프트 열기' })
-  for (const feature of ['설정 충돌 지적', '집필 교정', '설정·관계 발췌(world_excerpts)', 'manuscript_review.*']) expect(rowOf(feature).queryByRole('button', { name: /프롬프트 열기/ }), feature).toBeNull()
+  for (const feature of ['설정 충돌 지적', '집필 교정', '설정·관계 발췌(_qa_excerpts)', 'manuscript_review.*']) expect(rowOf(feature).queryByRole('button', { name: /프롬프트 열기/ }), feature).toBeNull()
   // 그 세트의 가장 최근 Run(목록 순서와 무관)이 통과·미통과와 Run 상세로 보이고, Run 상세는 그 프롬프트 상세의 평가 단계에서 Run을 연다.
   const act = rowOf('character_simulation.act')
   act.getByText('미통과')
