@@ -88,7 +88,7 @@ def main() -> None:
                 nb._MANUSCRIPTS.clear()
                 paragraphs = {paragraph_id(q['work'], e, i): flat(t) for e, ps in works[q['work']]['episodes'].items()
                               for i, t in enumerate(ps)}
-                # 집필 문맥(anchor 포함)을 잰다. word는 낱말 검색만 쓰는 원고 검수 방식이다(#1055).
+                # 집필 문맥(anchor 포함)을 잰다. word는 503 낱말 검색 대체와 같은 선택이다(#1055).
                 fitted = nb.context(q['work'], q['episode'], q['question'], budget, world=worlds[q['work']],
                                     scope={'scopeToken': 'eval'}, manuscripts='word' if config == 'word' else 'search', tail=True)
                 if fitted is None:
