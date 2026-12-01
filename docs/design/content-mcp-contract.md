@@ -53,6 +53,7 @@ AI가 사용자가 프론트에서 할 수 있는 세계관·작품·회차 작�
 | `work_fork_world_change` | `POST /api/v1/works/{id}/world/changes` |
 | `work_context_read` | `GET /api/v1/works/{id}/context` (선택 `includeSettings=false`면 설정을 빼고 예산에서도 뺀다. REST 쿼리도 같다, #602) |
 | `work_context_public_read` (공개) | `GET /api/v1/public/works/{id}/context` |
+| `work_manuscript_read` | MCP 전용(REST 없음). `work_context_read`와 같은 작가 권한·기준 회차 검사로, 기준 회차 이하 발행 회차 `[{number, versionId, title, body}]`를 번호 순으로 돌려준다. 작성 중 초안과 공개 변형은 없다 |
 | `work_proposal_create` | `POST /api/v1/works/{id}/proposals` |
 | `work_proposal_accept` | `POST /api/v1/works/{id}/proposals/{pid}/accept` |
 | `story_plan_list` | `GET /api/v1/works/{workId}/story-plans` |

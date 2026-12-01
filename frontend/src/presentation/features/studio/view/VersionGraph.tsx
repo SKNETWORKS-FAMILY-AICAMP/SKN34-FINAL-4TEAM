@@ -12,12 +12,12 @@ function Label({ row }: { row: VersionGraphRow }) {
   </>
 }
 
-/** 선택 회차의 버전을 세로 한 줄 커밋 그래프로 그린다. 저장 버전 노드만 눌러 기존 버전 시트로 이어진다. */
-export function VersionGraph({ rows, selectedId, disabled, onPick }: { rows: VersionGraphRow[]; selectedId: string; disabled: boolean; onPick: (versionId: string) => void }) {
+/** 선택 회차의 버전을 세로 한 줄 커밋 그래프로 그린다. 저장 버전 노드만 눌러 기존 버전 시트로 이어진다. `describedBy`는 쓰기를 여는 노드가 잠겼을 때의 이유다. */
+export function VersionGraph({ rows, selectedId, disabled, describedBy, onPick }: { rows: VersionGraphRow[]; selectedId: string; disabled: boolean; describedBy?: string; onPick: (versionId: string) => void }) {
   return <ol className="version-graph">{rows.map(row => <li key={row.id} className={`graph-row ${row.kind}${row.head ? ' head' : ''}${row.unsaved ? ' unsaved' : ''}`}>
     <span className="graph-node" aria-hidden="true" />
     {row.kind === 'version'
-      ? <button type="button" className="graph-item" disabled={disabled} aria-current={selectedId === row.id || undefined} onClick={() => onPick(row.id)}><Label row={row} /></button>
+      ? <button type="button" className="graph-item" disabled={disabled} aria-describedby={disabled ? describedBy : undefined} aria-current={selectedId === row.id || undefined} onClick={() => onPick(row.id)}><Label row={row} /></button>
       : <div className="graph-item"><Label row={row} /></div>}
   </li>)}</ol>
 }

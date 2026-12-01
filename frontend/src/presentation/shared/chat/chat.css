@@ -1,7 +1,8 @@
 /* 공용 채팅: 색은 읽기 토큰(--t*)을 읽는다. 집필·독서 화면 밖에서는 :root의 기본값(전역 토큰과 같은 값)을 물려받는다.
    --chat-card: 말풍선·입력 카드·추천 칩의 면. 패널 배경이 브랜드 틴트인 화면이 패널에 정하고(집필실), 없으면 --tcard를 쓴다. */
 .chat-panel { display: flex; flex: 1; flex-direction: column; min-height: 0; min-width: 0; color: var(--tfg); word-break: keep-all; }
-.chat-log { flex: 1; min-height: 120px; overflow: auto; padding: 16px; scrollbar-width: thin; scrollbar-color: color-mix(in srgb, currentColor 28%, transparent) transparent; }
+/* 화자(.chat-who.sr-only)는 position:absolute라, 이 스크롤 상자가 위치 기준이 아니면 집필실로 올라가 기록이 길 때 문서를 늘린다. */
+.chat-log { position: relative; flex: 1; min-height: 120px; overflow: auto; padding: 16px; scrollbar-width: thin; scrollbar-color: color-mix(in srgb, currentColor 28%, transparent) transparent; }
 .chat-log ol { display: flex; flex-direction: column; gap: 16px; margin: 0; padding: 0; list-style: none; }
 .chat-log:has(> .chat-msg > .chat-progress) > ol { gap: 20px; margin-block-end: 20px; }
 

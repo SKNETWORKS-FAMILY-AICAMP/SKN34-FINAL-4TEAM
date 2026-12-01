@@ -179,7 +179,7 @@ describe('인물 시뮬레이션 단계 결과(#58)', () => {
       regenerated: 1, evidence: [{ ref: 'card-2', source: 'graph' }, { ref: '3화 발췌', source: 'manuscript' }, { ref: '설정 본문', source: 'bm25' }],
       editedByAuthor: false,
     }],
-    notes: [], status: 'completed', stopReason: null, ...extra,
+    notes: [], drafts: [], status: 'completed', stopReason: null, ...extra,
   })
   const simStep = (result: unknown, extra: Record<string, unknown> = {}) => ({ feature: 'character_simulation', status: 'completed', result, ...extra })
   const BAD = '인물 시뮬레이션 결과 형식을 확인할 수 없어요.'
@@ -319,6 +319,27 @@ describe('시뮬레이션 무대(#58) 응답·요청', () => {
     expect(sim?.turns[0]).toMatchObject({ kind: 'narration', characterId: null, characterName: '나레이션', editedByAuthor: false })
     expect(sim?.turns[1]).toMatchObject({ kind: 'character', characterId: 'card-1', editedByAuthor: true })
     expect(sim?.notes).toEqual([{ afterTurn: 0, text: '비가 쏟아진다' }])
+  })
+
+  it('초안(drafts)이 있으면 그대로 읽고, 없거나 빈 배열이면 빈 초안으로 읽는다', async () => {
+    const writing = { index: 1, kind: 'character', characterId: 'card-1', characterName: '카엘', pov: 'close', prose: '카엘이 문을', attempt: 0, status: 'writing' }
+    const checking = { index: 2, kind: 'narration', characterId: null, characterName: null, pov: 'omniscient', prose: '', attempt: 1, status: 'checking' }
+    const read = async (extra: Record<string, unknown>) => firstScene(await run(stepEvent({ feature: 'character_simulation', status: 'not_started', result: rawScene(extra) }), done))
+    expect((await read({ drafts: [writing, checking] }))?.drafts).toEqual([writing, checking])
+    expect((await read({}))?.drafts).toEqual([])
+    expect((await read({ drafts: [] }))?.drafts).toEqual([])
+  })
+
+  it.each([
+    ['초안이 배열이 아니다', { drafts: '글' }],
+    ['초안 상태가 계약에 없다', { drafts: [{ index: 1, kind: 'character', characterId: 'card-1', characterName: '카엘', pov: 'omniscient', prose: '글', attempt: 0, status: 'done' }] }],
+    ['초안 시도 횟수가 음수다', { drafts: [{ index: 1, kind: 'narration', characterId: null, characterName: null, pov: 'omniscient', prose: '', attempt: -1, status: 'writing' }] }],
+  ])('초안 형식이 어긋나면(%s) 가짜 장면을 만들지 않고 실패로 알린다', async (_name, extra) => {
+    const events = await run(stepEvent({ feature: 'character_simulation', status: 'completed', result: rawScene(extra) }), done)
+    const step = events.flatMap((e) => (e.type === 'step' ? [e.step] : []))[0]
+    expect(step.status).toBe('failed')
+    expect(step.error).toBe('인물 시뮬레이션 결과 형식을 확인할 수 없어요.')
+    expect(step.simulation).toBeUndefined()
   })
 
   it('선택 필드 notice(원고 발췌를 쓰지 못했다는 등의 안내)를 문장 그대로 읽고, 없거나 null이어도 읽는다', async () => {

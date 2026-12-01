@@ -10,6 +10,7 @@ import { appContainer } from '../../../../app/appContainer'
 import { createAppStore } from '../../../../app/store'
 import { DEMO_WORLDS } from '../../../../data/mock/demoPublicWorlds'
 import type { PublicWorld, PublicWorldPage, PublicWorldSummary } from '../../../../domain/entities/publicWorld'
+import { sessionActions } from '../../../shared/session/sessionSlice'
 import { CARD_COLORS } from '../../../shared/worldBoard'
 import { buildWorldAtlas, rankByLineage, type AtlasNode, type WorldAtlas } from '../worldAtlas'
 import { bookPath, cardPath, type DetailGraph, type DetailNode } from '../worldDetail'
@@ -941,6 +942,8 @@ it('비로그인에게는 세계관 상세와 설정 카드 페이지에 가져�
   const list = myWorlds().mockResolvedValue([mine('m-1', '내 세계')])
   vi.spyOn(useCase(), 'get').mockResolvedValue(serverWorld())
   await renderAt('/worlds/sw')
+  screen.getByRole('button', { name: '세계관 신고' })
+  expect(screen.queryByRole('link', { name: '내 세계관 관리' })).toBeNull()
   expect(screen.queryByRole('button', { name: /가져오기/ })).toBeNull()
   cleanup()
   await renderAt('/worlds/sw?tab=book')
@@ -951,7 +954,72 @@ it('비로그인에게는 세계관 상세와 설정 카드 페이지에 가져�
   await renderAt('/worlds/sw/cards/c-1')
   screen.getByRole('heading', { level: 1, name: '하린' })
   expect(screen.queryByRole('button', { name: /가져오기/ })).toBeNull()
+  expect(screen.queryByRole('link', { name: '세계관에서 편집' })).toBeNull()
   expect(list).not.toHaveBeenCalled()
+})
+
+it('내 세계관 목록으로 소유가 확인되면 이미 열린 신고를 닫고 같은 탭에서 관리 페이지를 연다', async () => {
+  let resolveList!: (worlds: ReturnType<typeof mine>[]) => void
+  myWorlds().mockImplementation(() => new Promise((resolve) => { resolveList = resolve }))
+  vi.spyOn(useCase(), 'get').mockResolvedValue(serverWorld())
+  mount('/worlds/sw', <Address />, member())
+  fireEvent.click(await screen.findByRole('button', { name: '세계관 신고' }))
+  const sheet = screen.getByRole('dialog', { name: '세계관 신고' })
+  expect(within(sheet).getByRole('heading', { name: '세계관 신고 · 서버 세계' }).querySelector('svg[aria-hidden="true"]')).toBeTruthy()
+  await act(async () => resolveList([mine('sw', '서버 세계')]))
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(screen.queryByRole('button', { name: '세계관 신고' })).toBeNull()
+  screen.getByText(/내 세계관$/)
+  fireEvent.click(screen.getByRole('link', { name: '내 세계관 관리' }))
+  expect(address()).toBe('/worldstudio/sw')
+})
+
+it('내 세계관의 공개 카드에는 가져오기와 함께 같은 탭에서 해당 카드를 편집하는 링크를 보인다', async () => {
+  myWorlds().mockResolvedValue([mine('sw', '서버 세계')])
+  vi.spyOn(useCase(), 'get').mockResolvedValue(serverWorld())
+  mount('/worlds/sw/cards/c-1', <Address />, member())
+  const edit = await screen.findByRole('link', { name: '세계관에서 편집' })
+  screen.getByRole('button', { name: '이 설정 가져오기' })
+  fireEvent.click(edit)
+  expect(address()).toBe('/worldstudio/sw?card=c-1')
+})
+
+it('같은 계정의 소유 목록을 갱신하는 동안 관리 링크를 유지하고 실패하면 공개 상태로 돌아간다', async () => {
+  let failRefresh!: (error: Error) => void
+  const list = myWorlds().mockResolvedValueOnce([mine('sw', '서버 세계')])
+    .mockImplementationOnce(() => new Promise((_, reject) => { failRefresh = reject }))
+  vi.spyOn(useCase(), 'get').mockResolvedValue(serverWorld())
+  const store = member()
+  mount('/worlds/sw', undefined, store)
+  await screen.findByRole('link', { name: '내 세계관 관리' })
+  act(() => { store.dispatch(sessionActions.dataChanged()) })
+  await waitFor(() => expect(list).toHaveBeenCalledTimes(2))
+  expect(screen.getByRole('link', { name: '내 세계관 관리' })).toBeTruthy()
+  expect(screen.queryByRole('button', { name: '세계관 신고' })).toBeNull()
+  await act(async () => failRefresh(new Error('갱신 실패')))
+  expect(screen.getByRole('button', { name: '세계관 신고' })).toBeTruthy()
+  expect(screen.queryByRole('link', { name: '내 세계관 관리' })).toBeNull()
+})
+
+it('로그인 비소유자의 카드에서는 목록 조회가 끝난 뒤에도 가져오기만 표시한다', async () => {
+  let resolveList!: (worlds: ReturnType<typeof mine>[]) => void
+  const list = myWorlds().mockImplementation(() => new Promise((resolve) => { resolveList = resolve }))
+  vi.spyOn(useCase(), 'get').mockResolvedValue(serverWorld())
+  mount('/worlds/sw/cards/c-1', undefined, member())
+  await waitFor(() => expect(list).toHaveBeenCalledOnce())
+  await act(async () => resolveList([mine('m-1', '다른 세계')]))
+  expect(screen.queryByRole('link', { name: '세계관에서 편집' })).toBeNull()
+  screen.getByRole('button', { name: '이 설정 가져오기' })
+})
+
+it('내 세계관 조회가 실패하면 공개 상세의 읽기 전용 상태와 신고를 유지한다', async () => {
+  const list = myWorlds().mockRejectedValue(new Error('조회 실패'))
+  vi.spyOn(useCase(), 'get').mockResolvedValue(serverWorld())
+  mount('/worlds/sw', undefined, member())
+  await screen.findByText(/읽기 전용$/)
+  await waitFor(() => expect(list).toHaveBeenCalledOnce())
+  screen.getByRole('button', { name: '세계관 신고' })
+  expect(screen.queryByRole('link', { name: '내 세계관 관리' })).toBeNull()
 })
 
 it('로그인한 회원에게도 상세 헤더에는 가져오기 버튼이 없고 가져오기는 설정집 게시판과 설정 카드 페이지의 바로 추가뿐이다', async () => {
@@ -962,7 +1030,9 @@ it('로그인한 회원에게도 상세 헤더에는 가져오기 버튼이 없�
   expect(screen.queryByRole('button', { name: /가져오기/ })).toBeNull() // 설정 그래프 탭과 헤더에는 없다
   fireEvent.click(screen.getByRole('tab', { name: '설정집' }))
   expect((await screen.findAllByRole('button', { name: /가져오기/ })).map((b) => b.textContent)).toEqual(['선택한 설정 가져오기'])
-  expect(list).not.toHaveBeenCalled() // 내 세계관은 메뉴를 열 때 읽는다
+  await waitFor(() => expect(list).toHaveBeenCalledOnce()) // 소유 판정은 한 번 읽고 가져오기 메뉴의 대상 목록은 별도로 읽는다.
+  screen.getByRole('button', { name: '세계관 신고' })
+  expect(screen.queryByRole('link', { name: '내 세계관 관리' })).toBeNull()
 })
 
 it('설정 카드 페이지의 `이 설정 가져오기`는 고른 내 세계관 초안에 그 카드를 바로 추가하고 화면을 옮기지 않는다', async () => {
@@ -1031,11 +1101,12 @@ it('설정집 게시판에서 고른 설정들을 내 세계관 초안에 바로
   await waitFor(() => expect(screen.queryByText(LOADING)).toBeNull())
   const board = within(screen.getByRole('table', { name: '설정 카드 목록' }))
   const pick = (name: string) => board.getByRole('checkbox', { name }) as HTMLInputElement
-  // 아무것도 고르지 않았으면 내 세계관을 읽지 않고 먼저 고르라고 알린다.
+  await waitFor(() => expect(list).toHaveBeenCalledOnce())
+  // 아무것도 고르지 않았으면 가져오기 대상 목록을 읽지 않고 먼저 고르라고 알린다.
   fireEvent.click(screen.getByRole('button', { name: '선택한 설정 가져오기' }))
   within(screen.getByRole('menu')).getByText('가져올 설정을 먼저 선택해 주세요.')
   expect(described(screen.getByRole('menu'))).toBe('가져올 설정을 먼저 선택해 주세요.') // 고를 항목이 없어도 메뉴에 들어서면 사유가 읽힌다
-  expect(list).not.toHaveBeenCalled()
+  expect(list).toHaveBeenCalledOnce()
   fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
   fireEvent.click(pick('온실 선택'))
   fireEvent.click(pick('하린 선택'))

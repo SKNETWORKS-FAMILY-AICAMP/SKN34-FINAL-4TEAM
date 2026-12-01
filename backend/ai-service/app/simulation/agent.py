@@ -2,6 +2,8 @@
 
 호출은 업무 Agent(app/agent_runtime.py)와 같은 `langchain-openai`의 `ChatOpenAI`(Responses API, store=False, 자동 재시도 없음)이고 구조화 출력은
 제공사 strict JSON schema(`with_structured_output(method='json_schema', strict=True)`)다. 지시문은 system 메시지, 입력 JSON은 user 메시지로 보낸다.
+act·narrate는 진행 스트림이 있을 때만 토큰을 흘린다. 이 버전의 `with_structured_output(...).stream()`은 문장이 끝난 뒤에야 파싱 결과를 주므로,
+원시 토큰을 모아 `partial_prose`로 `prose`만 앞에서부터 읽고 최종 값은 지금처럼 strict 스키마로 검증한다.
 호출마다 새 입력만 보낸다(store=False, 이전 응답 id 없음). 그래서 한 인물의 입력과 모델 대화 상태가 다음 인물에게 이어지지 않는다.
 키·모델은 호출 시 읽고(OPENAI_API_KEY·OPENAI_MODEL), 제공사 실패·불완전 응답은 고정 문구의 SimulationFailure로 바꾼다.
 추적에는 모델·사용량·실패만 남긴다. 설정 문서·생성 문단은 팀 결정 범위(질문·원고·답변) 밖이라 남기지 않는다.
@@ -15,6 +17,7 @@ act 전용 제공사: `SIMULATION_ACT_BASE_URL`(OpenAI 호환 제공사, 예 Hem
 import json
 import os
 import time
+from contextvars import ContextVar
 
 from langchain_core.callbacks import dispatch_custom_event
 from langchain_core.messages import HumanMessage, SystemMessage
@@ -36,6 +39,8 @@ BAD_THINKING = '시뮬레이션 act 생각 설정을 확인해 주세요.'
 DEFAULT_EFFORT = 'low'  # 시뮬레이션 v2 기본값
 ACT_MODEL = 'gpt-6.1-terra'  # 인물 대사(act)의 기본 모델(사용자 결정 2026-11-23). SIMULATION_ACT_MODEL로 덮어쓰고, 외부 제공사(BASE_URL)에는 쓰지 않는다(그쪽은 OPENAI_MODEL로 되돌아간다)
 UNUSABLE = '시뮬레이션 모델 응답을 확인할 수 없습니다.'
+_ESCAPES = {'"': '"', '\\': '\\', '/': '/', 'b': '\b', 'f': '\f', 'n': '\n', 'r': '\r', 't': '\t'}
+prose_sink: ContextVar = ContextVar('simulation_prose_sink', default=None)  # 있으면 act·narrate가 부분 prose를 넘긴다. 없으면 invoke 그대로다.
 
 
 def plan(request: str, history: list[str], characters: list[dict]) -> PlanDraft:
@@ -80,6 +85,67 @@ def default_model(name: str) -> str | None:
     return _endpoint(name)[2] or None
 
 
+def emit_prose(prose: str, force: bool = False) -> None:
+    """생성 중인 prose를 초안 수신자에 넘긴다. 수신자가 없으면 아무 것도 하지 않는다."""
+    if (sink := prose_sink.get()) is not None:
+        sink(prose, force)
+
+
+def partial_prose(raw: str) -> str | None:
+    """누적 JSON에서 prose 문자열을 앞에서부터 읽는다. 닫히기 전이면 지금까지, 키가 없으면 None.
+
+    문자열 안의 "prose"는 키가 아니다. 끝의 미완성 이스케이프(\\, \\u)는 빼 둔다.
+    """
+    i, n = 0, len(raw)
+    while i < n:
+        if raw[i] != '"':
+            i += 1
+            continue
+        text, i, closed = _json_string(raw, i)
+        if not closed:
+            return None
+        if text != 'prose':
+            continue
+        while i < n and raw[i] in ' \t\r\n':
+            i += 1
+        if i >= n or raw[i] != ':':
+            continue
+        i += 1
+        while i < n and raw[i] in ' \t\r\n':
+            i += 1
+        if i >= n or raw[i] != '"':
+            return None
+        value, _, _ = _json_string(raw, i)
+        return value
+    return None
+
+
+def _json_string(raw: str, i: int) -> tuple[str, int, bool]:
+    """i는 여는 따옴표. (디코드한 값, 다음 위치, 닫혔는지)."""
+    i, out, n = i + 1, [], len(raw)
+    while i < n:
+        char = raw[i]
+        if char == '"':
+            return ''.join(out), i + 1, True
+        if char != '\\':
+            out.append(char)
+            i += 1
+            continue
+        if i + 1 >= n:
+            return ''.join(out), n, False
+        escaped = raw[i + 1]
+        if escaped == 'u':
+            hexes = raw[i + 2:i + 6]
+            if len(hexes) < 4 or any(h not in '0123456789abcdefABCDEF' for h in hexes):
+                return ''.join(out), n, False
+            out.append(chr(int(hexes, 16)))
+            i += 6
+            continue
+        out.append(_ESCAPES.get(escaped, escaped))
+        i += 2
+    return ''.join(out), n, False
+
+
 def _details(usage: dict | None) -> dict | None:
     """generation에 남기는 사용량(응답의 usage_metadata 모양을 Langfuse usage_details 모양으로)."""
     return usage and {'input': usage['input_tokens'], 'output': usage['output_tokens']}
@@ -106,12 +172,13 @@ def _parse(name: str, instructions: str, data: dict, text_format: type[BaseModel
     # OpenAI 호환 제공사(Hemmingway·OpenRouter)에는 Responses API가 없다: Chat Completions로 보내고 추론 강도는 reasoning_effort로 보낸다(store는 보내지 않는다).
     api = ({'base_url': base_url, 'use_responses_api': False, 'reasoning_effort': effort, **({'extra_body': {'enable_thinking': False}} if thinking else {})} if base_url
            else {'use_responses_api': True, 'store': False, 'reasoning': {'effort': effort}})
-    structured = ChatOpenAI(model=model, api_key=key, max_tokens=max_tokens, timeout=timeout, max_retries=0, **api).with_structured_output(
-        text_format, method='json_schema', strict=True, include_raw=True)
+    chat = ChatOpenAI(model=model, api_key=key, max_tokens=max_tokens, timeout=timeout, max_retries=0, **api)
+    structured = chat.with_structured_output(text_format, method='json_schema', strict=True, include_raw=True)
+    messages = [SystemMessage(managed.text), HumanMessage(json.dumps(data, ensure_ascii=False))]
     try:
         with tracing.observe(f'simulation.{name}', as_type='generation', model=model, prompt=managed.client) as generation:
             try:
-                out = structured.invoke([SystemMessage(managed.text), HumanMessage(json.dumps(data, ensure_ascii=False))])
+                out = _streamed(chat, text_format, messages) if prose_sink.get() is not None and name in ('act', 'narrate') else structured.invoke(messages)
             # Chat Completions는 길이 초과·콘텐츠 필터 중단을 SDK가 OpenAIError 하위 예외로 올리므로 503보다 먼저 잡는다. 길이 초과로 잘린 호출도 토큰은 썼다.
             except LengthFinishReasonError as error:
                 used = error.completion.usage
@@ -133,6 +200,28 @@ def _parse(name: str, instructions: str, data: dict, text_format: type[BaseModel
         raise
     _report(name, started, usage, failed=False)
     return parsed
+
+
+def _streamed(chat, text_format: type[BaseModel], messages):
+    """토큰을 모아 부분 prose를 넘기고, 끝난 응답은 strict 스키마로 검증해 invoke와 같은 {raw, parsed}를 돌려준다."""
+    chunks, text = [], ''
+    for chunk in chat.bind(response_format=text_format).stream(messages):
+        chunks.append(chunk)
+        text += chunk.text
+        if (prose := partial_prose(text)) is not None:
+            emit_prose(prose)
+    if not chunks:
+        raise SimulationFailure(502, UNUSABLE)
+    raw = chunks[0]
+    for chunk in chunks[1:]:
+        raw = raw + chunk
+    if (prose := partial_prose(text)) is not None:
+        emit_prose(prose, force=True)
+    try:
+        parsed = text_format.model_validate_json(raw.text)
+    except ValueError:
+        parsed = None  # invoke(include_raw=True)처럼 파싱 실패는 parsed 없이 돌려 아래 기존 검사가 고정 문구로 끝낸다
+    return {'raw': raw, 'parsed': parsed}
 
 
 def _report(name: str, started: float, usage: dict | None, failed: bool) -> None:

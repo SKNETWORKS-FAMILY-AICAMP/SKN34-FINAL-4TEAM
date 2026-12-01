@@ -2,7 +2,7 @@ import '../../../shared/episode.css'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 
 import { relationLabel } from '../../../../domain/entities/studioRelations'
-import type { StudioWorld } from '../../../../domain/entities/studioWorld'
+import { RELATIONS_UNAVAILABLE, WORLD_INCOMPLETE_NOTICE, type StudioWorld } from '../../../../domain/entities/studioWorld'
 import { cardLibraryRows, writingIssueLabel } from '../../../../domain/entities/worldStudioWriting'
 import { coverSrc } from '../../../shared/cover'
 import { Go } from '../../../shared/Go'
@@ -22,7 +22,7 @@ import { useCardCategories } from '../../../shared/useCardCategories'
 import { useWorldRevisions } from '../viewmodel/useWorldRevisions'
 import { UNLISTED_HINT } from '../viewmodel/worldPublication'
 import { MANAGE_VIEWS, type StudioStep } from '../viewmodel/worldStudioFlow'
-import { useWorldStudioViewModel } from '../viewmodel/useWorldStudioViewModel'
+import { LARGE_WORLD_UNSUPPORTED, useWorldStudioViewModel } from '../viewmodel/useWorldStudioViewModel'
 import { CardCategoryNotice } from './CardCategoryNotice'
 import { InitialWorldReview } from './InitialWorldReview'
 import { WorldAiReview } from './WorldAiReview'
@@ -115,7 +115,7 @@ export function WorldStudioPage() {
   const failed = !!vm.reviewWorldId && !vm.editing && !!vm.error
   const editingCard = !!vm.editing && !!vm.selected
   // 확정 버전 목록·남기기는 설정집 화면의 `확정 버전 남기기`와 편집 화면의 버전 그래프가 같은 훅·같은 시트를 쓴다(공개 목록에 나오려면 확정 버전이 필요하다).
-  const revisions = useWorldRevisions(vm.reviewWorldId, !!vm.editing, vm.saved, vm.dirty || vm.relationDirty, vm.reload, vm.setReviewBusy)
+  const revisions = useWorldRevisions(vm.reviewWorldId, !!vm.editing, vm.saved, vm.dirty || vm.relationDirty, vm.reload, vm.setReviewBusy, undefined, undefined, vm.largeWorld ? LARGE_WORLD_UNSUPPORTED : '')
   const [versionsOpen, setVersionsOpen] = useState(false)
   const closeVersions = () => setVersionsOpen(false)
   // 사이드바 접기(901px 이상): 접은 동안 서재로 돌아가는 링크와 상시 저장 영역은 상단 줄로 옮겨 그린다. 상단 줄이 이 페이지에 있어 접힘 상태도 여기서 가진다.
@@ -133,6 +133,7 @@ export function WorldStudioPage() {
   // 오류·상태·AI 변경 알림은 세계관이 열려 있으면 내용 열(WorldEditor) 맨 위에 그린다: 사이드바 위에 끼면 화면 높이를 다 쓰는 사이드바가 그만큼 아래로 밀려 맨 아래 줄(계정)이 화면 밖으로 잘린다(상태 알림은 다음 동작까지 남는다).
   // 편집 화면이 열려 있는 동안은 같은 오류·알림을 그 화면이 보인다(숨은 설정집 화면에 같은 글이 겹쳐 있지 않게 한다).
   const alertLine = !editingCard && vm.error && <p role="alert" className="ep-alert">{vm.error}</p>
+  const incompleteNotice = vm.writeLock && <p role="status" className="ep-notice">{WORLD_INCOMPLETE_NOTICE} <button type="button" className="btn sm" disabled={vm.busy} onClick={vm.resetIncomplete}>미완료 정리</button></p>
   const statusLine = !editingCard && vm.message && <p role="status" className="ep-notice">{vm.message}</p>
   const changeBanner = !editingCard && <McpChangeBanner {...mcp} />
   return (
@@ -158,7 +159,7 @@ export function WorldStudioPage() {
           {loading && <p role="status" className="ep-notice">세계관을 불러오고 있어요…</p>}
           {!vm.reviewWorldId && <WorldCreate vm={vm} />}
           {!vm.editing && vm.reviewWorldId && <InitialWorldReview key={vm.reviewWorldId} studio={vm} />}
-          {vm.editing && <WorldEditor vm={vm} world={vm.editing} revisions={revisions} openVersions={() => setVersionsOpen(true)} menuOpen={menuOpen} setMenuOpen={setMenuOpen} chatSlotRef={setChatSlot} onPreviewEdit={setPreviewEntry} notices={<>{alertLine}{statusLine}{changeBanner}</>} />}
+          {vm.editing && <WorldEditor vm={vm} world={vm.editing} revisions={revisions} openVersions={() => setVersionsOpen(true)} menuOpen={menuOpen} setMenuOpen={setMenuOpen} chatSlotRef={setChatSlot} onPreviewEdit={setPreviewEntry} notices={<>{incompleteNotice}{alertLine}{statusLine}{changeBanner}</>} />}
         </main>
         {/* 편집 화면이 열려 있는 동안은 그 화면이 채팅을 그린다. 숨은 설정집 화면의 채팅은 좁은 화면에서 body에 그려지는 서랍이라 여기서 빼지 않으면 편집 화면 위에 겹쳐 뜬다. */}
         {vm.editing && !editingCard && <WorldChat open={chatOpen} onOpenChange={setChatOpen} slot={chatSlot} linkedWorkId={vm.linkedWorkId} onWorldApplied={() => void vm.aiDraftChanged()} {...chatPage} />}
@@ -265,6 +266,7 @@ function WorldPublish({ vm }: { vm: VM }) {
  */
 function WorldEditor({ vm, world, revisions, openVersions, menuOpen, setMenuOpen, chatSlotRef, onPreviewEdit, notices }: { vm: VM; world: StudioWorld; revisions: ReturnType<typeof useWorldRevisions>; openVersions: () => void; menuOpen: boolean; setMenuOpen: (open: boolean) => void; chatSlotRef: (slot: HTMLElement | null) => void; onPreviewEdit: (id: string) => void; notices: ReactNode }) {
   const heading = useRef<HTMLHeadingElement>(null)
+  const sideLock = useId()
   const manage = vm.mode === 'manage'
   // 작성 모드는 마법사 단계이고, 관리 모드는 보기가 곧 화면이라 관계도이면 관계 화면, 그 밖은 설정 카드 쪽이다(게시판은 설정집일 때만 보인다).
   const view = manage ? vm.view : null
@@ -293,9 +295,10 @@ function WorldEditor({ vm, world, revisions, openVersions, menuOpen, setMenuOpen
           back={{ to: '/lib?tab=worlds', label: '내가 만드는 세계관' }}
           tools={(
             <>
-              <WorldAiReview studio={vm} />
-              <VersionsButton vm={vm} supported={revisions.supported} open={openVersions} />
-              {!vm.selected && menuOpen && <WorldSaveBar vm={vm} />}
+              <WorldAiReview studio={vm} lockNote={vm.writeLock ? sideLock : undefined} />
+              <VersionsButton vm={vm} supported={revisions.supported} open={openVersions} lockNote={vm.writeLock ? sideLock : undefined} />
+              {!vm.selected && menuOpen && <WorldSaveBar vm={vm} lockNote={vm.writeLock ? sideLock : undefined} />}
+              {vm.writeLock && <p id={sideLock} className="small muted">{vm.writeLock}</p>}
             </>
           )}
         >
@@ -343,7 +346,7 @@ function WorldEditor({ vm, world, revisions, openVersions, menuOpen, setMenuOpen
         <section ref={card} className="tcard ep-card" style={{ scrollMarginTop: 16 }}>
           {!manage && <h3 className="world-step-title" ref={heading} tabIndex={-1}>{steps[current][1]}</h3>}
           {!manage && (
-            <fieldset className="world-fields world-basic" disabled={vm.busy} hidden={step !== 'info'}>
+            <fieldset className="world-fields world-basic" disabled={vm.busy || !!vm.writeLock} hidden={step !== 'info'}>
               <legend className="sr-only">세계관 기본 정보</legend>
               <label className="field">세계관 이름<input className="inp" required value={world.name} maxLength={100} onChange={(e) => vm.patch({ name: e.target.value })} /></label>
               <label className="field">세계관 설명<textarea className="ta world-natural-input" rows={6} value={world.description} maxLength={20000} placeholder="어떤 시대와 배경에서 시작하나요? 정해 둔 세계의 모습을 자유롭게 적어 주세요." onChange={(e) => vm.patch({ description: e.target.value })} /></label>
@@ -361,13 +364,16 @@ function WorldEditor({ vm, world, revisions, openVersions, menuOpen, setMenuOpen
           )}
           {view === 'novel' && <WorldNovelTab vm={vm} />}
           <div hidden={manage ? view !== 'book' : step !== 'cards'}><WorldCardBoard vm={vm} onPreviewEdit={onPreviewEdit} /></div>
-          {timeline && (
-            <section className="world-confirmed" aria-label="시간선" data-tour="world-timeline-board">
-              <h3>저장된 시간선</h3>
-              <WorldTimeline settings={vm.saved?.settings ?? []} onOpenCard={vm.editCard} />
-            </section>
-          )}
-          {vm.relationWorld === world.id && (
+          {timeline && (vm.writeLock
+            ? <p role="status" className="world-empty">{RELATIONS_UNAVAILABLE}</p>
+            : (
+              <section className="world-confirmed" aria-label="시간선" data-tour="world-timeline-board">
+                <h3>저장된 시간선</h3>
+                <WorldTimeline settings={vm.saved?.settings ?? []} onOpenCard={vm.editCard} />
+              </section>
+            ))}
+          {vm.writeLock && (manage ? view === 'people' : step === 'relations') && <p role="status" className="world-empty">{RELATIONS_UNAVAILABLE}</p>}
+          {!vm.writeLock && vm.relationWorld === world.id && (
             <div hidden={step !== 'relations'}>
               {!manage && <button className="btn sm" type="button" onClick={vm.returnToCard}>설정 카드로 돌아가기</button>}
               <RelationEpisodePicker studio={vm} />
@@ -392,18 +398,20 @@ function WorldEditor({ vm, world, revisions, openVersions, menuOpen, setMenuOpen
  * 설정집 화면의 `확정 버전 남기기`: 편집 화면 버전 그래프의 같은 이름 버튼처럼 확정 버전 시트(기존 확정 요청·복구 UI)를 연다. 공개 목록에 나오려면 확정 버전이 필요해 게시판에서도 남길 수 있게 사이드바의 저장 영역 위에 둔다.
  * 저장하지 않은 변경이 있으면 기존 규칙대로(확정은 저장된 초안만) 잠그고 이유를 알린다. 목업은 확정 버전을 지원하지 않는다.
  */
-function VersionsButton({ vm, supported, open }: { vm: VM; supported: boolean; open: () => void }) {
+function VersionsButton({ vm, supported, open, lockNote }: { vm: VM; supported: boolean; open: () => void; lockNote?: string }) {
   const reason = useId()
-  const why = !supported ? '목업에서는 확정 버전을 지원하지 않아요.' : vm.dirty || vm.relationDirty ? '저장하지 않은 변경이 있어요. 먼저 세계관을 저장하세요.' : vm.sealIssues[0]?.message ?? ''
+  const shared = !!(lockNote && vm.writeLock)
+  const why = vm.writeLock ? vm.writeLock : !supported ? '목업에서는 확정 버전을 지원하지 않아요.' : vm.dirty || vm.relationDirty ? '저장하지 않은 변경이 있어요. 먼저 세계관을 저장하세요.' : vm.sealIssues[0]?.message ?? ''
   return (
     <>
-      <button type="button" className="btn sm" data-tour="world-versions" aria-haspopup="dialog" disabled={!!why} aria-describedby={why ? reason : undefined} onClick={open}>확정 버전 남기기</button>
-      {why && <span id={reason} className="small muted">{why}</span>}
+      <button type="button" className="btn sm" data-tour="world-versions" aria-haspopup="dialog" disabled={!!why} aria-describedby={why ? (shared ? lockNote : reason) : undefined} onClick={open}>확정 버전 남기기</button>
+      {why && !shared && <span id={reason} className="small muted">{why}</span>}
     </>
   )
 }
 
 function WritingReview({vm}:{vm:VM}){
+ const lockId=useId()
  const {categories,isError,retry}=useCardCategories()
  const world=vm.editing!,cards=world.settings.filter(s=>s.item.kind!=='relation'),relations=world.settings.filter(s=>s.item.kind==='relation')
  const [cardPage,setCardPage]=useState(0),[relationPage,setRelationPage]=useState(0),[issuePage,setIssuePage]=useState(0)
@@ -414,6 +422,6 @@ function WritingReview({vm}:{vm:VM}){
   {vm.writingIssues.length>0&&<div className="world-error" role="alert"><h4>저장 전에 확인해 주세요</h4><ul>{shownIssues.items.map((issue,i)=><li key={i}><button type="button" onClick={()=>vm.openIssue(issue)}>{writingIssueLabel(world,issue)}</button></li>)}</ul><PageControls page={shownIssues.page} pages={shownIssues.pages} onPage={setIssuePage} /></div>}
   <h4>설정 카드 {cards.length}개</h4>{cards.length?shownCards.items.map(s=><article className="world-review-item" key={s.item.id}><div><span className="small muted">{labelOf(s,categories)}</span><h5>{s.item.title||'이름 없는 설정'}</h5><p className="world-prose">{s.item.text||'설명 없음'}</p></div><button className="btn sm" type="button" aria-label={`${s.item.title||'이름 없는 설정'} 수정`} onClick={()=>vm.editCard(s.item.id)}>수정</button></article>):<p className="muted">아직 등록한 설정이 없어요. 기본 정보만 저장해도 괜찮아요.</p>}<PageControls page={shownCards.page} pages={shownCards.pages} onPage={setCardPage} />
   <h4>관계 {relations.length}개</h4>{relations.length?shownRelations.items.map(s=><article key={s.item.id} className="world-review-item"><div><h5>{name(s.item.subjectId)} → {name(s.item.targetId)}</h5><p className="world-prose">{relationLabel(s.item)}</p></div><button className="btn sm" type="button" onClick={()=>vm.editRelation(s.item.id)}>관계 수정</button></article>):<p className="muted">관계는 선택 사항이에요. 나중에 연결할 수 있어요.</p>}<PageControls page={shownRelations.page} pages={shownRelations.pages} onPage={setRelationPage} />
-  <div className="world-save-actions"><p className="small muted">저장은 발행·공개와 달라요.</p>{vm.episodeSaveNote&&<p className="small muted">{vm.episodeSaveNote}</p>}<button className="btn pri" type="button" disabled={!vm.canSave} onClick={vm.save}>세계관 저장</button></div>
+  <div className="world-save-actions"><p className="small muted">저장은 발행·공개와 달라요.</p>{vm.episodeSaveNote&&<p className="small muted">{vm.episodeSaveNote}</p>}{vm.writeLock&&<p id={lockId} className="small muted">{vm.writeLock}</p>}<button className="btn pri" type="button" disabled={!vm.canSave} aria-describedby={vm.writeLock?lockId:undefined} onClick={vm.save}>세계관 저장</button></div>
  </section>
 }

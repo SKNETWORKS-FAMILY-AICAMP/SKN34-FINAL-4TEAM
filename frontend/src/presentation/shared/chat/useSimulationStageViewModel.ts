@@ -70,6 +70,13 @@ export function useSimulationStageViewModel(chat: ChatViewModel) {
   const errored = !!chat.error && !paused
   const shown = !sim ? '' : sim.status === 'running' || sim.status === 'paused' ? (running ? 'running' : errored ? 'error' : 'paused') : sim.status
   const result = step?.applied ? `${step.applied.episode}화 초안 끝에 이어 붙였어요.` : step?.approval === 'declined' ? '반영하지 않았어요. 장면은 대화에 남아 있어요.' : ''
+  const names = sim ? characterNames(sim, roster) : {}
+  // 확정 턴 아래의 검사 전 글. 시도가 있으면 상태보다 다시 쓰기가 먼저다.
+  const drafts = (sim?.drafts ?? []).map((item) => ({
+    index: item.index, kind: item.kind, prose: item.prose,
+    speaker: item.kind === 'narration' ? '나레이션' : item.characterName || (item.characterId && names[item.characterId]) || '인물',
+    statusText: item.attempt > 0 ? '다시 쓰는 중' : item.status === 'checking' ? '검사 중' : '쓰는 중',
+  }))
 
   return {
     open, hide: () => setOpen(false), compose: () => setComposing(true),
@@ -78,7 +85,7 @@ export function useSimulationStageViewModel(chat: ChatViewModel) {
      * 채팅의 '무대 열기'(form 없음)는 그 장면을 연다. 끝난 장면에서는 '새 시뮬레이션'이 양식을 연다.
      */
     show: (form = false) => { setOpen(true); setAsked(false); setComposing(form && !attention) },
-    simulation: sim, rows: sim ? sceneRows(sim, roster) : [], names: sim ? characterNames(sim, roster) : {}, showForm: !sim || composing,
+    simulation: sim, rows: sim ? sceneRows(sim, roster) : [], names, drafts, showForm: !sim || composing,
     live, playing, canAct, blocked, queued, finishing: stopAfterTurn,
     statusKey: shown, statusText: shown === 'paused' ? '일시정지' : shown === 'error' ? '오류로 멈춤' : shown && statusLabel[shown],
     hint: chat.deciding ? '답을 보내고 있어요…'

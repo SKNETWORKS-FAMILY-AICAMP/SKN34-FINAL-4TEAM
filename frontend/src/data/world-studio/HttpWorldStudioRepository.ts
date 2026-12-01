@@ -82,7 +82,7 @@ const characterDocs = z.object({ soul: z.string(), goal: z.string().optional(), 
 // 카드 공개·독자 공개 회차·가져온 출처·인물 문서·대표 이미지는 행 필드가 정본이라 `studio` 안에 넣지 않는다. 회차·출처·문서·이미지는 최상위 키로 쓰고 값이 없으면(문서는 전부 비었거나 인물이 아니면) 키도 넣지 않는다.
 function metadataOf(row:StudioSetting) {
   // 관계의 N화부터(`fromEpisode`)와 읽은 그대로의 기록된 시작 회차(`recordedFrom`)도 서버가 연결의 회차로 따로 가지므로(요청의 relationshipEpisodes) 관계 본문(`studio.item`)에는 넣지 않는다.
-  const {serverMetadata,visibility:_,revealFromEpisode:reveal,importedFrom:source,characterDocs:_docs,imageId:image,needsReview:_review,item:{fromEpisode:_from,recordedFrom:_recorded,...item},...view}=row
+  const {serverMetadata,visibility:_,revealFromEpisode:reveal,importedFrom:source,characterDocs:_docs,imageId:image,needsReview:_review,lite:_lite,summary:_summary,item:{fromEpisode:_from,recordedFrom:_recorded,...item},...view}=row
   const docs=storedCharacterDocs(row)
   return {...serverMetadata,studio:{...view,item},...(reveal!==undefined&&{revealFromEpisode:reveal}),...(source&&{importedFrom:source}),...(docs&&{characterDocs:docs}),...(image&&{imageId:image})}
 }
@@ -116,6 +116,7 @@ const card = z.object({
   semanticMetadata: looseMetadata,
   visibility,
   lifecycle: z.enum(['active', 'removed']),
+  summary: z.string().nullable().optional(),
 })
 const confirmationRequest=z.object({expectedDraftRevision:revision,key:uuid})
 const revisionSummary=z.object({worldId:uuid,revisionId:uuid,revisionNo:revision.positive(),name:z.string(),createdAt:z.string()})
@@ -141,8 +142,9 @@ const draft = z.object({
   description: z.string(),
   cards: z.array(card),
   relationships: z.array(relation),
-  relationshipVersion: revision,
-  relationshipStatus: z.literal('current'),
+  // 한 번도 관계 저장을 끝내지 못한 세계관은 graph_version이 -1이다. 화면은 이 값으로 저장하지 않는다(#1017).
+  relationshipVersion: z.number().int().min(-1).max(Number.MAX_SAFE_INTEGER),
+  relationshipStatus: z.enum(['current', 'incomplete']),
   visibility: visibility.default('private'),
   genre: genre.default(null),
   hasCover: z.boolean().default(false),
@@ -150,6 +152,17 @@ const draft = z.object({
   // 관계 id → 그 시점 관계가 시작된 회차(가장 최근 연결의 'N화부터', DEC-54 2단계). 이 필드가 없던 서버 응답은 빈 객체로 읽는다.
   relationshipEpisodes: z.record(uuid, z.number().int().min(1).max(2147483647)).default({}),
 })
+const summaryDraft = draft.extend({
+  relationshipCount: z.number().int().nonnegative().nullable(),
+  relationshipDegrees: z.record(uuid, z.number().int().nonnegative()).nullable().optional(),
+  cardsLite: z.boolean().nullable().optional(),
+})
+const cardResponse = z.object({ card })
+const relationBundle = z.object({
+  relationships: z.array(relation),
+  relationshipEpisodes: z.record(uuid, z.number().int().min(1).max(2147483647)).default({}),
+})
+const relationQuery = relationBundle.extend({ truncated: z.boolean() })
 const summaries = z.array(
   z.object({
     worldId: uuid,
@@ -224,6 +237,14 @@ function cardRow(c: z.infer<typeof card>): StudioSetting {
     ...(docs.success&&c.cardType==='character'&&{characterDocs:docs.data}),...(picture.success&&{imageId:picture.data}),...(review.success&&{needsReview:true})}
 }
 // 관계 한 줄의 행: 양 끝·극성·관계명·설명은 정본이 이기고(극성이 없으면 긍정), 관계 종류(predicate)는 서버의 유형·방향과 맞는 studio 값만 쓰고 아니면 정본에서 다시 만든다.
+function relationSettings(rows: z.infer<typeof relation>[], episodes: Record<string, number>): StudioSetting[] {
+  const settings = rows.map((r) => {
+    const row = relationRow(r), from = episodes[r.id]
+    return from === undefined ? row : { ...row, item: { ...row.item, fromEpisode: from, recordedFrom: from } }
+  })
+  if (new Set(settings.map((s) => s.item.id)).size !== settings.length) throw invalid()
+  return settings
+}
 function relationRow(r: z.infer<typeof relation>): StudioSetting {
   const m = r.semanticMetadata, base = viewOf(m, r.id) ?? { ...newSetting(), userCategory: '', aliases: [] }
   const row = { ...base, item: { ...base.item, id: r.id, kind: 'relation' as const, title: r.label, text: r.body, subjectId: r.sourceCardId, targetId: r.targetCardId, polarity: r.polarity ?? 'asserted' } }
@@ -232,12 +253,23 @@ function relationRow(r: z.infer<typeof relation>): StudioSetting {
     : r.category === 'identity' ? 'identity_of' : r.category === 'emotional' ? (r.direction === 'symmetric' ? 'preserved_emotion_symmetric' : 'custom_emotion') : r.direction === 'symmetric' ? 'custom_relation' : 'custom_relation_directed'
   return { ...row, ...serverMetadataOf(m, ['preprocessing', 'evidence', 'manuscriptBuild']), item: { ...row.item, predicate } }
 }
-function world(value: z.infer<typeof draft>, id: string): StudioWorld {
+function lightCard(c: z.infer<typeof card>): StudioSetting {
+  const row = cardRow({ ...c, body: '' })
+  const { characterDocs: _docs, ...rest } = row
+  return { ...rest, lite: true, summary: c.summary ?? '', item: { ...rest.item, text: '', authorText: null } }
+}
+function mergeLoadedCards(sent: StudioWorld, received: StudioWorld): StudioWorld {
+  const loaded = new Map(sent.settings.filter((row) => !row.lite).map((row) => [row.item.id, row]))
+  if (!loaded.size) return received
+  return { ...received, settings: received.settings.map((row) => loaded.get(row.item.id) ?? row) }
+}
+function world(value: z.infer<typeof draft> | z.infer<typeof summaryDraft>, id: string): StudioWorld {
   if (value.worldId !== id) throw invalid()
   // 관계 끝점은 삭제한 카드도 이 세계관의 카드다: 지난 회차 시점 관계는 그 뒤에 삭제한 설정을 끝점으로 가질 수 있다(DEC-51). 그 이름은 화면이 쓰도록 남긴다.
   const active = value.cards.filter((c) => c.lifecycle === 'active'),
     ids = new Set(value.cards.map((c) => c.id))
-  const settings: StudioSetting[] = active.map(cardRow).sort((a,b)=>(a.templateOrder??Number.MAX_SAFE_INTEGER)-(b.templateOrder??Number.MAX_SAFE_INTEGER))
+  const lite = 'cardsLite' in value && value.cardsLite === true
+  const settings: StudioSetting[] = active.map((row) => lite ? lightCard(row) : cardRow(row)).sort((a,b)=>(a.templateOrder??Number.MAX_SAFE_INTEGER)-(b.templateOrder??Number.MAX_SAFE_INTEGER))
   for (const r of value.relationships) {
     // 정본 필드의 enum·id·끝점이 어긋난 응답은 서버 계약 위반이라 세계관 전체를 읽지 않는다. 메타데이터 문제로는 실패하지 않는다.
     if (r.sourceCardId !== null && !ids.has(r.sourceCardId) || r.targetCardId !== null && !ids.has(r.targetCardId)) throw invalid()
@@ -257,6 +289,7 @@ function world(value: z.infer<typeof draft>, id: string): StudioWorld {
     linkedWorkId: value.linkedWorkId,
     settings,
     deletedTitles: Object.fromEntries(value.cards.filter((c) => c.lifecycle !== 'active').map((c) => [c.id, c.title])),
+    relationshipStatus: value.relationshipStatus,
     analysis: null,
   }
 }
@@ -269,8 +302,16 @@ export class HttpWorldStudioRepository implements WorldStudioRepository {
   private pendingCreate?: { id: string; name: string; description: string }
   private readonly pending = new Map<string, { input: string; body: string }>()
   private readonly baselines = new Map<string, StudioWorld>()
+  /** remember가 기준선을 바꿀 때마다 오른다. 그 전에 시작한 카드 응답은 새 기준선에 넣지 않는다. */
+  private readonly baselineGen = new Map<string, number>()
   private baselineKey(id:string,episode?:number){return `${id}:${episode ?? 'latest'}`}
-  private remember(value:StudioWorld,episode?:number){this.baselines.set(this.baselineKey(value.id,episode),structuredClone(value))}
+  private remember(value:StudioWorld,episode?:number){const key=this.baselineKey(value.id,episode);this.baselines.set(key,structuredClone(value));this.baselineGen.set(key,(this.baselineGen.get(key)??0)+1)}
+  private adoptCard(id: string, episode: number | undefined, row: StudioSetting) {
+    const key = this.baselineKey(id, episode)
+    const base = this.baselines.get(key)
+    if (!base) return
+    this.baselines.set(key, { ...base, settings: base.settings.map((item) => item.item.id === row.item.id ? structuredClone(row) : item) })
+  }
   constructor(fetcher?: typeof fetch) {
     this.fetcher = fetcher
   }
@@ -279,13 +320,15 @@ export class HttpWorldStudioRepository implements WorldStudioRepository {
       this.session = authVersion()
       this.pending.clear()
       this.baselines.clear()
+      this.baselineGen.clear()
       this.pendingCreate = undefined
     }
   }
   /** 인증·CSRF·시간 제한을 붙여 보내고 응답은 그대로 돌려준다. multipart(FormData)는 Content-Type을 브라우저가 경계와 함께 붙이도록 두지 않는다. */
   private async send(path: string, method: string, body: string | FormData | undefined, signal: AbortSignal | undefined): Promise<Response> {
     const version = authVersion()
-    const timeout = AbortSignal.timeout(method === 'PUT' && path.endsWith('/cover') ? 45000 : 20000)
+    // 관계 없는 초안도 카드 1만 장이면 gzip 6MB라 느린 링크(VPN)에서 20초를 넘는다(#1038). nginx proxy_read_timeout 90s 안쪽으로 둔다.
+    const timeout = AbortSignal.timeout(method === 'PUT' && path.endsWith('/cover') ? 45000 : path.includes('view=summary') ? 85000 : 20000)
     const requestSignal = signal ? AbortSignal.any([signal, timeout]) : timeout
     const headers: Record<string, string> = body instanceof FormData ? {} : { 'Content-Type': 'application/json' }
     if (method !== 'GET') headers['X-CSRF-TOKEN'] = await csrf(requestSignal)
@@ -355,6 +398,15 @@ export class HttpWorldStudioRepository implements WorldStudioRepository {
     const body = JSON.stringify({ expectedDraftRevision: expected })
     return world(await this.request('/' + id + '/revisions/' + revisionId + '/restore', draft, 'POST', body, signal), id)
   }
+  /** 끝나지 않은 관계 저장을 마지막으로 완료된 상태로 되돌린다(본문 없음). 응답 초안이 다음 저장의 기준이 된다. 거절은 서버의 이유를 그대로 알린다. */
+  async resetIncomplete(id: string, signal?: AbortSignal): Promise<StudioWorld> {
+    this.checkSession()
+    uuid.parse(id)
+    const loaded = world(await this.request('/' + id + '/relationship-state/reset', draft, 'POST', undefined, signal), id)
+    this.pending.delete(id)
+    this.remember(loaded)
+    return loaded
+  }
   /** 세계관을 지운다(204, 본문 없음). 연결된 소설이 있으면 409, 남의 세계관·이미 지운 세계관은 404이며 서버의 이유를 그대로 알린다. */
   async deleteStudio(id: string, signal?: AbortSignal): Promise<void> {
     this.checkSession()
@@ -386,6 +438,43 @@ export class HttpWorldStudioRepository implements WorldStudioRepository {
     const loaded=world(await this.request('/' + id + query, draft, 'GET', undefined, signal), id)
     this.remember(loaded,episode)
     return loaded
+  }
+  async readSummary(id: string, signal?: AbortSignal, episode?: number) {
+    this.checkSession()
+    uuid.parse(id)
+    const query = new URLSearchParams()
+    if (episode !== undefined) query.set('episode', String(episode))
+    query.set('view', 'summary')
+    const parsed = await this.request('/' + id + '?' + query, summaryDraft, 'GET', undefined, signal)
+    const loaded = world(parsed, id)
+    this.remember(loaded, episode)
+    return { world: loaded, relationshipCount: parsed.relationshipCount, relationshipDegrees: parsed.relationshipDegrees ?? null }
+  }
+  async readCard(id: string, cardId: string, episode?: number, signal?: AbortSignal) {
+    this.checkSession()
+    uuid.parse(id)
+    uuid.parse(cardId)
+    const query = episode === undefined ? '' : '?episode=' + episode
+    const key = this.baselineKey(id, episode)
+    const generation = this.baselineGen.get(key)
+    const row = cardRow((await this.request('/' + id + '/cards/' + cardId + query, cardResponse, 'GET', undefined, signal)).card)
+    if (this.baselineGen.get(key) === generation) this.adoptCard(id, episode, row)
+    return row
+  }
+  async readCardRelations(id: string, cardId: string, episode?: number, signal?: AbortSignal) {
+    this.checkSession()
+    uuid.parse(id)
+    uuid.parse(cardId)
+    const query = episode === undefined ? '' : '?episode=' + episode
+    const parsed = await this.request('/' + id + '/cards/' + cardId + '/relationships' + query, relationBundle, 'GET', undefined, signal)
+    return relationSettings(parsed.relationships, parsed.relationshipEpisodes)
+  }
+  async queryRelations(id: string, cardIds: string[], episode?: number, signal?: AbortSignal) {
+    this.checkSession()
+    uuid.parse(id)
+    for (const cardId of cardIds) uuid.parse(cardId)
+    const parsed = await this.request('/' + id + '/relationships/query', relationQuery, 'POST', JSON.stringify({ episode: episode ?? null, cardIds }), signal)
+    return { relationships: relationSettings(parsed.relationships, parsed.relationshipEpisodes), truncated: parsed.truncated }
   }
   /** 공개 범위·장르는 초안 저장과 별개로 바로 적용된다. 공개로 설정해도 확정 버전이 없으면 `listed`가 false다. */
   async setPublication(id: string, publication: WorldPublicationInput, signal?: AbortSignal): Promise<WorldPublication> {
@@ -463,7 +552,11 @@ export class HttpWorldStudioRepository implements WorldStudioRepository {
       throw error
     }
   }
-  async saveStudio(value: StudioWorld, signal?: AbortSignal, episode?: number): Promise<StudioWorld> {
+  async saveStudioSummary(value: StudioWorld, signal?: AbortSignal, episode?: number) {
+    const saved = await this.saveStudio(value, signal, episode, true)
+    return Object.assign(saved, { relationshipDegrees: (saved as { relationshipDegrees?: Record<string, number> | null }).relationshipDegrees ?? null })
+  }
+  async saveStudio(value: StudioWorld, signal?: AbortSignal, episode?: number, summary = false): Promise<StudioWorld> {
     this.checkSession()
     uuid.parse(value.id)
     // 회차도 같은 입력의 일부다: 미확인 저장을 다른 회차로 바꿔 덮어쓰지 않는다(undefined는 직렬화에서 빠져 회차 없는 입력은 그대로다).
@@ -491,7 +584,10 @@ export class HttpWorldStudioRepository implements WorldStudioRepository {
       const changed=value.settings.filter(row=>JSON.stringify(row)!==JSON.stringify(before.get(row.item.id)))
       const removed=baseline.settings.filter(row=>!after.has(row.item.id) || (row.item.kind==='relation')!==(after.get(row.item.id)?.item.kind==='relation'))
       const cards=[...changed.filter(row=>row.item.kind!=='relation').map(row=>({row,lifecycle:'active'})),...removed.filter(row=>row.item.kind!=='relation').map(row=>({row,lifecycle:'removed'}))]
-      const relationships=[...changed.filter(row=>row.item.kind==='relation').map(row=>relationship(row)),...removed.filter(row=>row.item.kind==='relation').map(row=>({...relationship(row),lifecycle:'removed'}))]
+      const relationships=[...changed.filter(row=>row.item.kind==='relation').map(row=>relationship(row)),...removed.filter(row=>row.item.kind==='relation').map(row=>({...relationship(row),lifecycle:'removed' as const}))]
+      if (cards.some(({ row }) => row.lite)) throw new Error('대규모 세계관에서는 아직 지원하지 않아요', { cause: 'WORLD_WRITE_REJECTED' })
+      // 요약 저장은 기준에 있던 관계를 하나라도 지우면 서버의 그 관계가 사라진다.
+      if(summary && relationships.some(row=>row.lifecycle==='removed')) throw new Error('대규모 세계관에서는 아직 지원하지 않아요',{cause:'WORLD_WRITE_REJECTED'})
       // 「동일 인물」은 회차가 정하는 정체 공개라 새로 쓰거나 바꾸거나 끝내는 저장은 회차가 있어야 한다(서버도 422): 새로 쓰거나 바꾸는 것은 자기 N화부터가, 끝내는 것은 요청 회차가 정한다. 소설을 연결하지 않은 세계관은 1화뿐이라 요청 회차를 1로 보낸다(#485).
       const identityTouched=relationships.some(r=>r.category==='identity')
       // 새로 쓰거나 바꾸는 「동일 인물」은 자기 N화부터가 회차를 정하고(아래 timed), 끝내는 것(삭제)은 요청 회차가 정한다(DEC-54 2단계).
@@ -538,10 +634,11 @@ export class HttpWorldStudioRepository implements WorldStudioRepository {
     }
     this.pending.set(value.id, { input, body })
     try {
-      const saved = world(
-        await this.request('/' + value.id + '/draft', draft, 'PUT', body, signal),
-        value.id,
-      )
+      const path = '/' + value.id + '/draft' + (summary ? '?view=summary' : '')
+      const summaryParsed = summary ? await this.request(path, summaryDraft, 'PUT', body, signal) : null
+      const parsed = world(summaryParsed ?? await this.request(path, draft, 'PUT', body, signal), value.id)
+      const saved = summary ? mergeLoadedCards(value, parsed) : parsed
+      if (summary) Object.assign(saved, { relationshipDegrees: summaryParsed?.relationshipDegrees ?? null })
       if (saved.version !== value.version + 1) throw invalid()
       this.pending.delete(value.id)
       this.remember(saved,episode)

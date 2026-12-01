@@ -109,11 +109,11 @@ it('returns false when episode navigation is cancelled and keeps the dirty draft
   act(()=>result.current.edit({body:'미저장'}))
   const confirm=vi.spyOn(window,'confirm').mockReturnValue(false)
   try {
-    act(()=>expect(result.current.select(second)).toBe(false))
+    await act(async()=>{expect(await result.current.select(second)).toBe(false)})
     expect(result.current.active?.number).toBe(1)
     expect(result.current.draft.body).toBe('미저장')
     confirm.mockReturnValue(true)
-    act(()=>expect(result.current.select(second)).toBe(true))
+    await act(async()=>{expect(await result.current.select(second)).toBe(true)})
     expect(result.current.active?.number).toBe(2)
   } finally {confirm.mockRestore()}
 })
@@ -562,7 +562,7 @@ it('자동 저장이 서버에 가 있는 동안 회차를 바꾸려 하면 바�
     act(()=>result.current.edit({body:'입력'}))
     await act(async()=>{await vi.advanceTimersByTimeAsync(2000)})
     expect(result.current.busy).toBe(false)
-    act(()=>expect(result.current.select(second)).toBe(false))
+    await act(async()=>{expect(await result.current.select(second)).toBe(false)})
     expect(confirm).not.toHaveBeenCalled()
     expect(result.current.active?.number).toBe(1)
     expect(result.current.busy).toBe(true)
@@ -570,7 +570,7 @@ it('자동 저장이 서버에 가 있는 동안 회차를 바꾸려 하면 바�
     expect(result.current.busy).toBe(false)
     expect(result.current.dirty).toBe(false)
     // 저장이 끝난 뒤에는 묻지 않고 바꾼다.
-    act(()=>expect(result.current.select(second)).toBe(true))
+    await act(async()=>{expect(await result.current.select(second)).toBe(true)})
     expect(result.current.active?.number).toBe(2)
     expect(confirm).not.toHaveBeenCalled()
     expect(api.writeEpisode).toHaveBeenCalledTimes(1)
@@ -808,4 +808,95 @@ it('loadVersion은 저장하지 않은 입력이 있으면 덮어쓰기 전에 �
     expect(result.current.draft).toEqual({title:'둘째',body:'둘째 본문',authorNote:undefined,revision:4})
     expect(result.current.notice).toContain('버전 2의 내용을')
   } finally {confirm.mockRestore()}
+})
+
+it('summary 목록의 빈 본문은 편집기에 넣지 않고 그 회차만 받은 뒤 연다', async () => {
+  const lite = row(1, { lite: true, draft: { title: '1화', body: '', authorNote: '말', revision: 4 } })
+  const full = row(1, { draft: { title: '1화', body: '진짜', authorNote: '말', revision: 4 } })
+  const api = { ...deletionApi([lite]), writingEpisode: vi.fn().mockResolvedValue(full) }
+  const { result } = renderHook(() => useWritingViewModel('w', api))
+  await act(async () => {})
+  expect(api.writingList).toHaveBeenCalledWith('w', expect.any(AbortSignal), 'summary')
+  expect(api.writingEpisode).toHaveBeenCalledWith('w', 1, expect.any(AbortSignal))
+  expect(result.current.draft.body).toBe('진짜')
+  expect(result.current.active?.lite).not.toBe(true)
+})
+
+// 실제 EpisodeUseCase는 클래스라 메서드를 떼어 부르면 this가 없어진다("reading 'repository'" 오류).
+it('클래스 UseCase의 writingEpisode도 this를 잃지 않고 불러 연다', async () => {
+  const lite = row(1, { lite: true, draft: { title: '1화', body: '', revision: 4 } })
+  const full = row(1, { draft: { title: '1화', body: '진짜', revision: 4 } })
+  class Api { repository = { writingEpisode: vi.fn().mockResolvedValue(full) }; writingEpisode(id: string, n: number, signal?: AbortSignal) { return this.repository.writingEpisode(id, n, signal) } }
+  const api = Object.assign(new Api(), deletionApi([lite]))
+  const { result } = renderHook(() => useWritingViewModel('w', api))
+  await act(async () => {})
+  expect(result.current.draft.body).toBe('진짜')
+})
+
+it('본문을 못 받거나 단건도 lite면 빈 본문을 저장·발행·복원·버전 보기에 보내지 않는다', async () => {
+  const lite = row(1, { lite: true, draft: { title: '1화', body: '', revision: 4 }, versions: [{ id: 'v', title: '1화', body: '', revision: 1, episode: 1, savedAt: '2026-11-01T00:00:00Z' }] })
+  const api = { ...deletionApi([lite]), writingEpisode: vi.fn().mockRejectedValueOnce(new Error('실패')).mockResolvedValue(lite) }
+  const failed = renderHook(() => useWritingViewModel('w', api))
+  await act(async () => {})
+  expect(failed.result.current.active).toBeNull()
+  expect(failed.result.current.draft.body).toBe('')
+  expect(failed.result.current.error).toBe('실패')
+  failed.unmount()
+  const again = renderHook(() => useWritingViewModel('w', api))
+  await act(async () => {})
+  expect(again.result.current.active).toBeNull()
+  expect(again.result.current.error).toContain('회차 본문을 아직')
+  await act(async () => { await again.result.current.save(); await again.result.current.publish('v', true); await again.result.current.restore('v') })
+  again.result.current.loadVersion('v')
+  expect(api.writeEpisode).not.toHaveBeenCalled()
+  expect(api.publishEpisode).not.toHaveBeenCalled()
+  expect(api.restoreEpisode).not.toHaveBeenCalled()
+})
+
+it('목록에서 고른 lite 회차는 그 회차만 받아 열고, 받는 동안 이전 본문을 비우지 않는다', async () => {
+  const full = row(2, { draft: { title: '2화', body: '둘', revision: 1 } })
+  let release!: (value: typeof full) => void
+  const api = { ...deletionApi([row(1), row(2, { lite: true, draft: { title: '2화', body: '', revision: 1 } })]), writingEpisode: vi.fn(() => new Promise<typeof full>(resolve => { release = resolve })) }
+  const { result } = renderHook(() => useWritingViewModel('w', api))
+  await act(async () => {})
+  expect(api.writingEpisode).not.toHaveBeenCalled()
+  let pending!: Promise<boolean>
+  let settled = false
+  act(() => { pending = result.current.select(result.current.episodes[1]).then((ok) => { settled = true; return ok }) })
+  expect(settled).toBe(false)
+  expect(result.current.opening).toBe(2)
+  expect(result.current.editingLocked).toBe(true)
+  expect(result.current.draft.body).toBe('기존')
+  await act(async () => { release(full); expect(await pending).toBe(true) })
+  expect(result.current.active?.number).toBe(2)
+  expect(result.current.draft.body).toBe('둘')
+  expect(result.current.opening).toBeNull()
+})
+
+it('lite 회차를 받는 동안 이전 회차에 쓴 입력을 덮지 않고 저장을 시작하지 않는다', async () => {
+  const full = row(2, { draft: { title: '2화', body: '둘', revision: 1 } })
+  let release!: (value: typeof full) => void
+  const api = { ...deletionApi([row(1), row(2, { lite: true, draft: { title: '2화', body: '', revision: 1 } })]), writingEpisode: vi.fn(() => new Promise<typeof full>((resolve) => { release = resolve })) }
+  const { result } = renderHook(() => useWritingViewModel('w', api))
+  await act(async () => {})
+  let pending!: Promise<boolean>
+  act(() => { pending = result.current.select(result.current.episodes[1]) })
+  act(() => result.current.edit({ body: '지켜' }))
+  await act(async () => { expect(await result.current.save()).toBe(false) })
+  expect(api.writeEpisode).not.toHaveBeenCalled()
+  await act(async () => { release(full); expect(await pending).toBe(false) })
+  expect(result.current.active?.number).toBe(1)
+  expect(result.current.draft.body).toBe('지켜')
+})
+
+it('다시 읽기는 summary의 빈 본문으로 연 원고를 덮지 않는다', async () => {
+  const full = row(1, { draft: { title: '1화', body: '진짜', revision: 4 } })
+  const lite = row(1, { lite: true, draft: { title: '1화', body: '', revision: 4 } })
+  const api = { ...deletionApi([full]), writingEpisode: vi.fn().mockResolvedValue(full) }
+  const { result } = renderHook(() => useWritingViewModel('w', api))
+  await act(async () => {})
+  api.writingList.mockResolvedValueOnce([lite])
+  await act(async () => { await result.current.refresh() })
+  expect(api.writingEpisode).toHaveBeenCalledWith('w', 1, expect.any(AbortSignal))
+  expect(result.current.draft.body).toBe('진짜')
 })

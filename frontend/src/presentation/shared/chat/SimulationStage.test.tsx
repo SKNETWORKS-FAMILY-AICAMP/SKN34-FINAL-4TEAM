@@ -5,7 +5,7 @@ import { Provider } from 'react-redux'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 import { createAppStore } from '../../../app/store'
-import { sceneLine, type CharacterSimulation, type SimulationTurn } from '../../../domain/entities/characterSimulation'
+import { sceneLine, type CharacterSimulation, type SimulationDraft, type SimulationTurn } from '../../../domain/entities/characterSimulation'
 import type { StoryPlan } from '../../../domain/entities/storyPlan'
 import type { StudioSetting } from '../../../domain/entities/studioWorld'
 import { chatPage, type ChatBasis, type ChatEvent, type ChatMessageInput, type ChatPage, type ChatReply, type ChatStep } from '../../../domain/entities/writingChat'
@@ -159,7 +159,12 @@ it('시뮬레이션 버튼으로 무대를 열면 IF 양식이 먼저 나와 예
   const premise = box().getByRole('textbox', { name: '전제' }) as HTMLInputElement
   expect(premise.placeholder).toMatch(/만약 .*다면/)
   expect(premise.maxLength).toBe(500)
-  expect(people().map((c) => c.labels?.[0]?.textContent)).toEqual(CHARACTERS.map((c) => c.name)) // 장소 카드(성문)는 후보가 아니다.
+  // 장소 카드(성문)는 후보가 아니다. 인물은 게시판처럼 한 줄에 한 명, 한 쪽에 5명이다.
+  expect(people().map((c) => c.labels?.[0]?.textContent)).toEqual(CHARACTERS.slice(0, 5).map((c) => c.name))
+  expect(box().getByText('1/2쪽 · 7명')).toBeTruthy()
+  fireEvent.click(box().getByRole('button', { name: '다음' }))
+  expect(people().map((c) => c.labels?.[0]?.textContent)).toEqual(CHARACTERS.slice(5).map((c) => c.name))
+  fireEvent.click(box().getByRole('button', { name: '이전' }))
   expect(startButton().disabled).toBe(true)
   fireEvent.change(premise, { target: { value: PREMISE } })
   pick('카엘')
@@ -217,11 +222,28 @@ it('IF 시작은 operation과 simulation(전제·인물)을 싣고 요청 문장
   serve()
 })
 
+it('인물 검색은 검색 버튼이나 Enter로 이름·별칭을 거르고 첫 쪽으로 가며, 줄마다 모델 테라를 적는다', async () => {
+  setup()
+  await openForm()
+  const search = box().getByRole('searchbox', { name: '인물 검색' })
+  fireEvent.change(search, { target: { value: '민서' } })
+  expect(people()).toHaveLength(5) // 누르기 전에는 거르지 않는다.
+  fireEvent.click(box().getByRole('button', { name: '검색' }))
+  expect(people().map((c) => c.labels?.[0]?.textContent)).toEqual(['민서'])
+  expect(box().getAllByText('모델 · 테라')).toHaveLength(1)
+  fireEvent.change(search, { target: { value: '없는 이름' } })
+  fireEvent.keyDown(search, { key: 'Enter' })
+  expect(box().getByText('검색 결과가 없어요.')).toBeTruthy()
+})
+
 it('참여 인물은 6명까지만 고를 수 있다', async () => {
   setup()
   await openForm()
-  pick('카엘', '리안', '도윤', '서연', '하준', '지우')
+  pick('카엘', '리안', '도윤', '서연', '하준')
+  fireEvent.click(box().getByRole('button', { name: '다음' }))
+  pick('지우')
   expect((box().getByRole('checkbox', { name: '민서' }) as HTMLInputElement).disabled).toBe(true)
+  expect(box().getByText('고른 인물: 카엘, 리안, 도윤, 서연, 하준, 지우')).toBeTruthy()
   expect(box().getByText(/^6\/6명 선택/)).toBeTruthy()
   pick('지우')
   expect((box().getByRole('checkbox', { name: '민서' }) as HTMLInputElement).disabled).toBe(false)
@@ -492,7 +514,7 @@ it('Fork가 이어받은 원작 세계관의 「동일 인물」로도 같은 �
 it('자기 세계관이 연결돼 있으면 그것이 우선이라 이어받은 세계관을 묻지 않는다', async () => {
   setup()
   await openForm()
-  expect(people().map((c) => c.labels?.[0]?.textContent)).toEqual(['카엘', '리안', '도윤', '서연', '하준', '지우', '민서'])
+  expect(people().map((c) => c.labels?.[0]?.textContent)).toEqual(['카엘', '리안', '도윤', '서연', '하준'])
   expect(inherited).not.toHaveBeenCalled()
   expect(box().queryByText(/이어받았어요/)).toBeNull()
 })
@@ -546,7 +568,47 @@ it('회차가 없어 채팅이 막혀 있으면 그 이유를 알리고 시작�
   expect(send).not.toHaveBeenCalled()
 })
 
+const draft = (extra: Partial<SimulationDraft> = {}): SimulationDraft => ({
+  index: 1, kind: 'character', characterId: 'c1', characterName: '카엘', pov: 'omniscient', prose: '카엘이 문을', attempt: 0, status: 'writing', ...extra,
+})
+
 // ── 실시간 대본 ──
+it('확정 턴 아래에 초안을 화자·글·상태로 그리고, 확정되면 빠지며 채팅 턴 수에는 넣지 않는다', async () => {
+  let confirm!: () => void
+  setup(
+    (_input, emit) => { pauseAt(emit, scene([narrate(0)], { status: 'running', drafts: [draft(), draft({ index: 2, kind: 'narration', characterId: null, characterName: null, prose: '문이', status: 'checking' })] })) },
+    async (_input, emit) => { await new Promise<void>((resolve) => { confirm = resolve }); reviewAt(emit, scene([narrate(0), speak(1)], { status: 'completed', drafts: [] })) },
+  )
+  await begin()
+  const live = await box().findByRole('list', { name: '쓰는 중인 초안' })
+  expect(live.getAttribute('aria-live')).toBe('off')
+  expect(live.getAttribute('aria-busy')).toBe('true')
+  expect(box().getByRole('list', { name: '장면 대본' }).getAttribute('aria-live')).toBe('polite')
+  const items = within(live).getAllByRole('listitem')
+  expect(items.map((li) => li.textContent)).toEqual([expect.stringContaining('카엘'), expect.stringContaining('나레이션')])
+  expect(items[0].textContent).toContain('카엘이 문을')
+  expect(within(items[0]).getByText('쓰는 중')).toBeTruthy()
+  expect(items[1].textContent).toContain('문이')
+  expect(within(items[1]).getByText('검사 중')).toBeTruthy()
+  expect(within(live).queryByRole('button', { name: '이 줄 고치기' })).toBeNull()
+  expect(within(live).queryByRole('button', { name: '다시 말하기' })).toBeNull()
+  expect(within(live).queryByRole('button', { name: '원고에 반영' })).toBeNull()
+  expect(screen.getByTestId('chat-line').textContent).toBe('시뮬레이션 진행 중 · 1턴')
+  await waitFor(() => expect(send).toHaveBeenCalledTimes(2))
+  await act(async () => { confirm() })
+  await waitFor(() => expect(box().queryByRole('list', { name: '쓰는 중인 초안' })).toBeNull())
+  expect(lines().some((li) => li.textContent?.includes('"열어라."'))).toBe(true)
+  expect(screen.getByTestId('chat-line').textContent).toBe('시뮬레이션 완료 · 2턴')
+})
+
+it('다시 쓰는 초안은 다시 쓰는 중으로 알린다', async () => {
+  setup((_input, emit) => { pauseAt(emit, scene([narrate(0)], { drafts: [draft({ attempt: 2, prose: '다시.' })] })) }, () => {})
+  await begin()
+  const live = await box().findByRole('list', { name: '쓰는 중인 초안' })
+  expect(within(live).getByText('다시 쓰는 중')).toBeTruthy()
+  expect(within(live).queryByText('쓰는 중')).toBeNull()
+})
+
 it('턴마다 나레이션은 지문 블록으로, 인물 줄은 이름과 말풍선으로 이어 붙고 새 줄은 aria-live로 알린다', async () => {
   let toSecond!: () => void
   setup(

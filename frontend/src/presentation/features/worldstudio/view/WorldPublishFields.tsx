@@ -1,3 +1,5 @@
+import { useId } from 'react'
+
 import { genreNameOf } from '../../../../domain/entities/genre'
 import type { WorldPublicationInput, WorldVisibility } from '../../../../domain/entities/studioWorld'
 import { useGenres } from '../../../shared/useGenres'
@@ -43,12 +45,14 @@ export function PublishFields({ value, onChange }: { value: WorldPublicationInpu
  */
 export function PublicCardsNotice({ vm, visibility }: { vm: ReturnType<typeof useWorldStudioViewModel>; visibility: WorldVisibility }) {
   const settings = vm.editing?.settings ?? []
+  const lockId = useId()
   if (!vm.linkedWorkId || visibility !== 'public' || publicCardCount(settings) > 0) return null
   const all = publishAllCards(settings, 1)
   return (
     <p role="status" className="world-notice">
       <span>공개로 둔 설정이 없어요. 세계관을 공개해도 공개 화면에는 설정이 보이지 않아요.</span>
-      {all !== settings && vm.episodeLimit !== 0 && <button type="button" className="btn sm" disabled={vm.busy} onClick={() => vm.patch({ settings: all })}>전체 공개</button>}
+      {all !== settings && vm.episodeLimit !== 0 && <button type="button" className="btn sm" disabled={vm.busy || !!vm.writeLock} aria-describedby={vm.writeLock ? lockId : undefined} onClick={() => vm.patch({ settings: all })}>전체 공개</button>}
+      {vm.writeLock && <span id={lockId} className="sr-only">{vm.writeLock}</span>}
     </p>
   )
 }

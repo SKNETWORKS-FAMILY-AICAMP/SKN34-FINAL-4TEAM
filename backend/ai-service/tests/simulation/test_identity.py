@@ -8,7 +8,7 @@ from app.simulation.errors import SimulationFailure
 from app.simulation.models import PlanDraft, SimulationPlan
 
 from .stubs import (EPISODE, GATE, KAEL, LINA, READ, TARGET, action, card, fake_content, fake_novelbrain, narration, relation, run_auto,
-                    speech, staged, text, verdict)
+                    speech, staged, text, verdict, when_checked)
 
 MASK, BODY, MASK2, I1, I2, REL_KM, REL_BL, VOICE = (f'00000000-0000-0000-0000-{n:012d}' for n in (101, 102, 103, 104, 105, 106, 107, 108))
 
@@ -207,11 +207,11 @@ def test_other_characters_never_get_the_unchosen_cards_name_or_documents(monkeyp
 
 def test_a_whole_scene_names_only_the_chosen_card_and_the_other_character_hears_nothing_of_the_body(monkeypatch):
     h = staged(monkeypatch, speech(MASK, f'limited:{MASK}'), speech(KAEL, f'limited:{KAEL}'),
-               verdicts=lambda payload: verdict(payload, scene_complete=len(h.calls.act) == 2))
+               verdicts=when_checked([0], 2))
     fake_content(monkeypatch, read=DUAL)
     scene = run_auto(PLAN)
     assert [(t.characterName, t.characterId) for t in scene.result.turns if t.kind == 'character'] == [('승상', MASK), ('카엘', KAEL)]
-    mask_turn, kael_turn = h.calls.act
+    mask_turn, kael_turn = h.calls.act[:2]  # 완결 검사 중에 버렸던 다음 턴이 뒤에 붙는다
     assert all(mark in text(mask_turn['known']) for mark in ('BODY-SOUL', 'BODY-GOAL'))
     assert '홍길동' not in text(kael_turn) and 'BODY-' not in text(kael_turn)
     assert '승상' in text(kael_turn['scene'])                                  # 카엘이 보는 장면 줄의 화자는 승상이다

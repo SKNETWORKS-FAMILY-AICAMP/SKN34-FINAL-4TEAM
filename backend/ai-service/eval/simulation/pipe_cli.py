@@ -8,6 +8,7 @@
     uv run --locked --extra dev python eval/simulation/pipe_cli.py report --works m01                   # results/pipeline-eval-<태그>.json(집계만) + 표
 
 로컬 게이트웨이(--via ocx, 금액 0)로 작은 표본을 먼저 돌려 볼 수 있다: OPENAI_API_KEY=ocx OPENAI_MODEL=gpt-6-luna SIMULATION_ACT_MODEL=gpt-6-luna(act를 luna로 되돌린다, orig_cli와 같다).
+  act만 서비스 기본 gpt-6.1-terra로 게이트웨이에 보내려면 SIMULATION_ACT_MODEL을 비우고 run --ocx-act(게이트웨이에 그 모델이 있어야 한다).
 시작 때 Langfuse 키를 지워 원문이 Langfuse로 가지 않게 한다. OpenAI 호출은 별도 장부 .data/pipeline/cost-pipeline.jsonl(--limit-usd)로 센다.
 """
 
@@ -26,6 +27,7 @@ import orig_judge
 import orig_run as rn
 import pipe_build as pb
 import pipe_score as ps
+import pipe_swap as swap
 import pipe_world as pw
 import sim_via
 from pipe_world import find_character
@@ -33,6 +35,7 @@ from pipe_world import find_character
 PIPE = Path(os.environ.get('PIPELINE_EVAL_DATA') or DATA / 'pipeline')   # 세계관 캐시·실행 기록·장부(git 무시). 다른 곳에 두려면 PIPELINE_EVAL_DATA
 CACHE, RUNS = PIPE / 'worlds', PIPE / 'runs'
 COST_PIPE, COST_OCX = PIPE / 'cost-pipeline.jsonl', PIPE / 'cost-ocx.jsonl'   # OpenAI 장부(상한), ocx 장부(금액 0, 토큰만)
+WORLDS = ('pipeline', 'hand')   # 실행 기록 파일의 세계관 이름(run --worlds)
 SETS = ('1', '3n', '3m')
 EVALUATE = {'1': rn.evaluate_dialogue, '3n': rn.evaluate_narration, '3m': rn.evaluate_narration}
 SUMMARIZE = {'1': rn.summarize_dialogue, '3n': rn.summarize_narration, '3m': rn.summarize_narration}
@@ -72,9 +75,10 @@ def assemble(key: str, pipeline: list[dict], hand: list[dict], other: dict | Non
     vsOther는 파이프라인끼리, vsOtherHand는 손라벨끼리(같은 조건을 두 번 돌린 차이 = 재현 잡음, 다른 비교가 이보다 커야 의미가 있다)."""
     side = lambda records: {'summary': SUMMARIZE[key](records), 'skippedBy': skipped_by(records)}  # noqa: E731
     other = other or {}
-    return {'pipeline': side(pipeline), **({'hand': side(hand), 'vsHand': rn.compare_runs(key, hand, pipeline)} if hand else {}),
-            **({'vsOther': rn.compare_runs(key, other['pipeline'], pipeline)} if other.get('pipeline') else {}),
-            **({'vsOtherHand': rn.compare_runs(key, other['hand'], hand)} if other.get('hand') and hand else {})}
+    out = {'pipeline': side(pipeline), **({'hand': side(hand), 'vsHand': rn.compare_runs(key, hand, pipeline)} if hand else {}),
+           **({'vsOther': rn.compare_runs(key, other['pipeline'], pipeline)} if other.get('pipeline') else {}),
+           **({'vsOtherHand': rn.compare_runs(key, other['hand'], hand)} if other.get('hand') and hand else {})}
+    return out
 
 
 def availability(statuses: dict[str, list[tuple[str, str]]]) -> tuple[dict, dict]:
@@ -97,9 +101,19 @@ def soul_exposure(corpus, works: dict[str, dict], rows: dict[str, list[dict]]) -
             if i['kind'] == 'narration' or corpus.status(i) != 'ok':
                 continue
             card = find_character(corpus.worlds[i['work']].payload.cards, i['speaker'])
-            lines, future = ps.soul_future(card, {e['number']: e['text'] for e in works[i['work']]['episodes']}, i['base'])
-            total.update(items=1, withFuture=bool(future), lines=lines, futureLines=future)
+            lines, later = ps.soul_future(card, {e['number']: e['text'] for e in works[i['work']]['episodes']}, i['base'])
+            total.update(items=1, withFuture=bool(later), lines=lines, futureLines=later)
     return dict(total)
+
+
+def ocx_keep(act: dict | None, ocx_act: bool) -> tuple[str, ...]:
+    """--via ocx가 게이트웨이에 이름 그대로 보낼 모델. 기본은 게이트웨이 모델(gpt-6-luna) 하나라 act 모델이 OPENAI_MODEL과 같아야 하고(act가 None),
+    --ocx-act면 OPENAI_MODEL과 다른 act 모델(SIMULATION_ACT_MODEL을 비운 서비스 기본 gpt-6.1-terra)을 그대로 보낸다. 게이트웨이에 없는 모델이면 호출이 실패한다."""
+    if act and not ocx_act:
+        raise SystemExit('--via ocx는 게이트웨이 모델(gpt-6-luna) 하나로 보낸다: act 모델이 OPENAI_MODEL과 다르면 쓰지 않는다(SIMULATION_ACT_MODEL=gpt-6-luna로 되돌린 뒤, 게이트웨이에 있는 서비스 기본 act 모델 그대로는 --ocx-act).')
+    if ocx_act and not act:
+        raise SystemExit('--ocx-act는 act 모델이 OPENAI_MODEL과 다를 때만 쓴다(SIMULATION_ACT_MODEL을 비워 서비스 기본 act 모델 gpt-6.1-terra로 둔다).')
+    return (act['model'],) if act else ()
 
 
 def claim_run(folder: Path, meta: dict) -> None:
@@ -110,6 +124,8 @@ def claim_run(folder: Path, meta: dict) -> None:
         path.write_text(json.dumps(meta, ensure_ascii=False, sort_keys=True))
         return
     saved = json.loads(path.read_text())
+    if 'recall' in meta and 'recall' not in saved:
+        saved['recall'] = 'service'   # 이전 기본 검색 실행도 이어 받을 수 있다
     if diff := sorted(k for k in {*saved, *meta} if saved.get(k) != meta.get(k)):
         raise SystemExit(f"{folder.name}의 기존 기록은 설정이 다르다({', '.join(diff)}). --tag로 다른 이름을 쓴다.")
 
@@ -147,6 +163,21 @@ def pct(value) -> str:
     return '-' if value is None else f'{value:.1%}'
 
 
+def pairs(comparison: dict) -> str:
+    return ' · '.join(f"{m} {v['up']}↑{v['down']}↓{v['tie']}= (평균차 {v['meanDiff'] or 0:+.2f}, p={v['p']:.3f}, n={v['n']})" for m, v in comparison['metrics'].items())
+
+
+def availability_lines(items: dict, gaps: dict, future: dict | None, world: str = '') -> list[str]:
+    """문항 가용률·빈 문서 내역·SOUL 뒤 회차 노출을 한 줄씩. world가 있으면 표지를 붙인다."""
+    out = [f"문항 {oc.NAMES[key]}{f'({world})' if world else ''}: " + ' · '.join(f'{STATUS.get(k, k)} {n}({pct(n / sum(counts.values()))})' for k, n in sorted(counts.items(), key=lambda kv: kv[0] != 'ok'))
+           for key, counts in items.items()]
+    out += [f"  없는 문서({oc.NAMES[key]}{f', {world}' if world else ''}): " + ' · '.join(f'{label} {counts[k]}' for k, label in GAPS.items() if k in counts) for key, counts in gaps.items() if counts]
+    if future:
+        out.append(f"  SOUL 뒤 회차 노출{f'({world})' if world else ''}: 돌 수 있는 인물 문항 {future['items']}개 중 {future['withFuture']}개({pct(ps.ratio(future['withFuture'], future['items']))})의 SOUL에 기준 회차보다 뒤에서만 나온 줄이 있다"
+                   f"(SOUL 줄 {future['lines']}개 중 {future['futureLines']}개, {pct(ps.ratio(future['futureLines'], future['lines']))})")
+    return out
+
+
 def render(result: dict) -> str:
     """결과(report가 쓰는 JSON)를 사람이 읽는 표로."""
     total = result['world']['total']
@@ -159,23 +190,17 @@ def render(result: dict) -> str:
            f"평가 인물 포함률 {pct(total['coverage']['rate'])}({total['coverage']['found']}/{total['coverage']['names']})",
            f"페르소나: 평가 인물 {persona['characters']}명 중 IDENTITY·SOUL이 줄로 있는 인물 {persona['ready']}명 · IDENTITY·SOUL 줄 원문 근거 {pct(grounded('identity', 'soul'))} · "
            f"이름 명시 {pct(ps.ratio(sum(persona['docs'][n]['named'] for n in ('identity', 'soul')), sum(persona['docs'][n]['lines'] for n in ('identity', 'soul'))))}"]
-    for key, counts in result['items'].items():
-        out.append(f"문항 {oc.NAMES[key]}: " + ' · '.join(f'{STATUS.get(k, k)} {n}({pct(n / sum(counts.values()))})' for k, n in sorted(counts.items(), key=lambda kv: kv[0] != 'ok')))
-    for key, counts in result.get('docGaps', {}).items():
-        if counts:
-            out.append(f"  없는 문서({oc.NAMES[key]}): " + ' · '.join(f'{label} {counts[k]}' for k, label in GAPS.items() if k in counts))
-    if future := result.get('soulFuture'):
-        out.append(f"  SOUL 뒤 회차 노출: 돌 수 있는 인물 문항 {future['items']}개 중 {future['withFuture']}개({pct(ps.ratio(future['withFuture'], future['items']))})의 SOUL에 기준 회차보다 뒤에서만 나온 줄이 있다"
-                   f"(SOUL 줄 {future['lines']}개 중 {future['futureLines']}개, {pct(ps.ratio(future['futureLines'], future['lines']))})")
+    out += availability_lines(result['items'], result.get('docGaps', {}), result.get('soulFuture'))
     for key, sides in result['simulation'].items():
-        for kind in ('pipeline', 'hand'):
+        for kind in WORLDS:
             if kind in sides:
                 s = sides[kind]['summary']
                 scores = ' · '.join(f"{m} {s[m]['mean']:.2f}" for m in ('voice', 'intent', 'style', 'info') if m in s and s[m]['mean'] is not None)
                 out.append(f"시뮬레이션 {oc.NAMES[key]} {kind}: 문항 {s['n']} · 건너뜀 {sides[kind]['skippedBy'] or 0} · 오류 {s['errors']} · 채점 실패 {s['failedJudge']} · {scores} · 시점 위반 {pct(s['leak']['rate'])}")
-        for name, label in (('vsHand', '파이프라인 − 손라벨'), ('vsOther', f"{result['tag']} − {result.get('vsTag')}"), ('vsOtherHand', f"손라벨끼리 {result['tag']} − {result.get('vsTag')}")):
+        for name, label in (('vsHand', '파이프라인 − 손라벨'), ('vsOther', f"{result['tag']} − {result.get('vsTag')}"),
+                            ('vsOtherHand', f"손라벨끼리 {result['tag']} − {result.get('vsTag')}")):
             if name in sides:
-                out.append(f'    짝 비교({label}): ' + ' · '.join(f"{m} {v['up']}↑{v['down']}↓{v['tie']}= (평균차 {v['meanDiff'] or 0:+.2f}, p={v['p']:.3f}, n={v['n']})" for m, v in sides[name]['metrics'].items()))
+                out.append(f'    짝 비교({label}): ' + pairs(sides[name]))
     return '\n'.join(out)
 
 
@@ -258,12 +283,10 @@ def cmd_run(args) -> None:
     sets, kinds = args.sets.split(','), args.worlds.split(',')
     act = oc.act_provider()   # act가 OPENAI_MODEL이 아닌 모델(서비스 기본 gpt-6.1-terra)이면 기록에 밝히고 그 단가로 센다
     if args.via == 'ocx':
-        if act:
-            raise SystemExit('--via ocx는 게이트웨이 모델(gpt-6-luna) 하나로 보낸다: act 모델이 OPENAI_MODEL과 다르면 쓰지 않는다(SIMULATION_ACT_MODEL=gpt-6-luna로 되돌린 뒤).')
-        sim_via.use_ocx()
+        sim_via.use_ocx(keep=ocx_keep(act, args.ocx_act))
+    swap.install(args.recall)
     cost, hand, works = cost_for(args.via), oc.corpus_of('public'), chosen_works(args)
-    _, worlds = load_worlds(works, args.reveal)
-    corpus = pw.PipelineCorpus(hand, worlds)
+    corpora = {'pipeline': pw.PipelineCorpus(hand, load_worlds(works, args.reveal)[1])}   # 손라벨은 파이프라인 세계관이 돌 수 있는 문항만 돈다(--all-hand면 전체)
     rows, _ = oc.estimate(hand, sets, args.judge, None, folder='public', rate=oc.act_rate(act))
     prices = per_item(rows)
     picked = {key: select_items(oc.load_items('public', key), set(works), args.limit) for key in sets if key in rows}
@@ -272,17 +295,38 @@ def cmd_run(args) -> None:
     if args.via == 'openai' and cost.spent() + total > args.limit_usd:
         raise SystemExit('예상 금액이 남은 상한을 넘어 호출 없이 멈춘다.')
     folder = RUNS / args.tag
-    claim_run(folder, {'via': args.via, 'judge': args.judge, 'judgeModel': args.judge_model, 'reveal': args.reveal, 'act': act, 'model': model_name()})
+    meta = {'via': args.via, 'judge': args.judge, 'judgeModel': args.judge_model, 'reveal': args.reveal, 'act': act, 'model': model_name(),
+            'recall': args.recall, **({'allHand': True} if args.all_hand else {})}
+    claim_run(folder, meta)
+    if args.reuse_tag:
+        if args.recall != 'proposed':
+            raise SystemExit('--reuse-tag는 proposed 검색에서만 쓴다.')
+        prior = json.loads((RUNS / args.reuse_tag / 'meta.json').read_text())
+        if prior.get('recall', 'service') != 'service' or {k: v for k, v in prior.items() if k != 'recall'} != {k: v for k, v in meta.items() if k != 'recall'}:
+            raise SystemExit('재사용할 실행의 검색 외 설정이 현재 실행과 다르다.')
+    if args.all_hand and args.via == 'ocx':
+        cost = sim_via.OcxCostLog(folder / 'cost-ocx.jsonl')
     grader = orig_judge.grader_name(args.judge_model)
-    judge_llm = (sim_via.ocx_llm(PIPE / f'cache-judge-{grader}', COST_OCX, args.judge_model) if args.judge == 'ocx' else usd_llm(PIPE / 'cache-judge-openai', COST_PIPE, args.limit_usd))
+    cost_path = folder / 'cost-ocx.jsonl' if args.all_hand and args.via == 'ocx' else COST_OCX
+    judge_llm = (sim_via.ocx_llm(PIPE / f'cache-judge-{grader}', cost_path, args.judge_model) if args.judge == 'ocx' else usd_llm(PIPE / 'cache-judge-openai', COST_PIPE, args.limit_usd))
     for key, items in picked.items():
-        runnable = [i for i in items if corpus.status(i) == 'ok']
+        runnable = [i for i in items if any(c.status(i) == 'ok' for c in corpora.values())]
         for kind in kinds:
-            pipeline = kind == 'pipeline'
-            source = corpus if pipeline else hand
-            via = {'sut': args.via, 'judge': args.judge, 'judgeModel': args.judge_model, 'world': kind, **({'act': act} if act and key == '1' else {})}
-            evaluate = lambda item, k=key, s=source, v=via, n=kind: {**EVALUATE[k](item, s, judge_llm, cost, None, n), 'via': v}  # noqa: E731
-            records = rn.run_items(items if pipeline else runnable, evaluator(corpus, evaluate, pipeline), cost, args.limit_usd, args.workers, rn.run_path(folder, key, kind), rows[key]['itemMaxUsd'])
+            corpus = corpora.get(kind)   # 손라벨(hand)은 없다
+            via = {'sut': args.via, 'judge': args.judge, 'judgeModel': args.judge_model, 'world': kind, 'recall': args.recall, **({'act': act} if act and key == '1' else {})}
+            previous = rn.load_done(rn.run_path(RUNS / args.reuse_tag, key, kind)) if args.reuse_tag else {}
+
+            def evaluate(item, k=key, s=corpus or hand, v=via, n=kind, previous=previous):
+                inspected = swap.inspect_input(k, item, s)
+                record = swap.reused(previous.get(item['id']), inspected, args.reuse_tag) if args.reuse_tag else None
+                if record is None:
+                    record = EVALUATE[k](item, s, judge_llm, cost, None, n)
+                    record['inputTokens'] = next((c.get('inputTokens') for c in record.get('usage', []) if c['name'] in ('act', 'narrate')), None)
+                return {**record, **inspected, 'recall': args.recall, 'via': v}
+
+            evaluate_one = evaluator(corpus, evaluate, corpus is not None)
+            wrapped = lambda item: {**evaluate_one(item), 'recall': args.recall}  # noqa: E731
+            records = rn.run_items(items if corpus or args.all_hand else runnable, wrapped, cost, args.limit_usd, args.workers, rn.run_path(folder, key, kind), rows[key]['itemMaxUsd'])
             print(f"{oc.NAMES[key]} {kind} 끝: {len(records)}문항 · 건너뜀 {skipped_by(records) or 0} · 장부 {cost.spent():.3f}달러 / 상한 {args.limit_usd:.2f}달러", flush=True)
 
 
@@ -291,13 +335,15 @@ def cmd_report(args) -> None:
     built, worlds = load_worlds(works, args.reveal)
     corpus, folder, sets = pw.PipelineCorpus(hand, worlds), RUNS / args.tag, args.sets.split(',')
     every = {key: [i for i in oc.load_items('public', key) if i['work'] in works] for key in sets}
-    entries = [(works[w], b, {name for items in every.values() for i in items if i['work'] == w for name in i['ids']}) for w, b in built.items() if b]
+    names = lambda w: {name for items in every.values() for i in items if i['work'] == w for name in i['ids']}  # noqa: E731  작품 w의 평가 문항에 나오는 인물 이름
+    entries = [(works[w], b, names(w)) for w, b in built.items() if b]
     items, items_by_work = availability({key: [(i['work'], corpus.status(i)) for i in rows] for key, rows in every.items()})
-    result = {'tag': args.tag, 'vsTag': args.vs_tag, 'config': json.loads((folder / 'meta.json').read_text()) if (folder / 'meta.json').exists() else None, 'works': sorted(works),
+    config = json.loads((folder / 'meta.json').read_text()) if (folder / 'meta.json').exists() else None
+    result = {'tag': args.tag, 'vsTag': args.vs_tag, 'config': config, 'works': sorted(works),
               'world': world_section(entries), 'items': items, 'itemsByWork': items_by_work, 'docGaps': gap_counts(corpus, every), 'soulFuture': soul_exposure(corpus, works, every), 'simulation': {}}
     for key in sets:
-        done = {kind: list(rn.load_done(rn.run_path(folder, key, kind)).values()) for kind in ('pipeline', 'hand')}
-        other = {kind: list(rn.load_done(rn.run_path(RUNS / args.vs_tag, key, kind)).values()) for kind in ('pipeline', 'hand')} if args.vs_tag else None
+        done = {kind: list(rn.load_done(rn.run_path(folder, key, kind)).values()) for kind in WORLDS}
+        other = {kind: list(rn.load_done(rn.run_path(RUNS / args.vs_tag, key, kind)).values()) for kind in WORLDS} if args.vs_tag else None
         if done['pipeline']:
             result['simulation'][key] = assemble(key, done['pipeline'], done['hand'], other)
     RESULTS.mkdir(exist_ok=True)
@@ -307,31 +353,81 @@ def cmd_report(args) -> None:
     print(f'→ {path.name}')
 
 
+def cmd_report_swap(args) -> None:
+    """세 검색 실행을 세계관·세트별로 짝지은 집계만 저장한다."""
+    tags = {'service': args.base_tag, 'proposed': args.candidate_tag, 'service-b': args.noise_tag}
+    folders = {kind: RUNS / tag for kind, tag in tags.items()}
+    configs = {kind: json.loads((folder / 'meta.json').read_text()) for kind, folder in folders.items()}
+    if [configs[k].get('recall', 'service') for k in tags] != ['service', 'proposed', 'service']:
+        raise SystemExit('세 기록의 검색 설정이 service/proposed/service가 아니다.')
+    comparable = [{k: v for k, v in config.items() if k != 'recall'} for config in configs.values()]
+    if not all(config == comparable[0] for config in comparable):
+        raise SystemExit('검색 외 실행 설정이 같지 않다.')
+    results = {'tags': tags, 'configs': configs, 'sets': {}, 'cost': {},
+               'priceNote': 'USD/백만 토큰, 캐시 할인 없이 환산. gpt-6.2-sol 단가는 미확인으로 terra의 10배 가정. 실지출 0.',
+               'inputNote': '해시는 agent의 user JSON 전체, 회상 종류와 Jaccard는 조회 결과 전체 기준. leak으로 건너뛴 입력도 포함.',
+               'noiseNote': '잡음은 proposed와 service가 모두 채점된 문항으로 제한하고 changedOnly는 그중 입력이 달라진 문항만 사용.'}
+    for kind, folder in folders.items():
+        read = lambda name: [json.loads(line) for line in (folder / name).read_text().splitlines()] if (folder / name).exists() else []  # noqa: E731
+        calls = [call for key in SETS for world in WORLDS
+                 for record in rn.load_done(rn.run_path(folder, key, world)).values() for call in record.get('usage', [])]
+        results['cost'][kind] = swap.cost_summary(read('cost-ocx.jsonl'), read('calls.jsonl'), calls)
+    for key in args.sets.split(','):
+        expected = len(oc.load_items('public', key))
+        results['sets'][key] = {}
+        for world in args.worlds.split(','):
+            rows = {kind: list(rn.load_done(rn.run_path(folder, key, world)).values()) for kind, folder in folders.items()}
+            changed = swap.changed_ids(rows['service'], rows['proposed'])
+            graded = [{r['id'] for r in rows[kind] if r.get('grade') and not r.get('skipped') and not r.get('error')}
+                      for kind in ('service', 'proposed')]
+            results['sets'][key][world] = {
+                'conditions': {kind: swap.condition(key, records, expected) for kind, records in rows.items()},
+                'proposedMinusService': swap.compare(key, rows['service'], rows['proposed']),
+                'serviceBMinusService': swap.compare(key, rows['service'], rows['service-b'], changed_subset=changed, paired_subset=graded[0] & graded[1]),
+            }
+    RESULTS.mkdir(exist_ok=True)
+    path = RESULTS / f'pipeline-eval-{args.candidate_tag}.json'
+    path.write_text(json.dumps(results, ensure_ascii=False, indent=2, sort_keys=True))
+    print(f'→ {path.name}')
+
+
 def parser() -> argparse.ArgumentParser:
     top = argparse.ArgumentParser(description='원문 → 세계관 → 인물 시뮬레이션 통합 평가(공개 세트)')
     sub = top.add_subparsers(dest='command', required=True)
     for name, handler, help_ in (('estimate', cmd_estimate, '호출 수·금액 어림(호출 없음)'), ('build', cmd_build, '① 세계관 만들기(모델 호출, 캐시)'),
-                                 ('run', cmd_run, '② 시뮬레이션 문항 실행(모델 호출, 세계관은 캐시에서)'), ('report', cmd_report, '3단 점수 표와 results/pipeline-eval-<태그>.json(호출 없음)')):
+                                 ('run', cmd_run, '② 시뮬레이션 문항 실행(모델 호출, 세계관은 캐시에서)'), ('report', cmd_report, '3단 점수 표와 results/pipeline-eval-<태그>.json(호출 없음)'),
+                                 ('report-swap', cmd_report_swap, '세 검색 실행의 짝 비교 집계(호출 없음)')):
         p = sub.add_parser(name, help=help_)
         p.set_defaults(handler=handler)
-        p.add_argument('--works', default=None, help='작품 id(쉼표, 기본: 고른 세트에 문항이 있는 작품 전부)')
+        if name != 'report-swap':
+            p.add_argument('--works', default=None, help='작품 id(쉼표, 기본: 고른 세트에 문항이 있는 작품 전부)')
         p.add_argument('--sets', default=','.join(SETS), help='세트(쉼표): 1 대사 · 3n 나레이션 · 3m 독백')
-        if name != 'report':
+        if name not in ('report', 'report-swap'):
             p.add_argument('--limit-usd', type=float, default=5.0, help='pipeline 장부 누적 상한(달러, OpenAI 경로)')
         if name in ('run', 'report'):
             p.add_argument('--tag', default='run', help='실행 기록 이름(설정이 다르면 다른 이름)')
             p.add_argument('--reveal', choices=('none', 'first'), default='none', help='카드 공개 회차: none = Content 자동 적재 그대로, first = 작가가 첫 등장 회차를 공개 회차로 정한 경우')
+        if name in ('estimate', 'run', 'report'):
+            p.add_argument('--worlds', default='pipeline,hand', help='pipeline(① 결과) · hand(손라벨 기준선), 쉼표')
         if name in ('estimate', 'run'):
             p.add_argument('--limit', type=int, default=None, help='세트마다 같은 간격으로 N문항만')
-            p.add_argument('--worlds', default='pipeline,hand', help='pipeline(① 결과) · hand(손라벨 기준선), 쉼표')
             p.add_argument('--judge', choices=('openai', 'ocx'), default='ocx', help='채점 경로(ocx는 금액 0)')
         if name in ('build', 'run'):
             p.add_argument('--via', choices=('openai', 'ocx'), default='openai', help='모델 호출 경로(ocx = 로컬 게이트웨이, 금액 0, gpt-6-luna)')
             p.add_argument('--workers', type=int, default=4 if name == 'build' else 6)
         if name == 'run':
             p.add_argument('--judge-model', default=JUDGE, help='ocx 채점 모델(기본 gpt-6.2-sol)')
+            p.add_argument('--ocx-act', action='store_true', help='--via ocx에서 act를 OPENAI_MODEL이 아닌 서비스 기본 모델(gpt-6.1-terra, SIMULATION_ACT_MODEL을 비운다)로 게이트웨이에 보낸다')
+            p.add_argument('--recall', choices=('service', 'proposed'), default='service', help='평가 프로세스에서만 서비스 검색 또는 권고 검색을 쓴다')
+            p.add_argument('--reuse-tag', default=None, help='proposed에서 입력 해시가 같은 서비스 실행의 응답과 채점을 재사용한다')
+            p.add_argument('--all-hand', action='store_true', help='손라벨을 다른 세계관의 가용성과 무관하게 전체 문항으로 평가한다')
         if name == 'report':
             p.add_argument('--vs-tag', default=None, help='다른 태그의 기록과 같은 문항 짝 비교(예: --reveal이 다른 실행): 파이프라인끼리와 손라벨끼리(재현 잡음). 이 태그가 후보, 그 태그가 기준선')
+        if name == 'report-swap':
+            p.add_argument('--worlds', default='pipeline,hand')
+            p.add_argument('--base-tag', default='nbswap-service')
+            p.add_argument('--candidate-tag', default='nbswap-proposed')
+            p.add_argument('--noise-tag', default='nbswap-service-b')
     return top
 
 

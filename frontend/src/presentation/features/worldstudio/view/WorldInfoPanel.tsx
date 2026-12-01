@@ -1,12 +1,13 @@
 import { useId, useMemo, useState, type ReactNode } from 'react'
 
-import { worldCoverError, type StudioWorld } from '../../../../domain/entities/studioWorld'
+import { visibleRelationCount, worldCoverError, type StudioWorld } from '../../../../domain/entities/studioWorld'
 import { cardLibraryRows } from '../../../../domain/entities/worldStudioWriting'
 import { AiCoverButton } from '../../../shared/AiCoverButton'
 import { coverSrc } from '../../../shared/cover'
 import { useLinkedWork } from '../viewmodel/useWorldNovelLink'
 import type { useWorldRevisions } from '../viewmodel/useWorldRevisions'
 import type { useWorldStudioViewModel } from '../viewmodel/useWorldStudioViewModel'
+import { CountMark } from './CountMark'
 import { PublicCardsNotice, PublishFields } from './WorldPublishFields'
 
 type VM = ReturnType<typeof useWorldStudioViewModel>
@@ -41,7 +42,8 @@ export function WorldInfoPanel({ vm, world }: { vm: VM; world: StudioWorld }) {
   const publicationChanged = visibilityChanged || publication.genre !== vm.publication.genre
   const changed = infoChanged || publicationChanged || !!cover
   const locked = infoChanged && vm.infoLocked
-  const canSave = changed && !!name.trim() && !locked
+  const frozen = vm.writeLock
+  const canSave = changed && !!name.trim() && !locked && !frozen
   const clearCover = () => {
     setCover(undefined)
     setCoverProblem('')
@@ -84,11 +86,11 @@ export function WorldInfoPanel({ vm, world }: { vm: VM; world: StudioWorld }) {
         <fieldset disabled={vm.busy}>
           <div className="world-info-card world-info-basic" role="group" aria-labelledby={basicId}>
             <h3 id={basicId}>기본 정보</h3>
-            <label>세계관 이름<input value={name} onChange={(e) => setName(e.target.value)} maxLength={100} required /></label>
-            <label>세계관 설명<textarea value={description} onChange={(e) => setDescription(e.target.value)} maxLength={20000} rows={4} /></label>
+            <label>세계관 이름<input value={name} onChange={(e) => setName(e.target.value)} maxLength={100} required disabled={!!frozen} aria-describedby={frozen ? lockId : undefined} /></label>
+            <label>세계관 설명<textarea value={description} onChange={(e) => setDescription(e.target.value)} maxLength={20000} rows={4} disabled={!!frozen} aria-describedby={frozen ? lockId : undefined} /></label>
           </div>
           <div className="world-info-card">
-            <fieldset className="world-publish world-compact" data-tour="world-overview-publish">
+            <fieldset className="world-publish world-compact" disabled={!!frozen} aria-describedby={frozen ? lockId : undefined} data-tour="world-overview-publish">
               <legend>공개 설정</legend>
               <PublishFields value={publication} onChange={(change) => setPublication((current) => ({ ...current, ...change }))} />
               <p className="small muted">저장하면 적용돼요. 공개 화면에는 확정 버전의 공개 설정만, 소설이 발행한 회차까지 보여요.</p>
@@ -101,11 +103,11 @@ export function WorldInfoPanel({ vm, world }: { vm: VM; world: StudioWorld }) {
             <div className="ep-cover-pick">
               <label className="btn sm ep-file-pick">
                 이미지 선택
-                <input key={coverInput} type="file" accept="image/png,image/jpeg,image/webp" disabled={!vm.supportsCover} onChange={(e) => pickCover(e.target.files?.[0])} />
+                <input key={coverInput} type="file" accept="image/png,image/jpeg,image/webp" disabled={!vm.supportsCover || !!frozen} aria-describedby={frozen ? lockId : undefined} onChange={(e) => pickCover(e.target.files?.[0])} />
               </label>
-              <AiCoverButton disabled={!vm.supportsCover} purpose="world_cover" worldId={world.id} hasCurrentCover={world.hasCover} onPick={pickCover} />
+              <AiCoverButton disabled={!vm.supportsCover || !!frozen} purpose="world_cover" worldId={world.id} hasCurrentCover={world.hasCover} onPick={pickCover} />
               {vm.supportsCover && world.hasCover && (
-                <button type="button" className="btn sm" onClick={() => { if (window.confirm('표지를 삭제할까요? 기본 표지로 돌아가요.')) void vm.setCover(null) }}>표지 삭제</button>
+                <button type="button" className="btn sm" disabled={!!frozen} aria-describedby={frozen ? lockId : undefined} onClick={() => { if (window.confirm('표지를 삭제할까요? 기본 표지로 돌아가요.')) void vm.setCover(null) }}>표지 삭제</button>
               )}
             </div>
             {cover
@@ -115,9 +117,9 @@ export function WorldInfoPanel({ vm, world }: { vm: VM; world: StudioWorld }) {
             {vm.coverAction && <p role="status" className="small muted">{vm.coverAction === 'upload' ? '표지를 올리고 있어요…' : '표지를 지우고 있어요…'}</p>}
             {vm.cover.error && <p className="small muted">{vm.cover.error}</p>}
           </div>
-          {locked && <p id={lockId} role="status" className="small muted">작성 중인 변경을 먼저 저장하세요.</p>}
+          {(frozen || locked) && <p id={lockId} role="status" className="small muted">{frozen || '작성 중인 변경을 먼저 저장하세요.'}</p>}
           <div className="ep-edit-actions">
-            <button className="btn pri sm" disabled={!canSave} aria-describedby={locked ? lockId : undefined}>{vm.saveState === 'saving' ? '저장 중…' : '저장'}</button>
+            <button className="btn pri sm" disabled={!canSave} aria-describedby={frozen || locked ? lockId : undefined}>{vm.saveState === 'saving' ? '저장 중…' : '저장'}</button>
             <button type="button" className="btn sm" disabled={!changed} onClick={reset}>되돌리기</button>
           </div>
           <p role="status" className="small muted">{done && !changed ? '저장했어요.' : ''}</p>
@@ -174,7 +176,7 @@ export function WorldOverviewMetrics({ vm, world, revisions }: { vm: VM; world: 
       <h3 id={titleId}>세계관 지표</h3>
       <dl className="ep-metrics">
         <Metric label="설정 카드">{number(counts.cards)}개</Metric>
-        <Metric label="관계">{number(counts.relations)}개</Metric>
+        <Metric label="관계"><CountMark count={visibleRelationCount(world.relationshipStatus, counts.relations)} unit="개" /></Metric>
         <Metric label="저장 버전">{number(world.version)}개</Metric>
         <RevisionMetric world={world} revisions={revisions} />
         {import.meta.env.MODE !== 'mockup' && <NovelMetric linkedWorkId={vm.linkedWorkId} />}

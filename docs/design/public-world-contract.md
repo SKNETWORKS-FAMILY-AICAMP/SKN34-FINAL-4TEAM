@@ -194,7 +194,8 @@ WorldCoverResponse  = { "worldId", "hasCover": true }
 ```text
 PublicWorldPageResponse = { "items": [PublicWorldSummary], "page", "size", "total" }
 PublicWorldSummary = { "id", "name", "description", "genre": code | null, "authorNickname",
-                       "cardCount", "relationshipCount", "publishedAt", "hasCover": boolean }
+                       "cardCount", "relationshipCount", "publishedAt", "hasCover": boolean,
+                       "importedFrom": [ { "worldId", "cards" } ] }
 PublicWorld        = { "id", "name", "description", "genre", "authorNickname", "publishedAt", "revisionNo",
                        "cards": [ { "id", "title", "text", "cardType", "aliases": [..], "tags": [..] } ],
                        "relationships": [ { "id", "sourceCardId", "targetCardId", "label", "category", "body", "direction", "polarity" } ],
@@ -217,6 +218,12 @@ PublicWorld        = { "id", "name", "description", "genre", "authorNickname", "
 - 운영이 제한한 세계관(`world.restricted`, [운영 콘텐츠 관리 계약](content-operator-management-contract.md#공개-세계관-제한))은 이 공개 경로(목록·`q` 검색·카드 검색·상세·표지·카드 이미지, 가져오기)에서 모두 404이며 소유자 조회·연결된 소설의 독자 설정 위키·Fork 이어받기는 그대로다.
 - 상세의 `id`가 UUID 형식이 아니면 400, 형식이 맞는데 없으면 404다.
 - 표지 응답의 `Content-Type`은 저장한 형식(`image/png`·`image/jpeg`·`image/webp`)이고 `Cache-Control: private, no-store`·`X-Content-Type-Options: nosniff`이다(기존 작품 공개 표지와 같은 관례). 화면은 `hasCover`가 `true`일 때만 `<img src="/api/v1/public/world-studios/{id}/cover">`로 직접 읽고, `false`이면 기본 표지(`/default-work-cover.svg`)를 쓴다. `id`가 UUID 형식이 아니면 400이다.
+
+### 공개 화면의 소유자 동작 (#1015)
+
+- 로그인한 회원이 공개 상세나 카드 페이지를 열면 기존 `GET /api/v1/world-studios` 응답의 세계관 ID로 소유를 확인한다. 비회원과 데모에는 소유 확인 요청을 보내지 않고, 조회 중·실패·미소유에는 기존 공개 읽기 상태와 적용되는 신고 동작을 유지한다.
+- 소유가 확인되면 공개 상세에 `내 세계관`이라고 표시하고 `세계관 신고` 자리를 같은 탭의 `내 세계관 관리` 링크(`/worldstudio/:id`)로 바꾼다. 확인 전에 열린 신고 창은 닫는다. 공개 카드 페이지에는 기존 가져오기 옆에 같은 탭의 `세계관에서 편집` 링크(`/worldstudio/:id?card=:cardId`)를 표시한다. 저장과 편집 권한은 기존 소유자 경로에서 검증한다.
+- 소설·회차·세계관의 React 신고 창과 공개 세계관 헤더는 같은 깃발 아이콘을 쓰고 제목과 버튼의 접근 가능한 이름은 신고 문구로 제공한다.
 
 ### 라우팅·보안
 
@@ -305,6 +312,10 @@ ReaderWorldCards = { "workId", "worldId": "<uuid>" | null, "upto": <적용된 �
 - `text`와 관계 `body`의 본문 링크는 공개 세계관 상세·Fork 이어받기와 같은 치환 함수를 거친다: 대상이 응답 `cards`에 없으면 글자만 남기고 id를 지운다([DEC-53 절](#본문-링크의-공개-응답)).
 - 화면: 독자 설정 위키(`/work/:id/wiki`, 회차 화면에서는 `?upto=n`)가 이 API를 Bearer 없이 읽어 `worldId`가 있으면 카드를 유형별 문서로 보이고(본문 마크다운, 정보 상자에 별칭·태그·'N화부터', 관계는 보내는 쪽 문서의 문단과 받는 쪽 문서의 링크, DEC-54), `null`이면 기존 작품 설정 위키를 그대로 보인다. `unavailable`은 빈 연결과 구분해 알리고 조회 실패는 빈 위키로 바꾸지 않는다.
 
+- **설정 검색 (#1014)**: 연결된 세계관의 카드와 기존 작품의 설정 문서 모두 현재 위키가 가져온 공개 문서에서 제목·별칭·태그·본문을 검색한다. 양끝 공백과 영문 대소문자를 무시하며 검색 결과를 목차와 본문에 함께 적용한다. 결과 없음과 공개 문서 없음은 구분한다. 검색으로 가려진 문서나 관계 문단의 링크를 누르면 입력을 지우고 대상을 복원한 뒤 기존 이동·초점·강조를 적용한다. 기준 회차와 URL은 유지된다.
+
+- **검색용 마크다운 글자 (#1043)**: 연결된 세계관 카드 본문에서 설정 링크는 화면에 보이는 링크 글자로 검색하고, 제목·인용·강조·취소선의 서식 기호는 검색용 글자에서 뺀다. 코드 예문의 글자는 그대로 검색할 수 있고, 마크다운 본문과 검색어의 연속 공백은 한 칸으로 취급한다. 카드의 저장 본문과 화면에 그리는 본문, 기존 작품 설정 위키의 검색 규칙은 유지한다.
+
 ## Fork가 이어받는 원작 세계관 (DEC-32·37, #365)
 
 Fork는 자기에게 연결한 세계관이 없으면 원작 세계관을 **읽기 전용**으로 이어받아 시뮬레이션·원고 검수가 읽는다. 수정하려면 [독립](#fork-세계관-독립--dec-37)한다. 독립 후 원본 변경 알림·반영은 만들지 않는다(DEC-34 범위 제외). 소유하지 않은 세계관이라 `world_studio_read`·`GET /api/v1/world-studios/{id}`(소유자만)로는 읽을 수 없어 전용 읽기를 둔다.
@@ -387,6 +398,15 @@ InheritedWorld = { "workId": "<Fork>", "worldId": "<원작 세계관 uuid>" | nu
 - 카드의 `visibility`는 기존 카드 필드(`private`|`public`) 그대로이며 초안 저장이 값을 검사한다(그 밖의 값은 422 `WORLD_INPUT_INVALID`). 소유자 API는 카드마다 저장한 `visibility`를 그대로 돌려준다. DEC-53 이후 새 화면은 `revealFromEpisode`만 정하고 `visibility`는 회차 값이 있으면 `public`, 없으면 `private`로 맞춰 저장하며 판정에는 쓰지 않는다([DEC-53 절](#카드-공개-기준-일원화--dec-53)).
 - 화면 흐름(로그인한 회원에게만 보이는 진입점 셋): 공개 세계관 화면의 ① 설정집 게시판의 줄 선택(`보이는 설정 모두 선택` 포함) 뒤 `선택한 설정 가져오기 (N)`과 ② 설정 카드 페이지의 `이 설정 가져오기`는 이동 없이 고른 설정만 고른 내 세계관의 **초안에 바로 추가·저장**한다: 대상의 최신 초안을 읽어(`GET /api/v1/world-studios/{id}`) 새 카드를 끝에 붙이고 초안 저장을 보내며, 관계는 함께 오지 않고 진행·결과·실패 사유와 `다시 시도`를 그 자리에 보인다. ③ 내 세계관 관리 화면 게시판의 `다른 세계관에서 가져오기`는 가져오기 시트를 열며 공개 세계관 목록(대상 세계관 자신은 제외, 공개 설정이 0개인 세계관은 고를 수 없음) → 그 세계관의 공개 설정 체크 → `같이 가져온 카드 사이 관계 포함`(기본 꺼짐) 순서다. 공개 세계관 상세 헤더에서 이 시트로 이동하던 `내 세계관으로 가져오기`와 그 주소(`/worldstudio/<대상>?import=<원본>`)는 2026-11-12에 없앴다(사용자 결정).
 - 가져온 카드는 초안 끝에 **새 카드 id·작가 전용(비공개·공개 회차 없음)**으로 더해지고 제목·본문·유형·별칭·태그만 옮긴다. 본문 링크는 같이 가져온 카드끼리만 새 id로 잇고 나머지는 글자로 둔다(DEC-53). 관계는 양 끝을 모두 가져온 것만 옮긴다. 기존 가져오기 화면은 양 끝 순서와 `label`을 쓰며, 새로 공개한 방향·본문·극성의 가져오기 반영은 화면 작업에서 별도로 확인한다. 관계를 불러오지 못한 응답(`relationshipStatus: unavailable`)이면 관계 포함을 고를 수 없고, 활성 카드 1,000개 한도를 넘기면 아무것도 더하지 않고 이유를 보인다. 화면은 가져온 카드에 `가져옴`과 `참고: {worldName} 세계관 · {authorNickname}`를 보인다.
+
+## 공개 목록의 가져온 출처 (#1065)
+
+공개 목록 `importedFrom`은 그 세계관의 확정 버전에서 **지금 보이는 카드**(`shownAt`, 목록 카드 수와 같은 집합)의 `semanticMetadata.importedFrom.worldId`를 세계관별로 센 것이다. 설정 가져오기와 Fork 세계관 독립 복사가 같은 키를 남기므로 둘 다 센다. 항목은 `{ worldId, cards }`이고 `cards`는 그 원본에서 가져온 보이는 카드 수다. 카드 수가 많은 순, 같으면 `worldId` 순이다.
+
+- 자기 자신, UUID가 아닌 문자열, 키가 없는 카드는 버린다.
+- 출처 세계관이 지금 공개 목록 기준(삭제·제한이 아니고 `isListed`)일 때만 응답에 싣는다. 비공개 세계관 id는 내보내지 않는다. 한 페이지의 출처 id는 조회 한 번으로 가른다.
+- 화면(`/worlds` 지도)은 지금 읽어 온 목록에 원본이 있을 때만 원본과 가져간 세계관을 옅은 회색 직선 하나로 잇는다(화살표·글자·관계 원 없음, 2026-12-01 사용자 결정). 다른 페이지에만 있는 원본은 잇지 않는다. 지도에 늘 보이는 이름은 장르뿐이고 세계관 이름은 마우스 올림·첫 탭에만 보인다.
+- **표시만** 한다. 참조·추종 이용은 없고(DEC-35), 이 세계관을 가져간 세계관 수도 없다. `importedFrom`은 클라이언트가 적는 값이라 서버가 출처를 보증하지 않는다.
 
 ## 설정 카드 대표 이미지 (#401, 2026-11-16 사용자 결정)
 

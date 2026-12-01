@@ -49,9 +49,11 @@ export function WorldCardFindings({ vm, cardId, onOpenCard, onApplied }: { vm: V
                       <section aria-label="지금 글"><h5>지금 글</h5><pre>{fix.now || '(비어 있음)'}</pre></section>
                       <section aria-label="바꿀 글"><h5>바꿀 글</h5><pre>{fix.text}</pre></section>
                     </div>
-                    {fix.state !== 'ready' && <p id={`${base}-${id}-why`} className="small world-field-error">{REVIEW_FIX_BLOCKED[fix.state]}</p>}
+                    {vm.writeLock
+                      ? <p id={`${base}-${id}-why`} className="small muted">{vm.writeLock}</p>
+                      : fix.state !== 'ready' && <p id={`${base}-${id}-why`} className="small world-field-error">{REVIEW_FIX_BLOCKED[fix.state]}</p>}
                     <div className="world-finding-actions">
-                      <button type="button" className="btn pri sm" disabled={fix.state !== 'ready' || vm.busy} aria-describedby={fix.state !== 'ready' ? `${base}-${id}-why` : undefined} onClick={() => { vm.review.apply(id); onApplied(); next.current = id }}>초안에 반영</button>
+                      <button type="button" className="btn pri sm" disabled={!!vm.writeLock || fix.state !== 'ready' || vm.busy} aria-describedby={vm.writeLock || fix.state !== 'ready' ? `${base}-${id}-why` : undefined} onClick={() => { vm.review.apply(id); onApplied(); next.current = id }}>초안에 반영</button>
                       <button type="button" className="btn sm" onClick={() => { vm.review.decline(id); next.current = id }}>반영하지 않기</button>
                     </div>
                   </div>

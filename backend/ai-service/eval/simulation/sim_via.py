@@ -27,6 +27,7 @@ from llm import Ledger, Llm  # noqa: E402
 GATEWAY = 'http://127.0.0.1:10100/v1'
 MODEL = 'gpt-6-luna'                    # 게이트웨이에서 쓸 수 있는 모델
 WAITS = (15, 30, 60, 120, 240, 120)     # 429 뒤 기다리는 초(합계 585초 < 10분)
+KEEP: set[str] = set()                  # use_ocx(keep=…): 게이트웨이에 요청한 이름 그대로 보낼 모델(act를 서비스 기본 gpt-6.1-terra로 돌릴 때). 나머지 호출은 MODEL로 덮는다
 
 
 def adapt(options: dict, model: str = MODEL) -> dict:
@@ -75,8 +76,8 @@ def client(model: str = MODEL, **options) -> Client:
 
 
 def chat(wait=time.sleep, **options) -> SimpleNamespace:
-    """agent.ChatOpenAI 자리에 끼우는 ocx용 모델: 서비스가 정한 주소·모델·키는 게이트웨이 값으로 덮고(나머지 인자는 그대로) 구조화 출력 호출의 429는 backoff로 기다린다."""
-    real = ChatOpenAI(**{**options, 'model': MODEL, 'api_key': 'ocx', 'base_url': GATEWAY})
+    """agent.ChatOpenAI 자리에 끼우는 ocx용 모델: 서비스가 정한 주소·모델·키는 게이트웨이 값으로 덮고(KEEP에 든 모델 이름은 그대로, 나머지 인자도 그대로) 구조화 출력 호출의 429는 backoff로 기다린다."""
+    real = ChatOpenAI(**{**options, 'model': options['model'] if options.get('model') in KEEP else MODEL, 'api_key': 'ocx', 'base_url': GATEWAY})
 
     def structured(schema, **kwargs):
         runnable = real.with_structured_output(schema, **kwargs)
@@ -85,9 +86,11 @@ def chat(wait=time.sleep, **options) -> SimpleNamespace:
     return SimpleNamespace(with_structured_output=structured)
 
 
-def use_ocx() -> None:
-    """이 프로세스를 ocx로 바꾼다: 환경변수(SDK 기본 클라이언트가 읽는다)와 시뮬레이션 agent의 ChatOpenAI. 되돌리지 않는다."""
+def use_ocx(keep: tuple[str, ...] = ()) -> None:
+    """이 프로세스를 ocx로 바꾼다: 환경변수(SDK 기본 클라이언트가 읽는다)와 시뮬레이션 agent의 ChatOpenAI. 되돌리지 않는다.
+    keep의 모델 이름은 게이트웨이에 그대로 보낸다(게이트웨이에 있는 모델이어야 한다: act를 서비스 기본 terra로)."""
     os.environ['OPENAI_BASE_URL'], os.environ['OPENAI_API_KEY'] = GATEWAY, 'ocx'
+    KEEP.update(keep)
     from app.simulation import agent
     agent.ChatOpenAI = chat
 
@@ -99,9 +102,10 @@ class OcxCostLog(CostLog):
         super().__init__(path)
         self.model = model
 
-    def record(self, kind: str, tokens_in: int, tokens_out: int, cached: int = 0, batch: bool = False, failed: bool = False, chars: int = 0) -> float:
+    def record(self, kind: str, tokens_in: int, tokens_out: int, cached: int = 0, batch: bool = False, failed: bool = False, chars: int = 0, rate=None, model: str | None = None) -> float:
+        """rate는 받기만 하고 금액은 늘 0이다(구독 경로). model은 기본 모델이 아닌 호출(act terra)의 이름이다."""
         line = json.dumps({'ts': round(time.time()), 'kind': kind, 'in': tokens_in, 'cached': cached, 'out': tokens_out, 'batch': batch, 'failed': failed, 'usd': 0.0,
-                           'chars': chars, 'via': 'ocx', 'model': self.model})
+                           'chars': chars, 'via': 'ocx', 'model': model or self.model})
         with self._lock, self.path.open('a') as file:
             fcntl.flock(file, fcntl.LOCK_EX)
             file.write(line + '\n')

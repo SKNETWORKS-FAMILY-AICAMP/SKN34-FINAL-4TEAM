@@ -28,16 +28,16 @@ const TABS = [['identity', '정체성'], ['soul', '성격·말투'], ['goal', '�
  *   `<details>`는 ⋯를 다시 눌러야만 닫혀 열린 채 뒤의 탭을 덮으므로, 메뉴 밖을 누르거나 밖으로 초점이 가면(`pointerdown`·`focusin`, PopMenu와 같은 방식) 닫고 Esc는 닫고 초점을 ⋯로 돌려준다.
  *   파일을 고르면 메뉴를 닫아 결과(제목 줄 아래 상태 문구)를 가리지 않는다.
  */
-export function CharacterDocs({ docs, children }: { docs: ReturnType<typeof useCharacterDocs>; children: ReactNode }) {
+export function CharacterDocs({ docs, children, inputsLocked = false }: { docs: ReturnType<typeof useCharacterDocs>; children: ReactNode; inputsLocked?: boolean }) {
   const [episode, setEpisode] = useState('') // 추가할 회차 번호(숫자만)
   const [memory, setMemory] = useState(false) // 회차 기억 펼침
   const list = useRef<HTMLElement>(null)
   const more = useRef<HTMLDetailsElement>(null)
   const startHint = useId()
-  const [removed, setRemoved] = useState(0)
+  const [focusDocument, setFocusDocument] = useState(0)
   useEffect(() => {
-    if (removed) list.current?.querySelector<HTMLElement>('[aria-current]')?.focus()
-  }, [removed])
+    if (focusDocument) list.current?.querySelector<HTMLElement>('[aria-current]')?.focus()
+  }, [focusDocument])
   useEffect(() => {
     const away = (e: Event) => { if (more.current?.open && !more.current.contains(e.target as Node)) more.current.open = false }
     document.addEventListener('pointerdown', away)
@@ -62,6 +62,11 @@ export function CharacterDocs({ docs, children }: { docs: ReturnType<typeof useC
     docs.addEpisode(Number(episode))
     setEpisode('')
   }
+  const settleMemory = (review: Parameters<typeof docs.settleMemory>[0], apply: boolean) => {
+    if (!docs.settleMemory(review, apply)) return
+    setMemory(true)
+    setFocusDocument((n) => n + 1)
+  }
   return (
     <section className="world-docs" aria-label="인물 문서">
       <div className="world-docs-head">
@@ -71,7 +76,7 @@ export function CharacterDocs({ docs, children }: { docs: ReturnType<typeof useC
           <div className="world-docs-menu">
             <label className="btn sm ep-file-pick">
               .md 파일 불러오기
-              <input type="file" accept=".md,text/markdown" multiple onChange={(e) => {
+              <input type="file" accept=".md,text/markdown" multiple disabled={inputsLocked} onChange={(e) => {
                 const input = e.currentTarget
                 const files = Array.from(input.files ?? [])
                 input.value = ''
@@ -102,20 +107,38 @@ export function CharacterDocs({ docs, children }: { docs: ReturnType<typeof useC
               <label>
                 회차 번호
                 {/* 15자리까지면 늘 안전한 정수다(그보다 큰 수는 회차 번호로 다시 읽지 못한다). */}
-                <input className="inp" type="text" inputMode="numeric" pattern="[0-9]*" autoComplete="off" required maxLength={15} aria-describedby={docs.doc === 0 ? undefined : startHint} value={episode} onChange={(e) => setEpisode(e.target.value.replace(/\D/g, ''))} />
+                <input className="inp" type="text" inputMode="numeric" pattern="[0-9]*" autoComplete="off" required maxLength={15} disabled={inputsLocked} aria-describedby={docs.doc === 0 ? undefined : startHint} value={episode} onChange={(e) => setEpisode(e.target.value.replace(/\D/g, ''))} />
               </label>
-              <button type="submit" className="btn sm" aria-label="회차 기억 추가">추가</button>
+              <button type="submit" className="btn sm" aria-label="회차 기억 추가" disabled={inputsLocked}>추가</button>
             </form>
             {docs.doc !== 0 && <p id={startHint} className="small muted">0회차는 {START_NOTE}이에요.</p>}
           </div>
         )}
       </nav>
+      {docs.memoryReviews.length > 0 && (
+        <section className="world-notice world-memory-reviews" aria-label="새 발행본 기억 확인">
+          <p><strong>새 발행본 기억 확인 필요</strong> · {docs.memoryReviews.length}건</p>
+          {docs.memoryReviews.map((review) => (
+            <details key={`${review.episode}:${review.versionId}`}>
+              <summary>{review.episode}화 기억 비교</summary>
+              <div className="world-memory-compare">
+                <div><strong>현재 기억</strong><p className="world-prose">{review.current || '기억이 비어 있어요.'}</p></div>
+                <div><strong>새 발행본의 제안</strong><p className="world-prose">{review.text}</p></div>
+              </div>
+              <div className="world-memory-actions">
+                <button type="button" className="btn sm" disabled={inputsLocked} onClick={() => settleMemory(review, false)}>기존 기억 유지</button>
+                <button type="button" className="btn pri sm" disabled={inputsLocked} onClick={() => settleMemory(review, true)}>새 기억을 초안에 반영</button>
+              </div>
+            </details>
+          ))}
+        </section>
+      )}
       <p className="small muted world-doc-guide"><strong>{docs.name}</strong> · {docs.doc === 'identity' ? '공개' : '작가만'} — {typeof docs.doc !== 'number' ? GUIDES[docs.doc] : docs.doc === 0 ? `${START_NOTE}.` : `${docs.doc}화에서 겪은 일과 알게 된 사실.`}</p>
-      {docs.fill && <DocFill fill={docs.fill} />}
+      {docs.fill && <fieldset className="world-fields" disabled={inputsLocked}><DocFill fill={docs.fill} /></fieldset>}
       {children}
       {typeof docs.doc === 'number' && (
         <div className="world-doc-tools">
-          <button type="button" className="btn sm world-danger" onClick={() => { if (docs.removeEpisode()) setRemoved((n) => n + 1) }}>회차 기억 삭제</button>
+          <button type="button" className="btn sm world-danger" disabled={inputsLocked} onClick={() => { if (docs.removeEpisode()) setFocusDocument((n) => n + 1) }}>회차 기억 삭제</button>
         </div>
       )}
     </section>

@@ -224,7 +224,7 @@ def fake_agents(monkeypatch, routed, fail=None, retrieved=FOUND, drafted=None):
     episode = {'episode_read': {'draft': {'title': '3화', 'body': '그는 웃었다.', 'revision': 4}}}
     monkeypatch.setattr(service.content_mcp, 'call', recorded('mcp', lambda tool, args:
                         {**NO_WORLD, **episode, 'story_plan_list': WORLD_PLANS, 'story_plan_read': PLAN_READ,
-                                                                                      'story_plan_update': {**PLAN_READ, 'revision': 6}}.get(tool, CONTEXT)))
+                         'story_plan_update': {**PLAN_READ, 'revision': 6}, 'work_manuscript_read': []}.get(tool, CONTEXT)))
     monkeypatch.setattr(service.writing, 'patch', recorded('patch', PatchResponse(
         before='그는 웃었다.', after='그는 차갑게 웃었다.', model='m', providerResponseId='r', usage=None)))
     monkeypatch.setattr(service.writing, 'pick_plan', recorded('pick_plan', 'scene-1'))
@@ -235,16 +235,16 @@ def fake_agents(monkeypatch, routed, fail=None, retrieved=FOUND, drafted=None):
     monkeypatch.setattr(service.research, 'research', recorded('research', ResearchResponse(
         findings=[Finding(text='약 15일', verdict='unverified', sourceUrls=[])], gaps=[],
         searchedAt=datetime(2026, 11, 12, tzinfo=timezone.utc))))
-    review = recorded('manuscript_review', lambda data: ReviewResponse(
+    review = recorded('manuscript_review', lambda data, scope=None: ReviewResponse(
         workId=data.workId, episode=data.episode, revision=4, check=data.check, gaps=[], model='m', providerResponseId='r', usage=None,
-        findings=[ReviewFinding(category='spelling', quote='웃엇다', reason='맞춤법', status='confirmed', evidenceRefs=[],
+        findings=[ReviewFinding(category='repetition', quote='웃엇다', reason='맞춤법', status='confirmed', evidenceRefs=[],
                                 suggestion='웃었다', start=3, end=6)]))
     monkeypatch.setattr(service.manuscript_review, 'review', review)
-    monkeypatch.setattr(service.manuscript_review, 'review_candidate', lambda data, base, writing: review(data))
+    monkeypatch.setattr(service.manuscript_review, 'review_candidate', lambda data, base, writing, scope=None: review(data))
     monkeypatch.setattr(service.rating, 'rate', recorded('rating', lambda data: RatingResponse(
         workId=data.workId, verdict='general', prohibited=False,
         episodes=[EpisodeRating(episode=n, revision=4, verdict='general', signals={'profanityCount': 0}) for n in data.episodes])))
-    monkeypatch.setattr(service.world_review, 'linked_request', recorded('world_review_read', lambda work_id: WORLD_REVIEW_REQUEST))
+    monkeypatch.setattr(service.world_review, 'linked_request', recorded('world_review_read', lambda work_id, *args: WORLD_REVIEW_REQUEST))
     monkeypatch.setattr(service.world_review, 'review', recorded('world_review', WORLD_REVIEW))
     monkeypatch.setattr(service.world_review, 'linked_world', recorded('world_read', lambda work_id: (WORLD_REVIEW_REQUEST, 'w', 7)))
     monkeypatch.setattr(service.world_review, 'enrich', recorded('world_enrich', WORLD_ENRICH))
@@ -283,8 +283,10 @@ def fake_scene(monkeypatch, complete_after=2, fail=None, read=WORLD):
         log.check.append(payload['checks'])
         kind = 'narration' if payload['self']['id'] is None else 'speech'
         violated = fail == kind
+        # 겹침이 버린 다음 턴도 act를 부르므로, 이야기 끝은 호출 수가 아니라 이미 붙은 대사에 이번 대사를 더해 센다.
+        spoken = sum(line['by'] != sim.NARRATOR for line in payload.get('scene', [])) + (kind == 'speech')
         return Verdict(checks=[CheckItem(kind=k, passed=not violated, detail='판정 설명', refs=[]) for k in payload['checks']],
-                       beatDone=False, sceneComplete=len(log.act) >= complete_after)
+                       beatDone=False, sceneComplete=spoken >= complete_after)
 
     monkeypatch.setattr(sim, 'read_world', read_world)
     monkeypatch.setattr(director, 'decide', decide)

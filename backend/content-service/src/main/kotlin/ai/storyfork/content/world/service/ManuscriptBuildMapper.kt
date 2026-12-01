@@ -1,5 +1,8 @@
 package ai.storyfork.content.world.service
 
+import ai.storyfork.content.world.domain.RepublishedMemoryReview
+import ai.storyfork.content.world.domain.memoryReviews
+import ai.storyfork.content.world.domain.withMemoryReviews
 import ai.storyfork.content.world.service.dto.*
 import java.util.UUID
 
@@ -18,7 +21,7 @@ object ManuscriptBuildMapper {
     fun build(job:UUID,draft:WorldDraftResponse,payload:ManuscriptLoadPayload,
         evidence:Map<String,List<Map<String,Any?>>>,sources:List<ManuscriptEpisodeResult> = emptyList(),update:Boolean=false,
         /** 업데이트에서 Content가 검증한 AI 결정(요청 카드 key별, [ManuscriptStructureVerifier.knownMatches]). 글자 맞춤이 못 맞춘 인물 요청 카드에만 쓴다(#952). */
-        known:Map<String,KnownMatch> = emptyMap()):List<EditWorldDraftRequest> {
+        known:Map<String,KnownMatch> = emptyMap(),replacements:Map<Int,String> = emptyMap()):List<EditWorldDraftRequest> {
         require(update || (draft.cards.isEmpty() && draft.relationships.isEmpty())) { "기존 설정과의 정체 확인이 필요합니다." }
         require(payload.cards.isNotEmpty() && payload.cards.size<=1000)
         require(payload.cards.map { it.key }.distinct().size==payload.cards.size)
@@ -49,7 +52,7 @@ object ManuscriptBuildMapper {
                 require(docs.episodes.keys.all { it.toIntOrNull()!=null })
                 require(docs.episodes.keys.map { it.toInt() }.distinct().size==docs.episodes.size)
             }
-            matching.existing[c.key]?.let { old -> return@mapNotNull remember(old,c) }
+            matching.existing[c.key]?.let { old -> return@mapNotNull remember(old,c,replacements) }
             val area=when(c.cardType) { "location"->"space";"organization"->"society";"event"->"history";"rule"->"special";else->"basic" }
             val kind=when(c.cardType) { "event"->"event";"rule"->"rule";else->"entity" }
             val meta=metadata(c.key,ids.getValue(c.key),c.title,c.body,kind,area,
@@ -120,14 +123,25 @@ object ManuscriptBuildMapper {
      * 맞춘 기존 카드에 인물 기억(characterDocs.episodes)에서 아직 없는 회차 키만 더한다. 요청의 00(시작 전) 기억은 이 인물이 이 작업에서 처음 등장한 회차의 기억으로 옮긴다
      * (작업의 첫 회차로 옮기면 뒤 회차 내용이 앞 회차 독자에게 먼저 보인다). 본문·제목·별칭·SOUL·GOAL·공개 설정·그 밖의 메타데이터는 그대로이고 더할 키가 없으면 null이다.
      */
-    private fun remember(old:CardPayload,c:ManuscriptCard):CardPayload? {
+    private fun remember(old:CardPayload,c:ManuscriptCard,replacements:Map<Int,String>):CardPayload? {
         val docs=c.characterDocs ?: return null
-        val moved=docs.episodes.entries.groupBy({ (key,_)->key.toInt().let { if(it==0) c.firstEpisode else it }.toString() },{ it.value }).mapValues { it.value.joinToString("\n") }
+        val numbered=docs.episodes.mapKeys { (key,_)->key.toInt() }
+        val moved=numbered.entries.groupBy({ (number,_)->(if(number==0) c.firstEpisode else number).toString() },{ it.value }).mapValues { it.value.joinToString("\n") }
         val current:Map<String,Any?> = (old.semanticMetadata["characterDocs"] as? Map<*,*>)?.entries?.associate { it.key.toString() to it.value } ?: emptyMap()
         val kept:Map<String,Any?> = (current["episodes"] as? Map<*,*>)?.entries?.associate { it.key.toString() to it.value } ?: emptyMap()
         val added=moved.filterKeys { it !in kept }
-        if(added.isEmpty()) return null
+        val previous=old.memoryReviews()
+        val reviews=previous.toMutableMap()
+        for((episode,version) in replacements) {
+            if(previous[episode]?.versionId==version) continue
+            // 교체 후보는 그 회차의 문서를 우선한다. 00 기억과 같은 회차에 매핑돼도 두 문서를 합친 후보로 만들지 않는다.
+            val text=numbered[episode] ?: numbered[0]?.takeIf { c.firstEpisode==episode }
+            if(episode.toString() !in kept || text.isNullOrBlank() || text==kept[episode.toString()]) reviews.remove(episode)
+            else reviews[episode]=RepublishedMemoryReview(version,text)
+        }
+        if(added.isEmpty() && reviews==previous) return null
         val base:Map<String,Any?> = mapOf("soul" to "","goal" to "")
-        return old.copy(semanticMetadata=old.semanticMetadata+("characterDocs" to (base+current+("episodes" to (kept+added)))))
+        val card=if(added.isEmpty()) old else old.copy(semanticMetadata=old.semanticMetadata+("characterDocs" to (base+current+("episodes" to (kept+added)))))
+        return if(reviews==previous) card else card.withMemoryReviews(reviews)
     }
 }

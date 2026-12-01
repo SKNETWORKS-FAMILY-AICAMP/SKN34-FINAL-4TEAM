@@ -8,8 +8,13 @@ import ai.storyfork.content.work.service.dto.WorkWorldLinkRequest
 import ai.storyfork.content.work.service.dto.WorkWorldLinkResponse
 import ai.storyfork.content.world.controller.WorldStudioController
 import ai.storyfork.content.world.controller.WorldStudioExceptionHandler
+import ai.storyfork.content.world.domain.RepublishedMemoryReview
+import ai.storyfork.content.world.domain.memoryReviews
+import ai.storyfork.content.world.domain.withMemoryReviews
+import ai.storyfork.content.world.service.ManuscriptBuildSnapshot
 import ai.storyfork.content.world.service.WorldCoverService
 import ai.storyfork.content.world.service.WorldStudioService
+import ai.storyfork.content.world.service.dto.CardPayload
 import ai.storyfork.content.world.service.dto.CreateWorldRequest
 import ai.storyfork.content.world.service.dto.EditWorldDraftRequest
 import ai.storyfork.content.world.service.dto.InheritedWorldResponse
@@ -34,8 +39,10 @@ import org.springframework.web.bind.annotation.RestControllerAdvice
 class WorkWorldControllerTest {
     private val links = mock(WorkWorldService::class.java)
     private val studio = mock(WorldStudioService::class.java)
+    private val manuscripts = mock(ManuscriptBuildSnapshot::class.java)
     private val works = WorkWorldController(links)
-    private val studios = WorldStudioController(studio, mock(WorldCoverService::class.java), links, mock(ai.storyfork.content.world.service.WorldCardImageService::class.java))
+    private val studios = WorldStudioController(studio, mock(WorldCoverService::class.java), links, mock(ai.storyfork.content.world.service.WorldCardImageService::class.java),
+        manuscripts)
     private val owner = UUID.randomUUID()
     private val principal = Principal { owner.toString() }
     private val world = UUID.randomUUID()
@@ -96,7 +103,7 @@ class WorkWorldControllerTest {
         val create = CreateWorldRequest("세계관", "", world)
         val edit = EditWorldDraftRequest(1, "세계관", "", key = "save")
         `when`(studio.create(owner, create)).thenReturn(draft(revision = 0))
-        `when`(studio.draft(world, owner)).thenReturn(draft())
+        `when`(studio.draft(world, owner, null, true)).thenReturn(draft())
         `when`(studio.edit(world, owner, edit)).thenReturn(draft(revision = 2))
         `when`(links.linkedWorkIds(listOf(world))).thenReturn(mapOf(world to "work"))
 
@@ -106,15 +113,29 @@ class WorkWorldControllerTest {
 
         // 연결이 없는 세계관은 null이다.
         val other = UUID.randomUUID()
-        `when`(studio.draft(other, owner)).thenReturn(draft(other))
+        `when`(studio.draft(other, owner, null, true)).thenReturn(draft(other))
         assertNull(studios.read(other, principal).linkedWorkId)
     }
+    @Test fun `owner draft only exposes unsettled memory candidates from the linked work's current published versions`() {
+        val current=RepublishedMemoryReview("v2","새 기억")
+        val card=CardPayload(UUID.randomUUID(),"길동","본문","character","basic").withMemoryReviews(mapOf(
+            2 to current,3 to RepublishedMemoryReview("old-v3","이전 발행본"),4 to RepublishedMemoryReview("v4","",settled=true),
+        ))
+        `when`(studio.draft(world,owner,null,true)).thenReturn(draft().copy(cards=listOf(card)))
+        `when`(links.linkedWorkIds(listOf(world))).thenReturn(mapOf(world to "work"))
+        `when`(manuscripts.publishedVersionIds("work")).thenReturn(mapOf(2 to "v2",3 to "new-v3",4 to "v4"))
+
+        assertEquals(mapOf(2 to current),studios.read(world,principal).cards.single().memoryReviews())
+        `when`(links.linkedWorkIds(listOf(world))).thenReturn(emptyMap())
+        assertTrue(studios.read(world,principal).cards.single().memoryReviews().isEmpty())
+    }
+
     @Test fun `the owner reads a draft as of an episode and a malformed episode is an input error that never reaches the service`() {
-        `when`(studio.draft(world, owner, 3)).thenReturn(draft())
+        `when`(studio.draft(world, owner, 3, true)).thenReturn(draft())
         `when`(links.linkedWorkIds(listOf(world))).thenReturn(mapOf(world to "work"))
 
         assertEquals(draft().copy(linkedWorkId = "work"), studios.read(world, principal, "3"))
-        verify(studio).draft(world, owner, 3)
+        verify(studio).draft(world, owner, 3, true)
         for (bad in listOf("0", "-2", "abc", "1.5", "")) assertThrows(IllegalArgumentException::class.java, { studios.read(world, principal, bad) }, bad)
         verifyNoMoreInteractions(studio)
     }

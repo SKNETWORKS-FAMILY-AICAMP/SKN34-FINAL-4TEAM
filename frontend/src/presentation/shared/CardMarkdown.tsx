@@ -3,6 +3,7 @@ import Markdown, { type Components, type Options } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 
 import { cardLinkOf } from '../../domain/entities/cardLinks'
+import { cardMarkdownOptions } from '../../domain/entities/cardMarkdown'
 import './CardMarkdown.css'
 
 /** 본문의 `#`·`##`은 페이지 제목(h1)·문단 제목(h2)과 겹치지 않게 h3로 두고 더 깊은 제목도 h6까지만 한 단계씩 내린다. */
@@ -13,8 +14,7 @@ const components: Components = {
   // 외부 이미지는 불러오지 않고 대체 글자만 보인다.
   img: ({ alt }) => <>{alt}</>,
 }
-// 물결표 하나(`1~3화`)는 취소선이 아니다: 취소선은 `~~글자~~`만.
-const remarkPlugins: Options['remarkPlugins'] = [[remarkGfm, { singleTilde: false }]]
+const remarkPlugins: Options['remarkPlugins'] = [[remarkGfm, cardMarkdownOptions]]
 
 /** 설정 링크(DEC-53) 하나를 그리는 방법: 대상 카드로 가는 링크 요소를 돌려주고, 갈 곳이 없으면(응답에 없는 카드) undefined라 글자만 보인다. */
 export type CardLinkRender = (cardId: string, label: ReactNode) => ReactNode

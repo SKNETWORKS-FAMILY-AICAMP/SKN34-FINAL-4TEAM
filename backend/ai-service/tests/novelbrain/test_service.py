@@ -1,11 +1,14 @@
+import json
+import random
 import unicodedata
 
 import pytest
 from pydantic import ValidationError
 
 from app.story_qa.models import Excerpt
-from app.novelbrain.models import Card, Gap, RecallItem, Relation, WorldSnapshot
-from app.novelbrain.service import bm25_rank, filter_for_character, ppr, recall, rrf, seed_cards, tokenize
+from app.novelbrain import service as novelbrain
+from app.novelbrain.models import Card, Gap, RecallItem, RecallResult, Relation, WorldSnapshot
+from app.novelbrain.service import bm25_rank, context, filter_for_character, manuscript_passages, ppr, recall, rrf, seed_cards, tokenize
 from traced import named, shown
 
 KAEL = Card(id='kael', cardType='character', title='카엘', text='성문 수비대장이다.', soul='말투는 건조하고 짧다.', goal='리라의 오빠다.',
@@ -697,8 +700,469 @@ def test_a_failed_recall_marks_its_span_as_an_error_and_still_raises(spans):
     assert 'langfuse.observation.output' not in span.attributes
 
 
+def test_paragraph_groups_are_slices_of_the_original_including_the_blank_line():
+    from app.novelbrain import service
+
+    body = '카엘은 왔다.\n\n리라는 떠났다.'
+    assert service._paragraphs(body) == [body]
+    long = '가' * 1500
+    assert service._paragraphs(long) == [long[:1000], long[1000:]]
+    assert all(chunk in long for chunk in service._paragraphs(long))
+
+
+def test_manuscript_search_ranks_the_named_paragraph_drops_later_episodes_and_reuses_the_cache(monkeypatch):
+    from app.novelbrain import service
+
+    service._MANUSCRIPTS.clear()
+    hit = '흰할만이 웃었다. ' + ('가' * 700)
+    miss = '바람만 분다. ' + ('나' * 700)
+    later = '흰할만의 배신. ' + ('다' * 700)
+    rows = [{'number': 2, 'versionId': 'v2', 'title': '2화', 'body': f'{miss}\n\n{hit}'},
+            {'number': 9, 'versionId': 'v9', 'title': '9화', 'body': later}]
+    calls = []
+    real = service._paragraphs
+
+    def spy(body):
+        calls.append(body)
+        return real(body)
+
+    monkeypatch.setattr(service, '_paragraphs', spy)
+    first = manuscript_passages('cache-work', rows, 3, '흰할만')
+    second = manuscript_passages('cache-work', rows, 3, '흰할만')
+    manuscript_passages('cache-work', [{**rows[0], 'versionId': 'v3'}], 3, '흰할만')
+    assert '흰할만' in first[0]['text'] and all(item['episode'] <= 3 and '배신' not in item['text'] for item in first)
+    assert first == second and len(calls) == 2  # 같은 versionId 묶음은 한 번만 자르고, 판본이 바뀌면 다시 자른다
+
+
+def test_context_keeps_a_large_world_inside_the_budget_and_a_small_world_whole(monkeypatch):
+    from app.content_mcp import service as content_mcp
+    from app.novelbrain.service import episode_settings
+
+    who = Card(id='who', cardType='character', title='흰할만', text='주인공.', episodes={1: '1화의 약속', 200: '200화의 배신'}, revealFromEpisode=1)
+    ally = Card(id='ally', cardType='character', title='나루', text='흰할만의 동료', revealFromEpisode=1)
+    later = Card(id='later', cardType='location', title='나중', text='SPOILER_FUTURE_CARD', revealFromEpisode=200)
+    pads = [Card(id=f'pad{i}', cardType='location', title=f'빈{i}', text='무관한 설정. ' + ('가' * 2000)) for i in range(40)]
+    world = WorldSnapshot(worldId='w', episode=3, cards=[who, ally, later, *pads],
+                          relations=[Relation(id='rw', source='who', target='ally', label='동료'),
+                                     Relation(id='rlater', source='who', target='later', label='간다')])
+    hit = '흰할만이 웃었다. ' + ('가' * 700)
+    rows = [{'number': 2, 'versionId': 'v2', 'title': '2화', 'body': hit},
+            {'number': 9, 'versionId': 'v9', 'title': '9화', 'body': '9화 초안이 아닌 발행본의 배신'}]
+    monkeypatch.setattr(content_mcp, 'call', lambda tool, args: rows if tool == 'work_manuscript_read' else [])
+    fitted = context('bulk-work', 3, '흰할만', 60_000, world=world, manuscripts='word')
+    assert fitted is not None
+    settings, excerpts, gaps, info = fitted
+    blob = json.dumps({'settings': settings, 'excerpts': excerpts}, ensure_ascii=False)
+    refs = {item['ref'] for item in settings}
+    assert len(blob) <= 60_000 and 'card:who' in refs and 'relation:rw' in refs and 'card:later' not in refs
+    assert any('흰할만이 웃었다' in item['text'] for item in excerpts)
+    assert all('200화의 배신' not in item['text'] and 'SPOILER_FUTURE_CARD' not in item['text'] for item in settings)
+    assert all(item['episode'] <= 3 and '배신' not in item['text'] for item in excerpts) and gaps and info['published'] == 1
+
+    monkeypatch.setattr(content_mcp, 'call', lambda tool, args: [] if tool == 'work_manuscript_read' else [])
+    small = context('small-work', 2, '카엘', 60_000, world=WORLD)
+    assert small is not None and {item['ref'] for item in small[0]} == {item['ref'] for item in episode_settings(WORLD, 2)} and small[2] == []
+
+
+def _found(*excerpts):
+    from app.retrieval.models import RetrievalResult
+
+    return RetrievalResult(status='found', excerpts=list(excerpts), gaps=[], steps=[],
+                           coverage={'expected': [{'number': item.episode, 'versionId': 'v'} for item in excerpts],
+                                     'withVerifiedExcerpt': [], 'withoutVerifiedExcerpt': []})
+
+
+def test_context_uses_retrieval_excerpts_when_a_scope_token_is_present(monkeypatch):
+    from app.content_mcp import service as content_mcp
+    from app.retrieval import service as retrieval
+
+    calls, reads = [], []
+
+    def retrieve(scope, question):
+        calls.append((scope.scopeToken, question))
+        return _found(Excerpt(id='old', episode=2, quote='2화 문장'), Excerpt(id='now', episode=3, quote='카엘은 왔다.'),
+                      Excerpt(id='later', episode=9, quote='나중 회차'), Excerpt(id='set', episode=3, quote='설정 문장', kind='setting'))
+
+    monkeypatch.setattr(retrieval, 'retrieve', retrieve)
+    monkeypatch.setattr(content_mcp, 'call', lambda tool, args: reads.append(tool) or [])
+    monkeypatch.setattr(content_mcp, 'linked_world', lambda work_id, episode: None)
+    fitted = context('w', 3, '이어서 써줘', 60_000, scope={'scopeToken': 'tok'})
+    assert calls == [('tok', '이어서 써줘')] and reads == [] and fitted is not None
+    texts = [item['text'] for item in fitted[1]]
+    assert '카엘은 왔다.' in texts and '나중 회차' not in texts and '설정 문장' not in texts
+    assert all(item['ref'].startswith('manuscript:') and item['episode'] <= 3 for item in fitted[1])
+
+
+def test_context_pins_the_latest_in_range_excerpt_when_search_fills_the_budget(monkeypatch):
+    from app.content_mcp import service as content_mcp
+    from app.retrieval import service as retrieval
+
+    monkeypatch.setattr(retrieval, 'retrieve', lambda scope, question: _found(
+        Excerpt(id='old', episode=2, quote='2화 문장'), Excerpt(id='now', episode=3, quote='카엘은 왔다.')))
+    monkeypatch.setattr(content_mcp, 'call', lambda tool, args: [])
+    monkeypatch.setattr(content_mcp, 'linked_world', lambda work_id, episode: None)
+    measure = lambda chosen, picked: 'x' * (10 if len(picked) <= 1 else 10_000)  # noqa: E731
+    fitted = context('w', 3, '이어서 써줘', 100, world=None, measure=measure, scope={'scopeToken': 'tok'}, tail=True)
+    assert fitted is not None and [item['text'] for item in fitted[1]] == ['카엘은 왔다.']
+    plain = context('w', 3, '이어서 써줘', 100, world=None, measure=measure, scope={'scopeToken': 'tok'})
+    assert plain is not None and [item['text'] for item in plain[1]] == ['2화 문장']  # anchor가 없으면 검색 순서 그대로다
+
+
+def test_context_ranks_without_the_graph_but_keeps_relations(monkeypatch):
+    # 평가(docs/evaluation/retrieval.md): 그래프는 작가용 검색의 재현율을 더하지 않고 정답 순위만 민다 → context는 원고 발췌 + BM25만 합친다.
+    from app.novelbrain import service
+
+    monkeypatch.setattr(service, '_graph', lambda *args: (_ for _ in ()).throw(AssertionError('context는 PPR을 쓰지 않는다')))
+    settings = service.episode_settings(WORLD, 2)
+    order = service._ranked(WORLD, 2, '카엘', settings, [{'ref': 'manuscript:1:0', 'type': 'manuscript', 'title': '1화', 'text': '카엘이 왔다.', 'episode': 1}])
+    refs = [item['ref'] for item in order]
+    assert 'manuscript:1:0' in refs and any(r.startswith('relation:') for r in refs) and any(r.startswith('card:') for r in refs)
+
+
+def test_ranked_finds_a_relation_by_its_body_as_well_as_its_ends():
+    # 관계 문서는 'A의 관계명: B'와 관계 본문이다(#1056). 본문의 낱말로도, 양 끝 이름으로도 찾는다.
+    from app.novelbrain import service
+
+    world = WorldSnapshot(worldId='w', episode=2, cards=[Card(id='a', cardType='character', title='카엘', text='기사.'),
+                                                         Card(id='b', cardType='character', title='리라', text='마법사.')],
+                          relations=[Relation(id='r', source='a', target='b', label='동료', direction='directed', body='비밀 계약을 맺었다.')])
+    settings = service.episode_settings(world, 2)
+    assert [item['ref'] for item in service._ranked(world, 2, '계약', settings, [])] == ['relation:r']
+    assert 'relation:r' in [item['ref'] for item in service._ranked(world, 2, '카엘 리라', settings, [])]
+
+
+def test_context_adds_the_latest_episode_tail_when_search_misses_it(monkeypatch):
+    from app.content_mcp import service as content_mcp
+    from app.retrieval import service as retrieval
+    from app.retrieval.models import RetrievalResult
+
+    monkeypatch.setattr(retrieval, 'retrieve', lambda scope, question: RetrievalResult(
+        status='found', excerpts=[Excerpt(id='old', episode=1, quote='1화 문장')], gaps=[], steps=[],
+        coverage={'expected': [{'number': n, 'versionId': 'v'} for n in (1, 2, 3)], 'withVerifiedExcerpt': [], 'withoutVerifiedExcerpt': []}))
+    rows, reads = [{'number': n, 'versionId': 'v', 'title': f'{n}화', 'body': f'{n}화 끝 문장'} for n in (1, 2, 3)], []
+    monkeypatch.setattr(content_mcp, 'call', lambda tool, args: reads.append(tool) or rows if tool == 'work_manuscript_read' else [])
+    monkeypatch.setattr(content_mcp, 'linked_world', lambda work_id, episode: None)
+    fitted = context('w', 3, '이어서 써줘', 60_000, scope={'scopeToken': 'tok'}, tail=True)
+    assert fitted is not None
+    texts = [item['text'] for item in fitted[1]]
+    assert '3화 끝 문장' in texts and '1화 문장' in texts and reads == ['work_manuscript_read']
+    plain = context('w', 3, '이어서 써줘', 60_000, scope={'scopeToken': 'tok'})
+    assert plain is not None and [item['text'] for item in plain[1]] == ['1화 문장'] and reads == ['work_manuscript_read']
+
+
+def test_context_without_a_scope_token_searches_no_manuscript(monkeypatch):
+    # Content는 발행 회차가 없을 때만 범위 토큰을 주지 않는다(#729). Q&A·집필은 Elasticsearch만 쓰므로 낱말 검색으로 대신하지 않는다.
+    from app.content_mcp import service as content_mcp
+    from app.retrieval import service as retrieval
+
+    called, reads = [], []
+    rows = [{'number': 3, 'versionId': 'v', 'title': '3화', 'body': '카엘은 왔다.\n\n리라는 떠났다.'}]
+    monkeypatch.setattr(retrieval, 'retrieve', lambda *args, **kwargs: called.append(1))
+    monkeypatch.setattr(content_mcp, 'call', lambda tool, args: reads.append(tool) or rows if tool == 'work_manuscript_read' else [])
+    monkeypatch.setattr(content_mcp, 'linked_world', lambda work_id, episode: None)
+    fitted = context('w', 3, '카엘', 60_000)
+    assert called == [] and reads == [] and fitted is not None and fitted[1] == [] and fitted[3]['published'] == 0
+    with_tail = context('w', 3, '카엘', 60_000, tail=True)  # 토큰이 없으면 기준 회차 이하 발행 원고가 없어 집필도 읽을 끝이 없다
+    assert with_tail is not None and with_tail[1] == [] and reads == []
+
+
+def test_context_word_mode_ignores_the_scope_token(monkeypatch):
+    # 원고 검수: 질의어가 초안 전체라 Elasticsearch(질문 앞 500자) 대신 낱말 검색만 쓴다.
+    from app.content_mcp import service as content_mcp
+    from app.retrieval import service as retrieval
+
+    called = []
+    rows = [{'number': 2, 'versionId': 'v', 'title': '2화', 'body': '카엘은 왔다.'},
+            {'number': 3, 'versionId': 'v', 'title': '3화', 'body': '바람만 분다.'}]
+    monkeypatch.setattr(retrieval, 'retrieve', lambda *args, **kwargs: called.append(1))
+    monkeypatch.setattr(content_mcp, 'call', lambda tool, args: rows if tool == 'work_manuscript_read' else [])
+    monkeypatch.setattr(content_mcp, 'linked_world', lambda work_id, episode: None)
+    fitted = context('word-work', 3, '카엘', 60_000, scope={'scopeToken': 'tok'}, manuscripts='word')
+    assert called == [] and fitted is not None and fitted[3]['published'] == 2
+    assert [item['text'] for item in fitted[1]] == ['카엘은 왔다.']  # anchor(3화 끝)는 붙이지 않는다
+
+
+def test_context_without_manuscripts_reads_and_searches_no_manuscript(monkeypatch):
+    # 세계관 검토: 원고 발췌를 쓰지 않으므로 받지도 않는다(버려질 원고가 카드 예산을 차지하지 않게).
+    from app.content_mcp import service as content_mcp
+    from app.retrieval import service as retrieval
+
+    called, reads = [], []
+    monkeypatch.setattr(retrieval, 'retrieve', lambda *args, **kwargs: called.append(1))
+    monkeypatch.setattr(content_mcp, 'call', lambda tool, args: reads.append(tool) or [])
+    fitted = context('w', 2, '카엘', 60_000, world=WORLD, scope={'scopeToken': 'tok'}, manuscripts=None)
+    assert called == [] and reads == [] and fitted is not None and fitted[1] == [] and fitted[0]
+
+
+def test_context_falls_back_to_word_search_when_retrieval_is_unavailable(monkeypatch):
+    from app.content_mcp import service as content_mcp
+    from app.retrieval import service as retrieval
+    from app.retrieval.errors import RetrievalUnavailable
+
+    reads = []
+    rows = [{'number': 3, 'versionId': 'v', 'title': '3화', 'body': '카엘은 왔다.'}]
+    monkeypatch.setattr(retrieval, 'retrieve', lambda scope, question: (_ for _ in ()).throw(RetrievalUnavailable(503, '검색을 쓸 수 없어요')))
+    monkeypatch.setattr(content_mcp, 'call', lambda tool, args: reads.append(tool) or rows if tool == 'work_manuscript_read' else [])
+    monkeypatch.setattr(content_mcp, 'linked_world', lambda work_id, episode: None)
+    fitted = context('w', 3, '카엘', 60_000, scope={'scopeToken': 'tok'})
+    assert reads == ['work_manuscript_read'] and fitted is not None
+    assert any('카엘은 왔다' in item['text'] for item in fitted[1])
+    assert fitted[2] == ['원고 의미 검색을 쓸 수 없어 낱말 검색으로 찾았어요.']
+
+
+def test_context_fallback_keeps_the_tail_only_for_writing(monkeypatch):
+    # 503 낱말 대체(#1072): 질의 낱말은 2화에만 있다. 직전 회차 끝(manuscript:3:tail)은 집필(tail)만 받는다.
+    from app.content_mcp import service as content_mcp
+    from app.retrieval import service as retrieval
+    from app.retrieval.errors import RetrievalUnavailable
+
+    rows = [{'number': 2, 'versionId': 'v2', 'title': '2화', 'body': '카엘은 왔다.'},
+            {'number': 3, 'versionId': 'v3', 'title': '3화', 'body': '바람만 분다.'}]
+    monkeypatch.setattr(retrieval, 'retrieve', lambda scope, question: (_ for _ in ()).throw(RetrievalUnavailable(503, '검색을 쓸 수 없어요')))
+    monkeypatch.setattr(content_mcp, 'call', lambda tool, args: rows if tool == 'work_manuscript_read' else [])
+    monkeypatch.setattr(content_mcp, 'linked_world', lambda work_id, episode: None)
+    quiet = context('fallback-tail', 3, '카엘', 60_000, scope={'scopeToken': 'tok'})
+    writing = context('fallback-tail', 3, '카엘', 60_000, scope={'scopeToken': 'tok'}, tail=True)
+    assert quiet is not None and writing is not None
+    assert 'manuscript:3:tail' not in [item['ref'] for item in quiet[1]]
+    assert 'manuscript:3:tail' in [item['ref'] for item in writing[1]]
+
+
+def test_context_propagates_retrieval_failures_other_than_unavailable(monkeypatch):
+    from app.content_mcp import service as content_mcp
+    from app.retrieval import service as retrieval
+    from app.retrieval.errors import RetrievalFailure
+
+    reads = []
+    monkeypatch.setattr(retrieval, 'retrieve', lambda scope, question: (_ for _ in ()).throw(RetrievalFailure(502, '실패')))
+    monkeypatch.setattr(content_mcp, 'call', lambda tool, args: reads.append(tool) or [])
+    monkeypatch.setattr(content_mcp, 'linked_world', lambda work_id, episode: None)
+    with pytest.raises(RetrievalFailure):
+        context('w', 3, '카엘', 60_000, scope={'scopeToken': 'tok'})
+    assert reads == []
+
+
+def test_context_keeps_the_latest_published_tail_when_the_query_matches_nothing(monkeypatch):
+    from app.content_mcp import service as content_mcp
+
+    body = '카엘은 왔다.\n\n리라는 떠났다.'
+    rows = [{'number': 2, 'versionId': 'v2', 'title': '2화', 'body': '2화만의 문장'},
+            {'number': 3, 'versionId': 'v3', 'title': '3화', 'body': body},
+            {'number': 9, 'versionId': 'v9', 'title': '9화', 'body': '나중 회차 문장'}]
+    monkeypatch.setattr(content_mcp, 'call', lambda tool, args: rows if tool == 'work_manuscript_read' else [])
+    monkeypatch.setattr(content_mcp, 'linked_world', lambda work_id, episode: None)
+    fitted = context('tail-work', 3, '이어서 써줘', 60_000, manuscripts='word', tail=True)  # 집필의 503 낱말 검색 대체
+    assert fitted is not None
+    excerpts = fitted[1]
+    assert any(item['episode'] == 3 and item['text'] == body for item in excerpts)
+    assert all(item['episode'] == 3 and '나중 회차' not in item['text'] and '2화만' not in item['text'] for item in excerpts)
+
+
+def test_context_reads_published_episodes_only_and_auth_failure_propagates(monkeypatch):
+    from app.content_mcp import service as content_mcp
+    from app.content_mcp.errors import ContentMcpFailure
+
+    calls = []
+
+    def call(tool, args):
+        calls.append((tool, args))
+        if tool == 'work_manuscript_read':
+            return [{'number': 2, 'versionId': 'v2', 'title': '2화', 'body': '발행된 문장. ' + ('가' * 700)},
+                    {'number': 8, 'versionId': 'v8', 'title': '8화', 'body': '나중 회차 문장'}]
+        raise AssertionError(tool)
+
+    monkeypatch.setattr(content_mcp, 'call', call)
+    monkeypatch.setattr(content_mcp, 'linked_world', lambda work_id, episode: None)
+    fitted = context('auth-work', 3, '발행된', 60_000, manuscripts='word')
+    assert fitted is not None and calls == [('work_manuscript_read', {'id': 'auth-work', 'episode': 3})]
+    assert all('발행된 문장' in item['text'] and '나중 회차' not in item['text'] for item in fitted[1])
+    assert all('초안만 있는 문장' not in item['text'] for item in fitted[1])
+
+    def denied(tool, args):
+        raise ContentMcpFailure(404, '작품을 찾을 수 없어요.')
+
+    monkeypatch.setattr(content_mcp, 'call', denied)
+    with pytest.raises(ContentMcpFailure) as error:
+        context('auth-work', 3, '발행된', 60_000, manuscripts='word')
+    assert error.value.status == 404
+
+
+def _rows(result):
+    return [(item.ref, item.rank, item.score) for item in result.items]
+
+
+def test_repeated_queries_on_one_snapshot_reuse_the_index_and_keep_the_same_ranking(monkeypatch):
+    # 같은 스냅샷의 두 번째 질의는 문서 토큰화를 다시 하지 않는다. 순위·점수는 색인을 비운 뒤의 계산과 같다.
+    world = WORLD.model_copy(deep=True)
+    calls = {'n': 0}
+    real = novelbrain.tokenize
+
+    def counting(text):
+        calls['n'] += 1
+        return real(text)
+
+    monkeypatch.setattr(novelbrain, 'tokenize', counting)
+    cached = [recall(world, who, 2, query, stage, [M1, M2]) for query, who, stage in (('카엘', 'kael', 3), ('성문', None, 2))]
+    after_first = calls['n']
+    recall(world, None, 2, '리라', 2)
+    assert calls['n'] - after_first == 1  # 질의 문장만 토큰화한다
+    novelbrain._RECALL_INDEX.clear()
+    fresh = [recall(world, who, 2, query, stage, [M1, M2]) for query, who, stage in (('카엘', 'kael', 3), ('성문', None, 2))]
+    assert [_rows(result) for result in cached] == [_rows(result) for result in fresh]
+    other = world.model_copy(deep=True)
+    before = calls['n']
+    recall(other, None, 2, '카엘', 2)
+    assert calls['n'] - before > 1  # 다른 스냅샷이면 문서 색인을 새로 만든다
+
+
 def test_direct_filter_rejects_a_world_snapshot_later_than_the_character_episode():
     # recall만 막으면 filter_for_character를 바로 부르는 쪽은 미래 관계를 그대로 받는다.
     with pytest.raises(ValueError):
         filter_for_character([], WORLD, 'kael', 1)
     assert filter_for_character([], WORLD, None, 1) == ([], [])
+
+
+def _synthetic_world() -> WorldSnapshot:
+    """시드가 고정된 작은 세계. 라틴 경계·한글 조사·빈 제목·NFD·미래 공개·부정 관계가 섞여 있다."""
+    rng = random.Random(11135)
+    planted = [
+        Card(id='doe', cardType='character', title='Doe', text='Doe lives by the gate.', soul='quiet', goal='find the 수정구',
+             episodes={1: 'Doe saw the gate', 4: 'Doe left'}, revealFromEpisode=1),
+        Card(id='hero', cardType='character', title='Hero', text='A hero.', soul='bold', goal='', episodes={0: 'before'}),
+        Card(id='heroic', cardType='character', title='Heroic', text='Not the same person.', revealFromEpisode=1),
+        Card(id='yeong', cardType='character', title='영웅', text='마을의 영웅.', soul='따뜻하다', goal='수정구를 지킨다',
+             episodes={2: '영웅은 성문을 지켰다'}, revealFromEpisode=1),
+        Card(id='blank', cardType='location', title='  ', text='이름 없는 곳 수정구'),
+        Card(id='nfd', cardType='object', title=unicodedata.normalize('NFD', '성문'), text='북쪽 성문.'),
+        Card(id='future', cardType='event', title='대관식', text='아직 없는 사건', revealFromEpisode=9),
+        Card(id='rule', cardType='rule', title='통행금지', text='밤에는 성문을 닫는다'),
+    ]
+    extra = []
+    for i in range(16):
+        kind = ('character', 'event', 'object', 'location')[i % 4]
+        title = f'N{i:02d}' if i % 2 == 0 else f'사람{i}'
+        extra.append(Card(
+            id=f'x{i}', cardType=kind, title=title,
+            text=f'{title} 본문' + (' 수정구' if i % 3 == 0 else ''),
+            soul='속마음' if kind == 'character' else '',
+            goal='목표' if kind == 'character' else '',
+            episodes={1: f'{title}의 기억'} if kind == 'character' else {},
+            revealFromEpisode=1 if i % 4 == 0 else None,
+        ))
+    cards = planted + extra
+    ids = [c.id for c in cards]
+    relations = [
+        Relation(id='r-doe-hero', source='doe', target='hero', label='동료', direction='symmetric'),
+        Relation(id='r-yeong-gate', source='yeong', target='nfd', label='지킴', direction='directed'),
+        Relation(id='r-denied', source='doe', target='heroic', label='형제', direction='directed', polarity='denied'),
+        Relation(id='r-future', source='yeong', target='future', label='목격', direction='directed'),
+    ]
+    for j in range(30):
+        a, b = rng.sample(ids, 2)
+        relations.append(Relation(
+            id=f'r{j}', source=a, target=b, label='관계' if j % 2 == 0 else '',
+            direction=rng.choice(('directed', 'symmetric', None)),
+            polarity='denied' if j % 7 == 0 else 'asserted'))
+    return WorldSnapshot(worldId='synth', episode=3, cards=cards, relations=relations)
+
+
+def _slow_recall(world, character_id, episode, query, stage=3, manuscript=(), k=8) -> RecallResult:
+    """bm25_rank·ppr로 순위 전체를 만든 뒤 필터한다. recall과 항목·gaps·stage가 같아야 하는 느린 기준."""
+    filtering = stage >= 3 and character_id is not None
+    manuscript = list(manuscript)
+    skipped = []
+    if filtering:
+        if world.episode > episode:
+            raise ValueError('관계 스냅샷이 인물의 기준 회차보다 늦은 시점입니다.')
+        skipped = [Gap(ref=f'manuscript:{e.id}', reason={'relationship': 'relationship_current_not_episode',
+                                                        'setting': 'setting_via_retrieval'}[e.kind])
+                   for e in manuscript if e.kind != 'manuscript']
+        manuscript = [e for e in manuscript if e.kind == 'manuscript' and e.episode <= episode]
+    by_id = {c.id: c for c in world.cards}
+    docs = {}
+    for c in world.cards:
+        ref = f'card:{c.id}#identity' if c.cardType == 'character' else f'card:{c.id}'
+        docs[ref] = (c.title, c.text)
+        if c.cardType == 'character':
+            docs[f'card:{c.id}#soul'] = (c.title, c.soul)
+            docs[f'card:{c.id}#goal'] = (c.title, c.goal)
+            for n, text in sorted(c.episodes.items()):
+                docs[f'card:{c.id}#ep{n:02d}'] = (c.title, text)
+    docs = {ref: pair for ref, pair in docs.items() if pair[1].strip()}
+    relations = [r for r in world.relations if r.source in by_id and r.target in by_id]
+    edges = [(r.source, r.target) for r in relations if r.polarity == 'asserted']
+    scores = ppr(list(by_id), edges, seed_cards(query, world.cards))
+    graph = []
+    for i, c in by_id.items():
+        if c.text.strip() and scores.get(i, 0) > 0:
+            ref = f'card:{i}#identity' if c.cardType == 'character' else f'card:{i}'
+            graph.append((ref, c.text, scores[i]))
+    for r in relations:
+        score = (scores.get(r.source, 0) + scores.get(r.target, 0)) / 2
+        if score > 0:
+            graph.append((f'relation:{r.id}', novelbrain.relation_text(r, by_id), score))
+    graph.sort(key=lambda row: -row[2])
+    rankings = [[ref for ref, _, _ in graph]]
+    found = {ref: ('graph', text) for ref, text, _ in graph}
+    if stage >= 1:
+        rankings.append([f'manuscript:{e.id}' for e in manuscript])
+        for e in manuscript:
+            found.setdefault(f'manuscript:{e.id}', ('manuscript', e.quote))
+    if stage >= 2:
+        hits = bm25_rank(query, [(ref, f'{title} {text}') for ref, (title, text) in docs.items()])
+        rankings.append([ref for ref, _ in hits])
+        for ref, _ in hits:
+            found.setdefault(ref, ('bm25', docs[ref][1]))
+    ranked = [(ref, score) for ref, _, score in graph] if stage == 0 else rrf(rankings)
+    items = [RecallItem(ref=ref, source=found[ref][0], text=found[ref][1], rank=n, score=score)
+             for n, (ref, score) in enumerate(ranked, 1)]
+    gaps: list[Gap] = []
+    if filtering:
+        before = {item.ref: item.rank for item in items}
+        items, gaps = filter_for_character(items, world, character_id, episode)
+        last = items[k - 1].rank if len(items) >= k else len(before) + 1
+        gaps = [g for g in gaps if before[g.ref] < last] + skipped
+    items = [item.model_copy(update={'rank': n}) for n, item in enumerate(items[:k], 1)]
+    return RecallResult(items=items, gaps=gaps, stage=stage)
+
+
+def _recall_signature(result: RecallResult):
+    return (result.stage,
+            [(i.ref, i.source, i.text, i.rank, i.score) for i in result.items],
+            [(g.ref, g.reason) for g in result.gaps])
+
+
+def test_recall_matches_a_slow_ranking_from_public_bm25_and_ppr():
+    # 새 구현(제목 패턴 재사용·k개에서 끊기)이 공개 함수로 만든 느린 기준과 항목·gaps·stage가 같아야 한다.
+    world = _synthetic_world()
+    excerpts = [
+        Excerpt(id='seen', episode=2, quote='영웅이 성문 앞에서 Doe를 불렀다.'),
+        Excerpt(id='later', episode=5, quote='영웅이 나중에 왔다.'),
+        Excerpt(id='hidden', episode=2, kind='setting', quote='비밀 설정'),
+        Excerpt(id='rel', episode=2, kind='relationship', quote='영웅의 관계'),
+        Excerpt(id='other', episode=1, quote='아무도 없는 골목.'),
+    ]
+    queries = ['Doe가 영웅에게 말했다', 'see Hero now', 'Heroic tale', 'he does not know',
+               '성문 앞에서', '수정구는 어디에 있나', '   ', '사람1과 N00']
+    for query in queries:
+        for actor in (None, 'doe', 'yeong', 'heroic', 'x0'):
+            for stage in (0, 1, 2, 3):
+                for k in (1, 3, 8, 10**6):
+                    got = recall(world, actor, 3, query, stage, excerpts, k)
+                    expected = _slow_recall(world, actor, 3, query, stage, excerpts, k)
+                    assert _recall_signature(got) == _recall_signature(expected), (query, actor, stage, k)
+
+
+def test_a_second_recall_on_the_same_snapshot_does_not_recompile_title_patterns(monkeypatch):
+    world = _synthetic_world()
+    recall(world, None, 3, '영웅', stage=0, k=3)
+    seen = {'n': 0}
+    real = novelbrain.re.search
+
+    def counting(pattern, string, flags=0):
+        seen['n'] += 1
+        return real(pattern, string, flags)
+
+    monkeypatch.setattr(novelbrain.re, 'search', counting)
+    recall(world, None, 3, 'Doe', stage=0, k=3)
+    assert seen['n'] == 0

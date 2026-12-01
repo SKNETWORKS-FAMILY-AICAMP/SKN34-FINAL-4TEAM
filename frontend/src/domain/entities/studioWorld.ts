@@ -37,7 +37,11 @@ export type StudioSetting = {serverMetadata?:Record<string,unknown>;item:Setting
  /** 장르 템플릿 카드의 읽기 순서(서버 `semanticMetadata.studio.templateOrder`). 없으면 뒤로 간다. */
  templateOrder?:number
  /** 원고로 세계관을 만들거나 업데이트할 때 이름이 같은 카드가 둘 이상이라 작가 확인을 남긴 카드다(서버 `semanticMetadata.manuscriptBuild.needsReview`, initial-build-storage-contract). true일 때만 있고 읽기 전용 표시값이라 저장 때 `studio`에 쓰지 않는다(서버 메타데이터가 그대로 돌아간다). */
- needsReview?:boolean}
+ needsReview?:boolean
+ /** summary 응답의 가벼운 카드. 본문·인물 문서·`studio.item`을 아직 받지 않았다. 저장 변경에 넣으면 빈 본문으로 덮인다. */
+ lite?: true
+ /** 게시판 요약. body 앞 80자(줄바꿈은 공백). lite일 때만 있다. */
+ summary?: string}
 /**
  * 카드의 유효 공개 회차(DEC-53)다: `revealFromEpisode`가 있으면 그 값, 없고 `visibility`가 공개면 1(옛 공개 카드), 그 밖은 작가 전용(undefined).
  * 서버 `shownCardEpisode`와 같은 규칙이되, 서버 값이 잘못된 경우(키는 있는데 JSON null·문자열·0·소수 등)는 서버가 작가 전용으로 닫으므로 읽는 어댑터(`HttpWorldStudioRepository`)가
@@ -81,6 +85,24 @@ export type WorldPublicationInput = {visibility:WorldVisibility;genre:string|nul
 /** `listed`는 지금 공개 목록·상세에 실제로 나오는지다. 공개로 설정해도 확정 버전이 없으면 false이고, `publishedAt`은 비공개이면 null이다. */
 export type WorldPublication = WorldPublicationInput & {worldId:string;publishedAt:string|null;listed:boolean}
 export type StudioWorld = {currentRevisionId?:string|null;id:string;name:string;description:string;version:number;visibility?:WorldVisibility;genre?:string|null;/** 올린 표지가 있는지(없으면 기본 표지). 값이 없으면 없다. */hasCover?:boolean;/** 이 세계관에 연결된 내 소설 id(DEC-46 1:1 연결). 없으면 미연결이다. */linkedWorkId?:string|null;/** 목록 요약에만 있는 초안의 활성 카드 수(요약은 settings를 싣지 않는다). */cardCount?:number;settings:StudioSetting[];/** 지난 회차 관계의 끝점이 될 수 있는, 그 뒤에 삭제한 설정의 이름(카드 id → 이름). 서버 저장소가 채우고(삭제된 카드가 없으면 빈 객체) 메모리 데모에는 없다. */deletedTitles?:Record<string,string>;relationshipStatus?:'current'|'incomplete'|'migration_required';analysis:{id:string;status:string;candidates:SettingItem[];issues:string[]}|null}
+/** 관계 저장이 끝나지 않아 초안·공개·표지 저장을 막을 때의 이유(#1017). */
+export const WORLD_WRITE_LOCK = '관계 저장이 끝나지 않아 저장할 수 없어요.'
+/** 미완료 세계관 작업실 맨 위 안내. */
+export const WORLD_INCOMPLETE_NOTICE = '관계 저장이 끝나지 않았어요. 관계도는 최신이 아니고 저장할 수 없어요.'
+/** 관계도·시간선이 빈 관계와 다를 때. */
+export const RELATIONS_UNAVAILABLE = '관계를 불러올 수 없어요.'
+export function worldWriteLock(world: { relationshipStatus?: StudioWorld['relationshipStatus'] } | null | undefined): string | null {
+  return world?.relationshipStatus === 'incomplete' ? WORLD_WRITE_LOCK : null
+}
+/** 카드 편집 잠금(#1024). 저장 중이면 문서 탭 이동까지 막고, 관계 미완료면 입력·편집기만 막는다. */
+export function cardEditLock(busy: boolean, writeLocked: boolean): { navigation: boolean; inputs: boolean } {
+  return { navigation: busy, inputs: busy || writeLocked }
+}
+/** 관계·연결 수를 화면에 쓸 값. 미완료면 수를 모르므로 null이고 화면은 `—`다(#1024). */
+export const RELATION_COUNT_UNKNOWN = '불러올 수 없음'
+export function visibleRelationCount(status: StudioWorld['relationshipStatus'] | undefined, count: number): number | null {
+  return status === 'incomplete' ? null : count
+}
 export const newSetting = (section:StudioSection='basic'):StudioSetting => ({userCategory:'설정',tags:[],item:{id:crypto.randomUUID(),title:'',text:'',topics:[],subjectId:null,targetId:null,predicate:null,polarity:'asserted',relatedIds:[],condition:'',timeText:'',afterId:null,orderEvidence:[],evidence:[],origin:'author_addition',authorText:'',decision:'approved',...sectionFields(section)}})
 export function authorEdit(setting:StudioSetting,patch:Partial<SettingItem>):StudioSetting {
  const item={...setting.item,...patch,origin:'author_addition' as const,decision:'approved' as const,evidence:[],orderEvidence:[]}

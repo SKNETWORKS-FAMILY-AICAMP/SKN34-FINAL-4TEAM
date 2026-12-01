@@ -1,0 +1,7 @@
+"path","bytes","sha256"
+"service-binary-v13-5097/model.onnx","436548886","af98249ad25215141849b1de2c501744ada858b2f417d0f38bd87720b3e9725a"
+"service-binary-v13-5097/manifest.json","580","f77efa23772974dd3a41d96e89455e9bbe6b062bb082e543059dfcd33f9859cf"
+"service-binary-v13-5097/tokenizer.json","2641341","5f1b31bbd2e604c54feba7c7bb9d819394898d48015294eb6a2dd3ff717f7bb0"
+"primary-g2/model.onnx","436567344","e027db9ad3e08cfa607f65359e2f5d15b120fd934c7f5132b341e865ba103d5f"
+"primary-g2/manifest.json","580","79ced5d2d0455bd275191761b1049c0af7c44254c699bdf71c747f1f41ef7780"
+"primary-g2/tokenizer.json","2641341","5f1b31bbd2e604c54feba7c7bb9d819394898d48015294eb6a2dd3ff717f7bb0"

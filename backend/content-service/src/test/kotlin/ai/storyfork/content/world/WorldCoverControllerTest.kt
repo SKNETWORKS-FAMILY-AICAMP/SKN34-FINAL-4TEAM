@@ -11,6 +11,7 @@ import ai.storyfork.content.world.service.WorldCoverService
 import ai.storyfork.content.world.service.WorldStudioService
 import ai.storyfork.content.world.service.dto.WorldCoverImage
 import ai.storyfork.content.world.service.dto.WorldCoverResponse
+import ai.storyfork.content.world.service.dto.WorldDraftResponse
 import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
 import java.security.Principal
@@ -31,12 +32,23 @@ import org.springframework.web.bind.annotation.*
 class WorldCoverControllerTest {
     private val covers = mock(WorldCoverService::class.java)
     private val publicWorlds = mock(PublicWorldService::class.java)
-    private val studios = WorldStudioController(mock(WorldStudioService::class.java), covers, mock(ai.storyfork.content.work.service.WorkWorldService::class.java), mock(ai.storyfork.content.world.service.WorldCardImageService::class.java))
+    private val studioService = mock(WorldStudioService::class.java)
+    private val links = mock(ai.storyfork.content.work.service.WorkWorldService::class.java)
+    private val studios = WorldStudioController(studioService, covers, links, mock(ai.storyfork.content.world.service.WorldCardImageService::class.java),
+        mock(ai.storyfork.content.world.service.ManuscriptBuildSnapshot::class.java))
     private val publics = PublicWorldController(publicWorlds)
     private val id = UUID.randomUUID()
     private val owner = UUID.randomUUID()
     private val principal = Principal { owner.toString() }
     private val png = ByteArrayOutputStream().also { ImageIO.write(BufferedImage(2, 2, BufferedImage.TYPE_INT_RGB), "png", it) }.toByteArray()
+
+    @Test fun `owner read opens an incomplete draft and still parses the episode`() {
+        val draft = WorldDraftResponse(id, 2, null, null, "편집본", "", emptyList(), emptyList(), relationshipStatus = "incomplete")
+        `when`(studioService.draft(id, owner, 3, true)).thenReturn(draft)
+        `when`(links.linkedWorkIds(listOf(id))).thenReturn(emptyMap())
+        assertEquals(draft, studios.read(id, principal, "3"))
+        verify(studioService).draft(id, owner, 3, true)
+    }
 
     @Test fun `put hands the owner and the checked bytes with their real type to the service`() {
         doReturn(WorldCoverResponse(id, true)).`when`(covers).put(eq(id) ?: id, eq(owner) ?: owner, any(WorldCoverFile::class.java) ?: WorldCoverFile(ByteArray(0), ""))

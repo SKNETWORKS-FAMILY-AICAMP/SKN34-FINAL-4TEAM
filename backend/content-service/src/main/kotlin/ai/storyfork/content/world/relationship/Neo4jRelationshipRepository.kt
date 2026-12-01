@@ -30,7 +30,8 @@ import tools.jackson.databind.json.JsonMapper
 class Neo4jRelationshipRepository(private val driver:Driver,private val mapper:JsonMapper,
     @Value("\${app.worldstudio.neo4j.database:neo4j}") private val database:String) {
     @Volatile private var schemaReady=false
-    private val timeout=TransactionConfig.builder().withTimeout(Duration.ofSeconds(5)).build()
+    // 대규모 세계관(관계 8만 개) 회차 저장은 그 회차 관계를 다시 읽어 5초를 넘는다(#1038).
+    private val timeout=TransactionConfig.builder().withTimeout(Duration.ofSeconds(60)).build()
 
     /**
      * [episode]화 시점의 관계다. null이면 최신(관계마다 가장 최근 연결)이다. 그 시점 관계가 시작된 회차([RelationshipStateResult.episodes])와
@@ -38,6 +39,67 @@ class Neo4jRelationshipRepository(private val driver:Driver,private val mapper:J
      */
     fun read(worldId:UUID,episode:Int?=null):RelationshipStateResult=access {
         driver.session(SessionConfig.forDatabase(database)).use { session -> session.executeRead({ tx -> view(worldId,load(tx,worldId),episode) },timeout) }
+    }
+
+    /** 그 시점 활성 관계 수와 카드별 끝점 등장 수. payload는 클라이언트로 보내지 않는다(#1038). */
+    fun countAsOf(worldId:UUID,episode:Int?):RelationshipStateResult=slice(worldId,episode,null,null,null,false)
+
+    /** 그 시점 활성 관계 중 [cardId]가 끝점인 것. 끝점 비교는 Cypher에서 한다(#1038). */
+    fun touching(worldId:UUID,cardId:UUID,episode:Int?):RelationshipStateResult=slice(worldId,episode,cardId,null,null,true)
+
+    /** 양 끝이 모두 [cardIds]인 그 시점 활성 관계. 5000개를 넘으면 카드마다 상대 degree가 큰 관계를 먼저 남긴다(#1038). */
+    fun among(worldId:UUID,cardIds:List<UUID>,episode:Int?):RelationshipStateResult=slice(worldId,episode,null,cardIds,5000,true)
+
+    /**
+     * 회차 시점의 최신 연결을 Cypher에서 고른 뒤 카드 조건으로 거른다.
+     * [limit]가 있으면 그 관계를 자르기 전에 모두 읽고, [pickRelationIds]로 고른 뒤 그 payload만 읽는다(#1038).
+     * ponytail: 시점 선택은 세계관 연결을 훑는다. RELATED(worldId) 인덱스는 기존 [ensureSchema] 주석과 같이 느려지면 둔다.
+     * ponytail: 카드 2000장 사이의 관계 id·끝점을 한 번에 메모리에 올린다. 완전 그래프(관계 수백만)면 페이지로 나눠 고른다.
+     */
+    private fun slice(worldId:UUID,episode:Int?,card:UUID?,ids:List<UUID>?,limit:Int?,withPayload:Boolean):RelationshipStateResult=access {
+        driver.session(SessionConfig.forDatabase(database)).use { session -> session.executeRead({ tx ->
+            val rank=limit!=null
+            val params=mapOf("world" to worldId.toString(),"episode" to (episode ?: -1),"useCard" to (card!=null),"card" to (card?.toString() ?: ""),
+                "useIds" to (ids!=null),"ids" to (ids?.map { it.toString() } ?: emptyList()),"payload" to withPayload,"rank" to rank)
+            val result=tx.run(SLICE,params)
+            if(!result.hasNext()) throw WorldStudioFailure.mismatch()
+            val row=result.single()
+            try {
+                if(!row["countOk"].asBoolean() || row["bad"].asLong()!=0L) throw WorldStudioFailure.mismatch()
+                if(limit!=null) return@executeRead ranked(tx,worldId,row,limit)
+                val tips=if(!withPayload) emptyList() else row["page"].asList { item ->
+                    val relation=try { mapper.readValue(item["payload"].asString(),RelationshipPayload::class.java) } catch(_:RuntimeException) { throw WorldStudioFailure.mismatch() }
+                    relation to item["from"].asInt()
+                }
+                val degrees=if(withPayload) null else row["degrees"].asList { UUID.fromString(it["id"].asString()) to it["n"].asInt() }.toMap()
+                RelationshipStateResult(worldId,row["version"].asLong(),row["key"].asString(),row["hash"].asString(),tips.map { it.first },
+                    tips.associate { it.first.id to it.second },false,if(withPayload) null else row["n"].asInt(),degrees)
+            } catch(failure:WorldStudioFailure) { throw failure } catch(_:RuntimeException) { throw WorldStudioFailure.mismatch() }
+        },timeout) }
+    }
+
+    /** [pickRelationIds]가 고른 관계의 payload만 읽는다. 끝점·회차는 앞 질의에서 이미 정해져 있다. */
+    private fun ranked(tx:TransactionContext,worldId:UUID,row:org.neo4j.driver.Record,limit:Int):RelationshipStateResult {
+        val degrees=row["degrees"].asList { UUID.fromString(it["id"].asString()) to it["n"].asInt() }.toMap()
+        val ends=row["page"].asList { item ->
+            RelationEnd(UUID.fromString(item["rid"].asString()),UUID.fromString(item["source"].asString()),UUID.fromString(item["target"].asString())) to item["from"].asInt()
+        }
+        val (ids,truncated)=pickRelationIds(ends.map { it.first },degrees,limit)
+        val fromById=ends.associate { it.first.id to it.second }
+        val page=payloads(tx,worldId,ids,fromById)
+        return RelationshipStateResult(worldId,row["version"].asLong(),row["key"].asString(),row["hash"].asString(),page,ids.associateWith { fromById.getValue(it) },truncated)
+    }
+
+    private fun payloads(tx:TransactionContext,worldId:UUID,ids:List<UUID>,fromById:Map<UUID,Int>):List<RelationshipPayload> {
+        if(ids.isEmpty()) return emptyList()
+        val result=tx.run(PAYLOADS,mapOf("world" to worldId.toString(),"keys" to ids.map { "$it:${fromById.getValue(it)}" }))
+        if(!result.hasNext()) throw WorldStudioFailure.mismatch()
+        val found=result.single()["page"].asList { item ->
+            try { mapper.readValue(item["payload"].asString(),RelationshipPayload::class.java) } catch(_:RuntimeException) { throw WorldStudioFailure.mismatch() }
+        }
+        if(found.size!=ids.size || found.map { it.id }.toSet()!=ids.toSet()) throw WorldStudioFailure.mismatch()
+        val byId=found.associateBy { it.id }
+        return ids.map { byId.getValue(it) }
     }
 
     /**
@@ -111,6 +173,25 @@ class Neo4jRelationshipRepository(private val driver:Driver,private val mapper:J
         },timeout) }
     }
 
+    /**
+     * 연결은 그대로 두고 세계관 노드의 버전만 [expected]+1로 올린다(미완료 정리의 CAS 울타리).
+     * [expected]가 아니면 mismatch다. 이미 그 다음 버전이고 key/hash가 같으면 다시 쓰지 않는다.
+     */
+    fun bump(worldId:UUID,expected:Long,key:String,hash:String):RelationshipStateResult=access {
+        ensureSchema()
+        driver.session(SessionConfig.forDatabase(database)).use { session -> session.executeWrite({ tx ->
+            val params=mapOf("world" to worldId.toString())
+            tx.run("MATCH (w:StudioRelationshipWorld {id: \$world}) SET w.mutex=coalesce(w.mutex,0)+1",params).consume()
+            val current=load(tx,worldId)
+            val next=Math.incrementExact(expected)
+            if(current.version==next && current.key==key && current.hash==hash) return@executeWrite view(worldId,current,null)
+            if(current.version!=expected) throw WorldStudioFailure.mismatch()
+            tx.run("MATCH (w:StudioRelationshipWorld {id: \$world}) SET w.version=\$version, w.requestKey=\$key, w.requestHash=\$hash",
+                params+mapOf("version" to next,"key" to key,"hash" to hash)).consume()
+            view(worldId,load(tx,worldId),null)
+        },timeout) }
+    }
+
     /** 세계관 노드의 토큰과 이 세계관의 모든 연결이다. 시점 선택은 [view]가 한다. */
     private class Stored(val version:Long,val key:String,val hash:String,val edges:List<RelationEdge>)
 
@@ -150,4 +231,47 @@ class Neo4jRelationshipRepository(private val driver:Driver,private val mapper:J
         schemaReady=true
     }
     private fun <T> access(action:()->T):T=try { action() } catch(_:Neo4jException) { throw WorldStudioFailure.unavailable() }
+
+    private companion object {
+        // episode<0 은 최신. rank면 카드 집합의 관계를 payload 없이 모두 모으고, degree는 그 회차 활성 관계 전체로 센다.
+        // hist는 관계 참조만 모은다. payload는 rank가 아닐 때만 page에 싣는다.
+        val SLICE="""MATCH (w:StudioRelationshipWorld {id: ${'$'}world})
+            OPTIONAL MATCH ()-[anyEdge:RELATED {worldId: ${'$'}world}]->()
+            WITH w, count(anyEdge) AS total
+            OPTIONAL MATCH (:StudioCard)-[e:RELATED {worldId: ${'$'}world}]->(:StudioCard)
+            WHERE e IS NULL OR ${'$'}episode < 0 OR e.fromEpisode <= ${'$'}episode
+            WITH w, total, e
+            ORDER BY e.fromEpisode DESC
+            WITH w, total, e.relationId AS rid, collect(e) AS hist
+            WITH w, total, rid, [h IN hist WHERE h IS NOT NULL] AS live
+            WITH w, total, rid, CASE WHEN size(live)=0 THEN null ELSE live[0] END AS tip, CASE WHEN size(live)=0 THEN 0 ELSE size([h IN live WHERE h.fromEpisode = live[0].fromEpisode]) END AS ties
+            ORDER BY rid
+            WITH w, total, rid, tip, ties, CASE WHEN tip IS NULL THEN null ELSE startNode(tip).id END AS source, CASE WHEN tip IS NULL THEN null ELSE endNode(tip).id END AS target
+            WITH w, total, sum(CASE WHEN tip IS NOT NULL AND ties > 1 THEN 1 ELSE 0 END) AS bad,
+                collect(CASE WHEN tip IS NOT NULL AND ties = 1 AND tip.ended = false
+                    AND (NOT ${'$'}useCard OR source = ${'$'}card OR target = ${'$'}card)
+                    AND (NOT ${'$'}useIds OR (source IN ${'$'}ids AND target IN ${'$'}ids))
+                    THEN CASE WHEN ${'$'}rank THEN {rid:rid, from:tip.fromEpisode, source:source, target:target}
+                        WHEN ${'$'}payload THEN {rid:rid, from:tip.fromEpisode, payload:tip.payload} ELSE rid END
+                    ELSE null END) AS raw,
+                collect(CASE WHEN (${'$'}rank OR NOT ${'$'}payload) AND tip IS NOT NULL AND ties = 1 AND tip.ended = false
+                    AND (${'$'}rank OR NOT ${'$'}useCard OR source = ${'$'}card OR target = ${'$'}card)
+                    AND (${'$'}rank OR NOT ${'$'}useIds OR (source IN ${'$'}ids AND target IN ${'$'}ids))
+                    THEN [source, target] ELSE null END) AS ends
+            WITH w, total, bad, [t IN raw WHERE t IS NOT NULL] AS tips, [p IN ends WHERE p IS NOT NULL] AS pairs
+            CALL (pairs) {
+                UNWIND CASE WHEN size(pairs) = 0 THEN [null] ELSE pairs END AS pair
+                UNWIND CASE WHEN pair IS NULL THEN [null] ELSE pair END AS card
+                WITH card, count(*) AS n
+                WITH collect(CASE WHEN card IS NULL THEN null ELSE {id: card, n: n} END) AS rawDegrees
+                RETURN [d IN rawDegrees WHERE d IS NOT NULL] AS degrees
+            }
+            RETURN w.version AS version, w.requestKey AS key, w.requestHash AS hash, w.count = total AS countOk, bad, size(tips) AS n,
+                CASE WHEN ${'$'}payload OR ${'$'}rank THEN tips ELSE [] END AS page,
+                degrees"""
+        // 고른 관계의 그 회차 연결 payload만 읽는다. 키 목록 IN은 Neo4j가 해시로 찾는다(ANY 반복은 연결×키라 1분을 넘었다).
+        val PAYLOADS="""MATCH ()-[e:RELATED {worldId: ${'$'}world}]->()
+            WHERE e.relationId + ':' + toString(e.fromEpisode) IN ${'$'}keys
+            RETURN collect({rid:e.relationId, payload:e.payload}) AS page"""
+    }
 }

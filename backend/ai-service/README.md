@@ -110,3 +110,104 @@ LLMOps는 운영 영역이고 정본은 self-host Langfuse입니다. 운영 화�
 | `GET /internal/v1/prompts/default-models` | 프롬프트 버전이 모델을 고르지 않았을 때 각 프롬프트가 실제로 쓰는 모델을 `{models: {<프롬프트 이름>: <모델|null>}}`로 돌려줍니다(#868). 기동 때 등록하는 모든 프롬프트(`app/prompts.py` SEEDS)가 있고 값은 호출 코드가 모델을 정하는 규칙의 환경·상수 쪽 그대로입니다: 대부분 `OPENAI_MODEL`(비면 `null`), 인물 시뮬레이션 호출은 `simulation.agent`가 정하는 값(act는 `SIMULATION_ACT_MODEL`, 비면 `ACT_MODEL`), Decisions를 부르는 `decision_guard.judge`·`character_simulation.direct`는 코드의 고정 모델입니다. 모델·Langfuse를 부르지 않고 운영이 프롬프트 화면의 `effectiveModel`을 채우려고 읽습니다 |
 
 설정은 `INTERNAL_TOKEN`(운영이 AI를 부를 때와 워커가 운영을 부를 때 모두 `X-Internal-Token`)·`OPERATIONS_SERVICE_BASE_URL`(워커가 운영을 부르는 주소)·`AI_CELERY_BROKER_URL`이고 선택 `AI_JOBS_CONCURRENCY`가 있습니다.
+
+## 댓글 피드백 이진분류
+
+내부 호출자는 `POST /internal/v1/comments/feedback/batch`에 `X-Internal-Token` 헤더와
+`{"items":[{"id":"1","text":"이번 회차의 전개가 재미있네요."}]}`를 보낸다. 각 항목에는 양성 확률
+`feedbackProbability`, 엄격한 초과 비교의 결과 `isFeedback`, `threshold`, `modelVersion`이 있다.
+Content 댓글과 같은 길이 제한(공백 제거 후 UTF-16 기준 500), 모델 입력 최대 256토큰을 적용한다.
+입력 오류는 422, 내부 토큰 오류는 403, 모델 미설치·무결성 오류·추론 실패는 503이다.
+
+서비스 버전은 `service-binary-v13-5097-epoch3`이다. 워커마다 시작 시 이진 모델의 ONNX Runtime CPU 세션을
+로드한다. 환경변수 `FEEDBACK_MODEL_DIR`의 기본값은 `/app/models/service-binary-v13-5097`,
+`FEEDBACK_THRESHOLD`의 기본값은 0.50이다. 정확히 0.50인 댓글은 비피드백으로 처리한다. Docker에서는 번들 디렉터리를 해당 경로에 읽기 전용으로
+마운트하고 컨테이너 사용자에게 디렉터리 탐색과 파일 읽기 권한을 부여한다. 기존 이미지의 manuscript
+의존성을 사용한다. 로컬에서는 `uv sync --locked --extra manuscript --extra dev`로 설치한다.
+
+오프라인 변환은 PyTorch 2.8, Transformers 4.57.6 및 ONNX 1.19.1 환경에서
+`python scripts/export_feedback_model.py <서비스-원본-폴더> <새-번들-폴더>`로 실행한다.
+원본 가중치·설정·토크나이저 해시를 검사하며 API는 검증된 ONNX 및 토크나이저 해시를 확인한다.
+이 API는 DB를 읽거나 쓰지 않는다. 후속 분석 호출자는 이진 판정과 모델 버전을 함께 사용하고
+항목·감정·공격성 결과는 각 모델이 실행될 때 별도로 기록한다.
+
+Docker Desktop에서 호스트 경로를 직접 공유하기 어려우면 검증된 번들을 미리 담은 Docker 볼륨을
+사용할 수 있다. `FEEDBACK_MODEL_VOLUME`에 그 볼륨 이름을 지정하고, 기존 인프라 Compose의
+base 및 local 파일 뒤에 `infrastructure/docker-compose.feedback.yaml`을 병합한다. 이 선택 설정은
+AI 서비스에만 볼륨을 읽기 전용으로 연결한다. 번들 디렉터리의 최상위에는 `model.onnx`,
+`tokenizer.json`, `manifest.json`이 있어야 한다. 모델 파일은 이미지나 Git에 포함하지 않는다.
+
+### 확정 댓글 파이프라인 배포
+
+AI와 Content를 함께 적용한다.
+배치 API는 내부 인증을 사용하는 POST /internal/v1/comments/feedback/batch 이다.
+items에 서로 다른 id와 text를 1~32개 전달한다. Content 워커의 배치 크기는 8이다.
+응답은 id, feedbackProbability, isFeedback, modelVersion, threshold, primaryAspect, aspectVersion을 가진다.
+엄격한 초과 조건으로 통과한 행에만 G2를 적용한다. 음성의 primaryAspect는 null이다.
+
+1. 동결 이진 ONNX 번들과 G2 원본 5,129건 체크포인트를 확인한다. G2는 역빈도 제곱근 가중 교차엔트로피로 학습된 기존 가중치를 사용한다. scripts/export_feedback_model.py에 --g2를 주면 검증된 설정·가중치에서 동적 배치 ONNX를 생성한다. 런타임은 8개 logit에 softmax 후 argmax를 적용한다.
+2. 두 검증 번들(manifest.json, tokenizer.json, model.onnx)을 별도 읽기 전용 볼륨에 준비한다. FEEDBACK_MODEL_VOLUME, FEEDBACK_G2_VOLUME을 지정한다. AI에서 FEEDBACK_MODEL_DIR 및 FEEDBACK_G2_DIR로 각각 마운트되는지 확인한다. 임계값은 FEEDBACK_THRESHOLD로 설정한다. 시작 시 번들 SHA가 다르면 해당 모델이 필요한 요청은 503을 반환한다. 볼륨을 복구하고 AI 프로세스를 다시 시작한다.
+3. 기존 Compose 파일에 infrastructure/docker-compose.feedback.yaml을 합쳐 설정을 검토한다. Content 승인 배포 시 V48(콘텐츠 이벤트), V49(댓글 분석), V50(대표 항목)을 순서대로 적용하고 새 댓글에 대해 배치→저장→counts 조회를 점검한다. 대시보드는 DB 조회만 한다. 기존 댓글 전체를 일괄 재처리하지 않는다.
+4. 배포 전에 실제 환경의 FEEDBACK_THRESHOLD를 0.50으로 확인한다. Compose 환경변수 변경은 AI 컨테이너를 재생성해 적용한다. 롤백 시 이전 배포에서 기록한 임계값과 번들 revision을 복구한다. 기존 결과에는 원래 임계값이 남으며 집계는 각 버전과 임계값을 구분한다. 감정·공격성 및 기존 멀티라벨 결과는 독립적으로 보존한다.
+
+이전 개발 브랜치의 댓글용 V48이 이력에 있으면 적용을 중단한다. 해당 DB를 백업·보존하고 새 스키마에서 검증한다. 공유 DB에서 이력을 덮어쓰거나 자동 repair하지 않는다.
+
+### 댓글 모델 다운로드와 외부 볼륨 준비
+
+Private 저장소 `anstjdghdyd/storyfork-comment-feedback-onnx`의 배포 revision은 `19b9ec11e63c818d352670c2c89cab88bb6fe187`이다. 배포 호스트에서 Python 3.11 이상, `hf`, Linux Docker 엔진과 `busybox:1.37` 이미지가 필요하다. 아래 명령은 해당 호스트에서 앱을 중지하기 전에 실행한다. 다운로드 경로와 Docker 볼륨은 같은 Docker 호스트에서 접근할 수 있어야 한다. 두 번들의 합계는 약 878 MB이며 다운로드본·볼륨·캐시·이전 revision 보관 공간을 따로 확보한다.
+
+1. 모델 저장소로 제한한 읽기 토큰을 준비 프로세스의 `HF_TOKEN`으로 주입하거나 호스트 배포 계정의 `hf` 읽기 인증을 사용한다. CI를 사용하는 경우 담당자가 승인한 secret을 SSH 표준 입력으로 전달하고 셸 추적을 끈다. 토큰은 앱의 .env, Compose 환경, 이미지, 출력 파일에 넣지 않는다.
+2. 배포할 앱 커밋에서 아래 파일을 함께 전달한다. `scripts/prepare_feedback_release.sh`, `scripts/stage_feedback_models.py`, `scripts/feedback_release/artifact_sha256.csv`, `infrastructure/docker-compose.feedback.yaml`이 필요하다. 다음 예시는 저장소 루트와 릴리즈별 디렉터리가 있는 배포 호스트에서 실행한다. `RELEASE_DIR`은 새 앱 릴리즈 경로이고 `MODEL_DOWNLOAD_DIR`은 영속 캐시 경로다.
+
+~~~sh
+(
+  set -eu
+  : "${RELEASE_DIR:?}" "${MODEL_DOWNLOAD_DIR:?}"
+  umask 077
+  pending=$(mktemp "$RELEASE_DIR/feedback.env.XXXXXX")
+  trap 'rm -f "$pending"' EXIT
+  sh backend/ai-service/scripts/prepare_feedback_release.sh "$MODEL_DOWNLOAD_DIR" > "$pending"
+  mv "$pending" "$RELEASE_DIR/feedback.env"
+)
+~~~
+
+3. 준비 명령이 성공한 경우에만 다음 배포 단계로 이동한다. 성공 파일에는 두 revision 전용 외부 볼륨 이름과 `FEEDBACK_THRESHOLD=0.50`만 있다. 같은 이름의 기존 볼륨도 소유 라벨과 파일 해시를 다시 확인한다. 누락된 파일은 볼륨 안에서 임시 복사·검증 후 같은 파일시스템에서 rename한다. 동시 설치는 디렉터리 잠금으로 차단한다. 강제 종료 뒤 잠금이 남았다면 해당 볼륨에 실행 중인 설치 컨테이너가 없는지 확인한 다음 그 볼륨의 `.feedback-stage` 임시 디렉터리만 정리하고 재시도한다.
+4. 기존 배포의 프로젝트명, .env, Compose 파일 순서와 이미지 선택 방식을 유지한다. **동일한 배포 셸에서** `set -a; . "$RELEASE_DIR/feedback.env"; set +a`로 검증한 값을 적용하고, 기존 파일 목록의 마지막에 feedback 오버레이를 추가한다. 같은 조합으로 `docker compose config --quiet`를 먼저 실행한다. 이후 기존 배포 명령의 `up --wait`는 AI 컨테이너의 내부 인증 readiness 검사까지 기다린다. `/internal/v1/comments/feedback/ready`는 시작 시 무결성 검사와 ONNX 세션 로딩을 마친 두 모델이 모두 있을 때 200, 하나라도 없으면 503이다. 일반 AI health의 기존 계약은 유지된다.
+5. 준비 단계 실패 시 기존 컨테이너와 이전 릴리즈 설정을 유지한다. 서비스 교체 후 장애가 발생하면 기존 배포 절차에서 이전 앱 이미지·Compose 조합과 그 릴리즈의 볼륨 이름·임계값을 함께 복원한다. 댓글 분석 도입 전 버전으로 돌아가면 해당 버전의 기존 Compose 목록을 사용한다. 이전 볼륨은 보존한다.
+
+**인프라 연동 경계** — develop CD는 `.github/workflows/publish-images.yml`에서 CI 성공 후 SSH로 Compose 파일을 전송한다. 현재 전송 목록에는 feedback 오버레이·적재기가 없다. [시연 인프라 PR #1039](https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/1039)는 AWS에서 prod + demo 조합의 수동 배포를 다루고, [이슈 #919](https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/issues/919)의 main CD는 별도 협의 사항이다. 기본 브랜치 main과 develop의 CD 정의에는 차이가 있으므로 workflow_run을 수신하는 기본 브랜치의 변경 경로도 확인한다. 인프라 담당자가 대상 환경과 실행 계정을 정한 뒤 서비스 중지 전 준비 명령, 배포 파일 전송, 오버레이 선택, 롤백 시 릴리즈 설정 복원을 해당 경로에 연결한다. 모델과 API가 포함된 이미지가 게시된 이후에만 이 오버레이를 사용한다.
+
+### #919 AWS 시연 서버에 연결할 때
+
+develop CD는 기존 Tailscale 개발 서버 전용이다. 모델 오버레이 없이 배포하면 Content의 댓글 분석 워커는 기본적으로 등록되지 않는다. 댓글과 분석 대기 기록은 저장되며, 미설치로 인한 503 재시도 소진 없이 PENDING으로 남는다. 일반 AI health와 댓글 조회는 기존대로 동작한다. 모델이 준비된 환경에서만 feedback 오버레이가 워커를 활성화한다. 이때 양쪽 모델의 readiness가 성공해야 Content를 기동한다. 오버레이 없이 직접 실행하는 환경도 워커를 사용하려면 COMMENT_FEEDBACK_WORKER_ENABLED=true를 명시해야 한다.
+
+시연 서버에서는 #999와 #1039를 포함하는 이미지·Compose 버전을 고정한다. 적용 전에 대상 DB의 Flyway 이력에서 V48이 기존 콘텐츠 이벤트 SQL인지, 이미 적용된 V49·V50의 이름·체크섬이 배포본과 일치하는지 확인한다. 과거 댓글용 V48이 적용된 환경은 배포를 중지한다. 모델을 비활성화해도 Flyway는 실행되므로 이 확인은 개발 서버에도 필요하다.
+
+아래는 인프라 담당자가 승인 후 **EC2 배포 계정**으로 실행할 명령이다. 배포할 앱 소스와 scripts/feedback_release/artifact_sha256.csv를 같은 Git revision에서 준비하고, ~/storyfork에는 #1039의 다섯 Compose 파일과 동일 릴리즈의 docker-compose.feedback.yaml 및 기존 서버 .env를 둔다. 기존 Compose 프로젝트명과 이미지 선택은 그대로 유지한다. RELEASE_DIR은 새 앱 릴리즈의 전용 디렉터리, MODEL_DOWNLOAD_DIR은 재사용할 다운로드 경로다. 앞 절의 준비 명령이 성공해 feedback.env가 완성된 뒤 다음 단계로 넘어간다.
+
+~~~bash
+set -eu
+cd ~/storyfork
+set -a
+. "${RELEASE_DIR:?}/feedback.env"
+set +a
+stack() {
+  docker compose --env-file .env -f docker-compose.yaml -f docker-compose.prod.yaml \
+    -f docker-compose.demo.yaml -f docker-compose.feedback.yaml "$@"
+}
+stack config --quiet
+stack pull
+stack up -d --no-build --wait --wait-timeout 600
+# 백엔드 재생성으로 web이 오래된 upstream을 유지하면 #1039의 web 재시작 절차 적용
+~~~
+
+모델 읽기 토큰은 지정된 Private HF 저장소만 읽도록 발급해 준비 프로세스에서만 사용한다. #919의 S3·CloudFront 배포용 AWS 자격과 분리한다. 시연 서버의 CPU·메모리·디스크 실측값, ghcr 이미지 digest, DB 이력, 이전 릴리즈의 복원 가능 여부는 인프라 담당자가 배포 전에 확인한다. 승인된 셸에서는 free -h, df -h, docker info, docker system df, docker compose ps 및 Content 전용 content_schema_history의 성공·버전·스크립트·체크섬 조회만으로 사전 확인할 수 있다. 서버 .env나 컨테이너 전체 환경 출력은 필요하지 않다.
+
+승인된 Content DB 읽기 세션에서 다음을 확인한다. 깨끗한 신규 DB 또는 V48 이전 DB는 아직 없는 행이 있을 수 있다. 기록이 있으면 V48__content_event_detail.sql, V49__episode_comment_feedback.sql, V50__comment_primary_aspect.sql 및 해당 릴리즈와 대조한다.
+
+~~~sql
+SELECT version, script, checksum, success
+FROM content_schema_history
+WHERE version IN ('48', '49', '50')
+ORDER BY installed_rank;
+~~~

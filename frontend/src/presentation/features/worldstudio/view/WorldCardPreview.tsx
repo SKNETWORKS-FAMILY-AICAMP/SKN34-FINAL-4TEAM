@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react'
 
 import { cardTypeOf, isCard, settingAreas } from '../../../../domain/entities/studioCards'
-import { cardRevealEpisode, type StudioSetting } from '../../../../domain/entities/studioWorld'
+import { cardRevealEpisode, RELATIONS_UNAVAILABLE, type StudioSetting } from '../../../../domain/entities/studioWorld'
+import { LITE_CARD_LOADING } from '../viewmodel/useWorldStudioViewModel'
 import { CardMarkdown, type CardLinkRender } from '../../../shared/CardMarkdown'
 import { CardRelationMap } from '../../../shared/CardRelationMap'
 import { CardWikiBody, InfoRow, WikiInfoBox } from '../../../shared/cardWiki'
@@ -10,6 +11,8 @@ import { KindChip } from '../../../shared/KindChip'
 import { relationAnchor } from '../../../shared/relationParagraph'
 import { kindOf, type BoardRow } from '../../../shared/worldBoard'
 import { cardRelationEntries } from '../viewmodel/cardRelationEntries'
+import { useLazyCardRelations } from '../viewmodel/useLazyCardRelations'
+import { CountMark } from './CountMark'
 import { revealBadge } from '../viewmodel/cardVisibility'
 import { KNOWLEDGE_KINDS } from '../viewmodel/relationView'
 import { useCardImageUrl, type CardImages } from '../../../shared/useCardImages'
@@ -29,14 +32,29 @@ function PreviewImage({ images, imageId, title }: { images: CardImages; imageId:
  * 본문의 설정 링크·관계도의 이웃·관계 문단의 상대는 모두 그 카드의 편집 화면을 연다(편집기의 설정 링크와 같은 규칙, [onOpen]). 설정집에 없는 카드의 링크는 글자만 남는다.
  * 높이는 CSS가 제한하고(긴 설정은 안에서 스크롤) 이 덩어리는 키보드로 스크롤할 수 있게 초점을 받는다.
  */
-export function CardWikiPreview({ settings, setting, row, linked, limit, images, onOpen }: {
-  settings: readonly StudioSetting[]; setting: StudioSetting; row: BoardRow; linked: boolean; limit?: number; images: CardImages; onOpen: (id: string) => void
+export function CardWikiPreview({ settings, setting, row, linked, limit, images, onOpen, relationsUnavailable, loadRelations, loadError }: {
+  settings: readonly StudioSetting[]; setting: StudioSetting; row: BoardRow; linked: boolean; limit?: number; images: CardImages; onOpen: (id: string) => void; relationsUnavailable?: boolean
+  /** 대규모 모드에서 이 카드의 관계만 읽는다. 없으면 초안에 있는 관계를 그대로 쓴다. */
+  loadRelations?: (cardId: string) => Promise<StudioSetting[]>
+  /** 가벼운 카드 본문을 받지 못했을 때의 문구. 없으면 받는 중이다. */
+  loadError?: string
 }) {
   const { item } = setting
+  const lazy = useLazyCardRelations(setting.lite || !loadRelations ? null : item.id, loadRelations)
+  if (setting.lite) {
+    const title = item.title || '이름 없는 설정'
+    return (
+      <div className="nw world-preview-doc" role="group" aria-label={`${title} 문서`}>
+        <p role={loadError ? 'alert' : 'status'}>{loadError || LITE_CARD_LOADING}</p>
+      </div>
+    )
+  }
+  const source = lazy.status === 'ready' ? [...settings.filter((s) => s.item.kind !== 'relation'), ...lazy.rows] : settings
   const title = item.title || '이름 없는 설정'
   const kind = kindOf(cardTypeOf(item))
   const reach = cardRevealEpisode(setting)
-  const entries = cardRelationEntries(settings, item.id)
+  const waiting = lazy.status === 'loading' || lazy.status === 'error'
+  const entries = cardRelationEntries(waiting ? settings.filter((s) => s.item.kind !== 'relation') : source, item.id)
   const cards = new Set(settings.filter((s) => isCard(s.item)).map((s) => s.item.id))
   const open = (id: string, label: ReactNode) => <button type="button" className="card-relmap-link" onClick={() => onOpen(id)}>{label}</button>
   const cardLink: CardLinkRender = (id, label) => (cards.has(id) ? open(id, label) : undefined)
@@ -53,10 +71,14 @@ export function CardWikiPreview({ settings, setting, row, linked, limit, images,
         {setting.userCategory && <InfoRow k="내 분류">{setting.userCategory}</InfoRow>}
         {!!setting.aliases?.length && <InfoRow k="별칭">{setting.aliases.join(', ')}</InfoRow>}
         <InfoRow k="공개 범위">{revealBadge(reach, linked, limit)}</InfoRow>
-        <InfoRow k={row.kind === '인물' ? '관계' : '연결'}>{row.badge}개</InfoRow>
+        <InfoRow k={row.kind === '인물' ? '관계' : '연결'}>{relationsUnavailable ? <CountMark count={null} /> : <>{row.badge}개</>}</InfoRow>
         {setting.tags.length > 0 && <InfoRow k="태그"><ul className="worlds-tags">{setting.tags.map((tag) => <li key={tag} className="chip">{tag}</li>)}</ul></InfoRow>}
       </WikiInfoBox>
-      <CardRelationMap center={{ id: item.id, title, kind }} entries={entries} revealEpisode={linked ? (reach ?? null) : null} onOpen={onOpen} quietKinds={KNOWLEDGE_KINDS} />
+      {lazy.status === 'loading' && <p role="status">관계를 불러오는 중이에요.</p>}
+      {lazy.status === 'error' && <p role="alert">{lazy.error}</p>}
+      {relationsUnavailable
+        ? <p role="status" className="small muted">{RELATIONS_UNAVAILABLE}</p>
+        : !waiting && <CardRelationMap center={{ id: item.id, title, kind }} entries={entries} revealEpisode={linked ? (reach ?? null) : null} onOpen={onOpen} quietKinds={KNOWLEDGE_KINDS} />}
       {!item.text.trim() && <p className="nw-empty">본문을 아직 쓰지 않았어요.</p>}
       <CardWikiBody lead={lead} sections={sections} fold={['nw-s-relations']} foldCount={relations.length} cardLink={cardLink} />
     </div>

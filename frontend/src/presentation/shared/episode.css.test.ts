@@ -314,6 +314,10 @@ describe('episode.css 관리 화면 distill 계약 (작품 관리 탭 내용)', 
     expect(rule('.episode-app .ep-edit')).toMatch(/max-width:560px/)
   })
 
+  it('세계관 연결 표지 격자(.ep-pick)는 position:relative라 카드 안 라디오(.sr-only absolute)가 스크롤 상자를 빠져나와 문서를 늘리지 않는다', () => {
+    expect(rule('.episode-app .ep-pick')).toMatch(/position:\s*relative/)
+  })
+
   it('카드 안의 첨부 패널(.ep-card>.media-panel)은 위 선과 위아래 이중 여백을 없애고 위 12px만 둔다', () => {
     const panel = rule('.ep-card>.media-panel')
     expect(panel).toMatch(/margin-block:12px 0(?![\d.])/)

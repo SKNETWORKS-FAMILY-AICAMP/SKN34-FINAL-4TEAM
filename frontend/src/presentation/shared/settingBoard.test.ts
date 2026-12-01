@@ -155,4 +155,12 @@ describe('카드 카테고리 목록과 유형 이름', () => {
     expect(labelOf(card('오르', 'character'))).toBe('인물')
     expect(labelOf(newSetting('notes'), list)).toBe('메모')
   })
+
+  it('가벼운 카드의 요약 칸은 본문 대신 summary를 쓴다', () => {
+    const row = card('해리', 'character', '본문')
+    row.lite = true
+    row.summary = '앞 여든 자'
+    row.item.text = ''
+    expect(settingBoardEntries([row])[0].text).toBe('앞 여든 자')
+  })
 })

@@ -14,8 +14,9 @@ import { CardDeletionConfirm } from './CardDeletionConfirm'
 import { RelationPairEditor } from './RelationPairEditor'
 import { DELETED_CARD_NAME, relationLabel } from '../../../../domain/entities/studioRelations'
 import type { Filters } from './GraphSettingsPanel'
-import type { useWorldStudioViewModel } from '../viewmodel/useWorldStudioViewModel'
-type VM = ReturnType<typeof useWorldStudioViewModel>
+import { LARGE_WORLD_UNSUPPORTED, type useWorldStudioViewModel } from '../viewmodel/useWorldStudioViewModel'
+import type { ViewportQuery } from './useViewportRelations'
+type VM = ReturnType<typeof useWorldStudioViewModel> & { largeWorld?: boolean; queryRelations?: ViewportQuery }
 
 /** 설정 찾기 선택지(datalist)의 크기: native 선택지는 200개를 감당해, 57장 세계관에서도 목록을 쪽으로 나누지 않는다. */
 const CHOICES = 200
@@ -48,7 +49,7 @@ export function WorldRelationshipEditor({ studio }: { studio: VM }) {
   const byTypes = useMemo(() => hideCardTypes(map.graph, hidden), [map.graph, hidden])
   const kinds = useMemo(() => relationKinds(byTypes.links), [byTypes])
   const byKinds = useMemo(() => hideRelationKinds(byTypes, filter.hiddenKinds), [byTypes, filter.hiddenKinds])
-  const shown = useMemo(() => (center && centerNode ? localGraph(byKinds, center.id, center.depth) : byKinds), [byKinds, center, centerNode])
+  const shown = useMemo(() => (center && centerNode && !studio.largeWorld ? localGraph(byKinds, center.id, center.depth) : byKinds), [byKinds, center, centerNode, studio.largeWorld])
   const [typed, setTyped] = useState(''), [find, setFind] = useState<{ id: string; seq: number } | null>(null)
   // 설정 찾기의 선택지(datalist): 쓰는 글이 이름에 들어 있는 카드를 한 쪽 CHOICES개까지(글이 없으면 앞의 CHOICES개).
   const choices = shown.nodes.filter((n) => n.name.toLocaleLowerCase().includes(typed.trim().toLocaleLowerCase())).slice(0, CHOICES)
@@ -67,6 +68,7 @@ export function WorldRelationshipEditor({ studio }: { studio: VM }) {
   const [source, setSource] = useState(''), [target, setTarget] = useState(''), [open, setOpen] = useState(false)
   const [deleting, setDeleting] = useState('') // 삭제를 확인 중인 카드 id
   const [focusRequest, setFocusRequest] = useState<{ id: string; seq: number } | null>(null)
+  const [blocked, setBlocked] = useState('')
   const handledRequest = useRef(0)
   const selectPair = useCallback((nextSource: string, nextTarget: string, nextOpen: boolean) => {
     // 열린 패널과 같은 두 설정(방향 무관)을 다시 고르면 작성 중인 초안을 그대로 둔다.
@@ -84,10 +86,13 @@ export function WorldRelationshipEditor({ studio }: { studio: VM }) {
     if (!request || request.seq === handledRequest.current) return
     handledRequest.current = request.seq
     const item = studio.editing?.settings.find((row) => row.item.id === request.id && row.item.kind === 'relation')?.item
-    if (!item?.subjectId || !item.targetId) return
+    if (!item?.subjectId || !item.targetId) {
+      if (studio.largeWorld) setBlocked(LARGE_WORLD_UNSUPPORTED) // 조회만 한 원격 관계는 편집본에 없다
+      return
+    }
     const samePair = open && (item.subjectId === source && item.targetId === target || item.subjectId === target && item.targetId === source)
     if (samePair || selectPair(item.subjectId, item.targetId, true)) setFocusRequest(request)
-  }, [studio.relationRequest, studio.editing?.settings, open, source, target, selectPair])
+  }, [studio.relationRequest, studio.editing?.settings, studio.largeWorld, open, source, target, selectPair])
   const stopChoosing = () => { returnFocus.current = true; setChoosing(false) }
   // 노드를 누를 때: 연결 모드면 상대(주체를 다시 누르면 연결 취소), 아니면 선택만 한다. 열린 초안은 selectPair가 확인을 거친다.
   const pick = (id: string) => {
@@ -155,6 +160,7 @@ export function WorldRelationshipEditor({ studio }: { studio: VM }) {
   const orphaned = relations.filter((s) => (s.item.subjectId !== null && !existingIds.has(s.item.subjectId)) || (s.item.targetId !== null && !existingIds.has(s.item.targetId))).length
   // 관계 삭제도 '편집본에 적용'과 같은 경로(applyRelations)다. 저장 전까지는 서버에 닿지 않는다. 열린 초안이 있으면 버릴지 먼저 묻고 패널을 닫는다.
   const removeRelation = (id: string) => {
+    if (studio.largeWorld) { setBlocked(LARGE_WORLD_UNSUPPORTED); return }
     const row = relations.find((s) => s.item.id === id)
     if (!row) return
     if (open && !studio.confirmRelationDiscard()) return
@@ -200,6 +206,7 @@ export function WorldRelationshipEditor({ studio }: { studio: VM }) {
           <div className='relationship-canvas'>
             <RelationGraph
               vm={{ graph: shown, selected: map.selected, visible: map.visible }}
+              largeWorld={studio.largeWorld && studio.queryRelations ? { enabled: true, query: studio.queryRelations, degrees: studio.relationDegrees } : undefined}
               find={find}
               filters={filters}
               addTypes={categoryChoices(categories ?? []).map((category) => ({ id: category.code, label: categoryIcon(category) }))}
@@ -215,7 +222,7 @@ export function WorldRelationshipEditor({ studio }: { studio: VM }) {
                   connectOpener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
                   if (selectPair(id, '', false)) setChoosing(true)
                 },
-                onRelation: (id) => studio.editRelation(id),
+                onRelation: (id) => { if (studio.largeWorld) { setBlocked(LARGE_WORLD_UNSUPPORTED); return } studio.editRelation(id) },
                 onDeleteCard: askDeleteCard,
                 onDeleteRelation: removeRelation,
                 onAdd: (type) => studio.addCard(type),
@@ -224,6 +231,7 @@ export function WorldRelationshipEditor({ studio }: { studio: VM }) {
               }}
             />
             <div className='relationship-notes'>
+              {blocked && <p role='alert'>{blocked}</p>}
               <div className='relationship-hint' role='status' data-tour='world-people-hint'>{choosing ? <>{name(source)}의 연결 상대를 고르세요.<button ref={cancelConnect} className='btn sm' type='button' onClick={stopChoosing}>연결 취소</button></> : shown.nodes.length ? '노드를 누르면 이웃을 강조해요. 더블클릭은 정보 편집, 오른쪽 클릭은 메뉴(관계 연결·삭제)예요.' : '설정 카드가 없어요. + 설정 추가나 오른쪽 클릭으로 첫 카드를 더해 보세요.'}</div>
             </div>
           </div>

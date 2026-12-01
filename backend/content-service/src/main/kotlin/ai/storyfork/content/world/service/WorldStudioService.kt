@@ -7,9 +7,12 @@ import ai.storyfork.content.world.domain.WorldRestoreBlocked
 import ai.storyfork.content.world.domain.WorldStudioFailure
 import ai.storyfork.content.world.domain.cardImageId
 import ai.storyfork.content.world.domain.isListed
+import ai.storyfork.content.world.domain.memoryReviews
 import ai.storyfork.content.world.domain.requireCardMetadata
 import ai.storyfork.content.world.domain.requireRelationshipMetadata
+import ai.storyfork.content.world.domain.liteCard
 import ai.storyfork.content.world.domain.validEpisode
+import ai.storyfork.content.world.domain.withMemoryReviews
 import ai.storyfork.content.world.domain.worldVisibility
 import ai.storyfork.content.world.helper.RelationshipInputHelper
 import ai.storyfork.content.world.relationship.Neo4jRelationshipRepository
@@ -403,12 +406,77 @@ class WorldStudioService(
         return allVersions.size==versionIds.size && allVersions.map { it.id }.toSet()==versionIds
     }
 
-    /** 소유한 저장 초안이다. 관계는 [episode]화 시점의 것이며 생략하면 최신 회차다. */
-    fun draft(worldId:UUID,subject:UUID,episode:Int?=null):WorldDraftResponse = draft(worldId,subject,episode,false)
+    /** 소유한 저장 초안이다. 관계는 [episode]화 시점의 것이며 생략하면 최신 회차다. [allowIncomplete]는 소유자 REST GET만 true다. 미완료면 카드만 주고 관계는 비우며 Neo4j를 읽지 않는다. [summary]면 관계는 개수·카드별 끝점 수이고 카드는 [liteCard]다(#1038). */
+    fun draft(worldId:UUID,subject:UUID,episode:Int?=null,allowIncomplete:Boolean=false,summary:Boolean=false):WorldDraftResponse =
+        draft(worldId,subject,episode,review=false,allowIncomplete=allowIncomplete,summary=summary)
 
-    private fun draft(worldId:UUID,subject:UUID,episode:Int?,review:Boolean):WorldDraftResponse {
-        val loaded=tx { val world=owned(worldId,subject);if(review) guardNoExpanded(worldId);val state=state(worldId);ready(state);readDraft(world,state) }
-        val stored=graph.read(worldId,episode)
+    private fun draft(worldId:UUID,subject:UUID,episode:Int?,review:Boolean,allowIncomplete:Boolean=false,summary:Boolean=false):WorldDraftResponse {
+        val loaded=tx {
+            val world=owned(worldId,subject);if(review) guardNoExpanded(worldId);val state=state(worldId)
+            val incomplete=allowIncomplete && !state.completed
+            if(!incomplete) ready(state)
+            val saved=readDraft(world,state)
+            val visible=if(review || world.ownerSubject!=subject) saved.copy(cards=saved.cards.map { it.withMemoryReviews() }) else saved
+            if(incomplete) visible.copy(relationships=emptyList(),relationshipEpisodes=emptyMap(),relationshipStatus="incomplete").let { if(summary) it.liteCards() else it } else visible
+        }
+        if(loaded.relationshipStatus=="incomplete") return loaded
+        val stored=checked(worldId,subject,loaded,if(summary) graph.countAsOf(worldId,episode) else graph.read(worldId,episode),review)
+        return if(summary) loaded.copy(relationships=emptyList(),relationshipEpisodes=emptyMap(),relationshipCount=stored.activeCount,relationshipDegrees=stored.degrees).liteCards()
+            else loaded.copy(relationships=stored.relationships,relationshipEpisodes=stored.episodes)
+    }
+
+    private fun WorldDraftResponse.liteCards()=copy(cards=cards.map(::liteCard),cardsLite=true)
+
+    /** 기본 GET의 그 카드. 인가·404·미완료는 [cardRelationships]와 같다. 카드 본문은 회차별로 다르지 않다(#1038). */
+    fun readCard(worldId:UUID,subject:UUID,cardId:String,episode:Int?):CardReadResponse {
+        val id=try { UUID.fromString(cardId) } catch(_:IllegalArgumentException) { throw WorldNotFound() }
+        return tx {
+            owned(worldId,subject);ready(state(worldId))
+            val card=cardDrafts.findById(id).orElse(null)
+            if(card==null || card.worldId!=worldId || card.fields.lifecycle!="active") throw WorldNotFound()
+            CardReadResponse(payload(card.cardId,card.fields))
+        }
+    }
+
+    /** 그 시점 활성 관계 중 이 카드가 끝점인 것. 없거나 지운 카드·UUID가 아니면 404. 미완료면 503(#1038). */
+    fun cardRelationships(worldId:UUID,subject:UUID,cardId:String,episode:Int?):CardRelationsResponse {
+        val id=try { UUID.fromString(cardId) } catch(_:IllegalArgumentException) { throw WorldNotFound() }
+        val basis=tx {
+            owned(worldId,subject);val state=state(worldId);ready(state)
+            val card=cardDrafts.findById(id).orElse(null)
+            if(card==null || card.worldId!=worldId || card.fields.lifecycle!="active") throw WorldNotFound()
+            state.graphVersion to draft(worldId).draftRevision
+        }
+        val stored=graph.touching(worldId,id,episode)
+        sliceChecked(worldId,subject,basis.first,basis.second,stored)
+        return CardRelationsResponse(stored.relationships,stored.episodes)
+    }
+
+    /** 양 끝이 모두 [cardIds]인 그 시점 활성 관계. 중복을 뺀 1~2000개. 미완료면 503(#1038). */
+    fun queryRelationships(worldId:UUID,subject:UUID,episode:Int?,cardIds:List<String>):RelationQueryResponse {
+        validEpisode(episode)
+        val ids=cardIds.map { id -> try { UUID.fromString(id) } catch(_:IllegalArgumentException) { throw IllegalArgumentException("카드 ID를 확인하세요.") } }.distinct()
+        require(ids.isNotEmpty() && ids.size<=2000) { "카드 수를 확인하세요." }
+        val basis=tx { owned(worldId,subject);val state=state(worldId);ready(state);state.graphVersion to draft(worldId).draftRevision }
+        val stored=graph.among(worldId,ids,episode)
+        sliceChecked(worldId,subject,basis.first,basis.second,stored)
+        return RelationQueryResponse(stored.relationships,stored.episodes,stored.truncated)
+    }
+
+    /** 끝점 확인은 반환된 관계의 카드 id만 읽는다. 그 id가 이 세계관 초안에 없으면 불일치다(#1038). */
+    private fun sliceChecked(worldId:UUID,subject:UUID,version:Long,revision:Long,stored:RelationshipStateResult) {
+        if(stored.worldId!=worldId || stored.version!=version) throw WorldStudioFailure.mismatch()
+        val ends=stored.relationships.flatMap { listOfNotNull(it.sourceCardId,it.targetCardId) }.toSet()
+        val known=if(ends.isEmpty()) emptySet() else cardDrafts.findCardIds(worldId,ends).toSet()
+        try { RelationshipInputHelper.validateSnapshot(stored.relationships,known) }
+        catch(_:IllegalArgumentException) { throw WorldStudioFailure.mismatch() }
+        tx {
+            owned(worldId,subject);val state=state(worldId);ready(state)
+            if(state.graphVersion!=stored.version || draft(worldId).draftRevision!=revision) throw WorldStudioFailure.mismatch()
+        }
+    }
+
+    private fun checked(worldId:UUID,subject:UUID,loaded:WorldDraftResponse,stored:RelationshipStateResult,review:Boolean):RelationshipStateResult {
         if(stored.worldId!=worldId || stored.version!=loaded.relationshipVersion) throw WorldStudioFailure.mismatch()
         // 지난 회차의 관계는 그 뒤에 삭제된 카드를 끝점으로 가질 수 있어, 삭제된 카드도 이 세계관의 카드로 본다. 다른 세계관의 카드를 가리키면 어긋남이다.
         try { RelationshipInputHelper.validateSnapshot(stored.relationships,loaded.cards.map { it.id }.toSet()) }
@@ -418,13 +486,13 @@ class WorldStudioService(
             owned(worldId,subject);if(review) guardNoExpanded(worldId);val state=state(worldId);ready(state)
             if(state.graphVersion!=stored.version || draft(worldId).draftRevision!=loaded.draftRevision) throw WorldStudioFailure.mismatch()
         }
-        return loaded.copy(relationships=stored.relationships,relationshipEpisodes=stored.episodes)
+        return stored
     }
 
     /** 소유한 세계관 [worldId]의 초안에 삭제되지 않은 카드 [cardId]가 있는가. 남의 세계관은 404다. 관계 저장소를 읽지 않는 가벼운 확인이다(집필 AI 채팅의 화면 정보 검증). */
     fun hasCard(worldId:UUID,subject:UUID,cardId:UUID):Boolean = tx { owned(worldId,subject);cardDrafts.findById(cardId).filter { it.worldId==worldId && it.fields.lifecycle!="removed" }.isPresent }
 
-    internal fun draftForReview(worldId:UUID,subject:UUID):WorldDraftResponse = draft(worldId,subject,null,true)
+    internal fun draftForReview(worldId:UUID,subject:UUID):WorldDraftResponse = draft(worldId,subject,null,review=true)
 
     /** 소유한 저장 초안을 읽어 입력 원문과 현재 관계 기준을 고정한다. */
     internal fun prepareInitialWorldInput(worldId:UUID,subject:UUID,analysisId:UUID):InitialWorldInput =
@@ -442,8 +510,12 @@ class WorldStudioService(
         action(InitialWorldInput.fromDraft(latest,input.analysisId))
     }
 
-    /** 기본은 upsert. replace=true는 그 회차 시점의 전체 상태를 교체하며 생략 관계는 제거(종료)한다. 같은 요청은 같은 key/입력으로 재시도한다. */
-    fun edit(worldId:UUID,subject:UUID,request:EditWorldDraftRequest):WorldDraftResponse=edit(worldId,subject,request,null)
+    /** 기본은 upsert. replace=true는 그 회차 시점의 전체 상태를 교체하며 생략 관계는 제거(종료)한다. 같은 요청은 같은 key/입력으로 재시도한다. [summary]는 응답만 관계 없이 하고 요청 hash에는 넣지 않는다(#1038). */
+    fun edit(worldId:UUID,subject:UUID,request:EditWorldDraftRequest,summary:Boolean=false):WorldDraftResponse=edit(worldId,subject,request,null,summary=summary)
+
+    internal fun editWithMemoryDecisions(worldId:UUID,subject:UUID,request:EditWorldDraftRequest,
+        verifyPublished:(Set<ManuscriptBuildVersion>)->Unit,summary:Boolean=false):WorldDraftResponse =
+        edit(worldId,subject,request,null,verifyMemoryVersions=verifyPublished,summary=summary)
 
     internal fun editAddition(worldId:UUID,subject:UUID,request:EditWorldDraftRequest,applicationId:UUID):WorldDraftResponse {
         require(!request.replace)
@@ -542,7 +614,8 @@ class WorldStudioService(
         if(expandedSeeds.findById(worldId).orElse(null)?.completed==false) throw WorldConflict()
     }
 
-    private fun edit(worldId:UUID,subject:UUID,request:EditWorldDraftRequest,applicationId:UUID?,expanded:ExpandedWrite?=null,stepId:UUID?=null,sample:SampleWrite?=null):WorldDraftResponse {
+    private fun edit(worldId:UUID,subject:UUID,request:EditWorldDraftRequest,applicationId:UUID?,expanded:ExpandedWrite?=null,
+        stepId:UUID?=null,sample:SampleWrite?=null,verifyMemoryVersions:((Set<ManuscriptBuildVersion>)->Unit)?=null,summary:Boolean=false):WorldDraftResponse {
         validateEditShape(request)
         val hash=hash("edit",worldId,request)
         val loaded=tx {
@@ -567,15 +640,34 @@ class WorldStudioService(
             }
             EditPlan(readDraft(world,state),state.completed && same,state.graphVersion)
         }
-        if(loaded.duplicate) return draft(worldId,subject,request.episode)
+        if(loaded.duplicate) return draft(worldId,subject,request.episode,summary=summary)
         // 분석 반영·원고 구축·시더는 AI·시스템이 정한 기본 8종을 그대로 저장하므로 존재만 보고, 작가·MCP의 직접 저장은 새로 정하는 값이 활성이어야 한다.
-        requireCardCategories(request.cards,loaded.draft.cards,activeOnly=applicationId==null && stepId==null && expanded==null)
-        val mergedCards=mergeCards(loaded.draft.cards,request)
-        val known=mergedCards.filter { it.lifecycle=="active" }.map { it.id }.toSet()
-        WorldLimits.requireCards(known.size)
+        requireCardCategories(request.cards,loaded.draft.cards,activeOnly=applicationId==null && stepId==null && expanded==null && sample==null)
         val current=graph.read(worldId,request.episode)
         val alreadyApplied=current.version==Math.incrementExact(loaded.graphVersion) && current.key==request.key && current.hash==hash
         if(current.worldId!=worldId || (!alreadyApplied && current.version!=loaded.graphVersion)) throw WorldStudioFailure.mismatch()
+        val writings=if(stepId!=null) request.cards else {
+            val saved=loaded.draft.cards.associateBy { it.id }
+            val decided=mutableSetOf<ManuscriptBuildVersion>()
+            val writes=request.cards.map { card ->
+                val reviews=saved[card.id]?.memoryReviews().orEmpty().toMutableMap()
+                if(verifyMemoryVersions!=null && card.cardType=="character") {
+                    for((episode,decision) in card.memoryReviews()) {
+                        if(!decision.settled) continue
+                        val review=reviews[episode]?.takeIf { it.versionId==decision.versionId } ?: throw WorldConflict()
+                        if(!review.settled) decided.add(ManuscriptBuildVersion(episode,review.versionId))
+                        reviews[episode]=review.copy(text="",settled=true)
+                    }
+                }
+                card.withMemoryReviews(if(card.cardType=="character") reviews else emptyMap())
+            }
+            // 같은 요청이 그래프에 반영됐다면 발행본이 바뀌어도 PostgreSQL 저장을 마친다.
+            if(!alreadyApplied && decided.isNotEmpty()) verifyMemoryVersions?.invoke(decided)
+            writes
+        }
+        val mergedCards=mergeCards(loaded.draft.cards,request.copy(cards=writings))
+        val known=mergedCards.filter { it.lifecycle=="active" }.map { it.id }.toSet()
+        WorldLimits.requireCards(known.size)
         // 이미 읽은 초안 카드와 이 회차의 관계가 '저장돼 있던 값'이라 조회가 늘지 않는다. 첫 쓰기(아래 tx) 전이라 거절해도 남는 것이 없다.
         requireEditMetadata(request,loaded.draft.cards,current.relationships)
         // 끝점은 이 세계관의 카드(삭제한 카드 포함)면 되고, 그 회차 시점 관계와 다른(새로 만들거나 바뀐) 관계만 양 끝이 활성 카드여야 한다.
@@ -659,7 +751,7 @@ class WorldStudioService(
             if(state.requestKey!=request.key || state.requestHash!=hash) throw WorldConflict()
             if(!state.completed) {
                 expected(draft,request.expectedDraftRevision)
-                (if(applicationId==null && request.replace) mergedCards else request.cards).forEach { card ->
+                (if(applicationId==null && request.replace) mergedCards else writings).forEach { card ->
                     val existing=cardDrafts.findById(card.id).orElse(null)
                     if(existing==null) cardDrafts.save(SettingCardDraft(cardId=card.id,worldId=worldId,fields=fields(card)))
                     else { existing.fields=fields(card);existing.updatedAt=Instant.now() }
@@ -697,7 +789,7 @@ class WorldStudioService(
                 states.flush()
             }
         }
-        return draft(worldId,subject,request.episode)
+        return draft(worldId,subject,request.episode,summary=summary)
     }
 
     /** 인물/설정만 불변 버전으로 남긴다. 관계 과거 상태를 수집하거나 저장했다고 응답하지 않는다. */
@@ -725,7 +817,7 @@ class WorldStudioService(
         val progress=expanded?.let { guardExpanded(world,it) }
         guardApplication(worldId,null)
         val draft=draft(worldId);expected(draft,request.expectedDraftRevision)
-        val cardData=cardDrafts.findAllByWorldId(worldId).map { payload(it.cardId,it.fields) }
+        val cardData=cardDrafts.findAllByWorldId(worldId).map { payload(it.cardId,it.fields).withMemoryReviews() }
             .filter { it.lifecycle=="active" || (it.title.isNotBlank() && it.body.isNotBlank()) }
         cardData.forEach { validate(it,true) }
         val number=Math.incrementExact(revisions.findFirstByWorldIdOrderByRevisionNoDesc(worldId)?.revisionNo ?: 0L)
@@ -800,6 +892,60 @@ class WorldStudioService(
         if(linked) throw WorldStudioFailure.linked()
         world.deletedAt=Instant.now()
     } }
+
+    /**
+     * 소유자가 끝나지 않은 관계 저장을 마지막으로 완료된 버전으로 되돌린다(#1025).
+     * 이미 완료면 그대로 돌려준다. 생성 중단(graphVersion −1)은 빈 관계로 완료한다.
+     * Neo4j가 아직 그 버전이면 연결은 유지한 채 버전만 올려 재시도를 막고, 미완료 요청이 이미 반영됐으면 거절한다.
+     */
+    fun resetIncomplete(worldId:UUID,subject:UUID):WorldDraftResponse {
+        data class Plan(val done:Boolean,val version:Long,val key:String,val hash:String)
+        val plan=tx {
+            owned(worldId,subject);val current=state(worldId)
+            if(current.completed) Plan(true,current.graphVersion,"","")
+            else { guardNoExpanded(worldId);releaseResetHold(worldId);Plan(false,current.graphVersion,current.requestKey,current.requestHash) }
+        }
+        if(plan.done) return draft(worldId,subject)
+        if(plan.version==-1L) {
+            val stored=graph.replace(worldId,-1,plan.key,plan.hash,emptyList())
+            if(stored.worldId!=worldId || stored.version!=0L || stored.key!=plan.key || stored.hash!=plan.hash) throw WorldConflict()
+            return finishReset(worldId,subject,-1L,0L)
+        }
+        val current=graph.read(worldId)
+        if(current.worldId!=worldId) throw WorldStudioFailure.mismatch()
+        val next=Math.incrementExact(plan.version)
+        val (resetKey,resetHash)=resetFence(worldId,plan.version,plan.key,plan.hash)
+        // ponytail: Neo4j는 같은 관계·같은 회차를 덮어써 이전 연결을 복원할 이력이 없다. 미완료 요청이 이미 반영된 경우(B)는 정리로 되돌리지 않고 거절한다.
+        if(current.version==next && current.key==plan.key && current.hash==plan.hash) throw WorldStudioFailure.applied()
+        if(current.version==next && current.key==resetKey && current.hash==resetHash) return finishReset(worldId,subject,plan.version,next)
+        if(current.version!=plan.version) throw WorldStudioFailure.mismatch()
+        val bumped=graph.bump(worldId,plan.version,resetKey,resetHash)
+        if(bumped.worldId!=worldId || bumped.version!=next || bumped.key!=resetKey || bumped.hash!=resetHash) throw WorldStudioFailure.mismatch()
+        return finishReset(worldId,subject,plan.version,bumped.version)
+    }
+
+    private fun finishReset(worldId:UUID,subject:UUID,expectedVersion:Long,version:Long):WorldDraftResponse {
+        tx {
+            owned(worldId,subject);val current=state(worldId)
+            if(current.completed || current.graphVersion!=expectedVersion) throw WorldConflict()
+            current.graphVersion=version;current.completed=true;current.requestKey="";current.requestHash="";current.expectedDraftRevision=-1
+            states.flush()
+        }
+        return draft(worldId,subject)
+    }
+
+    /** 이 미완료를 잡은 작업이 있으면 정리 전에 가른다. 초기 세계관 적용은 종료 실패 칸이 없어 409다. 원고 구축은 이미 실패 코드가 있으면 failed로 두고 진행하고, 없으면 409다. */
+    private fun releaseResetHold(worldId:UUID) {
+        if(applications.findFirstByWorldIdAndStatusIn(worldId,listOf("applying","unknown"))!=null) throw WorldConflict()
+        val build=buildJobs.findFirstByWorldIdAndStatusIn(worldId,listOf("loading","unknown")) ?: return
+        if(build.failureCode==null) throw WorldConflict()
+        build.status="failed";buildJobs.flush()
+    }
+
+    private fun resetFence(worldId:UUID,version:Long,requestKey:String,requestHash:String):Pair<String,String> {
+        val digest=hash("reset",worldId,listOf(version,requestKey,requestHash))
+        return "reset:$digest" to digest
+    }
 
     private class RestorePlan(val graphVersion:Long,val changes:Map<UUID,CardFields>,val vanishing:Map<UUID,String>)
 

@@ -12,6 +12,7 @@ import os
 import re
 import threading
 import unicodedata
+from collections import OrderedDict
 from dataclasses import dataclass, field
 from difflib import SequenceMatcher
 
@@ -56,13 +57,16 @@ NO_EXCERPTS = '원고 발췌 검색을 쓸 수 없어 세계관 설정만으로 
 SAME_PERSON = '같은 인물로 이어진 두 카드는 함께 고를 수 없어요. 다른 이름 카드와 본체 카드 중 하나만 골라 주세요.'
 BAD_IDENTITY = '「동일 인물」 관계를 확인할 수 없어 시뮬레이션을 실행할 수 없어요. 인물 카드끼리, 다른 이름 카드 하나에 본체 하나로 한 방향으로만 이어 주세요.'
 
-WORLD_CACHE = 'SIMULATION_WORLD_CACHE'  # 속도 스위치(#642): 1이면 같은 revision의 세계관 읽기를 프로세스 안에서 재사용한다
+WORLD_CACHE = 'SIMULATION_WORLD_CACHE'  # 속도 스위치(#642): 기본 켜짐(#1052, 채팅은 턴마다 새 요청이라 꺼 두면 매 턴 세계관 전체를 다시 읽는다). 0이면 끈다
 WORLD_CACHE_SLOTS = 32
 # (세계관 id, 기준 회차) → (그때 목록의 draftRevision, read_world 결과).
 # ponytail: 프로세스 안 dict이고 칸이 32개를 넘으면 가장 오래된 칸부터 버린다. 프로세스가 여럿이어도 목록(draftRevision)이 매번 맞춰 보니 낡은 값은 쓰지 않는다. LRU·TTL이 필요해지면 그때 바꾼다.
 # read_world는 스레드(asyncio.to_thread)에서 돌아 칸을 비우고 채우는 구간만 락 하나로 지킨다(읽기는 dict.get 하나라 잠그지 않는다).
 _WORLDS: dict[tuple[str, int], tuple[int, dict]] = {}
 _WORLDS_LOCK = threading.Lock()
+# (세계관 id, 기준 회차) → (revision, 읽기 응답의 cards 리스트, (스냅샷, 문체, 인물, 본체)).
+# read_world가 같은 칸을 돌려줄 때만 쓴다. 호출자는 스냅샷·인물·본체를 고치지 않는다(고친 적이 없어 복사하지 않는다).
+_BUILT: dict[tuple[str, int], tuple] = {}
 
 
 class WorldLink(BaseModel):
@@ -81,7 +85,7 @@ def read_world(work_id: str, episode: int) -> dict:
     「동일 인물」(identity) 관계만 최신 시점으로 한 번 더 읽어 `identity`로 덧붙인다(#485): 공개 회차 전에도 작가가 이어 둔 두 카드는 한 사람이라 기준 회차 시점으로는
     묶지 못한다. `relationships`는 기준 회차 시점 그대로라 나레이터·recall이 읽는 스냅샷에는 기준 회차 뒤의 정체가 섞이지 않고, `identity`는 한 사람으로 묶는 데(`_bodies`)만 쓴다.
     이어받은 세계관은 Content가 이미 Fork 기준 회차까지만 주므로 다시 읽지 않고 그 응답의 identity를 쓴다.
-    연결된 세계관의 읽기 둘은 `SIMULATION_WORLD_CACHE=1`이면 목록의 draftRevision이 같을 때 재사용한다(이어받은 세계관은 캐시하지 않는다).
+    연결된 세계관의 읽기 둘은 목록의 draftRevision이 같으면 재사용한다(기본 켜짐, `SIMULATION_WORLD_CACHE=0`이면 끈다)(이어받은 세계관은 캐시하지 않는다).
     """
     try:
         worlds = TypeAdapter(list[WorldLink]).validate_python(content_mcp.call('world_studio_list', {}))
@@ -90,7 +94,7 @@ def read_world(work_id: str, episode: int) -> dict:
     linked = next((w for w in worlds if w.linkedWorkId == work_id), None)
     if linked is not None:
         # 스위치가 켜져 있고 목록이 revision과 관계 저장 완료를 보증하면 같은 (세계관, 기준 회차)의 두 읽기를 재사용한다. 목록은 매번 읽어 고친 세계관은 다음 요청에 반영된다.
-        slot = (linked.worldId, episode) if (os.environ.get(WORLD_CACHE) == '1' and linked.draftRevision is not None
+        slot = (linked.worldId, episode) if (os.environ.get(WORLD_CACHE) != '0' and linked.draftRevision is not None
                                              and linked.relationshipStatus == 'current') else None
         if slot and (hit := _WORLDS.get(slot)) and hit[0] == linked.draftRevision:
             return {**hit[1]}
@@ -175,6 +179,36 @@ class World:
     bodies: dict[str, str] = field(default_factory=dict)  # 「동일 인물」: 다른 이름 카드 id → 본체 카드 id
 
 
+def _assemble(read: dict, episode: int):
+    """read_world 캐시가 같은 revision을 돌려주면 스냅샷·문체·인물·본체를 다시 만들지 않는다.
+
+    목록 revision이 바뀌거나 캐시가 꺼져 있으면 지금처럼 새로 조립한다. 반환한 객체를 호출자가 고치면 다음 요청도 그 값을 본다.
+    """
+    world_id, cards = read.get('worldId'), read.get('cards')
+    slot = ((world_id, episode) if os.environ.get(WORLD_CACHE) != '0' and isinstance(world_id, str)
+            and isinstance(cards, list) else None)
+    cached = _WORLDS.get(slot) if slot else None
+    # read_world는 캐시 적중 때 얕은 복사라 cards 리스트 객체가 같다. revision은 목록 값(_WORLDS)을 따른다.
+    if cached is not None and cards is cached[1].get('cards'):
+        revision = cached[0]
+        with _WORLDS_LOCK:
+            hit = _BUILT.get(slot)
+            if hit and hit[0] == revision and hit[1] is cards:
+                return hit[2]
+        snapshot, style, identity = _world(read, episode)
+        packed = (snapshot, style, *_characters(snapshot, identity))
+        with _WORLDS_LOCK:
+            hit = _BUILT.get(slot)
+            if hit and hit[0] == revision and hit[1] is cards:
+                return hit[2]
+            _BUILT[slot] = (revision, cards, packed)
+            while len(_BUILT) > WORLD_CACHE_SLOTS:
+                del _BUILT[next(iter(_BUILT))]
+        return packed
+    snapshot, style, identity = _world(read, episode)
+    return (snapshot, style, *_characters(snapshot, identity))
+
+
 def load_world(target: dict | None, request: str, scope: dict | None) -> World:
     """연결 세계관을 읽고 scope가 있으면 Retrieval 발췌를 받는다. 발췌는 받은 그대로 recall에 넘기고 인물 필터가 원고만 쓴다.
 
@@ -185,14 +219,13 @@ def load_world(target: dict | None, request: str, scope: dict | None) -> World:
     """
     work_id, episode = _target(target)
     read = read_world(work_id, episode)
-    snapshot, style, identity = _world(read, episode)
+    snapshot, style, characters, bodies = _assemble(read, episode)
     manuscript, notice = [], None
     if scope:
         try:
             manuscript = retrieval.retrieve(RetrievalScope.model_validate(scope), request).excerpts
         except RetrievalUnavailable:
             notice = NO_EXCERPTS
-    characters, bodies = _characters(snapshot, identity)
     return World(episode, read, snapshot, style, characters, manuscript, notice, bodies)
 
 
@@ -215,8 +248,18 @@ class SceneContext:
     scope: dict | None  # 재개마다 Content가 새로 서명한 조회 토큰으로 바뀐다
     steps: list[dict]   # 바깥 그래프의 단계 목록. 대기·이벤트 payload에 장면의 현재 결과를 끼워 넣는다
     pausing: bool       # 대화 안이면 턴 사이에서 멈춘다. 대화가 없으면 끝까지 한 번에 실행한다
+    overlap: bool = True  # 검사 중 다음 턴을 미리 만든다. 자율 연재는 버린 턴도 크레딧에 남아 끈다.
     loaded: World | None = field(default=None, repr=False)
     views: dict = field(default_factory=dict, repr=False)  # 이번 요청에서 조립한 턴 입력. 같은 턴의 재생성이 다시 조회하지 않게 한다
+    ahead: object | None = field(default=None, repr=False)  # 진행 중 검사(asyncio.Task). 체크포인트에 넣지 않는다(#1052).
+    preview: Scene | None = field(default=None, repr=False)  # 검사 전 턴을 붙인 다음 턴 입력. 장면 결과·step에는 들어가지 않는다.
+    ready_decision: object | None = field(default=None, repr=False)  # 검사가 통과하면 그대로 쓸 다음 턴의 연출.
+    ready_made: dict | None = field(default=None, repr=False)  # 그 연출로 이미 쓴 다음 턴. 그래프가 다시 쓰지 않는다.
+    hold: list | None = field(default=None, repr=False)  # 다음 턴의 모델 사용량. 노드를 넘어가도 같은 요청 객체가 가진다.
+    drafts: list | None = field(default=None, repr=False)  # 진행 스트림으로만 보내는 초안. 그래프 상태·체크포인트에는 넣지 않는다.
+    draft_attempt: int = field(default=0, repr=False)  # 지금 쓰는 턴의 다시 쓰기 횟수(0=첫 생성).
+    draft_at: float | None = field(default=None, repr=False)  # 초안을 마지막으로 보낸 시각. 300ms 빈도 제한에 쓴다.
+    draft_held: bool = field(default=False, repr=False)  # 빈도 제한으로 아직 못 보낸 초안이 있다. 마지막 글은 이어서 보낸다.
 
     def world(self) -> World:
         """첫 호출 때 한 번 읽는다. 한 요청 안의 재생성·검사가 같은 세계관을 쓴다."""
@@ -254,12 +297,33 @@ def _world(read: dict, episode: int) -> tuple[WorldSnapshot, list[dict], list[Re
     return rest, style, identity
 
 
+# 나레이터 조회는 load_world 스냅샷이 아니라 여기서 자른 복사본을 쓴다. 같은 스냅샷·회차면 그 복사본을 다시 써 회상 색인이 남는다.
+_VISIBLE_SLOTS = 4
+_VISIBLE: OrderedDict[tuple, tuple] = OrderedDict()
+_VISIBLE_LOCK = threading.Lock()
+
+
 def _visible(snapshot: WorldSnapshot, episode: int) -> WorldSnapshot:
     """전지적 나레이터가 보는 세계관: 기준 회차에 공개된 카드와 그 회차까지의 기억만(인물 시점 필터는 없다)."""
+    key = (id(snapshot), episode)
+    with _VISIBLE_LOCK:
+        hit = _VISIBLE.get(key)
+        if hit is not None and hit[0] is snapshot:
+            _VISIBLE.move_to_end(key)
+            return hit[1]
     cards = [c.model_copy(update={'episodes': {n: t for n, t in c.episodes.items() if n <= episode}})
              for c in snapshot.cards if c.revealFromEpisode is None or c.revealFromEpisode <= episode]
     ids = {c.id for c in cards}
-    return snapshot.model_copy(update={'cards': cards, 'relations': [r for r in snapshot.relations if r.source in ids and r.target in ids]})
+    built = snapshot.model_copy(update={'cards': cards, 'relations': [r for r in snapshot.relations if r.source in ids and r.target in ids]})
+    with _VISIBLE_LOCK:
+        hit = _VISIBLE.get(key)
+        if hit is not None and hit[0] is snapshot:
+            return hit[1]
+        _VISIBLE[key] = (snapshot, built)
+        _VISIBLE.move_to_end(key)
+        while len(_VISIBLE) > _VISIBLE_SLOTS:
+            _VISIBLE.popitem(last=False)
+    return built
 
 
 def _target(target: dict | None) -> tuple[str, int]:
