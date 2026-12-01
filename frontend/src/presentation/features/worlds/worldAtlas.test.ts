@@ -5,7 +5,7 @@ import type { PublicWorldSummary } from '../../../domain/entities/publicWorld'
 import { CARD_COLORS } from '../../shared/worldBoard'
 import { ALL_CHIP, UNSET_COLOR, genreColor } from '../../shared/worldGenres'
 import {
-  LINEAGE_COLORS, WORLD_USE_WEIGHT, aspectGravity, atlasEndpoint, atlasFeatures, buildWorldAtlas, highlightIds, lineageCounts, liveRank, nodeRadius, rankByLineage, rankByRecent, showsLabel,
+  LINEAGE_COLORS, WORLD_USE_WEIGHT, aspectGravity, atlasEndpoint, atlasFeatures, buildWorldAtlas, highlightIds, importLinkForce, lineageCounts, liveRank, nodeRadius, rankByLineage, rankByRecent, showsLabel,
   type AtlasLink, type AtlasNode, type WorldAtlas,
 } from './worldAtlas'
 
@@ -201,7 +201,7 @@ describe('showsLabel', () => {
     expect(named(find(atlas, 'card', 'b:b 카드 1').id)).toEqual(['b:b 카드 1', ...genres])
   })
 
-  it('관계 원 이름은 마우스를 올린 원만 그린다', () => {
+  it('관계 원 이름은 가리켜도 그리지 않는다', () => {
     const one = buildWorldAtlas([
       listed('a', 'genre-01'),
       listed('b', 'genre-14', { importedFrom: [{ worldId: 'a', cards: 2 }] }),
@@ -209,8 +209,8 @@ describe('showsLabel', () => {
     const rel = one.nodes.find((n) => n.kind === 'relation')!
     const world = one.nodes.find((n) => n.kind === 'world')!
     expect(showsLabel(rel)).toBe(false)
-    expect(showsLabel(rel, rel.id)).toBe(true)
-    expect(showsLabel(world)).toBe(false)
+    expect(showsLabel(rel, rel.id)).toBe(false)
+    expect(showsLabel(world, world.id)).toBe(true)
   })
 })
 
@@ -378,6 +378,14 @@ describe('가져오기 관계 원', () => {
     expect(atlasFeatures(atlas).imports).toBe(true)
     expect(nodeRadius(relations[0])).toBe(4)
     expect(nodeRadius(relations[0])).toBeLessThan(nodeRadius(find(atlas, 'world', 'a')))
+  })
+
+  it('원본→관계 원은 멀고 약하고, 관계 원→가져간 세계관은 가깝고 세다', () => {
+    const atlas = buildWorldAtlas(linked)
+    const far = atlas.links.find((l) => l.kind === 'import' && atlasEndpoint(l.target) === 'rel:a:b')!
+    const near = atlas.links.find((l) => l.kind === 'import' && atlasEndpoint(l.source) === 'rel:a:b')!
+    expect(importLinkForce(far)).toEqual({ distance: 70, strength: 0.05 })
+    expect(importLinkForce(near)).toEqual({ distance: 14, strength: 0.9 })
   })
 
   it('장르 칩은 그 장르 세계관과 관계 원·건너편 세계관만 밝힌다', () => {

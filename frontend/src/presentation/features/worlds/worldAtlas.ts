@@ -29,10 +29,14 @@ export const atlasEndpoint = (end: string | AtlasNode) => (typeof end === 'strin
 /** 세계관 노드는 설정 카드 수와 상관없이 같은 크기다(카드가 많은 세계관이 지도를 덮어 읽기 어려웠다, 사용자 결정 2026-11-18). */
 export const nodeRadius = (n: AtlasNode) => (n.kind === 'genre' ? 16 : n.kind === 'world' ? 9 : n.kind === 'relation' ? 4 : 2.6)
 /**
- * 캔버스에 이름을 그릴 노드. 장르는 늘 그린다. 세계관·카드·관계 원(`가져옴 N장`)은 마우스를 올린 노드 하나만 그린다.
+ * 캔버스에 이름을 그릴 노드. 장르는 늘 그린다. 세계관·카드는 마우스를 올린 노드 하나만 그린다. 관계 원은 가리켜도 그리지 않는다.
  * 노드가 많아져도 글자가 겹치지 않게 확대 정도와는 연동하지 않는다. 이름 탐색은 접근성 요약·실시간 인기 순위·아래 목록이 맡는다.
  */
-export const showsLabel = (node: AtlasNode, hovered?: string) => node.kind === 'genre' || node.id === hovered
+export const showsLabel = (node: AtlasNode, hovered?: string) => node.kind !== 'relation' && (node.kind === 'genre' || node.id === hovered)
+
+/** 가져오기 선의 길이·세기. 끝이 관계 원이면(원본→원) 멀고 약하고, 끝이 세계관이면(원→가져간 세계관) 짧고 세다. */
+export const importLinkForce = (l: AtlasLink) => atlasEndpoint(l.target).startsWith('rel:')
+  ? { distance: 70, strength: 0.05 } : { distance: 14, strength: 0.9 }
 
 /** 세계관 id → 그 세계관이 파생·조합의 원본으로 쓰인 횟수(안 쓰였으면 0) */
 export function lineageCounts(worlds: readonly PublicWorldSummary[]) {
