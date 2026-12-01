@@ -348,25 +348,37 @@ _UNSET = object()
 
 
 def _paragraphs(body: str) -> list[str]:
-    """빈 줄로 나눈 문단을 약 600~1,000자 묶음으로 잇는다. 1,000자를 넘는 문단은 잘라 그 경계로 둔다."""
-    parts = [part.strip() for part in re.split(r'\n\s*\n', body) if part.strip()]
-    chunks, buf = [], ''
-    for part in parts:
-        while len(part) > 1000:
-            if buf:
-                chunks.append(buf)
-                buf = ''
-            chunks.append(part[:1000])
-            part = part[1000:]
-        if not part:
+    """빈 줄로 나눈 문단을 1,000자 안 묶음으로 잇는다. 묶음과 1,000자 분할은 원문 슬라이스다."""
+    spans, start = [], 0
+    for sep in re.finditer(r'\n\s*\n', body):
+        spans.append((start, sep.start()))
+        start = sep.end()
+    spans.append((start, len(body)))
+    pieces = []
+    for begin, end in spans:
+        chunk = body[begin:end]
+        if not chunk.strip():
             continue
-        if buf and len(buf) + 1 + len(part) > 1000:
-            chunks.append(buf)
-            buf = part
-        else:
-            buf = f'{buf}\n{part}' if buf else part
-    if buf:
-        chunks.append(buf)
+        pieces.append((begin + len(chunk) - len(chunk.lstrip()), end - (len(chunk) - len(chunk.rstrip()))))
+    chunks, buf = [], None
+
+    def emit():
+        nonlocal buf
+        if buf:
+            chunks.append(body[buf[0]:buf[1]])
+            buf = None
+
+    for begin, end in pieces:
+        while end - begin > 1000:
+            emit()
+            chunks.append(body[begin:begin + 1000])
+            begin += 1000
+        if begin >= end:
+            continue
+        if buf and end - buf[0] > 1000:
+            emit()
+        buf = (begin, end) if buf is None else (buf[0], end)
+    emit()
     return chunks
 
 
@@ -412,6 +424,23 @@ def _ranked(snapshot: WorldSnapshot, episode: int, query: str, settings: list[di
     return order
 
 
+def _latest_manuscript(rows: list, episode: int) -> dict | None:
+    """기준 회차까지 발행본 중 가장 최근 회차의 끝 1,000자. 질문이 빗나가도 이어쓸 원고가 비지 않게 한다."""
+    visible = [row for row in rows if isinstance(row, dict) and isinstance(row.get('number'), int) and not isinstance(row.get('number'), bool)
+               and 1 <= row['number'] <= episode and isinstance(row.get('body'), str) and row['body'].strip()]
+    if not visible:
+        return None
+    row = max(visible, key=lambda item: item['number'])
+    title = row['title'] if isinstance(row.get('title'), str) else ''
+    return {'ref': f'manuscript:{row["number"]}:tail', 'type': 'manuscript', 'title': title or f'{row["number"]}화',
+            'text': row['body'][-1000:], 'episode': row['number']}
+
+
+def _covers(anchor: dict, items: list[dict]) -> bool:
+    return any(item.get('episode') == anchor['episode'] and (anchor['text'] in item.get('text', '') or item.get('text', '') in anchor['text'])
+               for item in items)
+
+
 def context(work_id: str, episode: int, query: str, budget: int, world: dict | WorldSnapshot | None = _UNSET,
             measure: Callable[[list[dict], list[dict]], str] | None = None) -> tuple[list[dict], list[dict], list[str], dict] | None:
     """세계관 설정과 발행 원고 발췌를 한 예산(글자 수) 안에 고른다. `(설정, 발췌, gaps, {published, world})`.
@@ -427,6 +456,9 @@ def context(work_id: str, episode: int, query: str, budget: int, world: dict | W
     rows = [row for row in raw if isinstance(row, dict)] if isinstance(raw, list) else []
     published = sum(1 for row in rows if isinstance(row.get('number'), int) and not isinstance(row.get('number'), bool) and 1 <= row['number'] <= episode)
     passages = manuscript_passages(work_id, rows, episode, query)
+    anchor = _latest_manuscript(rows, episode)  # ponytail: 끝 1,000자. 질문이 안 맞아도 기준 회차의 발행 원고는 남긴다.
+    if anchor is not None and not _covers(anchor, passages):
+        passages = [anchor, *passages]
     try:
         snapshot = _as_of(world, episode) if isinstance(world, WorldSnapshot) else _as_of(world_snapshot(world, episode), episode) if isinstance(world, dict) else None
     except ValueError:
@@ -454,6 +486,15 @@ def context(work_id: str, episode: int, query: str, budget: int, world: dict | W
                 break
             chosen, picked = nxt
         trimmed = True
+    if anchor is not None and not _covers(anchor, picked):
+        trial, narrowed, before = [anchor, *picked], chosen, len(chosen)
+        while len(trial) > 1 and size(narrowed, trial) > budget:
+            trial.pop()
+        while trial and size(narrowed, trial) > budget and narrowed:
+            narrowed = narrowed[:-1]
+        if trial and size(narrowed, trial) <= budget:
+            chosen, picked = narrowed, trial
+            trimmed = trimmed or len(chosen) < before
     gaps = [SETTINGS_TRIMMED.format(count=len(chosen))] if trimmed else (
         [SETTINGS_TRIMMED.format(count=len(chosen) + len(picked))] if passages and len(picked) < len(passages) else [])
     return chosen, picked, gaps, {'published': published, 'world': snapshot is not None}

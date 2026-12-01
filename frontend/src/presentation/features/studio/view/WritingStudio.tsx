@@ -251,7 +251,7 @@ export function WritingStudio({id,episode}:{id:string;episode?:number}) {
   // 시트의 '복원' 버튼과 같은 잠금(원작 기준·AI 자율 연재·운영자 열람)에서는 본문을 바꾸지 않고 위 시트로 미리보기만 보인다. 요청 중에는 그래프 노드 자체가 잠겨(disabled) 이 함수가 불리지 않는다.
   const pickVersion=(versionId:string)=>{if(active?.inherited||noWrite||viewOnly)openVersion(versionId);else vm.loadVersion(versionId)}
   // 항목의 ⋮ 메뉴가 고른 회차를 먼저 선택한다(저장하지 않은 입력을 버리지 않으면 false). 이미 선택된 회차는 다시 고르지 않는다.
-  const pick=(e:WritingEpisode)=>{if(active?.number===e.number)return true;if(!vm.select(e))return false;setSelection({episode:0,id:''});setRights(false);return true}
+  const pick=(e:WritingEpisode)=>{if(active?.number===e.number)return Promise.resolve(true);return Promise.resolve(vm.select(e)).then(ok=>{if(!ok)return false;setSelection({episode:0,id:''});setRights(false);return true})}
   // 승인을 기다리는 장면·제안의 반영 회차(서버가 알려 준 값)가 열린 회차와 다르면 편집기를 그 회차로 연다. 새로 고친 뒤 주소의 ?ep=n이 다른 회차여도 승인 문구와 편집기가 같은 회차를 가리킨다.
   // 승인 회차가 새로 오거나 목록이 준비될 때만 맞추므로 그 뒤 작가가 고른 회차는 되돌리지 않는다. 장면 대기(#364)는 턴마다 요청 중(null)을 거쳐 같은 회차로 돌아오므로
   // 같은 대화의 같은 반영 회차는 한 번만 맞춘다(턴이 끝날 때마다 편집기가 끌려오지 않는다).
@@ -342,13 +342,13 @@ export function WritingStudio({id,episode}:{id:string;episode?:number}) {
                 </button>
                 {/* 항목마다 그 회차를 대상으로 하는 메뉴. 회차를 먼저 고른 뒤 기존 시트·삭제 흐름을 그대로 쓴다. */}
                 <PopMenu className="writing-episode-more" label={`${e.number}화 더보기`} icon={<MoreVerticalIcon />}>
-                  <button type="button" role="menuitem" disabled={vm.busy} onClick={()=>{if(pick(e))openSettings()}}>회차 설정</button>
-                  <button type="button" role="menuitem" disabled={vm.busy||!e.checkpoints.length} onClick={()=>{if(pick(e))openVersions()}}>체크포인트</button>
+                  <button type="button" role="menuitem" disabled={vm.busy} onClick={()=>{void pick(e).then(ok=>{if(ok)openSettings()})}}>회차 설정</button>
+                  <button type="button" role="menuitem" disabled={vm.busy||!e.checkpoints.length} onClick={()=>{void pick(e).then(ok=>{if(ok)openVersions()})}}>체크포인트</button>
                   {/* 설정 수집 기능은 아직 없다: 가짜 동작 없이 준비 중으로 잠근다. */}
                   <button type="button" role="menuitem" disabled>설정 수집 <small>준비 중</small></button>
                   <button type="button" role="menuitem" disabled={vm.historyLoading} onClick={()=>openPublication(e.number)}>발행 이력</button>
                   <hr />
-                  <button type="button" role="menuitem" className="danger" disabled={vm.busy||serialEpisodeLocked(serialOn,e.number)||!!blocker||viewOnly} aria-describedby={blocker?reason:undefined} onClick={()=>{if(on)void deleteActive();else if(pick(e))setDeleting(e.number)}}>회차 삭제</button>
+                  <button type="button" role="menuitem" className="danger" disabled={vm.busy||serialEpisodeLocked(serialOn,e.number)||!!blocker||viewOnly} aria-describedby={blocker?reason:undefined} onClick={()=>{if(on)void deleteActive();else void pick(e).then(ok=>{if(ok)setDeleting(e.number)})}}>회차 삭제</button>
                   {blocker&&<p id={reason} className="pop-menu-note">{blocker}</p>}
                 </PopMenu>
               </div>

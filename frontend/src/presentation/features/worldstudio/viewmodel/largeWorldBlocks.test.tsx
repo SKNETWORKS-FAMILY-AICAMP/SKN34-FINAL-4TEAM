@@ -52,3 +52,19 @@ it('does not apply approved AI candidates on a large world', async () => {
   expect(repo.mutate).not.toHaveBeenCalled()
   expect(result.current.error).toContain(BLOCK)
 })
+
+it('does not resume a pending AI apply on a large world', async () => {
+  const analysis: Analysis = { analysisId: crypto.randomUUID(), basis: { draftRevision: 2, relationshipVersion: 1, currentRevisionId: null, inputHash: 'hash' }, executionStatus: 'completed', freshness: 'current', output: { schemaVersion: 'initial-world.v1', candidates: [], diagnostics: [] }, candidateIds: {}, decisions: [] }
+  const repo: InitialWorldRepository = { list: vi.fn(async () => [analysis]), read: vi.fn(), receipt: vi.fn(), pending: () => null, mutate: vi.fn(), resume: vi.fn(), acknowledge: vi.fn() }
+  const store = createAppStore({ role: 'user', memberId: 'owner' })
+  const useCase = new InitialWorldUseCase(repo)
+  const reload = vi.fn(async () => undefined)
+  const lock = vi.fn()
+  const wrapper = ({ children }: { children: ReactNode }) => <Provider store={store}>{children}</Provider>
+  const { result } = renderHook(() => useInitialWorldReview(world.id, true, false, 2, reload, lock, useCase, BLOCK), { wrapper })
+  await waitFor(() => expect(result.current.analysis?.analysisId).toBe(analysis.analysisId))
+  await act(async () => { await result.current.recover() })
+  expect(repo.resume).not.toHaveBeenCalled()
+  expect(reload).not.toHaveBeenCalled()
+  expect(result.current.error).toContain(BLOCK)
+})

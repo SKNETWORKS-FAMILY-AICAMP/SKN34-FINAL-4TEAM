@@ -436,6 +436,14 @@ def test_insufficient_evidence_answers_with_gaps_without_model(monkeypatch):
     assert (result.status, qa.claims, qa.gaps) == ('completed', [], [tools.NO_PUBLISHED, story_qa.NO_WORLD])
 
 
+def test_qa_excerpts_rank_settings_by_the_question_before_the_cap():
+    settings = [{'ref': f'card:{i}', 'title': str(i), 'text': '무관한 설정', 'type': 'location'} for i in range(16)]
+    settings.append({'ref': 'card:hit', 'title': '길드', 'text': '길드는 밤에 문을 닫는다', 'type': 'rule'})
+    found = tools._qa_excerpts(settings, [], 3, '길드 규칙은?')
+    assert [item.id for item in found][0] == 'card:hit' and len(found) == 16
+    assert all(item.id != 'card:15' for item in found)
+
+
 def test_qa_uses_only_manuscript_excerpts_from_novelbrain_so_worldstudio_stays_the_one_settings_source(monkeypatch):
     calls = fake_agents(monkeypatch, plan('story_context'))
     linked_world(monkeypatch, calls, manuscripts=[{'number': 2, 'versionId': 'r4', 'title': '2화', 'body': '길드는 밤에 문을 닫는다. ' + ('가' * 700)}])
@@ -662,7 +670,7 @@ def test_world_check_step_runs_the_same_service_function_as_the_internal_route(m
 
     assert result.status == 'completed' and result.steps[0].result.findings[0].message == '목표 문서가 비어 있어요.'
     seen = [(tool, arguments) for tool, arguments, _ in read]
-    assert ('world_studio_read', {'id': 'w'}) in seen and ('work_manuscript_read', {'id': 'work', 'episode': 3}) in seen
+    assert ('world_studio_read', {'id': 'w', 'episode': '3'}) in seen and ('work_manuscript_read', {'id': 'work', 'episode': 3}) in seen
     assert {token for *_, token in read} == {'Bearer user'}  # 작가 권한으로 읽는다
     assert [c.id for c in sent[0].cards] == ['k'] and result.steps[0].result.reviewedCards == 1
 

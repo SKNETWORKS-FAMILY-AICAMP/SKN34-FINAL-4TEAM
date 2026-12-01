@@ -66,6 +66,7 @@ export function revealEpisodeInput(text:string):number|undefined{
 }
 /** 확정 버전은 서버가 모든 카드의 이름과 설명을 요구한다(초안 저장은 인물 설명을 비워도 된다). 저장된 세계관 기준으로 막을 이유를 알려 준다. 인물 카드의 설명은 IDENTITY.md 문서라 그 이름으로 부른다. */
 export function worldSealIssues(world:StudioWorld):WritingIssue[]{
- return [...worldWritingIssues(world),...world.settings.filter(({item})=>item.kind==='entity'&&item.title.trim()&&!item.text.trim())
+ // ponytail: lite는 본문을 아직 몰라 빈 설명으로 보지 않는다. 서버가 확정 때 실제 본문을 거절한다. 확정 전에 카드마다 상세를 받으면 대규모에서 전체를 다시 읽는다.
+ return [...worldWritingIssues(world),...world.settings.filter(setting=>!setting.lite&&setting.item.kind==='entity'&&setting.item.title.trim()&&!setting.item.text.trim())
   .map(({item})=>({step:'cards' as const,id:item.id,message:`‘${item.title.trim()}’의 ${cardTypeOf(item)==='character'?'IDENTITY.md를':'설명을'} 입력해야 확정 버전으로 남길 수 있어요.`}))]
 }

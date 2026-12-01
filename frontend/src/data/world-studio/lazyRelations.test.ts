@@ -167,6 +167,28 @@ it('keeps a loaded card body in the baseline so a later summary save does not se
   expect(saved.settings.find((s) => s.item.id === a.item.id)?.lite).toBeUndefined()
 })
 
+it('does not put a late card body into a baseline saved while that read was in flight', async () => {
+  const lite = (row: StudioSetting, summary: string) => ({ ...cardWire(row), body: '', summary })
+  const full = (body: string) => ({ ...cardWire(a), body, semanticMetadata: { studio: { ...a, item: { ...a.item, text: body } } } })
+  const summary = (version: number) => Response.json(draft(version, [], { relationshipCount: 10, relationshipEpisodes: {}, cardsLite: true, cards: [lite(a, '앞'), lite(b, '뒤')] }))
+  let release!: (value: Response) => void
+  const fetcher = vi.fn()
+    .mockResolvedValueOnce(summary(2))
+    .mockImplementationOnce(() => new Promise<Response>((resolve) => { release = resolve }))
+    .mockResolvedValueOnce(summary(3))
+    .mockResolvedValueOnce(summary(4))
+  const repo = new HttpWorldStudioRepository(fetcher)
+  const loaded = (await repo.readSummary!(id)).world
+  const pending = repo.readCard!(id, a.item.id)
+  const opened = { ...loaded.settings[0], lite: undefined, item: { ...loaded.settings[0].item, text: '새 본문' } }
+  const edited: StudioWorld = { ...loaded, description: '고침', settings: loaded.settings.map((s) => s.item.id === a.item.id ? opened : s) }
+  const saved = await repo.saveStudioSummary!(edited)
+  release(Response.json({ card: full('옛 본문') }))
+  await pending
+  await repo.saveStudioSummary!({ ...saved, description: '다시' })
+  expect(JSON.parse(fetcher.mock.calls.at(-1)![1].body).cards).toEqual([])
+})
+
 it('refuses a summary save that removes one relation while another relation is saved in the same request', async () => {
   const other: StudioSetting = { ...relation, item: { ...relation.item, id: crypto.randomUUID(), title: '다른 관계', text: '남김' } }
   const fetcher = vi.fn().mockResolvedValue(Response.json(draft(2, [relationWire(relation), relationWire(other)])))

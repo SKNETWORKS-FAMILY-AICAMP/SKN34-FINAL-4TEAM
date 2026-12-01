@@ -698,6 +698,16 @@ def test_a_failed_recall_marks_its_span_as_an_error_and_still_raises(spans):
     assert 'langfuse.observation.output' not in span.attributes
 
 
+def test_paragraph_groups_are_slices_of_the_original_including_the_blank_line():
+    from app.novelbrain import service
+
+    body = '카엘은 왔다.\n\n리라는 떠났다.'
+    assert service._paragraphs(body) == [body]
+    long = '가' * 1500
+    assert service._paragraphs(long) == [long[:1000], long[1000:]]
+    assert all(chunk in long for chunk in service._paragraphs(long))
+
+
 def test_manuscript_search_ranks_the_named_paragraph_drops_later_episodes_and_reuses_the_cache(monkeypatch):
     from app.novelbrain import service
 
@@ -750,6 +760,22 @@ def test_context_keeps_a_large_world_inside_the_budget_and_a_small_world_whole(m
     monkeypatch.setattr(content_mcp, 'call', lambda tool, args: [] if tool == 'work_manuscript_read' else [])
     small = context('small-work', 2, '카엘', 60_000, world=WORLD)
     assert small is not None and {item['ref'] for item in small[0]} == {item['ref'] for item in episode_settings(WORLD, 2)} and small[2] == []
+
+
+def test_context_keeps_the_latest_published_tail_when_the_query_matches_nothing(monkeypatch):
+    from app.content_mcp import service as content_mcp
+
+    body = '카엘은 왔다.\n\n리라는 떠났다.'
+    rows = [{'number': 2, 'versionId': 'v2', 'title': '2화', 'body': '2화만의 문장'},
+            {'number': 3, 'versionId': 'v3', 'title': '3화', 'body': body},
+            {'number': 9, 'versionId': 'v9', 'title': '9화', 'body': '나중 회차 문장'}]
+    monkeypatch.setattr(content_mcp, 'call', lambda tool, args: rows if tool == 'work_manuscript_read' else [])
+    monkeypatch.setattr(content_mcp, 'linked_world', lambda work_id, episode: None)
+    fitted = context('tail-work', 3, '이어서 써줘', 60_000)
+    assert fitted is not None
+    excerpts = fitted[1]
+    assert any(item['episode'] == 3 and item['text'] == body for item in excerpts)
+    assert all(item['episode'] == 3 and '나중 회차' not in item['text'] and '2화만' not in item['text'] for item in excerpts)
 
 
 def test_context_reads_published_episodes_only_and_auth_failure_propagates(monkeypatch):

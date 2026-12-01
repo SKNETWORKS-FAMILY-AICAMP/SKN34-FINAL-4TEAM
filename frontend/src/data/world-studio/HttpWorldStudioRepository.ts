@@ -302,8 +302,10 @@ export class HttpWorldStudioRepository implements WorldStudioRepository {
   private pendingCreate?: { id: string; name: string; description: string }
   private readonly pending = new Map<string, { input: string; body: string }>()
   private readonly baselines = new Map<string, StudioWorld>()
+  /** remember가 기준선을 바꿀 때마다 오른다. 그 전에 시작한 카드 응답은 새 기준선에 넣지 않는다. */
+  private readonly baselineGen = new Map<string, number>()
   private baselineKey(id:string,episode?:number){return `${id}:${episode ?? 'latest'}`}
-  private remember(value:StudioWorld,episode?:number){this.baselines.set(this.baselineKey(value.id,episode),structuredClone(value))}
+  private remember(value:StudioWorld,episode?:number){const key=this.baselineKey(value.id,episode);this.baselines.set(key,structuredClone(value));this.baselineGen.set(key,(this.baselineGen.get(key)??0)+1)}
   private adoptCard(id: string, episode: number | undefined, row: StudioSetting) {
     const key = this.baselineKey(id, episode)
     const base = this.baselines.get(key)
@@ -318,6 +320,7 @@ export class HttpWorldStudioRepository implements WorldStudioRepository {
       this.session = authVersion()
       this.pending.clear()
       this.baselines.clear()
+      this.baselineGen.clear()
       this.pendingCreate = undefined
     }
   }
@@ -452,8 +455,10 @@ export class HttpWorldStudioRepository implements WorldStudioRepository {
     uuid.parse(id)
     uuid.parse(cardId)
     const query = episode === undefined ? '' : '?episode=' + episode
+    const key = this.baselineKey(id, episode)
+    const generation = this.baselineGen.get(key)
     const row = cardRow((await this.request('/' + id + '/cards/' + cardId + query, cardResponse, 'GET', undefined, signal)).card)
-    this.adoptCard(id, episode, row)
+    if (this.baselineGen.get(key) === generation) this.adoptCard(id, episode, row)
     return row
   }
   async readCardRelations(id: string, cardId: string, episode?: number, signal?: AbortSignal) {

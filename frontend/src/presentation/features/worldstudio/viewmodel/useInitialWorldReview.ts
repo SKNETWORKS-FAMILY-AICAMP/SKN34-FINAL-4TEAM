@@ -31,6 +31,7 @@ export function useInitialWorldReview(world:string,active:boolean,dirty:boolean,
     if(!analysisId)throw new Error('반영 조회 위치를 확인하지 못했어요.')
     const verified=await useCase!.receipt(world,analysisId,r.applicationId,signal)
     if(verified.status!=='applied')throw new Error('반영 완료를 아직 확인하지 못했어요.')
+    if(blocked)throw new Error(blocked)
     // Unlock the original editor only for its server reload; no local candidate insertion.
     if(signal.aborted)return;await reload(verified);if(signal.aborted)return
     setReceipt(verified);useCase!.acknowledge(world)
@@ -44,7 +45,7 @@ export function useInitialWorldReview(world:string,active:boolean,dirty:boolean,
   select:(id:string)=>{setSelected(id);setReceipt(null);setMessage('')},
   analyze:()=>run(async signal=>{if(dirty||revision===undefined)throw new Error('세계관과 미저장 입력을 먼저 저장해 주세요.');await result(await useCase!.analyze(world,revision,signal),signal)}),
   refresh:()=>run(refresh),
-  recover:()=>run(async signal=>{await result(await useCase!.resume(world,signal),signal)}),
+  recover:()=>run(async signal=>{if(blocked)throw new Error(blocked);await result(await useCase!.resume(world,signal),signal)}),
   decide:(c:Candidate,action:ReviewAction,edited:Candidate|null,comment:string)=>run(async signal=>{if(!analysis)return;await result(await useCase!.decide(world,analysis,c,action,edited,comment,signal),signal)}),
   /** 승인한 후보(`ids`, 최신 결정이 승인인 것만)를 세계관 초안에 반영한다. */
   apply:(ids:string[])=>run(async signal=>{if(blocked)throw new Error(blocked);if(dirty||!analysis)throw new Error('작성 중인 입력을 먼저 저장해 주세요.');await result(await useCase!.apply(world,analysis,ids,signal),signal)}),

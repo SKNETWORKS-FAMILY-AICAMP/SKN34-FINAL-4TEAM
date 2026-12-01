@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, renderHook } from '@testing-library/react'
-import { useRef, type RefObject } from 'react'
+import { StrictMode, useRef, type RefObject } from 'react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { putRelation } from '../../../../domain/entities/studioRelations'
 import { newSetting } from '../../../../domain/entities/studioWorld'
@@ -121,6 +121,36 @@ it('언마운트 뒤에 도착한 응답은 반영하지 않고 요청을 취소
   unmount()
   expect(query.mock.calls[0][1].aborted).toBe(true)
   await act(async () => { pending.resolve({ relationships: [], truncated: true }) })
+})
+
+it('StrictMode에서 효과를 한 번 더 정리한 뒤에도 조회한다', async () => {
+  vi.useFakeTimers()
+  const query = vi.fn().mockResolvedValue({ relationships: [], truncated: false })
+  const hook = renderHook(() => {
+    const ref = useRef<readonly PlacedNode[]>([at('a', 1, 1)])
+    return useViewportRelations(true, ref, query)
+  }, { wrapper: ({ children }) => <StrictMode>{children}</StrictMode> })
+  act(() => hook.result.current.schedule(view()))
+  await act(async () => { await vi.advanceTimersByTimeAsync(300) })
+  expect(query).toHaveBeenCalledTimes(1)
+})
+
+it('조회 함수가 바뀌면 이전 응답을 반영하지 않는다', async () => {
+  vi.useFakeTimers()
+  const slow = deferred()
+  const first = vi.fn(() => slow.promise)
+  const second = vi.fn().mockResolvedValue({ relationships: [], truncated: false })
+  const hook = renderHook(({ query }: { query: ViewportQuery }) => {
+    const ref = useRef<readonly PlacedNode[]>([at('a', 1, 1)])
+    return useViewportRelations(true, ref, query)
+  }, { initialProps: { query: first as ViewportQuery } })
+  act(() => hook.result.current.schedule(view()))
+  await act(async () => { await vi.advanceTimersByTimeAsync(300) })
+  expect(hook.result.current.note).toBe(VIEWPORT_LOADING)
+  hook.rerender({ query: second })
+  await act(async () => { slow.resolve({ relationships: [], truncated: false }) })
+  expect(hook.result.current.note).toBe(VIEWPORT_LOADING)
+  expect(second).not.toHaveBeenCalled()
 })
 
 it('꺼져 있으면 묻지 않는다', async () => {

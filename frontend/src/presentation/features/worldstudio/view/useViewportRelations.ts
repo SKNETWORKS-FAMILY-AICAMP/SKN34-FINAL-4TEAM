@@ -58,7 +58,6 @@ export function useViewportRelations(enabled: boolean, nodes: RefObject<readonly
   const queryRef = useRef(query)
   const everyRef = useRef(everyNode)
   everyRef.current = everyNode
-  queryRef.current = query
   const enabledRef = useRef(enabled)
   enabledRef.current = enabled
   const [snap, setSnap] = useState<Snap>(idle)
@@ -67,11 +66,23 @@ export function useViewportRelations(enabled: boolean, nodes: RefObject<readonly
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const inflight = useRef<AbortController | undefined>(undefined)
 
-  useEffect(() => () => {
-    mounted.current = false
-    clearTimeout(timer.current)
-    inflight.current?.abort()
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+      clearTimeout(timer.current)
+      inflight.current?.abort()
+    }
   }, [])
+  useEffect(() => {
+    queryRef.current = query
+    return () => {
+      gen.current += 1
+      clearTimeout(timer.current)
+      inflight.current?.abort()
+      inflight.current = undefined
+    }
+  }, [query])
 
   const schedule = useCallback((view: GraphView) => {
     clearTimeout(timer.current)

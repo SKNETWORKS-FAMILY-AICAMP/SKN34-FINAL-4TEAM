@@ -109,11 +109,11 @@ it('returns false when episode navigation is cancelled and keeps the dirty draft
   act(()=>result.current.edit({body:'미저장'}))
   const confirm=vi.spyOn(window,'confirm').mockReturnValue(false)
   try {
-    act(()=>expect(result.current.select(second)).toBe(false))
+    await act(async()=>{expect(await result.current.select(second)).toBe(false)})
     expect(result.current.active?.number).toBe(1)
     expect(result.current.draft.body).toBe('미저장')
     confirm.mockReturnValue(true)
-    act(()=>expect(result.current.select(second)).toBe(true))
+    await act(async()=>{expect(await result.current.select(second)).toBe(true)})
     expect(result.current.active?.number).toBe(2)
   } finally {confirm.mockRestore()}
 })
@@ -562,7 +562,7 @@ it('자동 저장이 서버에 가 있는 동안 회차를 바꾸려 하면 바�
     act(()=>result.current.edit({body:'입력'}))
     await act(async()=>{await vi.advanceTimersByTimeAsync(2000)})
     expect(result.current.busy).toBe(false)
-    act(()=>expect(result.current.select(second)).toBe(false))
+    await act(async()=>{expect(await result.current.select(second)).toBe(false)})
     expect(confirm).not.toHaveBeenCalled()
     expect(result.current.active?.number).toBe(1)
     expect(result.current.busy).toBe(true)
@@ -570,7 +570,7 @@ it('자동 저장이 서버에 가 있는 동안 회차를 바꾸려 하면 바�
     expect(result.current.busy).toBe(false)
     expect(result.current.dirty).toBe(false)
     // 저장이 끝난 뒤에는 묻지 않고 바꾼다.
-    act(()=>expect(result.current.select(second)).toBe(true))
+    await act(async()=>{expect(await result.current.select(second)).toBe(true)})
     expect(result.current.active?.number).toBe(2)
     expect(confirm).not.toHaveBeenCalled()
     expect(api.writeEpisode).toHaveBeenCalledTimes(1)
@@ -860,13 +860,33 @@ it('목록에서 고른 lite 회차는 그 회차만 받아 열고, 받는 동�
   const { result } = renderHook(() => useWritingViewModel('w', api))
   await act(async () => {})
   expect(api.writingEpisode).not.toHaveBeenCalled()
-  act(() => { expect(result.current.select(result.current.episodes[1])).toBe(true) })
+  let pending!: Promise<boolean>
+  let settled = false
+  act(() => { pending = result.current.select(result.current.episodes[1]).then((ok) => { settled = true; return ok }) })
+  expect(settled).toBe(false)
   expect(result.current.opening).toBe(2)
+  expect(result.current.editingLocked).toBe(true)
   expect(result.current.draft.body).toBe('기존')
-  await act(async () => { release(full) })
+  await act(async () => { release(full); expect(await pending).toBe(true) })
   expect(result.current.active?.number).toBe(2)
   expect(result.current.draft.body).toBe('둘')
   expect(result.current.opening).toBeNull()
+})
+
+it('lite 회차를 받는 동안 이전 회차에 쓴 입력을 덮지 않고 저장을 시작하지 않는다', async () => {
+  const full = row(2, { draft: { title: '2화', body: '둘', revision: 1 } })
+  let release!: (value: typeof full) => void
+  const api = { ...deletionApi([row(1), row(2, { lite: true, draft: { title: '2화', body: '', revision: 1 } })]), writingEpisode: vi.fn(() => new Promise<typeof full>((resolve) => { release = resolve })) }
+  const { result } = renderHook(() => useWritingViewModel('w', api))
+  await act(async () => {})
+  let pending!: Promise<boolean>
+  act(() => { pending = result.current.select(result.current.episodes[1]) })
+  act(() => result.current.edit({ body: '지켜' }))
+  await act(async () => { expect(await result.current.save()).toBe(false) })
+  expect(api.writeEpisode).not.toHaveBeenCalled()
+  await act(async () => { release(full); expect(await pending).toBe(false) })
+  expect(result.current.active?.number).toBe(1)
+  expect(result.current.draft.body).toBe('지켜')
 })
 
 it('다시 읽기는 summary의 빈 본문으로 연 원고를 덮지 않는다', async () => {

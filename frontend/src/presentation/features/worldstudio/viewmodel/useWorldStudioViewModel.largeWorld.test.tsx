@@ -224,6 +224,39 @@ it('searches a large world by summary and a small world by body', async () => {
   expect(small.result.current.cardRows.map((s) => s.item.title)).toEqual(['가람'])
 })
 
+it('does not keep a relation response that arrives after the cache was cleared', async () => {
+  const { result, queryRelations } = open(3001)
+  await waitFor(() => expect(result.current.largeWorld).toBe(true))
+  let release!: (value: { relationships: StudioSetting[]; truncated: boolean }) => void
+  queryRelations.mockImplementationOnce(() => new Promise((resolve) => { release = resolve }))
+  const signal = new AbortController().signal
+  let pending!: Promise<unknown>
+  act(() => { pending = result.current.queryRelations(['a'], signal) })
+  act(() => result.current.patch({ description: '고친 설명' }))
+  await act(async () => { await result.current.save() })
+  await act(async () => { release({ relationships: [], truncated: false }); await pending })
+  await act(async () => { await result.current.queryRelations(['a'], signal) })
+  expect(queryRelations).toHaveBeenCalledTimes(2)
+})
+
+it('does not apply a card body that arrives after a newer draft is installed', async () => {
+  const { result, readCard, cards } = open(3001, { lite: true })
+  await waitFor(() => expect(result.current.largeWorld).toBe(true))
+  type Loaded = Awaited<ReturnType<typeof readCard>>
+  let release!: (row: Loaded) => void
+  readCard.mockImplementationOnce(() => new Promise<Loaded>((resolve) => { release = resolve }))
+  let pending!: Promise<unknown>
+  act(() => { pending = result.current.ensureCard(cards[0].item.id) })
+  await act(async () => { await result.current.refresh() })
+  await act(async () => { release({ ...cards[0], item: { ...cards[0].item, text: '늦은 본문' }, characterDocs: { soul: '', goal: '', episodes: {} } }); await pending })
+  const row = result.current.editing?.settings.find((s) => s.item.id === cards[0].item.id)
+  expect(row?.lite).toBe(true)
+  expect(row?.item.text).toBe('')
+  await act(async () => { await result.current.ensureCard(cards[0].item.id) })
+  expect(readCard).toHaveBeenCalledTimes(2)
+  expect(result.current.editing?.settings.find((s) => s.item.id === cards[0].item.id)?.item.text).toBe('전체 본문 가람')
+})
+
 it('keeps only the 20 most recent relation query keys', async () => {
   const { result, queryRelations } = open(3001)
   await waitFor(() => expect(result.current.largeWorld).toBe(true))

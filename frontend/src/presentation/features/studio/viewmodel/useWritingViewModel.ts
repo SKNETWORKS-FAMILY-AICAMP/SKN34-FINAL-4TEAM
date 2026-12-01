@@ -94,7 +94,7 @@ export function useWritingViewModel(id:string, api:WritingApi=appContainer.resol
   },[dirty,busy])
   // 사용자가 누른 요청: 화면을 진행 중으로 잠근다. 자동 저장이 서버에 가 있으면 끝나기를 기다렸다가 실행한다(누른 요청을 버리지 않고, 옛 revision으로 보내 충돌하지도 않는다).
   const run=async(action:(signal:AbortSignal)=>Promise<void>,lockEditing=true)=>{
-    if(waiting.current||(pending.current&&!autosave.current))return false
+    if(openingRequest.current||waiting.current||(pending.current&&!autosave.current))return false
     const controller=new AbortController();setBusy(true);setError('');setExpired(false);setNotice('')
     setEditingLocked(lockEditing)
     if(autosave.current){waiting.current=controller;await autosave.current;waiting.current=null;if(controller.signal.aborted)return false}
@@ -131,7 +131,7 @@ export function useWritingViewModel(id:string, api:WritingApi=appContainer.resol
   // 실패한 입력만 멈춘다. 새 입력·명시적 재시도는 공용 오류와 관계없이 초안 저장을 다시 예약한다.
   // 서버에 가 있는 동안 다시 예약된 자동 저장은 건너뛰고, 응답으로 active가 바뀌면 아래 효과가 남은 입력을 다시 예약한다.
   const autoSave=()=>{
-    if(pending.current||waiting.current)return
+    if(openingRequest.current||pending.current||waiting.current)return
     const sent=current.current
     const controller=new AbortController();pending.current=controller;setError('')
     const saving=write(false,controller.signal)
@@ -279,19 +279,33 @@ export function useWritingViewModel(id:string, api:WritingApi=appContainer.resol
         if(orderRequest.current===controller)orderRequest.current=null
       }
     },
-    select:(e:WritingEpisode)=>{
+    select:async (e:WritingEpisode)=>{
       if(!mayLeave())return false
-      if(episodeBodyReady(e)){install(e);return true}
+      if(episodeBodyReady(e)){
+        openingRequest.current?.abort()
+        openingRequest.current=null
+        setOpening(null)
+        setEditingLocked(false)
+        install(e)
+        return true
+      }
       openingRequest.current?.abort()
       const controller=new AbortController();openingRequest.current=controller
-      setOpening(e.number);setError('')
-      void loadBody(e,controller.signal).then(loaded=>{
-        if(controller.signal.aborted)return
+      const snapshot=current.current
+      setOpening(e.number);setEditingLocked(true);setError('')
+      try{
+        const loaded=await loadBody(e,controller.signal)
+        if(controller.signal.aborted)return false
         setEpisodes(rows=>rows.map(row=>row.number===loaded.number?loaded:row))
+        if(current.current!==snapshot||pending.current||waiting.current)return false
         install(loaded)
-      }).catch((err:unknown)=>{if(!controller.signal.aborted)fail(err,'회차 본문을 불러오지 못했어요.')})
-        .finally(()=>{if(openingRequest.current===controller){openingRequest.current=null;setOpening(null)}})
-      return true
+        return true
+      }catch(err:unknown){
+        if(!controller.signal.aborted)fail(err,'회차 본문을 불러오지 못했어요.')
+        return false
+      }finally{
+        if(openingRequest.current===controller){openingRequest.current=null;setOpening(null);setEditingLocked(false)}
+      }
     },
     addImage:(file:File,start:number,end:number)=>run(async signal=>{
       if(!active||active.inherited)throw new Error('편집 가능한 내 회차를 선택해 주세요.')

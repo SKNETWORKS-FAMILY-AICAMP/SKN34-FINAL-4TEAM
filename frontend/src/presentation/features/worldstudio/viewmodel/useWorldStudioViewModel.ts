@@ -206,8 +206,19 @@ export function useWorldStudioViewModel(
   const generation = useRef(0)
   const mutation = useRef<AbortController | null>(null)
   const cardAbort = useRef<AbortController | null>(null)
+  const loadingCard = useRef('')
+  const cardEpoch = useRef(0)
+  const [cardWave, setCardWave] = useState(0)
+  const dropCards = () => {
+    cardAbort.current?.abort()
+    cardAbort.current = null
+    loadingCard.current = ''
+    cardEpoch.current += 1
+  }
   const install = (w: StudioWorld) => {
-    relationCache.current.clear()
+    relationCache.current = new Map()
+    dropCards()
+    setCardWave((n) => n + 1)
     setCardUndo(null)
     setSaved(w)
     setEditing(structuredClone(w))
@@ -228,7 +239,7 @@ export function useWorldStudioViewModel(
     setLargeWorld(false)
     setCardLoad(null)
     setRelationDegrees(new Map())
-    relationCache.current.clear()
+    relationCache.current = new Map()
     setError('')
     setMessage('')
     setBusy(true)
@@ -253,7 +264,7 @@ export function useWorldStudioViewModel(
     })
     return () => {
       controller.abort()
-      cardAbort.current?.abort()
+      dropCards()
       mutation.current?.abort()
       mutation.current = null
       generation.current = current + 1
@@ -384,13 +395,12 @@ export function useWorldStudioViewModel(
       return hit
     }
     const result = await useCase.queryRelations(worldId, cardIds, episode ?? undefined, signal)
-    if (!signal.aborted) keep(result)
+    if (!signal.aborted && cache === relationCache.current) keep(result)
     return result
   }, [episode, useCase, worldId])
   const cardRelations = useCallback((cardId: string) => useCase.readCardRelations(worldId, cardId, episode ?? undefined), [episode, useCase, worldId])
   const editingRef = useRef(editing)
   editingRef.current = editing
-  const loadingCard = useRef('')
   const ensureCard = useCallback((cardId: string) => {
     const row = editingRef.current?.settings.find((item) => item.item.id === cardId)
     if (!row?.lite) return Promise.resolve()
@@ -399,24 +409,25 @@ export function useWorldStudioViewModel(
     const controller = new AbortController()
     cardAbort.current = controller
     loadingCard.current = cardId
+    const epoch = cardEpoch.current
     setCardLoad({ id: cardId, status: 'loading', message: '' })
     return useCase.readCard(worldId, cardId, episode ?? undefined, controller.signal).then((full) => {
-      if (controller.signal.aborted) return
+      if (controller.signal.aborted || epoch !== cardEpoch.current) return
       const swap = (w: StudioWorld | null) => w && { ...w, settings: w.settings.map((item) => item.item.id === cardId && item.lite ? full : item) }
       setSaved(swap)
       setEditing(swap)
       setCardLoad((cur) => cur?.id === cardId ? null : cur)
     }).catch((e: unknown) => {
-      if (controller.signal.aborted || (e instanceof Error && e.name === 'AbortError')) return
+      if (controller.signal.aborted || epoch !== cardEpoch.current || (e instanceof Error && e.name === 'AbortError')) return
       setCardLoad({ id: cardId, status: 'error', message: e instanceof Error ? e.message : '카드를 불러오지 못했어요.' })
     }).finally(() => {
-      if (loadingCard.current === cardId) loadingCard.current = ''
+      if (epoch === cardEpoch.current && loadingCard.current === cardId) loadingCard.current = ''
     })
   }, [episode, useCase, worldId])
   const selectedLite = !!editing?.settings.some((row) => row.item.id === selected && row.lite)
   useEffect(() => {
     if (selected && selectedLite) void ensureCard(selected)
-  }, [selected, selectedLite, ensureCard])
+  }, [selected, selectedLite, ensureCard, cardWave])
   return {
     reviewWorldId:worldId,
     /** 처음 읽기를 같은 주소 그대로 다시 한다. */

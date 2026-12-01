@@ -108,6 +108,9 @@ it('blocks a confirmed version while a saved card still has no description, beca
   const harbor = newSetting('places')
   harbor.item.title = '항구'
   expect(worldSealIssues(world([harbor]))).toEqual([{ step: 'cards', id: harbor.item.id, message: '‘항구’의 설명을 입력해야 확정 버전으로 남길 수 있어요.' }])
+  const empty = { ...person, item: { ...person.item, text: '' } }
+  expect(worldSealIssues(world([{ ...empty, lite: true }]))).toEqual([])
+  expect(worldSealIssues(world([empty]))).toEqual([{ step: 'cards', id: empty.item.id, message: '‘가람’의 IDENTITY.md를 입력해야 확정 버전으로 남길 수 있어요.' }])
 })
 
 it('독자 공개 회차는 비우거나 1 이상의 정수여야 하고, 어긋나면 그 카드로 돌아가 고치게 한다', () => {
