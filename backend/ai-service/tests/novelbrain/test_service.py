@@ -804,6 +804,17 @@ def test_context_pins_the_latest_in_range_excerpt_when_search_fills_the_budget(m
     assert fitted is not None and [item['text'] for item in fitted[1]] == ['카엘은 왔다.']
 
 
+def test_context_ranks_without_the_graph_but_keeps_relations(monkeypatch):
+    # 평가(docs/evaluation/retrieval.md): 그래프는 작가용 검색의 재현율을 더하지 않고 정답 순위만 민다 → context는 원고 발췌 + BM25만 합친다.
+    from app.novelbrain import service
+
+    monkeypatch.setattr(service, '_graph', lambda *args: (_ for _ in ()).throw(AssertionError('context는 PPR을 쓰지 않는다')))
+    settings = service.episode_settings(WORLD, 2)
+    order = service._ranked(WORLD, 2, '카엘', settings, [{'ref': 'manuscript:1:0', 'type': 'manuscript', 'title': '1화', 'text': '카엘이 왔다.', 'episode': 1}])
+    refs = [item['ref'] for item in order]
+    assert 'manuscript:1:0' in refs and any(r.startswith('relation:') for r in refs) and any(r.startswith('card:') for r in refs)
+
+
 def test_context_adds_the_latest_episode_tail_when_search_misses_it(monkeypatch):
     from app.content_mcp import service as content_mcp
     from app.retrieval import service as retrieval
