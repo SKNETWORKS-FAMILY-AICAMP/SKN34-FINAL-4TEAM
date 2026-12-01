@@ -5,7 +5,7 @@ import { Provider } from 'react-redux'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 import { createAppStore } from '../../../app/store'
-import { sceneLine, type CharacterSimulation, type SimulationTurn } from '../../../domain/entities/characterSimulation'
+import { sceneLine, type CharacterSimulation, type SimulationDraft, type SimulationTurn } from '../../../domain/entities/characterSimulation'
 import type { StoryPlan } from '../../../domain/entities/storyPlan'
 import type { StudioSetting } from '../../../domain/entities/studioWorld'
 import { chatPage, type ChatBasis, type ChatEvent, type ChatMessageInput, type ChatPage, type ChatReply, type ChatStep } from '../../../domain/entities/writingChat'
@@ -568,7 +568,47 @@ it('회차가 없어 채팅이 막혀 있으면 그 이유를 알리고 시작�
   expect(send).not.toHaveBeenCalled()
 })
 
+const draft = (extra: Partial<SimulationDraft> = {}): SimulationDraft => ({
+  index: 1, kind: 'character', characterId: 'c1', characterName: '카엘', pov: 'omniscient', prose: '카엘이 문을', attempt: 0, status: 'writing', ...extra,
+})
+
 // ── 실시간 대본 ──
+it('확정 턴 아래에 초안을 화자·글·상태로 그리고, 확정되면 빠지며 채팅 턴 수에는 넣지 않는다', async () => {
+  let confirm!: () => void
+  setup(
+    (_input, emit) => { pauseAt(emit, scene([narrate(0)], { status: 'running', drafts: [draft(), draft({ index: 2, kind: 'narration', characterId: null, characterName: null, prose: '문이', status: 'checking' })] })) },
+    async (_input, emit) => { await new Promise<void>((resolve) => { confirm = resolve }); reviewAt(emit, scene([narrate(0), speak(1)], { status: 'completed', drafts: [] })) },
+  )
+  await begin()
+  const live = await box().findByRole('list', { name: '쓰는 중인 초안' })
+  expect(live.getAttribute('aria-live')).toBe('off')
+  expect(live.getAttribute('aria-busy')).toBe('true')
+  expect(box().getByRole('list', { name: '장면 대본' }).getAttribute('aria-live')).toBe('polite')
+  const items = within(live).getAllByRole('listitem')
+  expect(items.map((li) => li.textContent)).toEqual([expect.stringContaining('카엘'), expect.stringContaining('나레이션')])
+  expect(items[0].textContent).toContain('카엘이 문을')
+  expect(within(items[0]).getByText('쓰는 중')).toBeTruthy()
+  expect(items[1].textContent).toContain('문이')
+  expect(within(items[1]).getByText('검사 중')).toBeTruthy()
+  expect(within(live).queryByRole('button', { name: '이 줄 고치기' })).toBeNull()
+  expect(within(live).queryByRole('button', { name: '다시 말하기' })).toBeNull()
+  expect(within(live).queryByRole('button', { name: '원고에 반영' })).toBeNull()
+  expect(screen.getByTestId('chat-line').textContent).toBe('시뮬레이션 진행 중 · 1턴')
+  await waitFor(() => expect(send).toHaveBeenCalledTimes(2))
+  await act(async () => { confirm() })
+  await waitFor(() => expect(box().queryByRole('list', { name: '쓰는 중인 초안' })).toBeNull())
+  expect(lines().some((li) => li.textContent?.includes('"열어라."'))).toBe(true)
+  expect(screen.getByTestId('chat-line').textContent).toBe('시뮬레이션 완료 · 2턴')
+})
+
+it('다시 쓰는 초안은 다시 쓰는 중으로 알린다', async () => {
+  setup((_input, emit) => { pauseAt(emit, scene([narrate(0)], { drafts: [draft({ attempt: 2, prose: '다시.' })] })) }, () => {})
+  await begin()
+  const live = await box().findByRole('list', { name: '쓰는 중인 초안' })
+  expect(within(live).getByText('다시 쓰는 중')).toBeTruthy()
+  expect(within(live).queryByText('쓰는 중')).toBeNull()
+})
+
 it('턴마다 나레이션은 지문 블록으로, 인물 줄은 이름과 말풍선으로 이어 붙고 새 줄은 aria-live로 알린다', async () => {
   let toSecond!: () => void
   setup(

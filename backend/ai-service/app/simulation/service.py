@@ -222,6 +222,10 @@ class SceneContext:
     ready_decision: object | None = field(default=None, repr=False)  # 검사가 통과하면 그대로 쓸 다음 턴의 연출.
     ready_made: dict | None = field(default=None, repr=False)  # 그 연출로 이미 쓴 다음 턴. 그래프가 다시 쓰지 않는다.
     hold: list | None = field(default=None, repr=False)  # 다음 턴의 모델 사용량. 노드를 넘어가도 같은 요청 객체가 가진다.
+    drafts: list | None = field(default=None, repr=False)  # 진행 스트림으로만 보내는 초안. 그래프 상태·체크포인트에는 넣지 않는다.
+    draft_attempt: int = field(default=0, repr=False)  # 지금 쓰는 턴의 다시 쓰기 횟수(0=첫 생성).
+    draft_at: float | None = field(default=None, repr=False)  # 초안을 마지막으로 보낸 시각. 300ms 빈도 제한에 쓴다.
+    draft_held: bool = field(default=False, repr=False)  # 빈도 제한으로 아직 못 보낸 초안이 있다. 마지막 글은 이어서 보낸다.
 
     def world(self) -> World:
         """첫 호출 때 한 번 읽는다. 한 요청 안의 재생성·검사가 같은 세계관을 쓴다."""

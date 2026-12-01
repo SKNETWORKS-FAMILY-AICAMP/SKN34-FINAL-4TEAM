@@ -11,6 +11,17 @@ import { HttpEpisodeRepository } from './HttpEpisodeRepository'
 // 인물 시뮬레이션(#58) 단계 결과. 계약 'SSE·응답' JSON 그대로이고 열거값도 계약의 값만 받는다.
 // 무대 필드(kind·pov·editedByAuthor·notes)는 이전 체크포인트에 없을 수 있어 없으면 '전지적 시점의 고치지 않은 인물 줄·끼어들기 없음'으로 읽는다.
 const pov = z.union([z.literal('omniscient'), z.templateLiteral(['limited:', z.string()]), z.templateLiteral(['first:', z.string()])]).default('omniscient')
+// 검사 전 초안(#1052). 없으면 빈 배열. 턴 시점(pov)과 달리 표시용 문자열이다.
+const simulationDraft = z.object({
+  index: z.number().int(),
+  kind: z.enum(['narration', 'character', 'monologue']),
+  characterId: z.string().nullable(),
+  characterName: z.string().nullable(),
+  pov: z.string(),
+  prose: z.string(),
+  attempt: z.number().int().nonnegative(),
+  status: z.enum(['writing', 'checking']),
+})
 const simulation: z.ZodType<CharacterSimulation> = z.object({
   mode: z.enum(['if', 'flow']),
   premise: z.string().nullish(),
@@ -23,6 +34,7 @@ const simulation: z.ZodType<CharacterSimulation> = z.object({
     evidence: z.array(z.object({ ref: z.string(), source: z.enum(['graph', 'manuscript', 'bm25']) })),
     editedByAuthor: z.boolean().default(false),
   })),
+  drafts: z.array(simulationDraft).default([]),
   notes: z.array(z.object({ afterTurn: z.number().int(), text: z.string() })).default([]),
   status: z.enum(['running', 'paused', 'completed', 'stopped', 'failed']),
   stopReason: z.string().nullish(),

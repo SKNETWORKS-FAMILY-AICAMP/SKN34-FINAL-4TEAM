@@ -4,7 +4,7 @@
 (연출 결정: 이번 턴·화자·시점) → 모델 노드(`DirectorMiddleware.wrap_model_call`이 결정대로 도구 호출을 만든다. 도구를 고르는 건 연출
 결정이라 실제 모델은 부르지 않는다) → 도구(나레이션·독백·대사·마무리) → `SceneCheckMiddleware.wrap_tool_call`(검사, 위반이면 그 턴만 최대
 2회 재실행, 통과한 턴을 장면에 붙임). 대화 밖에서 검사가 모델 호출이면, 그 검사가 도는 동안 다음 턴의 연출·생성을 먼저 한다(#1052).
-통과하고 그 결정이 통과 뒤 규칙에도 맞으면 이어서 검사하고, 아니면 미리 만든 턴은 버린다. 호출 한도는 라이브러리의 ModelCallLimit·ToolCallLimit이 안전망으로 지킨다. 한도에 닿으면
+통과하고 그 결정이 통과 뒤 규칙에도 맞으면 이어서 검사하고, 아니면 미리 만든 턴은 버린다. 생성 중·검사 중인 글은 진행 스트림의 drafts로만 보내고 체크포인트에는 넣지 않는다. 호출 한도는 라이브러리의 ModelCallLimit·ToolCallLimit이 안전망으로 지킨다. 한도에 닿으면
 예외 없이 에이전트가 끝나(exit_behavior='end') 쌓은 장면이 상태에 그대로 남는다. 에이전트는 장면이 끝나거나 멈춰야만 끝나므로 이어 갈
 장면(paused·running)인데 끝났다면 한도가 끊은 것이고, 바깥 오케스트레이션이 그 이유(call_limit)를 남긴다.
 에이전트 상태는 체크포인트에 남는다: 바깥 오케스트레이션 노드 안에서 돌리면 interrupt가 바깥 그래프로 전달되고, 같은 대화의
@@ -34,7 +34,7 @@ from app.simulation.errors import SimulationFailure
 from app.simulation.models import Check, Decision, Evidence, Scene, SceneAction, Trail, Turn, Verdict
 from app.simulation.prompt import FEEDBACK, KIND_LABELS, NARRATION_FEEDBACK
 from app.simulation.service import SceneContext
-from app.simulation.tools import TOOLS, _write
+from app.simulation.tools import TOOLS, _drop_draft, _mark_draft, _settle_drafts, _write
 
 FAILURES = (SimulationFailure, RetrievalFailure, ContentMcpFailure)
 LOOP_LIMIT = service.MAX_TURNS * 2  # 모델·도구 호출 안전망. 정상 장면은 턴마다 한 번씩만 부른다
@@ -178,6 +178,7 @@ class SceneCheckMiddleware(AgentMiddleware):
         feedback: list[str] = []
         try:
             for attempt in range(service.REGENERATIONS + 1):
+                context.draft_attempt = attempt
                 if made is None:
                     again = request.override(tool_call={**call, 'args': {**call['args'], **({'feedback': feedback} if feedback else {})}})
                     made = (await handler(again)).artifact
@@ -192,8 +193,10 @@ class SceneCheckMiddleware(AgentMiddleware):
                 elif made['kind'] == 'narration' and decision.pov == 'omniscient' and os.environ.get(SKIP_NARRATION_CHECK) == '1':
                     return await self._added(call, context, scene, decision, made, PASSED, attempt)  # 서버 규칙(_problem)은 위에서 이미 봤다
                 elif attempt == 0 and not feedback and _can_overlap(context, scene, decision):
+                    _mark_draft(context, request.runtime, len(scene.result.turns), made['prose'], 'checking')
                     return await self._overlap(request, handler, call, context, scene, decision, made, spec)
                 else:
+                    _mark_draft(context, request.runtime, len(scene.result.turns), made['prose'], 'checking')
                     payload = service.check_payload(spec['payload'], spec['kinds'], made['prose'])
                     verdict = await asyncio.to_thread(agent.check, payload)
                     service.verify(verdict, spec['kinds'], payload)
@@ -233,6 +236,7 @@ class SceneCheckMiddleware(AgentMiddleware):
                 task.cancel()
         failed = [c for c in verdict.checks if not c.passed]
         if failed:
+            _drop_draft(context, request.runtime, len(scene.result.turns) + 1)
             _drop_view(context, len(scene.result.turns) + 1)
             await _release_hold(context)  # 버린 턴의 사용량은 이번 멈춤·다시 쓰기의 장부에 남긴다
             if spec_error is None:
@@ -241,6 +245,7 @@ class SceneCheckMiddleware(AgentMiddleware):
             return await self._done(call, context, service.stop_scene(scene, str(spec_error), 'failed'), 'error')
         added = _commit(context, scene, decision, made, verdict, 0)
         if spec_error is not None:  # 이 턴은 통과했다. 다음 턴을 만들지 못한 실패는 숨기지 않는다.
+            _drop_draft(context, request.runtime, len(scene.result.turns) + 1)
             _drop_view(context, len(scene.result.turns) + 1)
             await _release_hold(context)
             await adispatch_custom_event(STEP_EVENT, context.step(added))  # 통과한 턴의 장부를 먼저 닫는다
@@ -249,6 +254,7 @@ class SceneCheckMiddleware(AgentMiddleware):
         if speculative and _still_valid(context.plan, added, speculative):
             context.ready_decision, context.ready_made = speculative  # 사용량은 다음 step까지 잡아 둔다
             return await self._done(call, context, added)
+        _drop_draft(context, request.runtime, len(scene.result.turns) + 1)
         _drop_view(context, len(scene.result.turns) + 1)
         if speculative is None:
             await _release_hold(context)
@@ -259,6 +265,7 @@ class SceneCheckMiddleware(AgentMiddleware):
         notices = NARRATION_FEEDBACK if spec['notices'] == 'narration' else FEEDBACK
         feedback = [notices[c.kind] for c in failed]
         for attempt in range(1, service.REGENERATIONS + 1):
+            context.draft_attempt = attempt
             again = request.override(tool_call={**call, 'args': {**call['args'], 'feedback': feedback}})
             made = (await handler(again)).artifact
             if made['refusal'] is not None:
@@ -272,6 +279,7 @@ class SceneCheckMiddleware(AgentMiddleware):
             elif made['kind'] == 'narration' and decision.pov == 'omniscient' and os.environ.get(SKIP_NARRATION_CHECK) == '1':
                 return await self._added(call, context, scene, decision, made, PASSED, attempt)
             else:
+                _mark_draft(context, request.runtime, len(scene.result.turns), made['prose'], 'checking')
                 payload = service.check_payload(spec['payload'], spec['kinds'], made['prose'])
                 verdict = await asyncio.to_thread(agent.check, payload)
                 service.verify(verdict, spec['kinds'], payload)
@@ -292,6 +300,7 @@ class SceneCheckMiddleware(AgentMiddleware):
         return await self._done(call, context, _commit(context, scene, decision, made, verdict, attempt))
 
     async def _done(self, call: dict, context: SceneContext, scene: Scene, status: str = 'success') -> Command:
+        _settle_drafts(context, scene)
         message = ToolMessage(content=scene.error or '턴을 장면에 붙였어요.', tool_call_id=call['id'], name=call['name'], status=status)
         return Command(update={'scene': _dump(scene), 'pending': True, 'decision': None, 'step': context.step(scene), 'messages': [message]})
 

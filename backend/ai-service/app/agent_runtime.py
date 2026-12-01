@@ -100,7 +100,11 @@ class ProgressMiddleware(AgentMiddleware):
     async def _emit(self, state, runtime) -> dict | None:
         if not state.get('step'):
             return None
-        runtime.stream_writer(state['step'])
+        step = state['step']
+        drafts = getattr(getattr(runtime, 'context', None), 'drafts', None)
+        if isinstance(drafts, list) and isinstance(step.get('result'), dict):  # 초안은 스트림에만 싣고 상태에는 남기지 않는다
+            step = {**step, 'result': {**step['result'], 'drafts': [dict(item) for item in drafts]}}
+        runtime.stream_writer(step)
         await adispatch_custom_event(STEP_EVENT, state['step'])
         return {'step': None}
 
