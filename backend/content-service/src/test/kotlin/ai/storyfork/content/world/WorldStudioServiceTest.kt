@@ -95,6 +95,24 @@ class WorldStudioServiceTest {
         assertThrows(WorldConflict::class.java) { service.editSample(sample,input,0) }
         verifyNoInteractions(graph)
     }
+    @Test fun `sample edit already applied to graph completes after owner changes world metadata`() {
+        val sample=SampleWorld("sample",UUID.randomUUID().toString(),actor.toString(),world,"세계관","설명",listOf(SampleWorldStep(1,emptyList(),emptyList())))
+        val input="a".repeat(64);val marker=sampleCreationHash(input);val request=sampleEditRequest(sample,0)
+        val hash=sampleRequestHash("edit",world,request,mapper)
+        val reserved=WorldRelationshipState(world,0,marker,request.key,hash,0,false)
+        val changed=StudioWorld(world,actor).also { it.genre="changed";it.ownerMetadataVersion=1 }
+        val sampleDraft=WorldDraft(world,"세계관","설명")
+        `when`(worlds.lockOwned(world,actor)).thenReturn(changed)
+        `when`(drafts.findById(world)).thenReturn(Optional.of(sampleDraft))
+        `when`(states.findById(world)).thenReturn(Optional.of(reserved))
+        val stored=RelationshipStateResult(world,1,request.key,hash,emptyList())
+        `when`(graph.read(world,1)).thenReturn(stored)
+        `when`(graph.replace(world,0,request.key,hash,emptyList(),1)).thenReturn(stored)
+        assertEquals(SampleSeedPosition(0,null,pending=true),service.resumeSample(sample,input))
+        service.editSample(sample,input,0)
+        assertTrue(reserved.completed);assertEquals(1L,sampleDraft.draftRevision)
+        assertEquals("changed",changed.genre);assertNull(service.resumeSample(sample,input))
+    }
     @Test fun `manual takeover permits finishing an already reserved sample edit but no next edit`() {
         val sample=SampleWorld("sample",UUID.randomUUID().toString(),actor.toString(),world,"세계관","설명",listOf(SampleWorldStep(1,emptyList(),emptyList())))
         val input="a".repeat(64);val marker=sampleCreationHash(input);val request=sampleEditRequest(sample,0)

@@ -55,6 +55,7 @@ class SampleWorldSeederTest {
         val modified = mutableSetOf<UUID>()
         val claimed = mutableSetOf<UUID>()
         val pending = mutableSetOf<UUID>()
+        val missingWorks = mutableSetOf<String>()
         var failCreate: UUID? = null
         var failEditAt: Long? = null
         var failSave = false
@@ -105,7 +106,7 @@ class SampleWorldSeederTest {
             val args = call.arguments;val work = args[0] as String
             when {
                 call.method.name == "linkedWorldId" -> {
-                    if (worlds.none { it.workId == work && it.ownerId == args[1] }) throw ContentFailure(404, "작품을 찾을 수 없어요.")
+                    if (work in missingWorks || worlds.none { it.workId == work && it.ownerId == args[1] }) throw ContentFailure(404, "작품을 찾을 수 없어요.")
                     linked[work]
                 }
                 else -> throw AssertionError(call.method.name)
@@ -275,6 +276,16 @@ class SampleWorldSeederTest {
         assertEquals(emptyList<String>(), missing.calls)
         val fake = Fake(worlds);fake.failCreate = starlight.worldId
         assertThrows(IllegalStateException::class.java) { fake.seeder().link(starlight) }
+    }
+
+    @Test fun `a deleted work lets only its already pending sample edit finish`() {
+        val sample=world("starlight");val fake=Fake(worlds)
+        fake.started += sample.worldId;fake.revisions[sample.worldId] = 2
+        fake.pending += sample.worldId;fake.missingWorks += sample.workId
+        fake.seeder().link(sample)
+        assertEquals(listOf("edit:2"),fake.calls)
+        fake.calls.clear();fake.seeder().link(sample)
+        assertTrue(fake.calls.isEmpty())
     }
 
     @Test fun `one failing world does not stop the others and the next start finishes it`() {

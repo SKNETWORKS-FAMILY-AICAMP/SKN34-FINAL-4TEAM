@@ -42,7 +42,11 @@ class SampleWorldSeeder(
 
     internal fun link(world: SampleWorld, inputHash: String = loadSampleWorlds(mapper).inputHash) {
         val linked = try { links.linkedWorldId(world.workId, world.ownerId) }
-            catch (e: ContentFailure) { if (e.status != 404) throw e; log.debug("샘플 작품이 없거나 소유자가 달라 건너뜁니다 work={}", world.slug); return }
+            catch (e: ContentFailure) {
+                if (e.status != 404) throw e
+                studio.resumeSample(world, inputHash)?.takeIf { it.pending }?.let { studio.editSample(world, inputHash, it.nextStep) }
+                log.debug("샘플 작품이 없거나 소유자가 달라 건너뜁니다 work={}", world.slug); return
+            }
         val position = studio.resumeSample(world, inputHash)
             ?: run { log.warn("새 샘플 예약이 없거나 편집되어 연결을 보류합니다 work={}", world.slug); return }
         if (linked != null && !position.pending) return

@@ -745,6 +745,8 @@ class FakeStack:
             return 200, self.draft(wid, None)
         if route.startswith("/api/v1/world-studios/"):
             wid = parts[4]
+            if method == "GET" and wid not in self.worlds:
+                return 404, {"detail": "세계관을 찾을 수 없어요."}
             if parts[5:6] == ["publication"]:
                 return self.publication(wid, body)
             if parts[5:6] == ["revisions"]:
@@ -961,6 +963,15 @@ class SeedFlowTest(unittest.TestCase):
         self.assertEqual(before[:3], (len(fake.puts), fake.world["revision"], len(fake.world["cards"])))
         self.assertNotIn(("PUT", f"/api/v1/works/{STARLIGHT_ID}/world-studio"), fake.calls[before[3]:])
 
+    def test_an_auto_seeded_existing_world_is_reused_without_a_second_create(self):
+        fake = FakeStack()
+        self.run_seed(fake)
+        def reject_existing_create(method, path, body=None):
+            if method == "POST" and path == "/api/v1/world-studios":
+                return 409, {"detail": "생성 요청이 다릅니다."}
+            return fake.call(method, path, body)
+        seed.seed(reject_existing_create, WORLD, owner=OWNER)
+
     def test_sets_world_genre_through_publication_without_changing_visibility_or_repeating(self):
         fake = FakeStack()
         self.run_seed(fake)
@@ -1082,6 +1093,18 @@ class SeedFlowTest(unittest.TestCase):
         second = FakeStack()
         self.run_seed(second)
         self.assertEqual(body["key"], second.revision_posts[0]["key"])  # 같은 입력이면 같은 key(재시도를 같은 요청으로 알아본다)
+
+    def test_a_draft_edited_after_its_last_checked_revision_is_not_confirmed(self):
+        fake = FakeStack()
+        def edit_before_confirm(method, path, body=None):
+            if method == "GET" and path == f"/api/v1/world-studios/{WORLD['world']['id']}" and len(fake.puts) == len(seed.episodes(WORLD)):
+                fake.world["revision"] += 1
+                next(iter(fake.world["cards"].values()))["body"] = "작가의 새 내용"
+            return fake.call(method, path, body)
+        with self.assertRaises(seed.SeedError):
+            seed.seed(edit_before_confirm, WORLD, owner=OWNER)
+        self.assertEqual([], fake.revision_posts)
+        self.assertIsNone(fake.linked)
 
     def test_rerun_does_not_confirm_again(self):
         fake = FakeStack()

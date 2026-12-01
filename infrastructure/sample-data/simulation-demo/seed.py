@@ -231,10 +231,12 @@ def _allow_fork(call, work, log):
         log("분기를 허용했어요")
 
 
-def _confirm(call, wid, cards, log):
+def _confirm(call, wid, cards, expected_revision, log):
     """모든 회차를 저장한 초안을 확정 버전으로 남긴다. 독자 설정 위키(`revealFromEpisode` 기준)와 공개 세계관은 확정 버전의 카드만 읽으므로(DEC-46) 이 단계가 없으면 연결해도 위키가 빈다.
-    현재 확정 버전이 시연 카드와 같은 값이면 건너뛰어 다시 실행해도 버전이 늘지 않고, 카드가 바뀌었으면 새 버전을 남긴다. 검사로 거절되면 `_ok`가 서버의 이유를 담아 멈춘다."""
+    현재 확정 버전이 시연 카드와 같은 값이면 건너뛰고, 다르거나 검증한 초안이 바뀌었으면 멈춘다. 검사로 거절되면 `_ok`가 서버의 이유를 담아 멈춘다."""
     draft = _ok(call("GET", f"/api/v1/world-studios/{wid}"), "초안 조회")
+    if draft["draftRevision"] != expected_revision:
+        raise SeedError("검증한 뒤 세계관 초안이 변경돼 확정을 중단해요.")
     if draft.get("currentRevisionId"):
         current = _ok(call("GET", f"/api/v1/world-studios/{wid}/revisions/{draft['currentRevisionId']}"), "확정 버전 조회")
         sealed = {c["card"]["id"]: c["card"] for c in current["cards"]}
@@ -304,7 +306,11 @@ def seed(call, world, owner=None, log=lambda *_: None, base=HERE):
         row = _ok(call("GET", f"/api/v1/works/{work}"), "작품 조회")
     _check_link(row, wid)
     linked = row.get("worldStudioId")
-    _ok(call("POST", "/api/v1/world-studios", {"id": wid, "name": name, "description": description}), "세계관 생성")
+    existing = call("GET", f"/api/v1/world-studios/{wid}")
+    if existing[0] == 404:
+        _ok(call("POST", "/api/v1/world-studios", {"id": wid, "name": name, "description": description}), "세계관 생성")
+    else:
+        _ok(existing, "세계관 조회")
     scope = scope_of(world)
     card_keys = {card["key"] for card in world["cards"]}
     cards = [card_payload(card, scope, card_keys) for card in world["cards"]]
@@ -316,6 +322,7 @@ def seed(call, world, owner=None, log=lambda *_: None, base=HERE):
     for episode in episodes(world):
         draft = _ok(call("GET", f"/api/v1/world-studios/{wid}?episode={episode}"), f"{episode}화 시점 조회")
         _check_existing(draft, world, cards, relations_at(world, episode), episode)
+        checked_revision = draft["draftRevision"]
         have_cards = {c["id"]: c for c in draft["cards"]}
         have_relations = {r["id"]: r for r in draft["relationships"]}
         new_cards = [c for c in cards if _differs(c, have_cards.get(c["id"]), CARD_FIELDS)]
@@ -327,9 +334,10 @@ def seed(call, world, owner=None, log=lambda *_: None, base=HERE):
                 "cards": new_cards, "relationships": new_relations, "replace": False, "episode": episode}
         # 결과를 못 받았을 때 같은 입력으로 다시 보내면 서버가 같은 요청으로 알아보도록, 키는 입력에서 정한다.
         digest = hashlib.sha256(json.dumps(body, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()[:16]
-        _ok(call("PUT", f"/api/v1/world-studios/{wid}/draft", {**body, "key": f"simulation-demo-{episode}-{digest}"}), f"{episode}화 저장")
+        saved = _ok(call("PUT", f"/api/v1/world-studios/{wid}/draft", {**body, "key": f"simulation-demo-{episode}-{digest}"}), f"{episode}화 저장")
+        checked_revision = saved["draftRevision"]
         log(f"{episode}화: 카드 {len(new_cards)}개·관계 {len(new_relations)}개 저장")
-    _confirm(call, wid, cards, log)
+    _confirm(call, wid, cards, checked_revision, log)
     if linked != wid:
         _ok(call("PUT", f"/api/v1/works/{work}/world-studio", {"worldId": wid, "onlyIfUnlinked": True}), "작품 연결")
         log("작품에 연결했어요")
