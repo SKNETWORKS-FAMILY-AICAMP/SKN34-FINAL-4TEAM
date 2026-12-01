@@ -24,7 +24,7 @@ def test_mechanical_reads_only_the_draft_and_locates_the_quote_in_utf16(monkeypa
 
     result = service.review(mechanical())
 
-    # 맞춤법 검수는 세계관·시뮬레이션 없이 초안 하나로 끝난다.
+    # Mechanical 검수는 세계관·시뮬레이션 없이 초안 하나로 끝난다.
     assert [tool for tool, _ in calls] == ['episode_read']
     assert seen == {'check': 'mechanical', 'draft': '😀 비가 왔다. 서윤은 웃엇다.', 'settings': []}
     # 이모지는 UTF-16 두 단위다.
@@ -106,7 +106,7 @@ def test_semantic_sends_relations_between_visible_cards(monkeypatch):
 @pytest.mark.parametrize('bad', [
     finding(category='setting', refs=['card:secret']),              # 보내지 않은 설정
     finding(category='setting', refs=[]),                            # 근거 없는 확정
-    finding(category='spelling', refs=['card:seoyun']),              # Semantic에 Mechanical 분류
+    finding(category='repetition', refs=['card:seoyun']),            # Semantic에 Mechanical 분류
 ])
 def test_semantic_findings_without_allowed_evidence_are_errors(monkeypatch, bad):
     fake_content(monkeypatch)
@@ -229,7 +229,7 @@ def test_both_reads_once_runs_semantic_and_mechanical_and_lists_semantic_first(m
     # 초안·세계관은 한 번만 읽고, 검수 두 개는 각자의 입력(Mechanical은 설정 없음)으로 부른다.
     assert [tool for tool, _ in calls] == ['episode_read', 'world_studio_list', 'world_studio_read', 'work_manuscript_read']
     assert sorted(seen) == [('mechanical', 0), ('semantic', 1)]
-    assert result.check == 'both' and [f.category for f in result.findings] == ['setting', 'spelling']
+    assert result.check == 'both' and [f.category for f in result.findings] == ['setting', 'repetition']
     assert result.gaps == ['semantic 빈 곳', 'mechanical 빈 곳']
     assert result.providerResponseId == 'resp-semantic,resp-mechanical'
     assert (result.usage.inputTokens, result.usage.outputTokens) == (20, 4)
@@ -280,7 +280,7 @@ def test_both_drops_the_bad_findings_of_one_check_and_counts_the_total(monkeypat
     monkeypatch.setattr(service.agent, 'review', review)
     result = service.review(ReviewRequest(workId=WORK, episode=3, check='both'))
 
-    assert [f.category for f in result.findings] == ['spelling']
+    assert [f.category for f in result.findings] == ['repetition']
     assert result.gaps == [service.DROPPED_FINDINGS.format(count=2)]
 
 
@@ -303,7 +303,7 @@ def test_both_without_any_world_runs_only_mechanical_once_and_says_why_settings_
     assert [tool for tool, _ in calls] == ['episode_read', 'world_studio_list', 'work_inherited_world']
     assert seen == [('mechanical', [])]
     # 실제로 한 검수만 돌았으므로 응답 check도 mechanical이고, 설정 검수를 못 한 이유와 해결 방법을 기존 gaps에 싣는다.
-    assert result.check == 'mechanical' and [f.category for f in result.findings] == ['spelling']
+    assert result.check == 'mechanical' and [f.category for f in result.findings] == ['repetition']
     assert result.gaps == [service.NO_WORLD_GAP, '날짜 비교 대상 없음']
     assert '세계관 탭' in service.NO_WORLD_GAP and '연결된 세계관이 없어' in service.NO_WORLD_GAP
     assert (result.providerResponseId, result.usage.inputTokens, result.usage.outputTokens) == ('resp-m', 10, 2)

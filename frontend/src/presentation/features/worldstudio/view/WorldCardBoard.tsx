@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useId, useRef, useState } from 'react'
 
 import { categoryChoices } from '../../../../domain/entities/cardCategory'
+import { republishedMemoryReviews } from '../../../../domain/entities/characterDocs'
 import { cardTypeOf, cardTypes } from '../../../../domain/entities/studioCards'
 import { beyondNovel, cardRevealEpisode, invalidReveal, missingEpisodeNote, REVEAL_EPISODE_ERROR, revealBeyondNovelError, visibleRelationCount, type StudioSetting } from '../../../../domain/entities/studioWorld'
 import { revealEpisodeInput } from '../../../../domain/entities/worldStudioWriting'
@@ -60,7 +61,11 @@ function StatusChips({ chips, onOpen }: { chips: StatusChip[]; onOpen: (pane: Ca
 function Row({ row, setting, status, images, picked, linked, limit, countsKnown, previewing, previewId, onPick, onOpen, onToggle }: { row: BoardRow; setting?: StudioSetting; status?: CardStatus; images: CardImages; picked: boolean; linked: boolean; limit?: number; countsKnown: boolean; previewing: boolean; previewId: string; onPick: (id: string, on: boolean) => void; onOpen: (id: string, pane: CardPane) => void; onToggle: (id: string) => void }) {
   const reveal = setting && cardRevealEpisode(setting)
   const late = linked && reveal !== undefined && beyondNovel(reveal, limit) // 연결된 소설에 없는 회차로 정해진 카드
-  const chips = [...(status ? statusChips(row.title, status) : []), ...(setting?.needsReview ? [reviewChip(row.title)] : [])]
+  const chips = status ? statusChips(row.title, status) : []
+  if (setting?.needsReview) chips.push(reviewChip(row.title))
+  if (setting && republishedMemoryReviews(setting).length) {
+    chips.push({ text: '기억 확인 필요', name: `${row.title} 회차 기억 확인 보기`, pane: 'doc' })
+  }
   // 줄 전체가 미리보기를 여닫으므로, 자기 일이 따로 있는 컨트롤(체크박스·상태 칩)은 줄까지 올라가지 않게 한다(관리자 표의 행 선택과 같은 방식).
   const open = (pane: CardPane) => onOpen(row.cardId, pane)
   return (

@@ -1,6 +1,7 @@
 package ai.storyfork.content.preprocessing.repository
 
 import ai.storyfork.content.preprocessing.entity.PreprocessingJobEntity
+import ai.storyfork.content.world.service.ManuscriptBuildVersion
 import ai.storyfork.content.world.studio.entity.ManuscriptBuildJob
 import jakarta.persistence.LockModeType
 import org.springframework.data.domain.Page
@@ -45,30 +46,32 @@ interface PreprocessingJobRepository : JpaRepository<PreprocessingJobEntity, Str
         and b.workId=:work and cast(b.ownerSubject as String)=:member""")
     fun snapshot(@Param("id") id: String, @Param("work") work: String, @Param("member") member: String): ManuscriptBuildJob?
 
-    fun frozenNumbers(id: String, work: String, member: String): List<Int> {
-        val row = snapshot(id, work, member) ?: return emptyList()
-        return manifestNumbers(row)
-    }
+    fun frozenNumbers(id: String, work: String, member: String): List<Int> =
+        frozenVersions(id, work, member).map { it.number }
+
+    fun frozenVersions(id: String, work: String, member: String): List<ManuscriptBuildVersion> =
+        snapshot(id, work, member)?.let(::manifestVersions).orEmpty()
 
     /** 세계관에 끝나지 않은 구축 작업(V15 queued·running·loading·unknown)이 있는가. 업데이트 접수 조건이다. */
     @Query("select count(b) > 0 from ManuscriptBuildJob b where b.worldId=:world and b.status in ('queued','running','loading','unknown')")
     fun openOn(@Param("world") world: UUID): Boolean
 
-    @Query("select b from ManuscriptBuildJob b where b.workId=:work and b.status='completed'")
-    fun completedBuilds(@Param("work") work: String): List<ManuscriptBuildJob>
+    @Query("select b from ManuscriptBuildJob b where b.workId=:work and b.worldId=:world and b.status='completed'")
+    fun completedBuilds(@Param("work") work: String, @Param("world") world: UUID): List<ManuscriptBuildJob>
 
     /**
-     * 이미 세계관 초안에 반영된 회차 번호다: 끝난(completed) 작업 manifest에 들어 있던 번호의 합집합이다.
-     * ponytail: manifest(원고 본문 포함)를 통째로 읽어 번호만 쓴다. 회차가 수백 개로 늘어 첫 발행 점검이 느려지면 manifest 번호만 뽑는 쿼리로 바꾼다.
+     * 이 세계관 초안에 반영된 회차와 버전이다. 최초 구축의 저장 버전도 같은 ID로 비교한다.
+     * ponytail: 기존 manifest를 읽는다. 작업 이력이 늘어 느려지면 회차 번호와 버전 ID만 뽑는다.
      */
-    fun reflectedNumbers(work: String): Set<Int> = completedBuilds(work).flatMapTo(mutableSetOf()) { manifestNumbers(it) }
+    fun reflectedVersions(work: String, world: UUID): Set<ManuscriptBuildVersion> =
+        completedBuilds(work, world).flatMapTo(mutableSetOf(), ::manifestVersions)
 
     @Query("select b from ManuscriptBuildJob b where b.workId=:work and b.worldId=:world and b.kind='update' and b.status='failed'")
     fun failedUpdates(@Param("work") work: String, @Param("world") world: UUID): List<ManuscriptBuildJob>
 
     /** 실패한 업데이트는 manifest 전체가 미반영이다. 자동 접수는 건너뛰고 운영이 원래 작업을 재실행한다. */
-    fun failedUpdateNumbers(work: String, world: UUID): Set<Int> =
-        failedUpdates(work, world).flatMapTo(mutableSetOf()) { manifestNumbers(it) }
+    fun failedUpdateVersions(work: String, world: UUID): Set<ManuscriptBuildVersion> =
+        failedUpdates(work, world).flatMapTo(mutableSetOf(), ::manifestVersions)
 
     @Query("select count(b)>0 from ManuscriptBuildJob b where b.workId=:work and b.requestKey=:key")
     fun requestKeyExists(@Param("work") work: String, @Param("key") key: String): Boolean
@@ -98,5 +101,9 @@ interface PreprocessingJobRepository : JpaRepository<PreprocessingJobEntity, Str
     fun lock(@Param("id") id: String): PreprocessingJobEntity?
 }
 
-private fun manifestNumbers(row: ManuscriptBuildJob): List<Int> =
-    (row.manifest.getValue("episodes") as List<*>).map { ((it as Map<*, *>)["number"] as Number).toInt() }
+private fun manifestVersions(row: ManuscriptBuildJob): List<ManuscriptBuildVersion> =
+    (row.manifest.getValue("episodes") as List<*>).map {
+        val episode = it as Map<*, *>
+        val versionId = (episode["versionId"] as? String)?.takeIf { id -> id.isNotBlank() }
+        ManuscriptBuildVersion((episode["number"] as Number).toInt(), versionId)
+    }

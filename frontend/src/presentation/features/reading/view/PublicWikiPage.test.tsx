@@ -64,6 +64,14 @@ it('관계를 읽지 못한 응답이면 카드는 그대로 보이고 연결을
   panel.getByText(/설정 사이의 연결을 불러오지 못했어요/)
 })
 
+it('공개 카드가 없어도 관계 조회 실패와 빈 설정 안내를 함께 보여 준다', async () => {
+  linked().mockResolvedValue(served({ cards: [], relationships: [], relationshipStatus: 'unavailable' }))
+  show('/work/guunmong/wiki')
+  const panel = within(await article())
+  panel.getByText('공개된 설정이 없어요.')
+  panel.getByText(/설정 사이의 연결을 불러오지 못했어요/)
+})
+
 it('연결된 세계관의 카드를 읽지 못하면 빈 위키 대신 실패를 알리고 다시 불러오면 보인다', async () => {
   // 저장소에서 실패시켜 실제 UseCase(linkedWorldCards)를 지난다: UseCase가 실패를 '연결 없음'으로 삼키면 기존 위키가 보여 아래 단언이 깨진다.
   const read = vi.fn<(workId: string, upto?: number) => Promise<ReaderWorldCards>>().mockRejectedValue(new Error('offline'))

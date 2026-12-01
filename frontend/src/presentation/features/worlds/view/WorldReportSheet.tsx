@@ -1,4 +1,5 @@
 import type { PublicWorld } from '../../../../domain/entities/publicWorld'
+import { Flag } from '../../../shared/icons'
 import { ReportWorkForm } from '../../../shared/reports/ReportWorkForm'
 import { Sheet } from '../../../shared/Sheet'
 
@@ -6,7 +7,7 @@ import { Sheet } from '../../../shared/Sheet'
 export function WorldReportSheet({ world, onClose }: { world: Pick<PublicWorld, 'id' | 'name'>; onClose: () => void }) {
   return (
     <Sheet sid="U06" label="세계관 신고" onClose={onClose}>
-      <div className="sh-h"><h3>🚩 세계관 신고 · {world.name}</h3><button type="button" className="x" aria-label="닫기" onClick={onClose}>✕</button></div>
+      <div className="sh-h"><h3><Flag /> 세계관 신고 · {world.name}</h3><button type="button" className="x" aria-label="닫기" onClick={onClose}>✕</button></div>
       <ReportWorkForm key={world.id} target={{ targetType: 'world', worldId: world.id }} title={world.name} alwaysOpen />
     </Sheet>
   )

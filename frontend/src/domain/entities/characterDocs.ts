@@ -53,6 +53,36 @@ export function withoutEpisodeDoc(docs: CharacterDocs, episode: number): Charact
   return { ...docs, episodes }
 }
 
+const metadataObject = (value: unknown): Record<string, unknown> =>
+  value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {}
+
+/** 교체 발행에서 가져온 후보는 작가 초안의 서버 메타데이터에 두고 기억 문서와 구분한다. */
+export function republishedMemoryReviews(setting: StudioSetting) {
+  if (!isCharacter(setting)) return []
+  const build = metadataObject(setting.serverMetadata?.manuscriptBuild)
+  return Object.entries(metadataObject(build.memoryReviews)).flatMap(([key, value]) => {
+    const { versionId, text, settled } = metadataObject(value)
+    return isEpisodeKey(key) && Number(key) > 0 && typeof versionId === 'string' && versionId.length > 0 &&
+      typeof text === 'string' && text.trim() !== '' && text.length <= CHARACTER_DOC_MAX && !settled
+      ? [{ episode: Number(key), versionId, text }] : []
+  }).sort((a, b) => a.episode - b.episode)
+}
+
+/** 화면에서 비교한 정확한 버전만 처리한다. 두 선택 모두 세계관 저장을 거친다. */
+export function settleRepublishedMemory(setting: StudioSetting, picked: { episode: number; versionId: string }, apply: boolean) {
+  const review = republishedMemoryReviews(setting).find(({ episode, versionId }) =>
+    episode === picked.episode && versionId === picked.versionId)
+  if (!review) return undefined
+  const { episode, versionId, text } = review
+  const metadata = setting.serverMetadata
+  const build = metadataObject(metadata?.manuscriptBuild)
+  const memoryReviews = { ...metadataObject(build.memoryReviews), [episode]: { versionId, text, settled: true } }
+  return {
+    characterDocs: apply ? withCharacterDoc(setting.characterDocs, episode, text) : setting.characterDocs,
+    serverMetadata: { ...metadata, manuscriptBuild: { ...build, memoryReviews } },
+  }
+}
+
 /**
  * 인물 카드에서 비어 있는 필수 문서(IDENTITY·SOUL 순, 공백뿐이면 빈 것). 인물이 아니면 없다. GOAL.md는 선택이라 비어 있어도 빈 문서로 알리지 않는다(#624).
  * '정리 필요'로 알리고 시뮬레이션 참여 인물 선택을 잠그는 기준이며(#357, AI 서비스 `simulation/service.py`의 `_filled`가 시작을 거절하는 규칙과 같다)

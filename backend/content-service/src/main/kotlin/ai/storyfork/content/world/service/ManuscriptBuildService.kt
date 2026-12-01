@@ -75,7 +75,7 @@ class ManuscriptBuildService(
      */
     private fun sourceChanged(job:ManuscriptBuildJob,frozen:ManuscriptBuildInput)=
         try {
-            if(job.kind=="update") snapshot.readPublished(job.workId) { number -> frozen.episodes.any { it.number==number } }!=frozen
+            if(job.kind=="update") snapshot.readPublished(job.workId) { number,_ -> frozen.episodes.any { it.number==number } }!=frozen
             else snapshot.read(job.workId,job.ownerSubject.toString())!=frozen
         } catch(_:ContentFailure) { true }
     /** 적재의 기준 초안이다. 업데이트 작업은 claim 때 고정한 값이고 최초 구축은 접수 때 manifest에 둔 빈 세계관이다. */
@@ -103,12 +103,12 @@ class ManuscriptBuildService(
     }
 
     /**
-     * 발행본이 있는 회차(Fork 상속 제외) 중 [excluded](이미 반영됐거나 재실행을 기다리는 회차)에 없는 회차의 발행 버전을 고정한다(업데이트 작업, 2026-11-22).
+     * 이미 반영됐거나 재실행을 기다리는 [excluded] 버전을 제외하고 현재 발행본을 고정한다.
      * 운영에서 발행본 변경에 대응하면 [only]로 기존 작업에 속한 회차만 고른다. 반영할 회차가 없으면 null이고 기능이 꺼져 있으면 503이다.
      */
-    fun freezeUpdate(workId:String,excluded:Set<Int>,only:Set<Int>?=null):ManuscriptBuildInput? {
+    fun freezeUpdate(workId:String,excluded:Set<ManuscriptBuildVersion>,only:Set<Int>?=null):ManuscriptBuildInput? {
         requireEnabled()
-        return snapshot.readPublished(workId) { it !in excluded && (only==null || it in only) }
+        return snapshot.readPublished(workId) { number,versionId -> (only==null || number in only) && !excluded.blocks(number,versionId) }
     }
 
     /** 접수한 업데이트 작업을 AI가 받지 못했다. 실행권이 없는 queued 작업만 실패로 끝내고 운영 재실행을 기다린다. */
@@ -256,7 +256,9 @@ class ManuscriptBuildService(
             val identityNode:tools.jackson.databind.JsonNode=mapper.valueToTree(identity.content)
             ManuscriptStructureVerifier.verify(all,identityNode,payload,mapper)
             val evidence=sourceEvidence(id,payload,all)
-            val requests=ManuscriptBuildMapper.build(id,basis,payload,evidence,all,update=job.kind=="update",known=knownMatches(job,basis,all,identityNode))
+            val updating=job.kind=="update"
+            val replacements=if(updating) snapshot.replacements(job.workId,frozen) else emptyMap()
+            val requests=ManuscriptBuildMapper.build(id,basis,payload,evidence,all,update=updating,known=knownMatches(job,basis,all,identityNode),replacements=replacements)
             val prepared=try {
                 studio.prepareManuscript(job.worldId,owner,basis) {
                     val current=owned(id,owner)

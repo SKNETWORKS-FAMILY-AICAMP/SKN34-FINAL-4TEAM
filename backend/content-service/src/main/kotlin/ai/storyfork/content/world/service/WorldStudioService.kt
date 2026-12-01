@@ -7,10 +7,12 @@ import ai.storyfork.content.world.domain.WorldRestoreBlocked
 import ai.storyfork.content.world.domain.WorldStudioFailure
 import ai.storyfork.content.world.domain.cardImageId
 import ai.storyfork.content.world.domain.isListed
+import ai.storyfork.content.world.domain.memoryReviews
 import ai.storyfork.content.world.domain.requireCardMetadata
 import ai.storyfork.content.world.domain.requireRelationshipMetadata
 import ai.storyfork.content.world.domain.liteCard
 import ai.storyfork.content.world.domain.validEpisode
+import ai.storyfork.content.world.domain.withMemoryReviews
 import ai.storyfork.content.world.domain.worldVisibility
 import ai.storyfork.content.world.helper.RelationshipInputHelper
 import ai.storyfork.content.world.relationship.Neo4jRelationshipRepository
@@ -369,8 +371,11 @@ class WorldStudioService(
     private fun draft(worldId:UUID,subject:UUID,episode:Int?,review:Boolean,allowIncomplete:Boolean=false,summary:Boolean=false):WorldDraftResponse {
         val loaded=tx {
             val world=owned(worldId,subject);if(review) guardNoExpanded(worldId);val state=state(worldId)
-            if(allowIncomplete && !state.completed) return@tx readDraft(world,state).copy(relationships=emptyList(),relationshipEpisodes=emptyMap(),relationshipStatus="incomplete").let { if(summary) it.liteCards() else it }
-            ready(state);readDraft(world,state)
+            val incomplete=allowIncomplete && !state.completed
+            if(!incomplete) ready(state)
+            val saved=readDraft(world,state)
+            val visible=if(review || world.ownerSubject!=subject) saved.copy(cards=saved.cards.map { it.withMemoryReviews() }) else saved
+            if(incomplete) visible.copy(relationships=emptyList(),relationshipEpisodes=emptyMap(),relationshipStatus="incomplete").let { if(summary) it.liteCards() else it } else visible
         }
         if(loaded.relationshipStatus=="incomplete") return loaded
         val stored=checked(worldId,subject,loaded,if(summary) graph.countAsOf(worldId,episode) else graph.read(worldId,episode),review)
@@ -465,6 +470,10 @@ class WorldStudioService(
 
     /** 기본은 upsert. replace=true는 그 회차 시점의 전체 상태를 교체하며 생략 관계는 제거(종료)한다. 같은 요청은 같은 key/입력으로 재시도한다. [summary]는 응답만 관계 없이 하고 요청 hash에는 넣지 않는다(#1038). */
     fun edit(worldId:UUID,subject:UUID,request:EditWorldDraftRequest,summary:Boolean=false):WorldDraftResponse=edit(worldId,subject,request,null,summary=summary)
+
+    internal fun editWithMemoryDecisions(worldId:UUID,subject:UUID,request:EditWorldDraftRequest,
+        verifyPublished:(Set<ManuscriptBuildVersion>)->Unit,summary:Boolean=false):WorldDraftResponse =
+        edit(worldId,subject,request,null,verifyMemoryVersions=verifyPublished,summary=summary)
 
     internal fun editAddition(worldId:UUID,subject:UUID,request:EditWorldDraftRequest,applicationId:UUID):WorldDraftResponse {
         require(!request.replace)
@@ -563,7 +572,8 @@ class WorldStudioService(
         if(expandedSeeds.findById(worldId).orElse(null)?.completed==false) throw WorldConflict()
     }
 
-    private fun edit(worldId:UUID,subject:UUID,request:EditWorldDraftRequest,applicationId:UUID?,expanded:ExpandedWrite?=null,stepId:UUID?=null,summary:Boolean=false):WorldDraftResponse {
+    private fun edit(worldId:UUID,subject:UUID,request:EditWorldDraftRequest,applicationId:UUID?,expanded:ExpandedWrite?=null,
+        stepId:UUID?=null,verifyMemoryVersions:((Set<ManuscriptBuildVersion>)->Unit)?=null,summary:Boolean=false):WorldDraftResponse {
         validateEditShape(request)
         val hash=hash("edit",worldId,request)
         val loaded=tx {
@@ -590,12 +600,31 @@ class WorldStudioService(
         if(loaded.duplicate) return draft(worldId,subject,request.episode,summary=summary)
         // 분석 반영·원고 구축·시더는 AI·시스템이 정한 기본 8종을 그대로 저장하므로 존재만 보고, 작가·MCP의 직접 저장은 새로 정하는 값이 활성이어야 한다.
         requireCardCategories(request.cards,loaded.draft.cards,activeOnly=applicationId==null && stepId==null && expanded==null)
-        val mergedCards=mergeCards(loaded.draft.cards,request)
-        val known=mergedCards.filter { it.lifecycle=="active" }.map { it.id }.toSet()
-        WorldLimits.requireCards(known.size)
         val current=graph.read(worldId,request.episode)
         val alreadyApplied=current.version==Math.incrementExact(loaded.graphVersion) && current.key==request.key && current.hash==hash
         if(current.worldId!=worldId || (!alreadyApplied && current.version!=loaded.graphVersion)) throw WorldStudioFailure.mismatch()
+        val writings=if(stepId!=null) request.cards else {
+            val saved=loaded.draft.cards.associateBy { it.id }
+            val decided=mutableSetOf<ManuscriptBuildVersion>()
+            val writes=request.cards.map { card ->
+                val reviews=saved[card.id]?.memoryReviews().orEmpty().toMutableMap()
+                if(verifyMemoryVersions!=null && card.cardType=="character") {
+                    for((episode,decision) in card.memoryReviews()) {
+                        if(!decision.settled) continue
+                        val review=reviews[episode]?.takeIf { it.versionId==decision.versionId } ?: throw WorldConflict()
+                        if(!review.settled) decided.add(ManuscriptBuildVersion(episode,review.versionId))
+                        reviews[episode]=review.copy(text="",settled=true)
+                    }
+                }
+                card.withMemoryReviews(if(card.cardType=="character") reviews else emptyMap())
+            }
+            // 같은 요청이 그래프에 반영됐다면 발행본이 바뀌어도 PostgreSQL 저장을 마친다.
+            if(!alreadyApplied && decided.isNotEmpty()) verifyMemoryVersions?.invoke(decided)
+            writes
+        }
+        val mergedCards=mergeCards(loaded.draft.cards,request.copy(cards=writings))
+        val known=mergedCards.filter { it.lifecycle=="active" }.map { it.id }.toSet()
+        WorldLimits.requireCards(known.size)
         // 이미 읽은 초안 카드와 이 회차의 관계가 '저장돼 있던 값'이라 조회가 늘지 않는다. 첫 쓰기(아래 tx) 전이라 거절해도 남는 것이 없다.
         requireEditMetadata(request,loaded.draft.cards,current.relationships)
         // 끝점은 이 세계관의 카드(삭제한 카드 포함)면 되고, 그 회차 시점 관계와 다른(새로 만들거나 바뀐) 관계만 양 끝이 활성 카드여야 한다.
@@ -668,7 +697,7 @@ class WorldStudioService(
             if(state.requestKey!=request.key || state.requestHash!=hash) throw WorldConflict()
             if(!state.completed) {
                 expected(draft,request.expectedDraftRevision)
-                (if(applicationId==null && request.replace) mergedCards else request.cards).forEach { card ->
+                (if(applicationId==null && request.replace) mergedCards else writings).forEach { card ->
                     val existing=cardDrafts.findById(card.id).orElse(null)
                     if(existing==null) cardDrafts.save(SettingCardDraft(cardId=card.id,worldId=worldId,fields=fields(card)))
                     else { existing.fields=fields(card);existing.updatedAt=Instant.now() }
@@ -733,7 +762,7 @@ class WorldStudioService(
         val progress=expanded?.let { guardExpanded(world,it) }
         guardApplication(worldId,null)
         val draft=draft(worldId);expected(draft,request.expectedDraftRevision)
-        val cardData=cardDrafts.findAllByWorldId(worldId).map { payload(it.cardId,it.fields) }
+        val cardData=cardDrafts.findAllByWorldId(worldId).map { payload(it.cardId,it.fields).withMemoryReviews() }
             .filter { it.lifecycle=="active" || (it.title.isNotBlank() && it.body.isNotBlank()) }
         cardData.forEach { validate(it,true) }
         val number=Math.incrementExact(revisions.findFirstByWorldIdOrderByRevisionNoDesc(worldId)?.revisionNo ?: 0L)

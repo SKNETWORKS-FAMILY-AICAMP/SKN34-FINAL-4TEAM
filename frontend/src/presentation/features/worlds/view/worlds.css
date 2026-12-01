@@ -77,6 +77,7 @@
  * 설정 카드 페이지에서는 버튼과 결과 안내(.worlds-import-row)가 빵부스러기와 문서 사이에, 게시판에서는 버튼이 도구줄 안에·결과 안내가 도구줄 아래에 놓인다.
  */
 .worlds-import-row { margin: 0 0 12px; }
+.worlds-card-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 /* 바로 추가의 진행·결과 안내. 빈 동안에는 자리를 차지하지 않도록 여백은 안의 문단이 갖는다. */
 .worlds-import-result p { max-width: 68ch; margin: 8px 0 0; font-size: 13.5px; line-height: 1.7; }
 .worlds-board-tools + .worlds-import-result p { margin: 0 0 12px; }

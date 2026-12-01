@@ -237,7 +237,7 @@ def fake_agents(monkeypatch, routed, fail=None, retrieved=FOUND, drafted=None):
         searchedAt=datetime(2026, 11, 12, tzinfo=timezone.utc))))
     review = recorded('manuscript_review', lambda data: ReviewResponse(
         workId=data.workId, episode=data.episode, revision=4, check=data.check, gaps=[], model='m', providerResponseId='r', usage=None,
-        findings=[ReviewFinding(category='spelling', quote='웃엇다', reason='맞춤법', status='confirmed', evidenceRefs=[],
+        findings=[ReviewFinding(category='repetition', quote='웃엇다', reason='맞춤법', status='confirmed', evidenceRefs=[],
                                 suggestion='웃었다', start=3, end=6)]))
     monkeypatch.setattr(service.manuscript_review, 'review', review)
     monkeypatch.setattr(service.manuscript_review, 'review_candidate', lambda data, base, writing: review(data))

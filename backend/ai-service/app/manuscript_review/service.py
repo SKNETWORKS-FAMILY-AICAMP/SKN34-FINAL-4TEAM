@@ -21,8 +21,8 @@ from app.manuscript_review.models import CATEGORIES, Finding, ReviewCandidate, R
 
 EMPTY_DRAFT = '검수할 초안 본문이 없어요.'
 NO_LINKED_WORLD = '이 작품에 연결된 세계관이 없어 설정 검수를 할 수 없어요.'
-# both에서 세계관이 없으면 맞춤법만 검수하고 이 안내를 gaps에 싣는다. 안내 문구는 오케스트레이션의 NO_WORLD_GUIDE와 같다(순환 import 방지로 따로 둔다).
-NO_WORLD_GAP = '이 작품에 연결된 세계관이 없어 설정 검수는 하지 못하고 맞춤법만 검수했어요. 작품 관리의 세계관 탭에서 원고로 세계관을 만들거나 내 세계관을 연결할 수 있어요.'
+# both에서 세계관이 없으면 표기·일관성만 검수하고 이 안내를 gaps에 싣는다. 안내 문구는 오케스트레이션의 NO_WORLD_GUIDE와 같다(순환 import 방지로 따로 둔다).
+NO_WORLD_GAP = '이 작품에 연결된 세계관이 없어 설정 검수는 하지 못하고 표기·일관성만 검수했어요. 작품 관리의 세계관 탭에서 원고로 세계관을 만들거나 내 세계관을 연결할 수 있어요.'
 BAD_CONTENT = 'Content 응답을 확인할 수 없습니다.'
 BAD_FINDING = '검수 모델 응답의 위치·근거를 확인할 수 없습니다.'
 DROPPED_FINDINGS = '인용·분류·근거를 확인할 수 없어 뺀 지적 {count}개'
@@ -62,7 +62,7 @@ def _review(data: ReviewRequest, body: str, revision: int, candidate: ReviewCand
             fitted = novelbrain_context(data.workId, data.episode, body, 60_000, world=world, measure=measure)
             # 초안만으로 한도를 넘으면 검수를 끊지 않고 설정만 비운다. 집필 허용 문맥은 그 경우 422다.
             settings, gaps = ([], [SETTINGS_TRIMMED.format(count=0)]) if fitted is None else ([*fitted[0], *fitted[1]], fitted[2])
-        elif data.check == 'both':  # 세계관이 정말 없을 때만 맞춤법으로 줄인다. 조회·형식 오류는 그대로 실패한다.
+        elif data.check == 'both':  # 세계관이 정말 없을 때만 표기·일관성으로 줄인다. 조회·형식 오류는 그대로 실패한다.
             checks, gaps = ('mechanical',), [NO_WORLD_GAP]
         else:
             raise ReviewFailure(409, NO_LINKED_WORLD)

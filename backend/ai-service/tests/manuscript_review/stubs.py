@@ -16,7 +16,7 @@ WORLD = {
 }
 
 
-def finding(quote='서윤은 웃엇다.', category='spelling', status='confirmed', refs=()):
+def finding(quote='서윤은 웃엇다.', category='repetition', status='confirmed', refs=()):
     return DraftFinding(category=category, quote=quote, reason='이유', status=status, evidenceRefs=list(refs), suggestion='고친 문장')
 
 

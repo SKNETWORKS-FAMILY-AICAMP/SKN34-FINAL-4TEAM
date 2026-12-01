@@ -980,7 +980,7 @@ BODY = '비가 왔다. 서윤은 웃엇다. 바람이 차가왔다.'
 
 def found(quote, status='confirmed'):
     located = status == 'confirmed'
-    return ReviewFinding(category='spelling', quote=quote, reason=f'{quote} 맞춤법', status=status, evidenceRefs=[], suggestion='고친 말',
+    return ReviewFinding(category='repetition', quote=quote, reason=f'{quote} 맞춤법', status=status, evidenceRefs=[], suggestion='고친 말',
                          start=0 if located else None, end=len(quote) if located else None)
 
 

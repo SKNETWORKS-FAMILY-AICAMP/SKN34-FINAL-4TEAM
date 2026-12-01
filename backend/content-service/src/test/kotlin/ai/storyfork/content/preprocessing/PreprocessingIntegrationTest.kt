@@ -5,6 +5,7 @@ import ai.storyfork.content.auth.service.CoreNicknameService
 import ai.storyfork.content.fixture.ContentTestConfig
 import ai.storyfork.content.fixture.ContentTestDriver
 import ai.storyfork.content.fixture.DraftRequest
+import ai.storyfork.content.fixture.PublishRequest
 import ai.storyfork.content.preprocessing.client.PreprocessingAiClient
 import ai.storyfork.content.preprocessing.client.dto.PreprocessingAiRequest
 import ai.storyfork.content.preprocessing.service.PreprocessingService
@@ -12,6 +13,7 @@ import ai.storyfork.content.preprocessing.service.dto.PreprocessingProgressReque
 import ai.storyfork.content.work.service.WorkService
 import ai.storyfork.content.work.service.dto.CreateWorkRequest
 import ai.storyfork.content.world.service.ManuscriptBuildService
+import ai.storyfork.content.world.service.ManuscriptBuildVersion
 import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
@@ -132,6 +134,26 @@ class PreprocessingIntegrationTest {
         val id=works.create(owner,CreateWorkRequest("전처리 빈 ${tag}","소개","ORIGINAL",listOf("판타지"),emptyList(),true)).id
         assertEquals(422,failure { service.start(id,owner) }.status)
         assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM preprocessing_job WHERE work_id=?",Int::class.java,id))
+    }
+
+    @Test fun `같은 회차의 반영된 버전은 건너뛰고 교체 발행본만 고정한다`() {
+        val owner=UUID.randomUUID().toString()
+        val id=work(owner)
+        val saved=driver.writing(id,owner,1)
+        val old=saved.versions.single().id
+        val published=driver.publishEpisode(id,owner,1,PublishRequest(saved.draft.revision,true,versionId=old))
+        val reflected=setOf(ManuscriptBuildVersion(1,old))
+        assertNull(build.freezeUpdate(id,reflected))
+
+        val revised=driver.writeEpisode(id,owner,1,DraftRequest("1화","새 인물 등장",published.draft.revision),true)
+        val current=revised.versions.last().id
+        assertNotEquals(old,current)
+        assertNull(build.freezeUpdate(id,reflected),"저장만 한 새 버전은 아직 발행되지 않았다")
+        driver.publishEpisode(id,owner,1,PublishRequest(revised.draft.revision,true,versionId=current))
+
+        val input=checkNotNull(build.freezeUpdate(id,reflected)).episodes.single()
+        assertEquals(listOf(1,current,"새 인물 등장"),listOf(input.number,input.versionId,input.body))
+        assertNull(build.freezeUpdate(id,reflected+ManuscriptBuildVersion(1,current)))
     }
 
     @Test fun `진행 보고는 AI 토큰만 목록·재실행은 운영 토큰만 받는다`() {

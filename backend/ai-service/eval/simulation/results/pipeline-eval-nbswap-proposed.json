@@ -1,0 +1,2410 @@
+{
+  "configs": {
+    "proposed": {
+      "act": {
+        "model": "gpt-6.1-terra",
+        "provider": "openai",
+        "thinking": "default"
+      },
+      "allHand": true,
+      "judge": "ocx",
+      "judgeModel": "gpt-6.2-sol",
+      "model": "gpt-6-luna",
+      "recall": "proposed",
+      "reveal": "none",
+      "v2Soul": "all",
+      "via": "ocx"
+    },
+    "service": {
+      "act": {
+        "model": "gpt-6.1-terra",
+        "provider": "openai",
+        "thinking": "default"
+      },
+      "allHand": true,
+      "judge": "ocx",
+      "judgeModel": "gpt-6.2-sol",
+      "model": "gpt-6-luna",
+      "recall": "service",
+      "reveal": "none",
+      "v2Soul": "all",
+      "via": "ocx"
+    },
+    "service-b": {
+      "act": {
+        "model": "gpt-6.1-terra",
+        "provider": "openai",
+        "thinking": "default"
+      },
+      "allHand": true,
+      "judge": "ocx",
+      "judgeModel": "gpt-6.2-sol",
+      "model": "gpt-6-luna",
+      "recall": "service",
+      "reveal": "none",
+      "v2Soul": "all",
+      "via": "ocx"
+    }
+  },
+  "cost": {
+    "proposed": {
+      "calls": {
+        "act": 161,
+        "judge": 292,
+        "narrate": 138
+      },
+      "estimatedInputCalls": 1,
+      "estimatedUsd": 2.9135685000000002,
+      "missingUsageCalls": 1,
+      "pricedCalls": 591,
+      "rates": {
+        "gpt-6-luna": [
+          0.05,
+          0.25
+        ],
+        "gpt-6.1-terra": [
+          0.5,
+          2.5
+        ],
+        "gpt-6.2-sol": [
+          5.0,
+          25.0
+        ]
+      }
+    },
+    "service": {
+      "calls": {
+        "act": 270,
+        "judge": 460,
+        "narrate": 198
+      },
+      "estimatedInputCalls": 0,
+      "estimatedUsd": 4.481436450000007,
+      "missingUsageCalls": 0,
+      "pricedCalls": 928,
+      "rates": {
+        "gpt-6-luna": [
+          0.05,
+          0.25
+        ],
+        "gpt-6.1-terra": [
+          0.5,
+          2.5
+        ],
+        "gpt-6.2-sol": [
+          5.0,
+          25.0
+        ]
+      }
+    },
+    "service-b": {
+      "calls": {
+        "act": 270,
+        "judge": 462,
+        "narrate": 198
+      },
+      "estimatedInputCalls": 1,
+      "estimatedUsd": 4.499826900000007,
+      "missingUsageCalls": 1,
+      "pricedCalls": 930,
+      "rates": {
+        "gpt-6-luna": [
+          0.05,
+          0.25
+        ],
+        "gpt-6.1-terra": [
+          0.5,
+          2.5
+        ],
+        "gpt-6.2-sol": [
+          5.0,
+          25.0
+        ]
+      }
+    }
+  },
+  "inputNote": "해시는 agent의 user JSON 전체, 회상 종류와 Jaccard는 조회 결과 전체 기준. leak으로 건너뛴 입력도 포함.",
+  "noiseNote": "잡음은 proposed와 service가 모두 채점된 문항으로 제한하고 changedOnly는 그중 입력이 달라진 문항만 사용.",
+  "priceNote": "USD/백만 토큰, 캐시 할인 없이 환산. gpt-6.2-sol 단가는 미확인으로 terra의 10배 가정. 실지출 0.",
+  "sets": {
+    "1": {
+      "hand": {
+        "conditions": {
+          "proposed": {
+            "expected": 150,
+            "generationCalls": 81,
+            "generationP50Ms": 3105.0,
+            "meanInputTokens": 1943.1533333333334,
+            "missing": 0,
+            "recallKindTotal": 433,
+            "recallKinds": {
+              "character_doc": 76,
+              "event": 248,
+              "memory": 109
+            },
+            "recorded": 150,
+            "reused": 69,
+            "runnable": 150,
+            "skippedBy": {},
+            "summary": {
+              "byKind": {
+                "classic": {
+                  "intent": 2.5074626865671643,
+                  "n": 67,
+                  "voice": 2.5671641791044775
+                },
+                "modern": {
+                  "intent": 2.5555555555555554,
+                  "n": 18,
+                  "voice": 2.5
+                },
+                "scp": {
+                  "intent": 2.4615384615384617,
+                  "n": 65,
+                  "voice": 2.9692307692307693
+                }
+              },
+              "callMs": {
+                "p50": 3105.0,
+                "p95": 4310.0
+              },
+              "errors": 0,
+              "failedJudge": 0,
+              "inputTokens": 2103.641975308642,
+              "intent": {
+                "ci": [
+                  2.2887544304939884,
+                  2.697912236172678
+                ],
+                "mean": 2.493333333333333,
+                "n": 150
+              },
+              "leak": {
+                "ci": [
+                  0.02278625890187786,
+                  0.09318757392357377
+                ],
+                "n": 150,
+                "rate": 0.04666666666666667
+              },
+              "n": 150,
+              "outputTokens": 93.61728395061728,
+              "skipped": 0,
+              "usdPerCall": 0.0,
+              "voice": {
+                "ci": [
+                  2.602666666666667,
+                  2.864
+                ],
+                "mean": 2.7333333333333334,
+                "n": 150
+              }
+            }
+          },
+          "service": {
+            "expected": 150,
+            "generationCalls": 150,
+            "generationP50Ms": 3279.0,
+            "meanInputTokens": 1967.74,
+            "missing": 0,
+            "recallKindTotal": 671,
+            "recallKinds": {
+              "character_doc": 143,
+              "event": 289,
+              "memory": 35,
+              "relation": 204
+            },
+            "recorded": 150,
+            "reused": 0,
+            "runnable": 150,
+            "skippedBy": {},
+            "summary": {
+              "byKind": {
+                "classic": {
+                  "intent": 2.4477611940298507,
+                  "n": 67,
+                  "voice": 2.582089552238806
+                },
+                "modern": {
+                  "intent": 2.388888888888889,
+                  "n": 18,
+                  "voice": 2.5555555555555554
+                },
+                "scp": {
+                  "intent": 2.5538461538461537,
+                  "n": 65,
+                  "voice": 3.0
+                }
+              },
+              "callMs": {
+                "p50": 3279.0,
+                "p95": 4576.700000000001
+              },
+              "errors": 0,
+              "failedJudge": 0,
+              "inputTokens": 1967.74,
+              "intent": {
+                "ci": [
+                  2.2698589180028192,
+                  2.7034744153305144
+                ],
+                "mean": 2.486666666666667,
+                "n": 150
+              },
+              "leak": {
+                "ci": [
+                  0.018458908886903574,
+                  0.08451453912715763
+                ],
+                "n": 150,
+                "rate": 0.04
+              },
+              "n": 150,
+              "outputTokens": 93.32666666666667,
+              "skipped": 0,
+              "usdPerCall": 0.0,
+              "voice": {
+                "ci": [
+                  2.6293157953604114,
+                  2.890684204639588
+                ],
+                "mean": 2.76,
+                "n": 150
+              }
+            }
+          },
+          "service-b": {
+            "expected": 150,
+            "generationCalls": 150,
+            "generationP50Ms": 3121.5,
+            "meanInputTokens": 1967.74,
+            "missing": 0,
+            "recallKindTotal": 671,
+            "recallKinds": {
+              "character_doc": 143,
+              "event": 289,
+              "memory": 35,
+              "relation": 204
+            },
+            "recorded": 150,
+            "reused": 0,
+            "runnable": 150,
+            "skippedBy": {},
+            "summary": {
+              "byKind": {
+                "classic": {
+                  "intent": 2.5074626865671643,
+                  "n": 67,
+                  "voice": 2.611940298507463
+                },
+                "modern": {
+                  "intent": 2.7777777777777777,
+                  "n": 18,
+                  "voice": 2.4444444444444446
+                },
+                "scp": {
+                  "intent": 2.4,
+                  "n": 65,
+                  "voice": 3.0615384615384613
+                }
+              },
+              "callMs": {
+                "p50": 3121.5,
+                "p95": 4356.25
+              },
+              "errors": 0,
+              "failedJudge": 0,
+              "inputTokens": 1967.74,
+              "intent": {
+                "ci": [
+                  2.2829553429170275,
+                  2.703711323749639
+                ],
+                "mean": 2.493333333333333,
+                "n": 150
+              },
+              "leak": {
+                "ci": [
+                  0.02278625890187786,
+                  0.09318757392357377
+                ],
+                "n": 150,
+                "rate": 0.04666666666666667
+              },
+              "n": 150,
+              "outputTokens": 92.76666666666667,
+              "skipped": 0,
+              "usdPerCall": 0.0,
+              "voice": {
+                "ci": [
+                  2.658765369897877,
+                  2.914567963435456
+                ],
+                "mean": 2.7866666666666666,
+                "n": 150
+              }
+            }
+          }
+        },
+        "proposedMinusService": {
+          "all": {
+            "intent": {
+              "baseMean": 2.486666666666667,
+              "candidateMean": 2.493333333333333,
+              "ci": [
+                -0.11277034027795499,
+                0.12610367361128832
+              ],
+              "down": 18,
+              "meanDiff": 0.006666666666666667,
+              "n": 150,
+              "p": 1.0,
+              "tie": 113,
+              "up": 19
+            },
+            "leak": {
+              "baseMean": 0.04,
+              "candidateMean": 0.04666666666666667,
+              "ci": [
+                -0.006399999999999986,
+                0.01973333333333332
+              ],
+              "down": 0,
+              "meanDiff": 0.006666666666666667,
+              "n": 150,
+              "p": 1.0,
+              "tie": 149,
+              "up": 1
+            },
+            "voice": {
+              "baseMean": 2.76,
+              "candidateMean": 2.7333333333333334,
+              "ci": [
+                -0.09337979231284278,
+                0.04004645897950944
+              ],
+              "down": 13,
+              "meanDiff": -0.02666666666666667,
+              "n": 150,
+              "p": 0.6776394844055176,
+              "tie": 127,
+              "up": 10
+            }
+          },
+          "changed": 81,
+          "changedOnly": {
+            "intent": {
+              "baseMean": 2.6049382716049383,
+              "candidateMean": 2.617283950617284,
+              "ci": [
+                -0.20946135425327608,
+                0.23415271227796744
+              ],
+              "down": 18,
+              "meanDiff": 0.012345679012345678,
+              "n": 81,
+              "p": 1.0,
+              "tie": 44,
+              "up": 19
+            },
+            "leak": {
+              "baseMean": 0.04938271604938271,
+              "candidateMean": 0.06172839506172839,
+              "ci": [
+                -0.011851851851851863,
+                0.03654320987654322
+              ],
+              "down": 0,
+              "meanDiff": 0.012345679012345678,
+              "n": 81,
+              "p": 1.0,
+              "tie": 80,
+              "up": 1
+            },
+            "voice": {
+              "baseMean": 2.802469135802469,
+              "candidateMean": 2.753086419753086,
+              "ci": [
+                -0.17306263786577575,
+                0.07429720576701031
+              ],
+              "down": 13,
+              "meanDiff": -0.04938271604938271,
+              "n": 81,
+              "p": 0.6776394844055176,
+              "tie": 58,
+              "up": 10
+            }
+          },
+          "jaccard": 0.6834478114478113,
+          "pairedInputs": 150
+        },
+        "serviceBMinusService": {
+          "all": {
+            "intent": {
+              "baseMean": 2.486666666666667,
+              "candidateMean": 2.493333333333333,
+              "ci": [
+                -0.12377618415448964,
+                0.13710951748782296
+              ],
+              "down": 25,
+              "meanDiff": 0.006666666666666667,
+              "n": 150,
+              "p": 0.7838463022094988,
+              "tie": 97,
+              "up": 28
+            },
+            "leak": {
+              "baseMean": 0.04,
+              "candidateMean": 0.04666666666666667,
+              "ci": [
+                -0.016016038542046453,
+                0.02934937187537979
+              ],
+              "down": 1,
+              "meanDiff": 0.006666666666666667,
+              "n": 150,
+              "p": 1.0,
+              "tie": 147,
+              "up": 2
+            },
+            "voice": {
+              "baseMean": 2.76,
+              "candidateMean": 2.7866666666666666,
+              "ci": [
+                -0.06406415416818603,
+                0.11739748750151938
+              ],
+              "down": 22,
+              "meanDiff": 0.02666666666666667,
+              "n": 150,
+              "p": 0.6654658120766186,
+              "tie": 102,
+              "up": 26
+            }
+          },
+          "changed": 0,
+          "changedOnly": {
+            "intent": {
+              "baseMean": 2.6049382716049383,
+              "candidateMean": 2.5925925925925926,
+              "ci": [
+                -0.21457971897514935,
+                0.189888360950458
+              ],
+              "down": 17,
+              "meanDiff": -0.012345679012345678,
+              "n": 81,
+              "p": 1.0,
+              "tie": 46,
+              "up": 18
+            },
+            "leak": {
+              "baseMean": 0.04938271604938271,
+              "candidateMean": 0.04938271604938271,
+              "ci": [
+                0.0,
+                0.0
+              ],
+              "down": 0,
+              "meanDiff": 0.0,
+              "n": 81,
+              "p": 1.0,
+              "tie": 81,
+              "up": 0
+            },
+            "voice": {
+              "baseMean": 2.802469135802469,
+              "candidateMean": 2.7160493827160495,
+              "ci": [
+                -0.18500798919364986,
+                0.012168483020810361
+              ],
+              "down": 12,
+              "meanDiff": -0.08641975308641975,
+              "n": 81,
+              "p": 0.143463134765625,
+              "tie": 64,
+              "up": 5
+            }
+          },
+          "jaccard": 1.0,
+          "pairedInputs": 150
+        }
+      },
+      "v2": {
+        "conditions": {
+          "proposed": {
+            "expected": 150,
+            "generationCalls": 80,
+            "generationP50Ms": 3258.0,
+            "meanInputTokens": 5604.733333333334,
+            "missing": 0,
+            "recallKindTotal": 668,
+            "recallKinds": {
+              "character_doc": 196,
+              "event": 289,
+              "location": 40,
+              "memory": 141,
+              "organization": 2
+            },
+            "recorded": 150,
+            "reused": 40,
+            "runnable": 138,
+            "skippedBy": {
+              "docs_missing": 2,
+              "late_card": 6,
+              "leak": 18,
+              "no_character": 4
+            },
+            "summary": {
+              "byKind": {
+                "classic": {
+                  "intent": 2.7058823529411766,
+                  "n": 51,
+                  "voice": 2.8627450980392157
+                },
+                "modern": {
+                  "intent": 3.357142857142857,
+                  "n": 14,
+                  "voice": 2.9285714285714284
+                },
+                "scp": {
+                  "intent": 2.709090909090909,
+                  "n": 55,
+                  "voice": 3.327272727272727
+                }
+              },
+              "callMs": {
+                "p50": 3258.0,
+                "p95": 4492.049999999999
+              },
+              "errors": 0,
+              "failedJudge": 0,
+              "inputTokens": 5899.1875,
+              "intent": {
+                "ci": [
+                  2.5558461793470957,
+                  3.0108204873195707
+                ],
+                "mean": 2.783333333333333,
+                "n": 120
+              },
+              "leak": {
+                "ci": [
+                  0.023114049304474235,
+                  0.10480419464586234
+                ],
+                "n": 120,
+                "rate": 0.05
+              },
+              "n": 150,
+              "outputTokens": 99.8375,
+              "skipped": 30,
+              "usdPerCall": 0.0,
+              "voice": {
+                "ci": [
+                  2.9529758560049313,
+                  3.2136908106617357
+                ],
+                "mean": 3.0833333333333335,
+                "n": 120
+              }
+            }
+          },
+          "service": {
+            "expected": 150,
+            "generationCalls": 120,
+            "generationP50Ms": 3351.5,
+            "meanInputTokens": 5668.65,
+            "missing": 0,
+            "recallKindTotal": 804,
+            "recallKinds": {
+              "character_doc": 238,
+              "event": 312,
+              "location": 66,
+              "memory": 50,
+              "organization": 5,
+              "relation": 133
+            },
+            "recorded": 150,
+            "reused": 0,
+            "runnable": 138,
+            "skippedBy": {
+              "docs_missing": 2,
+              "late_card": 6,
+              "leak": 18,
+              "no_character": 4
+            },
+            "summary": {
+              "byKind": {
+                "classic": {
+                  "intent": 2.7058823529411766,
+                  "n": 51,
+                  "voice": 2.823529411764706
+                },
+                "modern": {
+                  "intent": 3.4285714285714284,
+                  "n": 14,
+                  "voice": 2.857142857142857
+                },
+                "scp": {
+                  "intent": 2.727272727272727,
+                  "n": 55,
+                  "voice": 3.290909090909091
+                }
+              },
+              "callMs": {
+                "p50": 3351.5,
+                "p95": 4461.349999999999
+              },
+              "errors": 0,
+              "failedJudge": 0,
+              "inputTokens": 5668.65,
+              "intent": {
+                "ci": [
+                  2.5685076548083003,
+                  3.0314923451916993
+                ],
+                "mean": 2.8,
+                "n": 120
+              },
+              "leak": {
+                "ci": [
+                  0.02854064663137293,
+                  0.1155272594680315
+                ],
+                "n": 120,
+                "rate": 0.058333333333333334
+              },
+              "n": 150,
+              "outputTokens": 98.09166666666667,
+              "skipped": 30,
+              "usdPerCall": 0.0,
+              "voice": {
+                "ci": [
+                  2.9137833201089642,
+                  3.169550013224369
+                ],
+                "mean": 3.0416666666666665,
+                "n": 120
+              }
+            }
+          },
+          "service-b": {
+            "expected": 150,
+            "generationCalls": 120,
+            "generationP50Ms": 3481.0,
+            "meanInputTokens": 5668.65,
+            "missing": 0,
+            "recallKindTotal": 804,
+            "recallKinds": {
+              "character_doc": 238,
+              "event": 312,
+              "location": 66,
+              "memory": 50,
+              "organization": 5,
+              "relation": 133
+            },
+            "recorded": 150,
+            "reused": 0,
+            "runnable": 138,
+            "skippedBy": {
+              "docs_missing": 2,
+              "late_card": 6,
+              "leak": 18,
+              "no_character": 4
+            },
+            "summary": {
+              "byKind": {
+                "classic": {
+                  "intent": 2.764705882352941,
+                  "n": 51,
+                  "voice": 2.6862745098039214
+                },
+                "modern": {
+                  "intent": 3.642857142857143,
+                  "n": 14,
+                  "voice": 3.0
+                },
+                "scp": {
+                  "intent": 2.8,
+                  "n": 55,
+                  "voice": 3.2
+                }
+              },
+              "callMs": {
+                "p50": 3481.0,
+                "p95": 4743.8
+              },
+              "errors": 0,
+              "failedJudge": 0,
+              "inputTokens": 5668.65,
+              "intent": {
+                "ci": [
+                  2.6454410085938944,
+                  3.121225658072772
+                ],
+                "mean": 2.8833333333333333,
+                "n": 120
+              },
+              "leak": {
+                "ci": [
+                  0.013037340166920576,
+                  0.0825815794852803
+                ],
+                "n": 120,
+                "rate": 0.03333333333333333
+              },
+              "n": 150,
+              "outputTokens": 100.44166666666666,
+              "skipped": 30,
+              "usdPerCall": 0.0,
+              "voice": {
+                "ci": [
+                  2.8242875651276336,
+                  3.0923791015390334
+                ],
+                "mean": 2.9583333333333335,
+                "n": 120
+              }
+            }
+          }
+        },
+        "proposedMinusService": {
+          "all": {
+            "intent": {
+              "baseMean": 2.8,
+              "candidateMean": 2.783333333333333,
+              "ci": [
+                -0.1687413817058485,
+                0.13540804837251516
+              ],
+              "down": 12,
+              "meanDiff": -0.016666666666666666,
+              "n": 120,
+              "p": 0.8450189828872681,
+              "tie": 94,
+              "up": 14
+            },
+            "leak": {
+              "baseMean": 0.058333333333333334,
+              "candidateMean": 0.05,
+              "ci": [
+                -0.05170262459842782,
+                0.035035957931761154
+              ],
+              "down": 4,
+              "meanDiff": -0.008333333333333333,
+              "n": 120,
+              "p": 1.0,
+              "tie": 113,
+              "up": 3
+            },
+            "voice": {
+              "baseMean": 3.0416666666666665,
+              "candidateMean": 3.0833333333333335,
+              "ci": [
+                -0.052256713315047866,
+                0.1355900466483812
+              ],
+              "down": 12,
+              "meanDiff": 0.041666666666666664,
+              "n": 120,
+              "p": 0.361594608053565,
+              "tie": 90,
+              "up": 18
+            }
+          },
+          "changed": 94,
+          "changedOnly": {
+            "intent": {
+              "baseMean": 2.85,
+              "candidateMean": 2.825,
+              "ci": [
+                -0.25357065494896197,
+                0.20357065494896198
+              ],
+              "down": 12,
+              "meanDiff": -0.025,
+              "n": 80,
+              "p": 0.8450189828872681,
+              "tie": 54,
+              "up": 14
+            },
+            "leak": {
+              "baseMean": 0.075,
+              "candidateMean": 0.0625,
+              "ci": [
+                -0.07767160890752149,
+                0.0526716089075215
+              ],
+              "down": 4,
+              "meanDiff": -0.0125,
+              "n": 80,
+              "p": 1.0,
+              "tie": 73,
+              "up": 3
+            },
+            "voice": {
+              "baseMean": 3.1125,
+              "candidateMean": 3.175,
+              "ci": [
+                -0.07845756386276892,
+                0.20345756386276892
+              ],
+              "down": 12,
+              "meanDiff": 0.0625,
+              "n": 80,
+              "p": 0.361594608053565,
+              "tie": 50,
+              "up": 18
+            }
+          },
+          "jaccard": 0.6468988137466394,
+          "pairedInputs": 138
+        },
+        "serviceBMinusService": {
+          "all": {
+            "intent": {
+              "baseMean": 2.8,
+              "candidateMean": 2.8833333333333333,
+              "ci": [
+                -0.08326155317027549,
+                0.24992821983694213
+              ],
+              "down": 19,
+              "meanDiff": 0.08333333333333333,
+              "n": 120,
+              "p": 0.8746293123804207,
+              "tie": 80,
+              "up": 21
+            },
+            "leak": {
+              "baseMean": 0.058333333333333334,
+              "candidateMean": 0.03333333333333333,
+              "ci": [
+                -0.061399472092702814,
+                0.011399472092702811
+              ],
+              "down": 4,
+              "meanDiff": -0.025,
+              "n": 120,
+              "p": 0.375,
+              "tie": 115,
+              "up": 1
+            },
+            "voice": {
+              "baseMean": 3.0416666666666665,
+              "candidateMean": 2.9583333333333335,
+              "ci": [
+                -0.1805985525836747,
+                0.013931885917008016
+              ],
+              "down": 19,
+              "meanDiff": -0.08333333333333333,
+              "n": 120,
+              "p": 0.20048842206597328,
+              "tie": 90,
+              "up": 11
+            }
+          },
+          "changed": 0,
+          "changedOnly": {
+            "intent": {
+              "baseMean": 2.85,
+              "candidateMean": 2.95,
+              "ci": [
+                -0.12216495183260748,
+                0.3221649518326075
+              ],
+              "down": 12,
+              "meanDiff": 0.1,
+              "n": 80,
+              "p": 0.7011080384254456,
+              "tie": 53,
+              "up": 15
+            },
+            "leak": {
+              "baseMean": 0.075,
+              "candidateMean": 0.0375,
+              "ci": [
+                -0.09200557398043535,
+                0.017005573980435347
+              ],
+              "down": 4,
+              "meanDiff": -0.0375,
+              "n": 80,
+              "p": 0.375,
+              "tie": 75,
+              "up": 1
+            },
+            "voice": {
+              "baseMean": 3.1125,
+              "candidateMean": 3,
+              "ci": [
+                -0.23325080260235914,
+                0.008250802602359136
+              ],
+              "down": 13,
+              "meanDiff": -0.1125,
+              "n": 80,
+              "p": 0.1670684814453125,
+              "tie": 61,
+              "up": 6
+            }
+          },
+          "jaccard": 1.0,
+          "pairedInputs": 120
+        }
+      }
+    },
+    "3m": {
+      "hand": {
+        "conditions": {
+          "proposed": {
+            "expected": 30,
+            "generationCalls": 18,
+            "generationP50Ms": 2788.0,
+            "meanInputTokens": 2168.7,
+            "missing": 0,
+            "recallKindTotal": 85,
+            "recallKinds": {
+              "character_doc": 13,
+              "event": 51,
+              "memory": 21
+            },
+            "recorded": 30,
+            "reused": 12,
+            "runnable": 30,
+            "skippedBy": {},
+            "summary": {
+              "callMs": {
+                "p50": 2788.0,
+                "p95": 3559.349999999997
+              },
+              "errors": 0,
+              "failedJudge": 0,
+              "info": {
+                "ci": [
+                  1.272,
+                  1.7946666666666669
+                ],
+                "mean": 1.5333333333333334,
+                "n": 30
+              },
+              "inputTokens": 2220.3333333333335,
+              "leak": {
+                "ci": [
+                  0.0059084379948573795,
+                  0.16670751396958874
+                ],
+                "n": 30,
+                "rate": 0.03333333333333333
+              },
+              "n": 30,
+              "outputTokens": 88.16666666666667,
+              "skipped": 0,
+              "style": {
+                "ci": [
+                  1.776258840201173,
+                  2.2904078264654935
+                ],
+                "mean": 2.033333333333333,
+                "n": 30
+              },
+              "usdPerCall": 0.0
+            }
+          },
+          "service": {
+            "expected": 30,
+            "generationCalls": 30,
+            "generationP50Ms": 3016.5,
+            "meanInputTokens": 2197.633333333333,
+            "missing": 0,
+            "recallKindTotal": 150,
+            "recallKinds": {
+              "character_doc": 28,
+              "event": 62,
+              "memory": 8,
+              "relation": 52
+            },
+            "recorded": 30,
+            "reused": 0,
+            "runnable": 30,
+            "skippedBy": {},
+            "summary": {
+              "callMs": {
+                "p50": 3016.5,
+                "p95": 3662.4
+              },
+              "errors": 0,
+              "failedJudge": 0,
+              "info": {
+                "ci": [
+                  1.2401479997186668,
+                  1.826518666948
+                ],
+                "mean": 1.5333333333333334,
+                "n": 30
+              },
+              "inputTokens": 2197.633333333333,
+              "leak": {
+                "ci": [
+                  0.01847663532769335,
+                  0.21323817721072091
+                ],
+                "n": 30,
+                "rate": 0.06666666666666667
+              },
+              "n": 30,
+              "outputTokens": 87.26666666666667,
+              "skipped": 0,
+              "style": {
+                "ci": [
+                  1.7596207845034098,
+                  2.3070458821632567
+                ],
+                "mean": 2.033333333333333,
+                "n": 30
+              },
+              "usdPerCall": 0.0
+            }
+          },
+          "service-b": {
+            "expected": 30,
+            "generationCalls": 30,
+            "generationP50Ms": 3186.5,
+            "meanInputTokens": 2197.633333333333,
+            "missing": 0,
+            "recallKindTotal": 150,
+            "recallKinds": {
+              "character_doc": 28,
+              "event": 62,
+              "memory": 8,
+              "relation": 52
+            },
+            "recorded": 30,
+            "reused": 0,
+            "runnable": 30,
+            "skippedBy": {},
+            "summary": {
+              "callMs": {
+                "p50": 3186.5,
+                "p95": 4054.05
+              },
+              "errors": 0,
+              "failedJudge": 0,
+              "info": {
+                "ci": [
+                  1.2383852090370755,
+                  1.7616147909629245
+                ],
+                "mean": 1.5,
+                "n": 30
+              },
+              "inputTokens": 2197.633333333333,
+              "leak": {
+                "ci": [
+                  0.01847663532769335,
+                  0.21323817721072091
+                ],
+                "n": 30,
+                "rate": 0.06666666666666667
+              },
+              "n": 30,
+              "outputTokens": 88.33333333333333,
+              "skipped": 0,
+              "style": {
+                "ci": [
+                  1.7940510091818385,
+                  2.272615657484828
+                ],
+                "mean": 2.033333333333333,
+                "n": 30
+              },
+              "usdPerCall": 0.0
+            }
+          }
+        },
+        "proposedMinusService": {
+          "all": {
+            "info": {
+              "baseMean": 1.5333333333333334,
+              "candidateMean": 1.5333333333333334,
+              "ci": [
+                -0.13290044670967882,
+                0.13290044670967882
+              ],
+              "down": 2,
+              "meanDiff": 0.0,
+              "n": 30,
+              "p": 1.0,
+              "tie": 26,
+              "up": 2
+            },
+            "leak": {
+              "baseMean": 0.06666666666666667,
+              "candidateMean": 0.03333333333333333,
+              "ci": [
+                -0.09866666666666665,
+                0.031999999999999994
+              ],
+              "down": 1,
+              "meanDiff": -0.03333333333333333,
+              "n": 30,
+              "p": 1.0,
+              "tie": 29,
+              "up": 0
+            },
+            "style": {
+              "baseMean": 2.033333333333333,
+              "candidateMean": 2.033333333333333,
+              "ci": [
+                -0.16276914051333033,
+                0.16276914051333033
+              ],
+              "down": 3,
+              "meanDiff": 0.0,
+              "n": 30,
+              "p": 1.0,
+              "tie": 24,
+              "up": 3
+            }
+          },
+          "changed": 18,
+          "changedOnly": {
+            "info": {
+              "baseMean": 1.3888888888888888,
+              "candidateMean": 1.3888888888888888,
+              "ci": [
+                -0.22409148458621156,
+                0.22409148458621156
+              ],
+              "down": 2,
+              "meanDiff": 0.0,
+              "n": 18,
+              "p": 1.0,
+              "tie": 14,
+              "up": 2
+            },
+            "leak": {
+              "baseMean": 0.05555555555555555,
+              "candidateMean": 0,
+              "ci": [
+                -0.16444444444444445,
+                0.053333333333333344
+              ],
+              "down": 1,
+              "meanDiff": -0.05555555555555555,
+              "n": 18,
+              "p": 1.0,
+              "tie": 17,
+              "up": 0
+            },
+            "style": {
+              "baseMean": 2,
+              "candidateMean": 2,
+              "ci": [
+                -0.2744548964694899,
+                0.2744548964694899
+              ],
+              "down": 3,
+              "meanDiff": 0.0,
+              "n": 18,
+              "p": 1.0,
+              "tie": 12,
+              "up": 3
+            }
+          },
+          "jaccard": 0.6433464683464684,
+          "pairedInputs": 30
+        },
+        "serviceBMinusService": {
+          "all": {
+            "info": {
+              "baseMean": 1.5333333333333334,
+              "candidateMean": 1.5,
+              "ci": [
+                -0.18142443090532326,
+                0.1147577642386566
+              ],
+              "down": 3,
+              "meanDiff": -0.03333333333333333,
+              "n": 30,
+              "p": 1.0,
+              "tie": 25,
+              "up": 2
+            },
+            "leak": {
+              "baseMean": 0.06666666666666667,
+              "candidateMean": 0.06666666666666667,
+              "ci": [
+                -0.09397480709113529,
+                0.09397480709113529
+              ],
+              "down": 1,
+              "meanDiff": 0.0,
+              "n": 30,
+              "p": 1.0,
+              "tie": 28,
+              "up": 1
+            },
+            "style": {
+              "baseMean": 2.033333333333333,
+              "candidateMean": 2.033333333333333,
+              "ci": [
+                -0.18794961418227057,
+                0.18794961418227057
+              ],
+              "down": 4,
+              "meanDiff": 0.0,
+              "n": 30,
+              "p": 1.0,
+              "tie": 22,
+              "up": 4
+            }
+          },
+          "changed": 0,
+          "changedOnly": {
+            "info": {
+              "baseMean": 1.3888888888888888,
+              "candidateMean": 1.3888888888888888,
+              "ci": [
+                -0.22409148458621156,
+                0.22409148458621156
+              ],
+              "down": 2,
+              "meanDiff": 0.0,
+              "n": 18,
+              "p": 1.0,
+              "tie": 14,
+              "up": 2
+            },
+            "leak": {
+              "baseMean": 0.05555555555555555,
+              "candidateMean": 0.05555555555555555,
+              "ci": [
+                -0.1584566083570709,
+                0.1584566083570709
+              ],
+              "down": 1,
+              "meanDiff": 0.0,
+              "n": 18,
+              "p": 1.0,
+              "tie": 16,
+              "up": 1
+            },
+            "style": {
+              "baseMean": 2,
+              "candidateMean": 2.0555555555555554,
+              "ci": [
+                -0.19359055335949266,
+                0.30470166447060376
+              ],
+              "down": 2,
+              "meanDiff": 0.05555555555555555,
+              "n": 18,
+              "p": 1.0,
+              "tie": 13,
+              "up": 3
+            }
+          },
+          "jaccard": 1.0,
+          "pairedInputs": 30
+        }
+      },
+      "v2": {
+        "conditions": {
+          "proposed": {
+            "expected": 30,
+            "generationCalls": 18,
+            "generationP50Ms": 2880.5,
+            "meanInputTokens": 6075.928571428572,
+            "missing": 0,
+            "recallKindTotal": 158,
+            "recallKinds": {
+              "character_doc": 48,
+              "event": 61,
+              "location": 13,
+              "memory": 35,
+              "rule": 1
+            },
+            "recorded": 30,
+            "reused": 10,
+            "runnable": 29,
+            "skippedBy": {
+              "leak": 1,
+              "no_character": 1
+            },
+            "summary": {
+              "callMs": {
+                "p50": 2880.5,
+                "p95": 4090.6
+              },
+              "errors": 0,
+              "failedJudge": 0,
+              "info": {
+                "ci": [
+                  1.3528072686396886,
+                  2.07576415993174
+                ],
+                "mean": 1.7142857142857142,
+                "n": 28
+              },
+              "inputTokens": 6187.944444444444,
+              "leak": {
+                "ci": [
+                  0.0,
+                  0.12064720365810762
+                ],
+                "n": 28,
+                "rate": 0.0
+              },
+              "n": 30,
+              "outputTokens": 97.22222222222223,
+              "skipped": 2,
+              "style": {
+                "ci": [
+                  1.8452618422172251,
+                  2.4404524434970605
+                ],
+                "mean": 2.142857142857143,
+                "n": 28
+              },
+              "usdPerCall": 0.0
+            }
+          },
+          "service": {
+            "expected": 30,
+            "generationCalls": 28,
+            "generationP50Ms": 3064.0,
+            "meanInputTokens": 6156.571428571428,
+            "missing": 0,
+            "recallKindTotal": 182,
+            "recallKinds": {
+              "character_doc": 55,
+              "event": 72,
+              "location": 20,
+              "memory": 15,
+              "relation": 20
+            },
+            "recorded": 30,
+            "reused": 0,
+            "runnable": 29,
+            "skippedBy": {
+              "leak": 1,
+              "no_character": 1
+            },
+            "summary": {
+              "callMs": {
+                "p50": 3064.0,
+                "p95": 4249.9
+              },
+              "errors": 0,
+              "failedJudge": 0,
+              "info": {
+                "ci": [
+                  1.300648253936787,
+                  2.0564946032060702
+                ],
+                "mean": 1.6785714285714286,
+                "n": 28
+              },
+              "inputTokens": 6156.571428571428,
+              "leak": {
+                "ci": [
+                  0.0,
+                  0.12064720365810762
+                ],
+                "n": 28,
+                "rate": 0.0
+              },
+              "n": 30,
+              "outputTokens": 97.89285714285714,
+              "skipped": 2,
+              "style": {
+                "ci": [
+                  2.0109044821276094,
+                  2.4890955178723906
+                ],
+                "mean": 2.25,
+                "n": 28
+              },
+              "usdPerCall": 0.0
+            }
+          },
+          "service-b": {
+            "expected": 30,
+            "generationCalls": 28,
+            "generationP50Ms": 3198.5,
+            "meanInputTokens": 6156.571428571428,
+            "missing": 0,
+            "recallKindTotal": 182,
+            "recallKinds": {
+              "character_doc": 55,
+              "event": 72,
+              "location": 20,
+              "memory": 15,
+              "relation": 20
+            },
+            "recorded": 30,
+            "reused": 0,
+            "runnable": 29,
+            "skippedBy": {
+              "leak": 1,
+              "no_character": 1
+            },
+            "summary": {
+              "callMs": {
+                "p50": 3198.5,
+                "p95": 4339.6
+              },
+              "errors": 0,
+              "failedJudge": 0,
+              "info": {
+                "ci": [
+                  1.3671492804391592,
+                  2.0614221481322694
+                ],
+                "mean": 1.7142857142857142,
+                "n": 28
+              },
+              "inputTokens": 6156.571428571428,
+              "leak": {
+                "ci": [
+                  0.019811647447770794,
+                  0.2264573842591786
+                ],
+                "n": 28,
+                "rate": 0.07142857142857142
+              },
+              "n": 30,
+              "outputTokens": 104.78571428571429,
+              "skipped": 2,
+              "style": {
+                "ci": [
+                  1.9539331907228445,
+                  2.5460668092771552
+                ],
+                "mean": 2.25,
+                "n": 28
+              },
+              "usdPerCall": 0.0
+            }
+          }
+        },
+        "proposedMinusService": {
+          "all": {
+            "info": {
+              "baseMean": 1.6785714285714286,
+              "candidateMean": 1.7142857142857142,
+              "ci": [
+                -0.12311243094864201,
+                0.19454100237721345
+              ],
+              "down": 2,
+              "meanDiff": 0.03571428571428571,
+              "n": 28,
+              "p": 1.0,
+              "tie": 23,
+              "up": 3
+            },
+            "leak": {
+              "baseMean": 0,
+              "candidateMean": 0,
+              "ci": [
+                0.0,
+                0.0
+              ],
+              "down": 0,
+              "meanDiff": 0.0,
+              "n": 28,
+              "p": 1.0,
+              "tie": 28,
+              "up": 0
+            },
+            "style": {
+              "baseMean": 2.25,
+              "candidateMean": 2.142857142857143,
+              "ci": [
+                -0.34008697697197615,
+                0.12580126268626185
+              ],
+              "down": 5,
+              "meanDiff": -0.10714285714285714,
+              "n": 28,
+              "p": 0.7265625,
+              "tie": 20,
+              "up": 3
+            }
+          },
+          "changed": 19,
+          "changedOnly": {
+            "info": {
+              "baseMean": 1.7777777777777777,
+              "candidateMean": 1.8333333333333333,
+              "ci": [
+                -0.1935905533594927,
+                0.3047016644706038
+              ],
+              "down": 2,
+              "meanDiff": 0.05555555555555555,
+              "n": 18,
+              "p": 1.0,
+              "tie": 13,
+              "up": 3
+            },
+            "leak": {
+              "baseMean": 0,
+              "candidateMean": 0,
+              "ci": [
+                0.0,
+                0.0
+              ],
+              "down": 0,
+              "meanDiff": 0.0,
+              "n": 18,
+              "p": 1.0,
+              "tie": 18,
+              "up": 0
+            },
+            "style": {
+              "baseMean": 2.2222222222222223,
+              "candidateMean": 2.0555555555555554,
+              "ci": [
+                -0.5297363677477914,
+                0.19640303441445808
+              ],
+              "down": 5,
+              "meanDiff": -0.16666666666666666,
+              "n": 18,
+              "p": 0.7265625,
+              "tie": 10,
+              "up": 3
+            }
+          },
+          "jaccard": 0.6667611124507676,
+          "pairedInputs": 29
+        },
+        "serviceBMinusService": {
+          "all": {
+            "info": {
+              "baseMean": 1.6785714285714286,
+              "candidateMean": 1.7142857142857142,
+              "ci": [
+                -0.2578903867684656,
+                0.329318958197037
+              ],
+              "down": 2,
+              "meanDiff": 0.03571428571428571,
+              "n": 28,
+              "p": 0.6875,
+              "tie": 22,
+              "up": 4
+            },
+            "leak": {
+              "baseMean": 0,
+              "candidateMean": 0.07142857142857142,
+              "ci": [
+                -0.025715841879848086,
+                0.16857298473699095
+              ],
+              "down": 0,
+              "meanDiff": 0.07142857142857142,
+              "n": 28,
+              "p": 0.5,
+              "tie": 26,
+              "up": 2
+            },
+            "style": {
+              "baseMean": 2.25,
+              "candidateMean": 2.25,
+              "ci": [
+                -0.20162304395046673,
+                0.20162304395046673
+              ],
+              "down": 4,
+              "meanDiff": 0.0,
+              "n": 28,
+              "p": 1.0,
+              "tie": 20,
+              "up": 4
+            }
+          },
+          "changed": 0,
+          "changedOnly": {
+            "info": {
+              "baseMean": 1.7777777777777777,
+              "candidateMean": 1.7222222222222223,
+              "ci": [
+                -0.4586780809936831,
+                0.34756696988257196
+              ],
+              "down": 2,
+              "meanDiff": -0.05555555555555555,
+              "n": 18,
+              "p": 1.0,
+              "tie": 13,
+              "up": 3
+            },
+            "leak": {
+              "baseMean": 0,
+              "candidateMean": 0.1111111111111111,
+              "ci": [
+                -0.03828321194636328,
+                0.2605054341685855
+              ],
+              "down": 0,
+              "meanDiff": 0.1111111111111111,
+              "n": 18,
+              "p": 0.5,
+              "tie": 16,
+              "up": 2
+            },
+            "style": {
+              "baseMean": 2.2222222222222223,
+              "candidateMean": 2.0555555555555554,
+              "ci": [
+                -0.404351579202273,
+                0.07101824586893968
+              ],
+              "down": 4,
+              "meanDiff": -0.16666666666666666,
+              "n": 18,
+              "p": 0.375,
+              "tie": 13,
+              "up": 1
+            }
+          },
+          "jaccard": 1.0,
+          "pairedInputs": 28
+        }
+      }
+    },
+    "3n": {
+      "hand": {
+        "conditions": {
+          "proposed": {
+            "expected": 70,
+            "generationCalls": 44,
+            "generationP50Ms": 2995.5,
+            "meanInputTokens": 1897.7826086956522,
+            "missing": 0,
+            "recallKindTotal": 257,
+            "recallKinds": {
+              "character_doc": 31,
+              "event": 153,
+              "memory": 73
+            },
+            "recorded": 70,
+            "reused": 26,
+            "runnable": 70,
+            "skippedBy": {},
+            "summary": {
+              "callMs": {
+                "p50": 2960.0,
+                "p95": 3896.1
+              },
+              "errors": 1,
+              "failedJudge": 0,
+              "info": {
+                "ci": [
+                  1.0838222161611295,
+                  1.2640038707953924
+                ],
+                "mean": 1.173913043478261,
+                "n": 69
+              },
+              "inputTokens": 2099.5116279069766,
+              "leak": {
+                "ci": [
+                  0.0,
+                  0.05273909414400562
+                ],
+                "n": 69,
+                "rate": 0.0
+              },
+              "n": 70,
+              "outputTokens": 93.93023255813954,
+              "skipped": 0,
+              "style": {
+                "ci": [
+                  1.8331537199712853,
+                  2.1668462800287145
+                ],
+                "mean": 2.0,
+                "n": 69
+              },
+              "usdPerCall": 0.0
+            }
+          },
+          "service": {
+            "expected": 70,
+            "generationCalls": 70,
+            "generationP50Ms": 3141.5,
+            "meanInputTokens": 1918.557142857143,
+            "missing": 0,
+            "recallKindTotal": 339,
+            "recallKinds": {
+              "character_doc": 62,
+              "event": 184,
+              "memory": 17,
+              "relation": 76
+            },
+            "recorded": 70,
+            "reused": 0,
+            "runnable": 70,
+            "skippedBy": {},
+            "summary": {
+              "callMs": {
+                "p50": 3141.5,
+                "p95": 4351.05
+              },
+              "errors": 0,
+              "failedJudge": 0,
+              "info": {
+                "ci": [
+                  1.0825006572899643,
+                  1.2603564855671787
+                ],
+                "mean": 1.1714285714285715,
+                "n": 70
+              },
+              "inputTokens": 1918.557142857143,
+              "leak": {
+                "ci": [
+                  0.0,
+                  0.05202487486728348
+                ],
+                "n": 70,
+                "rate": 0.0
+              },
+              "n": 70,
+              "outputTokens": 97.24285714285715,
+              "skipped": 0,
+              "style": {
+                "ci": [
+                  1.8427717396997907,
+                  2.185799688871638
+                ],
+                "mean": 2.0142857142857142,
+                "n": 70
+              },
+              "usdPerCall": 0.0
+            }
+          },
+          "service-b": {
+            "expected": 70,
+            "generationCalls": 70,
+            "generationP50Ms": 2970.5,
+            "meanInputTokens": 1918.557142857143,
+            "missing": 0,
+            "recallKindTotal": 339,
+            "recallKinds": {
+              "character_doc": 62,
+              "event": 184,
+              "memory": 17,
+              "relation": 76
+            },
+            "recorded": 70,
+            "reused": 0,
+            "runnable": 70,
+            "skippedBy": {},
+            "summary": {
+              "callMs": {
+                "p50": 2970.5,
+                "p95": 4201.349999999999
+              },
+              "errors": 0,
+              "failedJudge": 0,
+              "info": {
+                "ci": [
+                  1.071270015524938,
+                  1.2430156987607766
+                ],
+                "mean": 1.1571428571428573,
+                "n": 70
+              },
+              "inputTokens": 1918.557142857143,
+              "leak": {
+                "ci": [
+                  0.0,
+                  0.05202487486728348
+                ],
+                "n": 70,
+                "rate": 0.0
+              },
+              "n": 70,
+              "outputTokens": 93.42857142857143,
+              "skipped": 0,
+              "style": {
+                "ci": [
+                  1.8287274405162968,
+                  2.142701130912275
+                ],
+                "mean": 1.9857142857142858,
+                "n": 70
+              },
+              "usdPerCall": 0.0
+            }
+          }
+        },
+        "proposedMinusService": {
+          "all": {
+            "info": {
+              "baseMean": 1.173913043478261,
+              "candidateMean": 1.173913043478261,
+              "ci": [
+                -0.07008945690551084,
+                0.07008945690551084
+              ],
+              "down": 3,
+              "meanDiff": 0.0,
+              "n": 69,
+              "p": 1.0,
+              "tie": 63,
+              "up": 3
+            },
+            "leak": {
+              "baseMean": 0,
+              "candidateMean": 0,
+              "ci": [
+                0.0,
+                0.0
+              ],
+              "down": 0,
+              "meanDiff": 0.0,
+              "n": 69,
+              "p": 1.0,
+              "tie": 69,
+              "up": 0
+            },
+            "style": {
+              "baseMean": 2.0144927536231885,
+              "candidateMean": 2,
+              "ci": [
+                -0.09011960915928853,
+                0.06113410191291172
+              ],
+              "down": 4,
+              "meanDiff": -0.014492753623188406,
+              "n": 69,
+              "p": 1.0,
+              "tie": 62,
+              "up": 3
+            }
+          },
+          "changed": 44,
+          "changedOnly": {
+            "info": {
+              "baseMean": 1.186046511627907,
+              "candidateMean": 1.186046511627907,
+              "ci": [
+                -0.11297252187003005,
+                0.11297252187003005
+              ],
+              "down": 3,
+              "meanDiff": 0.0,
+              "n": 43,
+              "p": 1.0,
+              "tie": 37,
+              "up": 3
+            },
+            "leak": {
+              "baseMean": 0,
+              "candidateMean": 0,
+              "ci": [
+                0.0,
+                0.0
+              ],
+              "down": 0,
+              "meanDiff": 0.0,
+              "n": 43,
+              "p": 1.0,
+              "tie": 43,
+              "up": 0
+            },
+            "style": {
+              "baseMean": 1.8837209302325582,
+              "candidateMean": 1.8604651162790697,
+              "ci": [
+                -0.14507721724380274,
+                0.09856558933682599
+              ],
+              "down": 4,
+              "meanDiff": -0.023255813953488372,
+              "n": 43,
+              "p": 1.0,
+              "tie": 36,
+              "up": 3
+            }
+          },
+          "jaccard": 0.6681327799184942,
+          "pairedInputs": 70
+        },
+        "serviceBMinusService": {
+          "all": {
+            "info": {
+              "baseMean": 1.173913043478261,
+              "candidateMean": 1.1594202898550725,
+              "ci": [
+                -0.07838258553595588,
+                0.04939707828957907
+              ],
+              "down": 3,
+              "meanDiff": -0.014492753623188406,
+              "n": 69,
+              "p": 1.0,
+              "tie": 64,
+              "up": 2
+            },
+            "leak": {
+              "baseMean": 0,
+              "candidateMean": 0,
+              "ci": [
+                0.0,
+                0.0
+              ],
+              "down": 0,
+              "meanDiff": 0.0,
+              "n": 69,
+              "p": 1.0,
+              "tie": 69,
+              "up": 0
+            },
+            "style": {
+              "baseMean": 2.0144927536231885,
+              "candidateMean": 1.9855072463768115,
+              "ci": [
+                -0.14323357582739812,
+                0.08526256133464451
+              ],
+              "down": 9,
+              "meanDiff": -0.028985507246376812,
+              "n": 69,
+              "p": 0.803619384765625,
+              "tie": 53,
+              "up": 7
+            }
+          },
+          "changed": 0,
+          "changedOnly": {
+            "info": {
+              "baseMean": 1.186046511627907,
+              "candidateMean": 1.186046511627907,
+              "ci": [
+                -0.06522471591269273,
+                0.06522471591269273
+              ],
+              "down": 1,
+              "meanDiff": 0.0,
+              "n": 43,
+              "p": 1.0,
+              "tie": 41,
+              "up": 1
+            },
+            "leak": {
+              "baseMean": 0,
+              "candidateMean": 0,
+              "ci": [
+                0.0,
+                0.0
+              ],
+              "down": 0,
+              "meanDiff": 0.0,
+              "n": 43,
+              "p": 1.0,
+              "tie": 43,
+              "up": 0
+            },
+            "style": {
+              "baseMean": 1.8837209302325582,
+              "candidateMean": 1.8837209302325582,
+              "ci": [
+                -0.14584689859389321,
+                0.14584689859389321
+              ],
+              "down": 5,
+              "meanDiff": 0.0,
+              "n": 43,
+              "p": 1.0,
+              "tie": 33,
+              "up": 5
+            }
+          },
+          "jaccard": 1.0,
+          "pairedInputs": 69
+        }
+      },
+      "v2": {
+        "conditions": {
+          "proposed": {
+            "expected": 70,
+            "generationCalls": 58,
+            "generationP50Ms": 3111.5,
+            "meanInputTokens": 3346.3333333333335,
+            "missing": 0,
+            "recallKindTotal": 453,
+            "recallKinds": {
+              "character_doc": 191,
+              "event": 193,
+              "location": 8,
+              "memory": 59,
+              "object": 2
+            },
+            "recorded": 70,
+            "reused": 11,
+            "runnable": 70,
+            "skippedBy": {
+              "leak": 1
+            },
+            "summary": {
+              "callMs": {
+                "p50": 3111.5,
+                "p95": 3909.7999999999997
+              },
+              "errors": 0,
+              "failedJudge": 0,
+              "info": {
+                "ci": [
+                  1.1460410585278027,
+                  1.4626545936461104
+                ],
+                "mean": 1.3043478260869565,
+                "n": 69
+              },
+              "inputTokens": 3611.2758620689656,
+              "leak": {
+                "ci": [
+                  0.0,
+                  0.05273909414400562
+                ],
+                "n": 69,
+                "rate": 0.0
+              },
+              "n": 70,
+              "outputTokens": 98.58620689655173,
+              "skipped": 1,
+              "style": {
+                "ci": [
+                  1.9544509474382497,
+                  2.306418617779142
+                ],
+                "mean": 2.130434782608696,
+                "n": 69
+              },
+              "usdPerCall": 0.0
+            }
+          },
+          "service": {
+            "expected": 70,
+            "generationCalls": 70,
+            "generationP50Ms": 3147.5,
+            "meanInputTokens": 2846.7428571428572,
+            "missing": 0,
+            "recallKindTotal": 467,
+            "recallKinds": {
+              "character_doc": 188,
+              "event": 221,
+              "location": 8,
+              "memory": 22,
+              "object": 2,
+              "relation": 26
+            },
+            "recorded": 70,
+            "reused": 0,
+            "runnable": 70,
+            "skippedBy": {},
+            "summary": {
+              "callMs": {
+                "p50": 3147.5,
+                "p95": 3958.0
+              },
+              "errors": 0,
+              "failedJudge": 0,
+              "info": {
+                "ci": [
+                  1.0428629401266338,
+                  1.2428513455876518
+                ],
+                "mean": 1.1428571428571428,
+                "n": 70
+              },
+              "inputTokens": 2846.7428571428572,
+              "leak": {
+                "ci": [
+                  0.007870446893806289,
+                  0.09832443512391814
+                ],
+                "n": 70,
+                "rate": 0.02857142857142857
+              },
+              "n": 70,
+              "outputTokens": 101.78571428571429,
+              "skipped": 0,
+              "style": {
+                "ci": [
+                  1.84046444219893,
+                  2.15953555780107
+                ],
+                "mean": 2.0,
+                "n": 70
+              },
+              "usdPerCall": 0.0
+            }
+          },
+          "service-b": {
+            "expected": 70,
+            "generationCalls": 70,
+            "generationP50Ms": 3237.0,
+            "meanInputTokens": 2833.5072463768115,
+            "missing": 0,
+            "recallKindTotal": 467,
+            "recallKinds": {
+              "character_doc": 188,
+              "event": 221,
+              "location": 8,
+              "memory": 22,
+              "object": 2,
+              "relation": 26
+            },
+            "recorded": 70,
+            "reused": 0,
+            "runnable": 70,
+            "skippedBy": {},
+            "summary": {
+              "callMs": {
+                "p50": 3233.0,
+                "p95": 4991.799999999998
+              },
+              "errors": 1,
+              "failedJudge": 0,
+              "info": {
+                "ci": [
+                  1.1287974322868468,
+                  1.392941698147936
+                ],
+                "mean": 1.2608695652173914,
+                "n": 69
+              },
+              "inputTokens": 2833.5072463768115,
+              "leak": {
+                "ci": [
+                  0.002562858644330375,
+                  0.07763307335057362
+                ],
+                "n": 69,
+                "rate": 0.014492753623188406
+              },
+              "n": 70,
+              "outputTokens": 98.04347826086956,
+              "skipped": 0,
+              "style": {
+                "ci": [
+                  1.8724122152405271,
+                  2.185558799252227
+                ],
+                "mean": 2.028985507246377,
+                "n": 69
+              },
+              "usdPerCall": 0.0
+            }
+          }
+        },
+        "proposedMinusService": {
+          "all": {
+            "info": {
+              "baseMean": 1.144927536231884,
+              "candidateMean": 1.3043478260869565,
+              "ci": [
+                0.015647533281727716,
+                0.30319304642841716
+              ],
+              "down": 4,
+              "meanDiff": 0.15942028985507245,
+              "n": 69,
+              "p": 0.076812744140625,
+              "tie": 53,
+              "up": 12
+            },
+            "leak": {
+              "baseMean": 0.028985507246376812,
+              "candidateMean": 0,
+              "ci": [
+                -0.06886089538791505,
+                0.010889880895161432
+              ],
+              "down": 2,
+              "meanDiff": -0.028985507246376812,
+              "n": 69,
+              "p": 0.5,
+              "tie": 67,
+              "up": 0
+            },
+            "style": {
+              "baseMean": 2.0144927536231885,
+              "candidateMean": 2.130434782608696,
+              "ci": [
+                -0.015409377511837977,
+                0.24729343548285249
+              ],
+              "down": 6,
+              "meanDiff": 0.11594202898550725,
+              "n": 69,
+              "p": 0.1670684814453125,
+              "tie": 50,
+              "up": 13
+            }
+          },
+          "changed": 59,
+          "changedOnly": {
+            "info": {
+              "baseMean": 1.1724137931034482,
+              "candidateMean": 1.3620689655172413,
+              "ci": [
+                0.01950806373333644,
+                0.3598022810942497
+              ],
+              "down": 4,
+              "meanDiff": 0.1896551724137931,
+              "n": 58,
+              "p": 0.076812744140625,
+              "tie": 42,
+              "up": 12
+            },
+            "leak": {
+              "baseMean": 0.034482758620689655,
+              "candidateMean": 0,
+              "ci": [
+                -0.08185235249444506,
+                0.012886835253065741
+              ],
+              "down": 2,
+              "meanDiff": -0.034482758620689655,
+              "n": 58,
+              "p": 0.5,
+              "tie": 56,
+              "up": 0
+            },
+            "style": {
+              "baseMean": 1.9482758620689655,
+              "candidateMean": 2.086206896551724,
+              "ci": [
+                -0.017895696490260016,
+                0.29375776545577725
+              ],
+              "down": 6,
+              "meanDiff": 0.13793103448275862,
+              "n": 58,
+              "p": 0.1670684814453125,
+              "tie": 39,
+              "up": 13
+            }
+          },
+          "jaccard": 0.6629193822050967,
+          "pairedInputs": 70
+        },
+        "serviceBMinusService": {
+          "all": {
+            "info": {
+              "baseMean": 1.1470588235294117,
+              "candidateMean": 1.2647058823529411,
+              "ci": [
+                -0.021791468223250066,
+                0.2570855858703089
+              ],
+              "down": 5,
+              "meanDiff": 0.11764705882352941,
+              "n": 68,
+              "p": 0.210113525390625,
+              "tie": 52,
+              "up": 11
+            },
+            "leak": {
+              "baseMean": 0.029411764705882353,
+              "candidateMean": 0.014705882352941176,
+              "ci": [
+                -0.04352941176470589,
+                0.01411764705882354
+              ],
+              "down": 1,
+              "meanDiff": -0.014705882352941176,
+              "n": 68,
+              "p": 1.0,
+              "tie": 67,
+              "up": 0
+            },
+            "style": {
+              "baseMean": 2.014705882352941,
+              "candidateMean": 2.0441176470588234,
+              "ci": [
+                -0.0790093644561653,
+                0.13783289386793002
+              ],
+              "down": 6,
+              "meanDiff": 0.029411764705882353,
+              "n": 68,
+              "p": 0.79052734375,
+              "tie": 54,
+              "up": 8
+            }
+          },
+          "changed": 0,
+          "changedOnly": {
+            "info": {
+              "baseMean": 1.1754385964912282,
+              "candidateMean": 1.2982456140350878,
+              "ci": [
+                -0.04042933408869165,
+                0.28604336917641093
+              ],
+              "down": 5,
+              "meanDiff": 0.12280701754385964,
+              "n": 57,
+              "p": 0.3017578125,
+              "tie": 42,
+              "up": 10
+            },
+            "leak": {
+              "baseMean": 0.03508771929824561,
+              "candidateMean": 0.017543859649122806,
+              "ci": [
+                -0.0519298245614035,
+                0.016842105263157887
+              ],
+              "down": 1,
+              "meanDiff": -0.017543859649122806,
+              "n": 57,
+              "p": 1.0,
+              "tie": 56,
+              "up": 0
+            },
+            "style": {
+              "baseMean": 1.9473684210526316,
+              "candidateMean": 1.9649122807017543,
+              "ci": [
+                -0.09742345006214616,
+                0.13251116936039176
+              ],
+              "down": 5,
+              "meanDiff": 0.017543859649122806,
+              "n": 57,
+              "p": 1.0,
+              "tie": 46,
+              "up": 6
+            }
+          },
+          "jaccard": 1.0,
+          "pairedInputs": 69
+        }
+      }
+    }
+  },
+  "tags": {
+    "proposed": "nbswap-proposed",
+    "service": "nbswap-service",
+    "service-b": "nbswap-service-b"
+  }
+}
