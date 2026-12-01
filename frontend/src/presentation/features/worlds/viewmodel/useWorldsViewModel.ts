@@ -22,10 +22,10 @@ function useOwnWorld(world: PublicWorld | undefined) {
   const useCase = appContainer.resolve('worldStudioUseCase')
   const member = useAppSelector((s) => !!s.session.role)
   const enabled = member && world !== undefined && !world.demo
-  const { data, isLoading, isRefreshing, isError } = useAsyncData(
+  const { data, isError } = useAsyncData(
     (signal) => enabled ? useCase.list(signal) : Promise.resolve(undefined), [useCase, enabled],
   )
-  return isOwnedPublicWorld(world, enabled && !isLoading && !isRefreshing && !isError ? data : undefined)
+  return isOwnedPublicWorld(world, enabled && !isError ? data : undefined)
 }
 
 /**
@@ -99,11 +99,10 @@ export function useWorldDetailViewModel(id: string | undefined, useCase: PublicW
     detail, ownsWorld, isLoading, isError: isError && !world, retry, tab,
     setTab: (next: DetailTab) => setParams({ tab: next }, { replace: true }),
     openNode: (node: DetailNode) => navigate(node.to),
-    reporting: reporting && !ownsWorld,
+    reporting,
     closeReport: () => setReporting(false),
     /** 신고는 회원만 한다. 비회원이면 이 세계관으로 돌아오도록 안내와 함께 로그인 화면으로 보낸다. */
     startReport: () => {
-      if (ownsWorld) return
       if (role) return setReporting(true)
       dispatch(sessionActions.requireLogin({ next: pathname + search, msg: '세계관 신고는 로그인한 회원만 할 수 있어요.', role: 'user' }))
       navigate('/login')
