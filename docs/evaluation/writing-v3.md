@@ -95,7 +95,20 @@ uv run --locked --extra dev python eval/writing/v3_seed.py --v3 <v3 폴더> --hp
 
 새 탭·페이지 없이 LLM Ops `프롬프트·평가`에 둔다. 숫자는 모두 API 값이고 화면은 집계하지 않는다.
 
-- **에이전트별 평가**(전체 흐름일 때 기존 표 위): 집필 AI 8역할마다 한 행. 공통 G-Eval 0~100% 막대·채점/대상·결과 실행(버전·실행일, 이관분은 '과거 결과')·실행 버튼(`G·S 실행`, S가 없는 역할은 `G 실행`, 대기·실행 중이면 그 상태). 행을 펼치면 그 역할의 G·S 지표마다 평균·채점/계획과 제품 실패·미채점·비적용 수, 사용한 프롬프트(Langfuse production 버전 또는 코드 지시문 커밋)·채점 모델. '평가 결과' 선택의 기본은 역할마다 가장 최근 완료 실행이다. 시뮬레이션·GEPA·전처리 추출 행과 기존 회귀 평가 표는 그대로 아래에 있다.
+- **에이전트별 평가**(전체 흐름일 때 기존 표 위): 집필 AI 8역할마다 한 행. 공통 G-Eval 0~100% 막대·채점/대상·결과 실행(버전·실행일, 이관분은 '과거 결과')·실행 버튼(`G·S 실행`, S가 없는 역할은 `G 실행`, 대기·실행 중이면 그 상태). 행을 펼치면 그 역할에 정한 지표만(아래 표, 결과가 없는 지표는 빼고) 평균·채점/계획과 제품 실패·미채점·비적용 수, 사용한 프롬프트(Langfuse production 버전 또는 코드 지시문 커밋)·채점 모델. '평가 결과' 선택의 기본은 역할마다 가장 최근 완료 실행이다. 시뮬레이션·GEPA·전처리 추출 행과 기존 회귀 평가 표는 그대로 아래에 있다.
+
+  | 역할 | 화면 지표(순서대로) |
+  |---|---|
+  | 요청 판정 | G-Eval · 요청 판정 정확도(`correct`) · 기능 선택 F1(`f1`) |
+  | 메인 에이전트 | G-Eval · 경로 일치(`trajectory`) |
+  | 작품 질의응답 | G-Eval · Faithfulness · 답변 정확도(`answer_correct`) · 검색 재현율@8(S `recall_at_8`) |
+  | 원고 검수 | G-Eval · Faithfulness · 설정 오류 탐지율(`consistency_detected`) · 검색 정확도(S `relation_accuracy`) |
+  | 세계관 검토 | G-Eval · Faithfulness · 설정 충돌 탐지율(`world_conflict_detected`) · 검색 정확도(S `relation_accuracy`) |
+  | 기획·집필·수정 | G-Eval |
+  | 고증 조사 | G-Eval · Faithfulness · 검색 재현율(S `world_recall`) |
+  | 심의 등급 | G-Eval · 판정 정확도(`correct`) |
+
+  **사용자 결정(2026-12-01)**: 위에 없는 지표(심의 `bad_reason`, 역할에 맞지 않는 Faithfulness·비적용 행 등)는 화면에서 뺀다. 결과·API·Langfuse에는 그대로 남는다.
 - **전체(AI 파이프라인)**: [AI 파이프라인 계약](../design/operations-ai-pipeline-contract.md#화면)의 전체 파이프라인 평가 패널.
 - 대기·실행 중인 평가가 있으면 15초마다 목록을 다시 읽어 버튼 자리의 상태를 맞춘다. 정기 작업 종류에 `writing_eval`(집필 AI 평가(v3))이 더해졌다.
 

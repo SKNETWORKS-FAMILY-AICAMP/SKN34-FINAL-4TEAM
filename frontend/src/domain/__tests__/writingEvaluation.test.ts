@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { OperationsError } from '../entities/operations'
 import {
-  WRITING_ROLES, activeRun, lastRun, latestCompleted, metricLabel, observedText, officialText, orderedMetrics, passText, runLabel, type WritingMetric, type WritingRun,
+  WRITING_ROLES, activeRun, lastRun, latestCompleted, observedText, officialText, passText, roleMetrics, runLabel, type WritingMetric, type WritingRun,
 } from '../entities/writingEvaluation'
 import type { WritingEvaluationRepository } from '../repositories/WritingEvaluationRepository'
 import { WritingEvaluationUseCase } from '../usecases/WritingEvaluationUseCase'
@@ -48,15 +48,20 @@ describe('집필 v3 평가 표시', () => {
     expect(observedText(null)).toBe('')
   })
 
-  it('펼친 지표는 공통 G-Eval을 맨 앞에, 필수 지표·진단 다음에 S를 둔다', () => {
+  it('역할마다 정한 지표만 정한 순서와 이름으로 보이고, 그 밖의 지표와 결과가 없는 지표는 뺀다', () => {
     const m = (mode: 'G' | 'S', metric: string): WritingMetric => ({ mode, metric, mean: 1, scored: 1, planned: 1, productFailures: 0, unscored: 0, notApplicable: 0 })
-    const got = orderedMetrics([m('S', 'recall_at_8'), m('G', 'answer_correct'), m('G', 'faithfulness'), m('G', 'geval'), m('G', 'trajectory')])
-    expect(got.map((x) => x.metric)).toEqual(['geval', 'faithfulness', 'trajectory', 'answer_correct', 'recall_at_8'])
-  })
-
-  it('지표 이름은 한국어로, 모르는 지표는 그대로 보인다', () => {
-    expect(metricLabel('faithfulness')).toBe('근거 충실도(Faithfulness)')
-    expect(metricLabel('new_metric')).toBe('new_metric')
+    const all = ['geval', 'faithfulness', 'trajectory', 'correct', 'f1', 'answer_correct', 'consistency_detected', 'world_conflict_detected', 'bad_reason']
+      .map((x) => m('G', x)).concat(['recall_at_8', 'relation_accuracy', 'world_recall'].map((x) => m('S', x)))
+    const shown = (role: Parameters<typeof roleMetrics>[0]) => roleMetrics(role, all).map((x) => `${x.mode}:${x.label}`)
+    expect(shown('guard')).toEqual(['G:G-Eval', 'G:요청 판정 정확도', 'G:기능 선택 F1'])
+    expect(shown('main')).toEqual(['G:G-Eval', 'G:경로 일치'])
+    expect(shown('qa')).toEqual(['G:G-Eval', 'G:Faithfulness', 'G:답변 정확도', 'S:검색 재현율@8'])
+    expect(shown('review')).toEqual(['G:G-Eval', 'G:Faithfulness', 'G:설정 오류 탐지율', 'S:검색 정확도'])
+    expect(shown('world')).toEqual(['G:G-Eval', 'G:Faithfulness', 'G:설정 충돌 탐지율', 'S:검색 정확도'])
+    expect(shown('editing')).toEqual(['G:G-Eval'])
+    expect(shown('research')).toEqual(['G:G-Eval', 'G:Faithfulness', 'S:검색 재현율'])
+    expect(shown('rating')).toEqual(['G:G-Eval', 'G:판정 정확도'])
+    expect(roleMetrics('qa', [m('G', 'geval')]).map((x) => x.metric)).toEqual(['geval'])
   })
 })
 

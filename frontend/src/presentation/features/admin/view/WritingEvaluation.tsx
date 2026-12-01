@@ -3,7 +3,7 @@ import { Link } from 'react-router'
 
 import { promptViewHref, type PipelineFlowKey } from '../../../../domain/entities/admin'
 import {
-  RUN_STATUS, WRITING_ROLES, metricLabel, orderedMetrics, runDay, observedText, officialText, passText, percent, roleLabel, runLabel,
+  RUN_STATUS, WRITING_ROLES, roleMetrics, runDay, observedText, officialText, passText, percent, roleLabel, runLabel,
   type WritingMetric, type WritingPromptUsed, type WritingRepetition, type WritingRole, type WritingRun, type WritingScenario,
 } from '../../../../domain/entities/writingEvaluation'
 import { LLM_FORBIDDEN } from '../../../../domain/entities/llmOps'
@@ -41,13 +41,13 @@ function prompts(used?: WritingPromptUsed) {
   return Object.entries(used.versions).map(([name, version]) => `${name} ${version === null ? '버전 모름' : `v${version}`}`).join(' · ')
 }
 
-function MetricRow({ m }: { m: WritingMetric }) {
+function MetricRow({ m }: { m: WritingMetric & { label: string } }) {
   const notes = [m.productFailures && `제품 실패 ${m.productFailures}`, m.unscored && `미채점 ${m.unscored}`, m.notApplicable && `비적용 ${m.notApplicable}`].filter(Boolean)
   return (
     <li>
       <span className={`weval-mode ${m.mode}`} aria-label={m.mode === 'G' ? '생성(G)' : '검색(S)'}>{m.mode}</span>
-      <span className="weval-metric">{metricLabel(m.metric)}</span>
-      <Meter value={m.mean} label={metricLabel(m.metric)} />
+      <span className="weval-metric">{m.label}</span>
+      <Meter value={m.mean} label={m.label} />
       <span className="small muted">{m.scored} / {m.planned}{notes.length ? ` · ${notes.join(' · ')}` : ''}</span>
     </li>
   )
@@ -96,7 +96,7 @@ export function WritingRoles({ vm }: { vm: VM }) {
                       <td colSpan={5} className="weval-detail">
                         {!run ? <p className="admin-empty">이 역할은 완료된 평가가 없어요. 실행하면 여기에 지표가 보여요.</p> : (
                           <>
-                            <ul className="weval-metrics" aria-label={`${label} 지표`}>{orderedMetrics(metrics).map((m) => <MetricRow key={`${m.mode}:${m.metric}`} m={m} />)}</ul>
+                            <ul className="weval-metrics" aria-label={`${label} 지표`}>{roleMetrics(role, metrics).map((m) => <MetricRow key={`${m.mode}:${m.metric}`} m={m} />)}</ul>
                             <p className="small muted">사용한 프롬프트: {prompts(run.prompts[role])} · 채점 모델 {run.judge ?? '모름'}</p>
                           </>
                         )}
