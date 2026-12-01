@@ -2,17 +2,19 @@ import { useLayoutEffect, useState } from 'react'
 import ForceGraph2D from 'react-force-graph-2d'
 
 import { dotBox, labelBox, labelCollide } from '../../../shared/graphForces'
-import { CANVAS_FONT, LINEAGE_COLORS, aspectGravity, atlasEndpoint, atlasFeatures, importLinkForce, nodeRadius, showsLabel, showsWorldLabels, type AtlasLink, type AtlasNode, type WorldAtlas } from '../worldAtlas'
+import { CANVAS_FONT, LINEAGE_COLORS, aspectGravity, atlasEndpoint, atlasFeatures, importLinkForce, nodeRadius, showsLabel, type AtlasLink, type AtlasNode, type WorldAtlas } from '../worldAtlas'
 import { MapControls, useMapCanvas } from './useMapCanvas'
 import { useNodePointer } from './useNodePointer'
 import { useRelayout } from './useRelayout'
 
-// 한 덩어리 그물. 장르 반발은 낮춰 섬으로 갈라지지 않게 하고, 중력은 세게, 장르→세계관은 가깝게 둔다. 가져오기는 importLinkForce(70·0.25).
+// 한 덩어리 그물. 장르 반발은 낮춰 섬으로 갈라지지 않게 하고, 세계관 반발은 덩어리가 가로로 퍼지게 키운다. 중력은 가운데로만 모이지 않게 약하게. 가져오기는 importLinkForce(70·0.25).
 // ponytail: labelCollide 0.4. 기본 0.7은 높이 380px에서 이름표를 세로로만 밀어 기둥이 된다. 이름이 더 겹치면 세기를 올린다.
-const CHARGE = { genre: -120, world: -55, card: -12 }
+const CHARGE = { genre: -120, world: -90, card: -12 }
 const DISTANCE = { genre: 36, card: 18, derive: 70, combine: 70 }
 const STRENGTH = { genre: 0.5, card: 0.9, derive: 0.05, combine: 0.05 }
-const ATLAS_GRAVITY = 0.16
+const ATLAS_GRAVITY = 0.1
+/** 알파가 약 5초(60fps에서 300틱 안쪽)에 식도록. 기본 0.0228은 더 오래 남는다. */
+const ALPHA_DECAY = 0.03
 const LABEL_COLLIDE = 0.4
 const linkSpan = (l: AtlasLink) => l.kind === 'import' ? importLinkForce() : { distance: DISTANCE[l.kind], strength: STRENGTH[l.kind] }
 // 맞춤(zoomToFit)과 화살표 끝은 force-graph가 반지름을 sqrt(nodeVal)·nodeRelSize(기본 4)로 읽는다. 기본 `val`은 세계관의 설정 카드 수(수천)라 그린 반지름(`nodeRadius`)과 달라 맞춤이 헐겁고 지도가 위로 몰렸다.
@@ -20,7 +22,7 @@ const radiusVal = (n: AtlasNode) => (nodeRadius(n) / 4) ** 2
 
 /**
  * 공개 세계관 지도의 캔버스. 노드 이름은 HTML 툴팁(`nodeLabel`) 대신 캔버스에 직접 그린다(툴팁은 문자열을 HTML로 넣는다).
- * 넓은 칸에서는 장르·세계관 이름을 점 아래에 늘 그린다. 좁은 칸(390)은 올린 노드만 그린다(`showsWorldLabels`). 카드 이름은 올린 노드만. 글자는 12px(장르 14)이고 확대와 연동하지 않는다.
+ * 늘 그리는 이름은 장르와 가져오기 선이 있는 세계관이다(`showsLabel`). 나머지 세계관·카드는 올린 노드만. 글자는 12px(장르 14)이고 확대와 연동하지 않는다.
  * 터치 기기에서는 한 손가락 끌기가 페이지 스크롤이 되도록 지도 이동·노드 끌기를 끄고, 올리기가 없으므로 첫 탭에 이름을 보이고 다음 탭에 연다(`useNodePointer`).
  * 장르 칩이 골라지면 그 장르와 이어진 노드만 밝다. 위치는 저장하지 않는다.
  * `atlas`는 ForceGraph가 좌표를 붙이고 링크 끝점을 바꾸는 가변 객체라 화면마다 새로 만든 것을 그대로 넘기고, 읽을 때는 `atlasEndpoint`를 쓴다.
@@ -28,9 +30,7 @@ const radiusVal = (n: AtlasNode) => (nodeRadius(n) / 4) ** 2
 export default function WorldAtlasCanvas({ atlas, lit, onOpen }: { atlas: WorldAtlas; lit?: ReadonlySet<string>; onOpen: (node: AtlasNode) => void }) {
   const canvas = useMapCanvas<AtlasNode, AtlasLink>()
   const { host, graph, width, reduced, paused } = canvas
-  const worldsAlways = showsWorldLabels(width)
-  const labelShown = (node: AtlasNode, hovered?: string) => showsLabel(node, hovered, worldsAlways)
-  const pointer = useNodePointer(labelShown, onOpen)
+  const pointer = useNodePointer(showsLabel, onOpen)
   const hover = pointer.shown
   const [height, setHeight] = useState(380)
   const { worlds, derived, combined, imported } = atlas.stats
@@ -47,12 +47,11 @@ export default function WorldAtlasCanvas({ atlas, lit, onOpen }: { atlas: WorldA
     g?.d3Force('charge')?.strength((n: AtlasNode) => CHARGE[n.kind])
     g?.d3Force('link')?.distance((l: AtlasLink) => linkSpan(l).distance).strength((l: AtlasLink) => linkSpan(l).strength)
     g?.d3Force('gravity', aspectGravity(() => (host.current?.clientWidth ?? 0) / (host.current?.clientHeight || 1), ATLAS_GRAVITY))
-    g?.d3Force('collide', labelCollide<AtlasNode>((n) => (showsLabel(n, undefined, worldsAlways) ? labelBox(n.name, nodeRadius(n)) : dotBox(nodeRadius(n))), LABEL_COLLIDE))
-    if (worldsAlways) g?.d3ReheatSimulation()
-  }, [graph, host, worldsAlways])
+    g?.d3Force('collide', labelCollide<AtlasNode>((n) => (showsLabel(n) ? labelBox(n.name, nodeRadius(n)) : dotBox(nodeRadius(n))), LABEL_COLLIDE))
+  }, [graph, host])
 
   // 터치에서 첫 탭으로 이름을 보인 노드(다음 탭에 열린다). 마우스의 올리기는 알리지 않는다.
-  const revealed = pointer.coarse ? atlas.nodes.find((n) => n.id === hover && !labelShown(n)) : undefined
+  const revealed = pointer.coarse ? atlas.nodes.find((n) => n.id === hover && !showsLabel(n)) : undefined
   const touchesHover = (l: AtlasLink) => !!hover && (atlasEndpoint(l.source) === hover || atlasEndpoint(l.target) === hover)
 
   // 가리킨 노드는 장르 칩으로 흐려져 있어도 또렷하게 보인다.
@@ -92,7 +91,7 @@ export default function WorldAtlasCanvas({ atlas, lit, onOpen }: { atlas: WorldA
   // 이름은 모든 노드를 그린 뒤 한 번에 얹는다. 노드 안에서 그리면 뒤에 그려지는 세계관·장르 원에 가려진다.
   const paintLabels = (ctx: CanvasRenderingContext2D, scale: number) => {
     for (const node of atlas.nodes) {
-      if (!labelShown(node, hover)) continue
+      if (!showsLabel(node, hover)) continue
       const text = node.name.length > 18 ? `${node.name.slice(0, 17)}…` : node.name
       const x = node.x ?? 0
       const y = (node.y ?? 0) + nodeRadius(node) + 3 / scale
@@ -123,7 +122,7 @@ export default function WorldAtlasCanvas({ atlas, lit, onOpen }: { atlas: WorldA
         <div ref={host} className="atlas-canvas" role="img" aria-label={summary}>
           <ForceGraph2D<AtlasNode, AtlasLink>
             ref={graph} graphData={atlas} width={width} height={height} backgroundColor="rgba(0,0,0,0)"
-            cooldownTicks={paused ? 0 : 240} warmupTicks={reduced ? 270 : 30} minZoom={0.25} maxZoom={8}
+            cooldownTicks={paused ? 0 : 300} cooldownTime={5000} d3AlphaDecay={ALPHA_DECAY} d3AlphaMin={0.001} warmupTicks={reduced ? 270 : 30} minZoom={0.25} maxZoom={8}
             nodeLabel={() => ''} nodeVal={radiusVal} nodeCanvasObject={paintNode} onRenderFramePost={paintLabels}
             nodePointerAreaPaint={(n, color, ctx, scale) => {
               ctx.fillStyle = color
@@ -142,7 +141,7 @@ export default function WorldAtlasCanvas({ atlas, lit, onOpen }: { atlas: WorldA
         {/* role="img"의 자식은 보조기기에서 그림의 일부가 되므로 상태 안내는 캔버스 바깥 형제로, 레이아웃에 영향이 없게 겹쳐 둔다. 터치에서 첫 탭으로 이름을 보인 노드는 여기서도 알린다(이름이 길어 잘려도 안내는 남게 안내를 앞에 둔다). */}
         <p className="atlas-note">
           <span role="status">{revealed ? `한 번 더 누르면 열려요 · ${revealed.name}` : canvas.status}</span>
-          <span className="atlas-hint">{pointer.coarse ? ' · 노드를 누르면 이름, 한 번 더 누르면 열려요 · 화살표 버튼으로 지도 이동' : worldsAlways ? ' · 노드를 누르면 열려요 · Ctrl(⌘)+휠로 확대' : ' · 노드에 올리면 이름 · Ctrl(⌘)+휠로 확대'}</span>
+          <span className="atlas-hint">{pointer.coarse ? ' · 노드를 누르면 이름, 한 번 더 누르면 열려요 · 화살표 버튼으로 지도 이동' : ' · 노드에 올리면 이름 · Ctrl(⌘)+휠로 확대'}</span>
         </p>
       </div>
       <div className="atlas-foot">

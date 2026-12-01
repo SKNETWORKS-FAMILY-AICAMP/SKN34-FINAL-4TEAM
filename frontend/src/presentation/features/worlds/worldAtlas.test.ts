@@ -5,7 +5,7 @@ import type { PublicWorldSummary } from '../../../domain/entities/publicWorld'
 import { CARD_COLORS } from '../../shared/worldBoard'
 import { ALL_CHIP, UNSET_COLOR, genreColor } from '../../shared/worldGenres'
 import {
-  LINEAGE_COLORS, WORLD_USE_WEIGHT, aspectGravity, atlasEndpoint, atlasFeatures, buildWorldAtlas, highlightIds, importLinkForce, lineageCounts, liveRank, nodeRadius, rankByLineage, rankByRecent, showsLabel, showsWorldLabels,
+  LINEAGE_COLORS, WORLD_USE_WEIGHT, aspectGravity, atlasEndpoint, atlasFeatures, buildWorldAtlas, highlightIds, importLinkForce, lineageCounts, liveRank, nodeRadius, rankByLineage, rankByRecent, showsLabel,
   type AtlasLink, type AtlasNode, type WorldAtlas,
 } from './worldAtlas'
 
@@ -198,24 +198,27 @@ describe('aspectGravity', () => {
 describe('showsLabel', () => {
   const atlas = buildWorldAtlas(sample)
   const genres = ['판타지', 'SF', '무협', '로맨스', '현대']
-  const worlds = ['a', 'b', 'c', 'd', 'e']
-  const named = (hovered?: string, worldsAlways = true) => atlas.nodes.filter((n) => showsLabel(n, hovered, worldsAlways)).map(tag)
+  const named = (hovered?: string) => atlas.nodes.filter((n) => showsLabel(n, hovered)).map(tag)
 
-  it('넓은 화면은 장르와 세계관 이름을 늘 그린다', () => {
-    expect(named()).toEqual([...worlds, ...genres])
-    expect(named('없는-id')).toEqual([...worlds, ...genres])
+  it('가져오기가 없으면 늘 그리는 이름은 장르뿐이다', () => {
+    expect(named()).toEqual(genres)
+    expect(named('없는-id')).toEqual(genres)
   })
 
-  it('카드 이름은 마우스를 올린 노드만 그린다', () => {
-    expect(named(find(atlas, 'card', 'b:b 카드 1').id)).toEqual(['b:b 카드 1', ...worlds, ...genres])
+  it('가져오기 선이 있는 세계관(연결 2 이상)은 이름을 늘 그리고 연결 1인 세계관은 올린 것만 그린다', () => {
+    const linked = buildWorldAtlas([
+      listed('a', 'genre-01'),
+      listed('b', 'genre-14', { importedFrom: [{ worldId: 'a', cards: 2 }] }),
+      listed('c', 'genre-01'),
+    ])
+    const labels = (hovered?: string) => linked.nodes.filter((n) => showsLabel(n, hovered)).map(tag)
+    expect(labels()).toEqual(['a', 'b', '판타지', 'SF'])
+    expect(labels(find(linked, 'world', 'c').id)).toEqual(['a', 'b', 'c', '판타지', 'SF'])
   })
 
-  it('좁은 화면은 세계관 이름을 올린 노드만 그린다', () => {
-    expect(showsWorldLabels(390)).toBe(false)
-    expect(showsWorldLabels(500)).toBe(false)
-    expect(showsWorldLabels(560)).toBe(true)
-    expect(named(undefined, false)).toEqual(genres)
-    expect(named(find(atlas, 'world', 'b').id, false)).toEqual(['b', ...genres])
+  it('카드 이름과 연결 1인 세계관 이름은 마우스를 올린 노드만 그린다', () => {
+    expect(named(find(atlas, 'world', 'b').id)).toEqual(['b', ...genres])
+    expect(named(find(atlas, 'card', 'b:b 카드 1').id)).toEqual(['b:b 카드 1', ...genres])
   })
 })
 

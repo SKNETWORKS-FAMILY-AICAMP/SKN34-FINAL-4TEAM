@@ -29,16 +29,11 @@ export const atlasEndpoint = (end: string | AtlasNode) => (typeof end === 'strin
 const worldPointRadius = (degree: number) => 7 + 5 * Math.min(1, Math.sqrt(Math.max(0, degree - 1) / 8))
 export const nodeRadius = (n: AtlasNode) => (n.kind === 'genre' ? 16 : n.kind === 'world' ? worldPointRadius(n.degree) : 2.6)
 /**
- * 캔버스에 이름을 그릴 노드. 장르는 늘 그린다. 세계관은 넓은 화면(`worldsAlways`)에서 점 아래에 늘 그리고, 좁으면 올린 노드만 그린다.
- * 카드는 올린 노드만 그린다. 글자 크기는 확대와 연동하지 않는다.
+ * 캔버스에 이름을 그릴 노드. 장르와 가져오기 선이 있는 세계관(연결 2 이상)만 늘 그린다.
+ * 나머지 세계관·카드는 마우스를 올리거나 첫 탭으로 고른 노드만 그린다. 세계관 이름을 전부 늘 그리면 1440에서도 글자가 겹친다.
  */
-export const showsLabel = (node: AtlasNode, hovered?: string, worldsAlways = true) =>
-  node.kind === 'genre' || (node.kind === 'world' ? worldsAlways || node.id === hovered : node.id === hovered)
-/**
- * 390px 화면의 캔버스에는 12px 이름표(폭 최대 약 140px)가 세계관 수십 개를 겹치지 않게 담지 못한다. 이 폭 미만은 올리기만 그린다.
- * 측정 전 기본 폭(500)도 미만이라, 넓은 칸으로 잡히기 전에는 이름을 펼치지 않는다.
- */
-export const showsWorldLabels = (width: number) => width >= 560
+export const showsLabel = (node: AtlasNode, hovered?: string) =>
+  node.kind === 'genre' || (node.kind === 'world' && node.degree >= 2) || node.id === hovered
 
 /** 가져오기 선(원본 세계관→가져간 세계관)이 서로를 당기는 길이·세기. */
 export const importLinkForce = () => ({ distance: 70, strength: 0.25 })
