@@ -19,3 +19,9 @@ it('600px 이하 집필실은 상단 바가 문서와 함께 올라가고 본문
 it('집필실 AI 채팅 패널 면은 집필실 배경(--tbg)과 같다 — 브랜드 틴트 면을 두지 않는다(사용자 요청)', () => {
   expect(css).toMatch(/\.writing-studio \.writing-chat \{[^}]*--chat-bg: var\(--tbg\);/)
 })
+
+it('901px 이상 집필실(.writing-studio)은 화면 높이(100vh)에 overflow:clip이라 안쪽 absolute가 빠져나와도 창이 스크롤되지 않는다', () => {
+  // clip은 스크롤 상자를 만들지 않아 sticky 상단 바(.sbar)와 fixed 팝업은 그대로다. hidden은 스크립트가 스크롤할 수 있어 쓰지 않는다.
+  const wide = css.match(/@media \(min-width: 901px\) \{([\s\S]*?)\n\}/)?.[1] ?? ''
+  expect(wide).toMatch(/\.writing-studio \{\s*height:\s*100vh;\s*overflow:\s*clip;?\s*\}/)
+})

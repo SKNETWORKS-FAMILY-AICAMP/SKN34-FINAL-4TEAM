@@ -69,7 +69,8 @@
 .stage-beats li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; }
 .stage-beats span { color: var(--tsub); font-size: 12px; }
 .stage-beats [data-status="rejected"] span { color: var(--danger); font-weight: 700; }
-.stage-script { flex: 0 1 auto; min-height: 200px; max-height: 56vh; padding-right: 4px; overflow: auto; scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--tfg) 28%, transparent) transparent; }
+/* 줄마다 나레이션(.sr-only, position:absolute)이 이 스크롤 상자를 빠져나와 문서를 늘리지 않게 위치 기준을 둔다. */
+.stage-script { position: relative; flex: 0 1 auto; min-height: 200px; max-height: 56vh; padding-right: 4px; overflow: auto; scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--tfg) 28%, transparent) transparent; }
 .stage-turns { display: flex; flex-direction: column; gap: 14px; margin: 0; padding: 0; list-style: none; }
 .stage-turn { display: grid; gap: 4px; min-width: 0; }
 .stage-who { display: flex; align-items: center; gap: 8px; color: var(--tacc); font-size: 12.5px; font-weight: 800; }

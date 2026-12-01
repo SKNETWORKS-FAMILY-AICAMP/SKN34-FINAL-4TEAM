@@ -33,3 +33,9 @@ it('aria-disabled 선택지 링크도 :disabled 버튼처럼 흐리고 not-allow
   expect(disabled).toMatch(/opacity:\s*\.6/)
   expect(rule('.chat-suggest-btn:hover:not(:disabled, [aria-disabled="true"])')).toMatch(/border-color:\s*var\(--tacc\)/)
 })
+
+// 메시지 화자(.chat-who.sr-only)는 position:absolute인데 위치 지정이 없다. 스크롤 상자(.chat-log)가 위치 기준이 아니면
+// 기준이 바깥 집필실로 올라가 overflow가 이를 자르지 못하고, 기록이 길면 문서 높이가 화면을 넘는다.
+it('채팅 기록(.chat-log)은 position:relative라 화자(.sr-only absolute)가 스크롤 상자를 빠져나와 문서를 늘리지 않는다', () => {
+  expect(rule('.chat-log')).toMatch(/position:\s*relative/)
+})
