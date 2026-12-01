@@ -207,12 +207,14 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
-      - name: Validate default local entrypoint and base + local/prod/dev
+      - name: Validate default local entrypoint, base + local/prod/dev and prod + demo
         run: |
           docker compose --env-file .env.example config --quiet
           for mode in local prod dev; do
             docker compose --env-file .env.example -f infrastructure/docker-compose.yaml -f "infrastructure/docker-compose.$mode.yaml" config --quiet
           done
+          # 시연 서버(#919)와 main CD는 prod 위에 demo를 겹친다.
+          docker compose --env-file .env.example -f infrastructure/docker-compose.yaml -f infrastructure/docker-compose.prod.yaml -f infrastructure/docker-compose.demo.yaml config --quiet
       - name: Validate isolated CI overlay
         run: docker compose --env-file .env.example -p storyfork-ci-config -f infrastructure/docker-compose.yaml -f infrastructure/docker-compose.local.yaml -f infrastructure/ci/compose.test.yaml config --quiet
       - name: Validate optional attachment environment contract
