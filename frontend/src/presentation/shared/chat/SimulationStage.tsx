@@ -266,10 +266,11 @@ function Scene({ stage, sim, workId, episode, plotLink }: { stage: StageViewMode
   const script = useRef<HTMLDivElement>(null)
   const pinned = useRef(true)
   // 새 줄이 붙으면, 맨 아래에서 읽던 대본만 따라 내려간다(위로 올려 읽는 중이면 그대로 둔다).
+  const draftKey = stage.drafts.map((item) => `${item.index}\0${item.prose}\0${item.statusText}`).join('\n')
   useEffect(() => {
     const el = script.current
     if (el && pinned.current) el.scrollTop = el.scrollHeight
-  }, [stage.rows.length])
+  }, [stage.rows.length, draftKey])
   const lockId = `${id}-lock`
   const holdId = `${id}-hold`
   // 열려 있는 줄 수정 입력 수. 고치는 줄의 새 글은 아직 서버 장면에 없어, 그 상태로 반영하면 화면과 다른 옛 장면이 붙는다.
@@ -288,7 +289,18 @@ function Scene({ stage, sim, workId, episode, plotLink }: { stage: StageViewMode
             ? <li key={`pov-${i}`} className="stage-pov">{row.text}</li>
             : <Turn key={`turn-${row.turn.index}`} turn={row.turn} stage={stage} workId={workId} episode={episode} lockId={lockId} track={track} />)}
       </ol>
-      {!stage.rows.length && <p className="chat-note">아직 만들어진 장면이 없어요.</p>}
+      {!!stage.drafts.length && <ol className="stage-drafts" aria-label="쓰는 중인 초안" aria-live="off" aria-busy="true">
+        {stage.drafts.map((item) => {
+          const narration = item.kind === 'narration'
+          const monologue = item.kind === 'monologue'
+          return <li key={item.index} className={`stage-draft${narration ? ' stage-narration' : monologue ? ' stage-monologue' : ''}`} data-kind={item.kind}>
+            <p className="stage-who">{narration ? <span className="sr-only">{item.speaker}</span> : <>{item.speaker}{monologue && <span className="stage-tag">속마음</span>}</>}</p>
+            <div className="stage-bubble"><ManuscriptBody workId={workId} number={episode} body={item.prose} /></div>
+            <p className="stage-draft-status">{item.statusText}</p>
+          </li>
+        })}
+      </ol>}
+      {!stage.rows.length && !stage.drafts.length && <p className="chat-note">아직 만들어진 장면이 없어요.</p>}
     </div>
     {stage.stopText && <p className="stage-reason"><b>{sim.status === 'stopped' ? '멈춘 이유' : '실패 이유'}</b> {stage.stopText}</p>}
     {stage.rejection && <BeatRejection characterId={stage.rejection.characterId} workId={workId} plotLink={plotLink} />}

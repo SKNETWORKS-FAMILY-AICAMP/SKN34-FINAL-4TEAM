@@ -35,6 +35,17 @@ export type SimulationTurn = {
   /** 작가가 직접 고친 줄이다(고친 뒤 검사 결과는 비어 있다). */
   editedByAuthor: boolean
 }
+/** 검사 전 초안. 스트림으로만 오고 저장·원고 반영 대상이 아니다. */
+export type SimulationDraft = {
+  index: number
+  kind: SimulationTurnKind
+  characterId: string | null
+  characterName: string | null
+  pov: string
+  prose: string
+  attempt: number
+  status: 'writing' | 'checking'
+}
 /** 작가의 끼어들기 기록. afterTurn은 그 메모를 남긴 직전의 턴 번호다(첫 턴 전이면 0 미만). */
 export type SimulationNote = { afterTurn: number; text: string }
 export type CharacterSimulation = {
@@ -43,6 +54,8 @@ export type CharacterSimulation = {
   premise?: string | null
   beats: SimulationBeat[]
   turns: SimulationTurn[]
+  /** 없으면 빈 배열로 읽는다. 확정된 index는 빠지고 turns로 들어간다. */
+  drafts?: SimulationDraft[]
   notes: SimulationNote[]
   status: SimulationStatus
   /** 멈춘·실패한 이유의 코드값(check_failed·beat_rejected·turn_limit·call_limit). 사람이 읽을 문장은 단계 error이고 코드는 stopReasonText가 문구로 바꾼다. */

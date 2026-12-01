@@ -283,8 +283,10 @@ def fake_scene(monkeypatch, complete_after=2, fail=None, read=WORLD):
         log.check.append(payload['checks'])
         kind = 'narration' if payload['self']['id'] is None else 'speech'
         violated = fail == kind
+        # 겹침이 버린 다음 턴도 act를 부르므로, 이야기 끝은 호출 수가 아니라 이미 붙은 대사에 이번 대사를 더해 센다.
+        spoken = sum(line['by'] != sim.NARRATOR for line in payload.get('scene', [])) + (kind == 'speech')
         return Verdict(checks=[CheckItem(kind=k, passed=not violated, detail='판정 설명', refs=[]) for k in payload['checks']],
-                       beatDone=False, sceneComplete=len(log.act) >= complete_after)
+                       beatDone=False, sceneComplete=spoken >= complete_after)
 
     monkeypatch.setattr(sim, 'read_world', read_world)
     monkeypatch.setattr(director, 'decide', decide)
