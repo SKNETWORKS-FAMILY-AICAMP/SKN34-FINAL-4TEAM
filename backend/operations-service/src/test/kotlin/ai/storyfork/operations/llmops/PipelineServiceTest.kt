@@ -207,7 +207,7 @@ class PipelineServiceTest {
             "request" to setOf("orchestration"),
             "guard" to guardNames,
             "main" to setOf("main_agent", "main_agent.blocked"),
-            "qa" to setOf("step.story_context", "story_context.qa", "qa.generation", "retrieval", "retrieval.embedding", "retrieval.elasticsearch", "retrieval.postgres_verify", "world_read", "evidence_check"),
+            "qa" to setOf("step.story_context", "story_context.qa", "qa.generation", "retrieval", "retrieval.embedding", "retrieval.elasticsearch", "retrieval.postgres_verify", "evidence_check"),
             "writing" to setOf("step.writing_editing", "writing.plan", "writing.plan_pick", "writing.plan_revise", "writing.generation"),
             "manuscript_review" to setOf("step.manuscript_review", "manuscript_review.generation"),
             "world" to setOf("step.world", "world_review", "world_review.generation", "world_review.enrich", "world_review.enrich.generation", "world_review.impact", "world_review.impact.generation"),
