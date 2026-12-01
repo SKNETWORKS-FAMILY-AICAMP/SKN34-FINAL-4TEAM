@@ -547,8 +547,8 @@ def ask_writing(request: Request, task: Literal['plan', 'draft', 'patch', 'revis
             return _recorded(recipe, 'patch', patch)
         if task == 'patch' and selected and 'draft' not in data:  # 선택한 글이 있으면 입력 대기 없이 그 글을 수정한다. 반영 때 초안에 한 번만 있어야 한다
             patch = PatchRequest(selection=selected, instruction=request or '선택한 문장을 다듬어 주세요.')
-            if target:  # 채팅 구간 수정과 같은 허용 문맥(#1057). gaps는 PatchResponse에 없어 버린다
-                patch.context, _ = _allowed_context(target, patch.instruction, scope)
+            if target:  # 채팅 구간 수정과 같은 허용 문맥(#1057). 고른 글의 인물·설정을 찾게 그 글도 질의어에 넣는다. gaps는 PatchResponse에 없어 버린다
+                patch.context, _ = _allowed_context(target, f'{selected}\n{patch.instruction}', scope)
             return _recorded(recipe, 'patch', patch)
         if 'draft' in data:
             draft, gaps = DraftRequest.model_validate(data['draft']), []
@@ -689,7 +689,10 @@ def _cited_settings(work_id: str, episode: int, refs: set[str]) -> str:
     except ValueError:
         raise WritingFailure(502, BAD_WORLD) from None
     settings = [item for item in episode_settings(world, episode) if item['ref'] in refs]
-    return json.dumps({'settings': settings}, ensure_ascii=False, separators=(',', ':')) if settings else ''
+    text = json.dumps({'settings': settings}, ensure_ascii=False, separators=(',', ':')) if settings else ''
+    if len(text) > 60000:  # PatchRequest.context 한도. 인물 카드는 회차 기억이 붙어 길어질 수 있다
+        raise WritingFailure(422, CONTEXT_TOO_LONG)
+    return text
 
 
 def _previous_plans(turn: dict) -> list[dict]:

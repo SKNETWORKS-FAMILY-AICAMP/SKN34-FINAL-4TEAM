@@ -1038,6 +1038,15 @@ def test_one_confirmed_finding_becomes_the_patch_and_waits_for_approval(monkeypa
     assert patch.context == '' and applied == []  # 근거 설정이 없는 지적은 세계관을 읽지 않는다
 
 
+def test_cited_settings_over_the_context_limit_fail_as_too_long_instead_of_breaking_the_patch_input(monkeypatch):
+    # 인물 카드는 회차 기억이 본문에 붙어 길어질 수 있다. PatchRequest.context 한도(60,000자)를 넘기면 검증 오류 대신 422로 알린다.
+    world = {**WORLD, 'cards': [{**WORLD['cards'][0], 'body': '가' * 61_000}]}
+    monkeypatch.setattr(tools.content_mcp, 'linked_world', lambda work_id, episode: world)
+    with pytest.raises(WritingFailure) as error:
+        tools._cited_settings('work', 3, {'card:k'})
+    assert (error.value.status, str(error.value)) == (422, tools.CONTEXT_TOO_LONG)
+
+
 def test_a_fix_sends_only_the_settings_its_finding_cites_as_context(monkeypatch):
     # 검수 지적 고치기(#1057): 검수가 이미 고른 근거(evidenceRefs)의 설정 본문만 붙인다. 새로 검색하지 않는다.
     calls = fake_agents(monkeypatch, plan('manuscript_review', ('writing_editing', 'if_issues_found')))
@@ -1284,14 +1293,14 @@ def test_a_selected_text_patch_after_a_same_turn_review_patches_the_selection(mo
     assert applied == []
 
 
-def test_a_selected_text_patch_gets_the_allowed_context_with_the_instruction_as_query(monkeypatch):
-    # 편집기에서 고른 글 수정(#1057)도 채팅 구간 수정처럼 허용 문맥(설정·원고)을 받는다.
+def test_a_selected_text_patch_gets_the_allowed_context_with_the_selection_and_instruction_as_query(monkeypatch):
+    # 편집기에서 고른 글 수정(#1057)도 채팅 구간 수정처럼 허용 문맥(설정·원고)을 받는다. 지시만으로는 고른 글의 인물을 찾지 못해 고른 글도 질의어에 넣는다.
     calls = fake_agents(monkeypatch, plan(writing_step('patch')))
     write_turn(str(uuid4()), request='더 차갑게 다듬어줘', target=TARGET, page=SELECTED_PAGE)
     [patch] = [patch for name, (patch, *_), _ in calls if name == 'patch']
     assert patch.selection == '비가 왔다.' and json.loads(patch.context) == {**CONTEXT, 'settings': []}
     asked = [args for name, (tool, args), _ in [c for c in calls if c[0] == 'mcp'] if tool == 'work_context_read']
-    assert asked == [{'id': 'work', 'episode': 3, 'query': patch.instruction, 'includeSettings': False}]
+    assert asked == [{'id': 'work', 'episode': 3, 'query': f'비가 왔다.\n{patch.instruction}', 'includeSettings': False}]
 
 
 @pytest.mark.parametrize('fix, given', [(1, {}), (None, {'writing_editing': {'fix': 1}})], ids=['main-agent', 'author'])
