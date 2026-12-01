@@ -133,3 +133,19 @@ def test_parser_defaults_follow_the_cheap_safe_choices():
     args = pc.parser().parse_args(['run'])
     assert (args.sets, args.worlds, args.via, args.judge, args.reveal, args.tag, args.limit_usd) == ('1,3n,3m', 'pipeline,hand', 'openai', 'ocx', 'none', 'run', 5.0)
     assert pc.parser().parse_args(['estimate', '--works', 'm01', '--limit', '2']).limit == 2
+
+
+# ---- act 모델을 게이트웨이에 그대로 보내기(--ocx-act) ----
+
+def test_ocx_keeps_the_act_model_only_when_the_run_asks_for_it_and_the_act_model_really_differs():
+    terra = {'provider': 'openai', 'model': 'gpt-6.1-terra', 'thinking': 'default'}
+    assert pc.ocx_keep(None, False) == () and pc.ocx_keep(terra, True) == ('gpt-6.1-terra',)
+    with pytest.raises(SystemExit, match='act'):
+        pc.ocx_keep(terra, False)   # 예전 규칙: ocx는 게이트웨이 모델 하나(act 모델이 OPENAI_MODEL과 같아야 한다)
+    with pytest.raises(SystemExit, match='ocx-act'):
+        pc.ocx_keep(None, True)   # 끌 모델이 없는데 지키라고 하면 설정 실수다
+
+
+def test_parser_takes_the_ocx_act_flag_for_run():
+    parser = pc.parser()
+    assert parser.parse_args(['run', '--ocx-act']).ocx_act is True and parser.parse_args(['run']).ocx_act is False
