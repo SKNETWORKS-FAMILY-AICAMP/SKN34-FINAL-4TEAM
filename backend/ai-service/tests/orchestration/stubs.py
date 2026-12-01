@@ -235,12 +235,12 @@ def fake_agents(monkeypatch, routed, fail=None, retrieved=FOUND, drafted=None):
     monkeypatch.setattr(service.research, 'research', recorded('research', ResearchResponse(
         findings=[Finding(text='약 15일', verdict='unverified', sourceUrls=[])], gaps=[],
         searchedAt=datetime(2026, 11, 12, tzinfo=timezone.utc))))
-    review = recorded('manuscript_review', lambda data: ReviewResponse(
+    review = recorded('manuscript_review', lambda data, scope=None: ReviewResponse(
         workId=data.workId, episode=data.episode, revision=4, check=data.check, gaps=[], model='m', providerResponseId='r', usage=None,
         findings=[ReviewFinding(category='repetition', quote='웃엇다', reason='맞춤법', status='confirmed', evidenceRefs=[],
                                 suggestion='웃었다', start=3, end=6)]))
     monkeypatch.setattr(service.manuscript_review, 'review', review)
-    monkeypatch.setattr(service.manuscript_review, 'review_candidate', lambda data, base, writing: review(data))
+    monkeypatch.setattr(service.manuscript_review, 'review_candidate', lambda data, base, writing, scope=None: review(data))
     monkeypatch.setattr(service.rating, 'rate', recorded('rating', lambda data: RatingResponse(
         workId=data.workId, verdict='general', prohibited=False,
         episodes=[EpisodeRating(episode=n, revision=4, verdict='general', signals={'profanityCount': 0}) for n in data.episodes])))

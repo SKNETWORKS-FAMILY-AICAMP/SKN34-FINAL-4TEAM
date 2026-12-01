@@ -553,7 +553,7 @@ def finding(quote, status='confirmed'):
 
 
 def reviewed(monkeypatch, *findings, revision=4, body=BODY):
-    monkeypatch.setattr(tools.manuscript_review, 'review', lambda data: ReviewResponse(
+    monkeypatch.setattr(tools.manuscript_review, 'review', lambda data, scope=None: ReviewResponse(
         workId=data.workId, episode=data.episode, revision=4, check=data.check, gaps=[], model='m', providerResponseId='r', usage=None,
         findings=list(findings)))
     monkeypatch.setattr(tools.content_mcp, 'call', lambda tool, args: {'draft': {'title': '3화', 'body': body, 'revision': revision}})

@@ -762,6 +762,108 @@ def test_context_keeps_a_large_world_inside_the_budget_and_a_small_world_whole(m
     assert small is not None and {item['ref'] for item in small[0]} == {item['ref'] for item in episode_settings(WORLD, 2)} and small[2] == []
 
 
+def _found(*excerpts):
+    from app.retrieval.models import RetrievalResult
+
+    return RetrievalResult(status='found', excerpts=list(excerpts), gaps=[], steps=[],
+                           coverage={'expected': [{'number': item.episode, 'versionId': 'v'} for item in excerpts],
+                                     'withVerifiedExcerpt': [], 'withoutVerifiedExcerpt': []})
+
+
+def test_context_uses_retrieval_excerpts_when_a_scope_token_is_present(monkeypatch):
+    from app.content_mcp import service as content_mcp
+    from app.retrieval import service as retrieval
+
+    calls, reads = [], []
+
+    def retrieve(scope, question):
+        calls.append((scope.scopeToken, question))
+        return _found(Excerpt(id='old', episode=2, quote='2화 문장'), Excerpt(id='now', episode=3, quote='카엘은 왔다.'),
+                      Excerpt(id='later', episode=9, quote='나중 회차'), Excerpt(id='set', episode=3, quote='설정 문장', kind='setting'))
+
+    monkeypatch.setattr(retrieval, 'retrieve', retrieve)
+    monkeypatch.setattr(content_mcp, 'call', lambda tool, args: reads.append(tool) or [])
+    monkeypatch.setattr(content_mcp, 'linked_world', lambda work_id, episode: None)
+    fitted = context('w', 3, '이어서 써줘', 60_000, scope={'scopeToken': 'tok'})
+    assert calls == [('tok', '이어서 써줘')] and reads == [] and fitted is not None
+    texts = [item['text'] for item in fitted[1]]
+    assert '카엘은 왔다.' in texts and '나중 회차' not in texts and '설정 문장' not in texts
+    assert all(item['ref'].startswith('manuscript:') and item['episode'] <= 3 for item in fitted[1])
+
+
+def test_context_pins_the_latest_in_range_excerpt_when_search_fills_the_budget(monkeypatch):
+    from app.content_mcp import service as content_mcp
+    from app.retrieval import service as retrieval
+
+    monkeypatch.setattr(retrieval, 'retrieve', lambda scope, question: _found(
+        Excerpt(id='old', episode=2, quote='2화 문장'), Excerpt(id='now', episode=3, quote='카엘은 왔다.')))
+    monkeypatch.setattr(content_mcp, 'call', lambda tool, args: [])
+    monkeypatch.setattr(content_mcp, 'linked_world', lambda work_id, episode: None)
+    fitted = context('w', 3, '이어서 써줘', 100, world=None, measure=lambda chosen, picked: 'x' * (10 if len(picked) <= 1 else 10_000),
+                     scope={'scopeToken': 'tok'})
+    assert fitted is not None and [item['text'] for item in fitted[1]] == ['카엘은 왔다.']
+
+
+def test_context_adds_the_latest_episode_tail_when_search_misses_it(monkeypatch):
+    from app.content_mcp import service as content_mcp
+    from app.retrieval import service as retrieval
+    from app.retrieval.models import RetrievalResult
+
+    monkeypatch.setattr(retrieval, 'retrieve', lambda scope, question: RetrievalResult(
+        status='found', excerpts=[Excerpt(id='old', episode=1, quote='1화 문장')], gaps=[], steps=[],
+        coverage={'expected': [{'number': n, 'versionId': 'v'} for n in (1, 2, 3)], 'withVerifiedExcerpt': [], 'withoutVerifiedExcerpt': []}))
+    rows = [{'number': n, 'versionId': 'v', 'title': f'{n}화', 'body': f'{n}화 끝 문장'} for n in (1, 2, 3)]
+    monkeypatch.setattr(content_mcp, 'call', lambda tool, args: rows if tool == 'work_manuscript_read' else [])
+    monkeypatch.setattr(content_mcp, 'linked_world', lambda work_id, episode: None)
+    fitted = context('w', 3, '이어서 써줘', 60_000, scope={'scopeToken': 'tok'})
+    assert fitted is not None
+    texts = [item['text'] for item in fitted[1]]
+    assert '3화 끝 문장' in texts and '1화 문장' in texts
+
+
+def test_context_without_a_scope_token_keeps_word_search(monkeypatch):
+    from app.content_mcp import service as content_mcp
+    from app.retrieval import service as retrieval
+
+    called = []
+    rows = [{'number': 3, 'versionId': 'v', 'title': '3화', 'body': '카엘은 왔다.'}]
+    monkeypatch.setattr(retrieval, 'retrieve', lambda *args, **kwargs: called.append(1))
+    monkeypatch.setattr(content_mcp, 'call', lambda tool, args: rows if tool == 'work_manuscript_read' else [])
+    monkeypatch.setattr(content_mcp, 'linked_world', lambda work_id, episode: None)
+    fitted = context('w', 3, '카엘', 60_000)
+    assert called == [] and fitted is not None and any('카엘은 왔다' in item['text'] for item in fitted[1])
+
+
+def test_context_falls_back_to_word_search_when_retrieval_is_unavailable(monkeypatch):
+    from app.content_mcp import service as content_mcp
+    from app.retrieval import service as retrieval
+    from app.retrieval.errors import RetrievalUnavailable
+
+    reads = []
+    rows = [{'number': 3, 'versionId': 'v', 'title': '3화', 'body': '카엘은 왔다.'}]
+    monkeypatch.setattr(retrieval, 'retrieve', lambda scope, question: (_ for _ in ()).throw(RetrievalUnavailable(503, '검색을 쓸 수 없어요')))
+    monkeypatch.setattr(content_mcp, 'call', lambda tool, args: reads.append(tool) or rows if tool == 'work_manuscript_read' else [])
+    monkeypatch.setattr(content_mcp, 'linked_world', lambda work_id, episode: None)
+    fitted = context('w', 3, '카엘', 60_000, scope={'scopeToken': 'tok'})
+    assert reads == ['work_manuscript_read'] and fitted is not None
+    assert any('카엘은 왔다' in item['text'] for item in fitted[1])
+    assert fitted[2] == ['원고 의미 검색을 쓸 수 없어 낱말 검색으로 찾았어요.']
+
+
+def test_context_propagates_retrieval_failures_other_than_unavailable(monkeypatch):
+    from app.content_mcp import service as content_mcp
+    from app.retrieval import service as retrieval
+    from app.retrieval.errors import RetrievalFailure
+
+    reads = []
+    monkeypatch.setattr(retrieval, 'retrieve', lambda scope, question: (_ for _ in ()).throw(RetrievalFailure(502, '실패')))
+    monkeypatch.setattr(content_mcp, 'call', lambda tool, args: reads.append(tool) or [])
+    monkeypatch.setattr(content_mcp, 'linked_world', lambda work_id, episode: None)
+    with pytest.raises(RetrievalFailure):
+        context('w', 3, '카엘', 60_000, scope={'scopeToken': 'tok'})
+    assert reads == []
+
+
 def test_context_keeps_the_latest_published_tail_when_the_query_matches_nothing(monkeypatch):
     from app.content_mcp import service as content_mcp
 

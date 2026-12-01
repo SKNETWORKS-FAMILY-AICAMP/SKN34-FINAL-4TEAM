@@ -1,6 +1,6 @@
 """NovelBrain 조회: 세계관 그래프(PPR) → 원고 발췌 → BM25 → RRF 합산 → 인물 시점 필터를 단계별로 쌓는다.
 
-`recall`의 추적 span과 `context`의 Content MCP 읽기만 예외고, 나머지 조회는 표준 라이브러리 순수 함수다. 모델·DB는 부르지 않는다.
+`recall`의 추적 span과 `context`의 Content MCP·검색 읽기만 예외고, 나머지 조회는 표준 라이브러리 순수 함수다. 모델·DB는 부르지 않는다.
 항목 ref 형식(필터가 이 형식을 읽는다):
 - `card:<id>`: 인물이 아닌 카드의 본문
 - `card:<id>#identity|soul|goal|ep<NN>`: 인물 카드의 IDENTITY(카드 본문)·SOUL·GOAL·회차별 기억(NN은 두 자리로 0을 채운 회차, `#ep00`은 이야기 시작 전부터 아는 것)
@@ -325,6 +325,7 @@ def _recalled(world: WorldSnapshot, items: list[RecallItem]) -> dict:
 
 CONTEXT_LIMIT = 60_000
 SETTINGS_TRIMMED = '세계관이 커서 요청과 관련된 설정 {count}개만 참고했어요.'
+SEARCH_FALLBACK = '원고 의미 검색을 쓸 수 없어 낱말 검색으로 찾았어요.'
 
 
 def _as_of(world: WorldSnapshot, episode: int) -> WorldSnapshot:
@@ -441,17 +442,7 @@ def _covers(anchor: dict, items: list[dict]) -> bool:
                for item in items)
 
 
-def context(work_id: str, episode: int, query: str, budget: int, world: dict | WorldSnapshot | None = _UNSET,
-            measure: Callable[[list[dict], list[dict]], str] | None = None) -> tuple[list[dict], list[dict], list[str], dict] | None:
-    """세계관 설정과 발행 원고 발췌를 한 예산(글자 수) 안에 고른다. `(설정, 발췌, gaps, {published, world})`.
-
-    설정이 예산 안이면 그 회차 공개 설정을 전부 넣고 남은 자리에 원고를 검색 순서로 넣는다. 넘치면 recall 순위대로 섞어 넣는다.
-    일부만 넣으면 gaps 한 줄. 설정을 비워도 예산을 넘으면 None이다. `world`를 넘기면 세계관은 다시 읽지 않는다.
-    """
-    from app.content_mcp import service as content_mcp
-
-    if world is _UNSET:
-        world = content_mcp.linked_world(work_id, episode)
+def _word_manuscripts(content_mcp, work_id: str, episode: int, query: str):
     raw = content_mcp.call('work_manuscript_read', {'id': work_id, 'episode': episode})
     rows = [row for row in raw if isinstance(row, dict)] if isinstance(raw, list) else []
     published = sum(1 for row in rows if isinstance(row.get('number'), int) and not isinstance(row.get('number'), bool) and 1 <= row['number'] <= episode)
@@ -459,6 +450,57 @@ def context(work_id: str, episode: int, query: str, budget: int, world: dict | W
     anchor = _latest_manuscript(rows, episode)  # ponytail: 끝 1,000자. 질문이 안 맞아도 기준 회차의 발행 원고는 남긴다.
     if anchor is not None and not _covers(anchor, passages):
         passages = [anchor, *passages]
+    return passages, published, anchor
+
+
+def _search_manuscripts(scope: dict, query: str, episode: int):
+    """범위 토큰의 Elasticsearch 발췌. Content 503이면 None. 다른 검색 오류는 그대로 올라간다."""
+    from app.retrieval.errors import RetrievalUnavailable
+    from app.retrieval.models import RetrievalScope
+    from app.retrieval.service import retrieve
+
+    try:
+        result = retrieve(RetrievalScope.model_validate(scope), query)
+    except RetrievalUnavailable:
+        return None
+    passages = [{'ref': item.id if item.id.startswith('manuscript:') else f'manuscript:{item.id}', 'type': 'manuscript',
+                 'title': item.title, 'text': item.quote, 'episode': item.episode}
+                for item in result.excerpts if item.kind == 'manuscript' and item.episode <= episode]
+    numbers = {ref.number for ref in result.coverage.expected if 1 <= ref.number <= episode}
+    latest = max((item['episode'] for item in passages), default=None)
+    anchor = next((item for item in reversed(passages) if item['episode'] == latest), None)
+    return passages, len(numbers or {item['episode'] for item in passages}), anchor, max(numbers, default=None)
+
+
+def context(work_id: str, episode: int, query: str, budget: int, world: dict | WorldSnapshot | None = _UNSET,
+            measure: Callable[[list[dict], list[dict]], str] | None = None, scope: dict | None = None,
+            ) -> tuple[list[dict], list[dict], list[str], dict] | None:
+    """세계관 설정과 발행 원고 발췌를 한 예산(글자 수) 안에 고른다. `(설정, 발췌, gaps, {published, world})`.
+
+    설정이 예산 안이면 그 회차 공개 설정을 전부 넣고 남은 자리에 원고를 검색 순서로 넣는다. 넘치면 recall 순위대로 섞어 넣는다.
+    일부만 넣으면 gaps 한 줄. 설정을 비워도 예산을 넘으면 None이다. `world`를 넘기면 세계관은 다시 읽지 않는다.
+    `scope` 토큰이 있으면 원고 후보는 검색 발췌다. Content가 검색을 쓸 수 없으면(503) 낱말 검색으로 돌아가고 gaps에 한 줄을 남긴다.
+    """
+    from app.content_mcp import service as content_mcp
+
+    if world is _UNSET:
+        world = content_mcp.linked_world(work_id, episode)
+    search_gap = None
+    if scope and scope.get('scopeToken'):
+        found = _search_manuscripts(scope, query, episode)
+        if found is None:
+            passages, published, anchor = _word_manuscripts(content_mcp, work_id, episode, query)
+            search_gap = SEARCH_FALLBACK
+        else:
+            passages, published, anchor, newest = found
+            if newest is not None and (anchor is None or anchor['episode'] < newest):
+                # ponytail: 검색이 직전 발행 회차를 놓친 이어쓰기만 원고를 한 번 더 읽어 끝 1,000자를 붙인다.
+                raw = content_mcp.call('work_manuscript_read', {'id': work_id, 'episode': episode})
+                tail = _latest_manuscript(raw if isinstance(raw, list) else [], episode)
+                if tail is not None:
+                    passages, anchor = [tail, *passages], tail
+    else:
+        passages, published, anchor = _word_manuscripts(content_mcp, work_id, episode, query)
     try:
         snapshot = _as_of(world, episode) if isinstance(world, WorldSnapshot) else _as_of(world_snapshot(world, episode), episode) if isinstance(world, dict) else None
     except ValueError:
@@ -497,6 +539,8 @@ def context(work_id: str, episode: int, query: str, budget: int, world: dict | W
             trimmed = trimmed or len(chosen) < before
     gaps = [SETTINGS_TRIMMED.format(count=len(chosen))] if trimmed else (
         [SETTINGS_TRIMMED.format(count=len(chosen) + len(picked))] if passages and len(picked) < len(passages) else [])
+    if search_gap:
+        gaps = [search_gap, *gaps]
     return chosen, picked, gaps, {'published': published, 'world': snapshot is not None}
 
 

@@ -393,23 +393,33 @@ def linked_world(monkeypatch, calls, read=WORLD, fail=None, manuscripts=()):
 
 
 def test_scope_lets_qa_retrieve_manuscript_and_read_world_settings(monkeypatch):
+    from app.retrieval.models import RetrievalResult
+    from app.story_qa.models import Excerpt
+
     calls = fake_agents(monkeypatch, plan('story_context'))
-    body = '길드는 밤에 문을 닫는다. ' + ('규칙 ' * 400)
-    linked_world(monkeypatch, calls, manuscripts=[
-        {'number': 2, 'versionId': 'r4', 'title': '2화', 'body': body},
-        {'number': 9, 'versionId': 'later', 'title': '9화', 'body': '9화에만 있는 배신'},
-    ])
+    linked_world(monkeypatch, calls)
+
+    def retrieve(scope, question):
+        calls.append(('retrieval', (scope, question), {}))
+        return RetrievalResult(status='found', gaps=[], steps=[], excerpts=[
+            Excerpt(id='2:0', episode=2, quote='길드는 밤에 문을 닫는다.'),
+            Excerpt(id='later', episode=9, quote='9화에만 있는 배신'),
+            Excerpt(id='set', episode=2, quote='설정 문장', kind='setting')],
+            coverage={'expected': [{'number': 2, 'versionId': 'r4'}, {'number': 9, 'versionId': 'later'}],
+                      'withVerifiedExcerpt': [], 'withoutVerifiedExcerpt': []})
+
+    monkeypatch.setattr('app.retrieval.service.retrieve', retrieve)
     result = run('길드 규칙은?', scope=SCOPE, target=TARGET)
-    assert result.status == 'completed' and 'retrieval' not in names(calls)
-    assert ('mcp', ('work_manuscript_read', {'id': 'work', 'episode': 3}), {}) in calls
+    assert result.status == 'completed'
+    assert [(c[1][0].scopeToken, c[1][1]) for c in calls if c[0] == 'retrieval'] == [('signed.token', '길드 규칙은?')]
+    assert ('mcp', ('work_manuscript_read', {'id': 'work', 'episode': 3}), {}) not in calls
     assert ('mcp', ('world_studio_read', {'id': 'w', 'episode': '3'}), {}) in calls
     asked = calls[-1][1][0]
     assert asked.question == '길드 규칙은?'
     assert any(e.kind == 'manuscript' and '밤에 문을 닫는다' in e.quote for e in asked.excerpts)
     assert any(e.id == 'card:k' and e.kind == 'setting' for e in asked.excerpts)
-    assert all('배신' not in e.quote for e in asked.excerpts)
-    qa = result.steps[0].result
-    assert qa.coverage is None
+    assert all('배신' not in e.quote and '설정 문장' not in e.quote for e in asked.excerpts)
+    assert result.steps[0].result.coverage is None
 
 
 def test_qa_reads_the_world_at_the_basis_episode_not_the_open_draft(monkeypatch):
@@ -423,7 +433,7 @@ def test_world_evidence_alone_is_enough_to_answer(monkeypatch):
     calls = fake_agents(monkeypatch, plan('story_context'))
     linked_world(monkeypatch, calls)
     result = run('카엘은 누구?', scope=SCOPE, target=TARGET)
-    assert 'retrieval' not in names(calls)
+    assert 'retrieval' in names(calls)
     assert [e.id for e in calls[-1][1][0].excerpts] == ['card:k']
     assert result.steps[0].result.gaps == [tools.NO_PUBLISHED]
 
@@ -431,7 +441,7 @@ def test_world_evidence_alone_is_enough_to_answer(monkeypatch):
 def test_insufficient_evidence_answers_with_gaps_without_model(monkeypatch):
     calls = fake_agents(monkeypatch, plan('story_context'))
     result = run('길드 규칙은?', scope=SCOPE, target=TARGET)
-    assert 'story_context' not in names(calls) and 'retrieval' not in names(calls)
+    assert 'story_context' not in names(calls) and 'retrieval' in names(calls)
     qa = result.steps[0].result
     assert (result.status, qa.claims, qa.gaps) == ('completed', [], [tools.NO_PUBLISHED, story_qa.NO_WORLD])
 
@@ -445,10 +455,17 @@ def test_qa_excerpts_rank_settings_by_the_question_before_the_cap():
 
 
 def test_qa_uses_only_manuscript_excerpts_from_novelbrain_so_worldstudio_stays_the_one_settings_source(monkeypatch):
+    from app.retrieval.models import RetrievalResult
+    from app.story_qa.models import Excerpt
+
     calls = fake_agents(monkeypatch, plan('story_context'))
-    linked_world(monkeypatch, calls, manuscripts=[{'number': 2, 'versionId': 'r4', 'title': '2화', 'body': '길드는 밤에 문을 닫는다. ' + ('가' * 700)}])
+    linked_world(monkeypatch, calls)
+    monkeypatch.setattr('app.retrieval.service.retrieve', lambda scope, question: RetrievalResult(
+        status='found', gaps=[], steps=[], excerpts=[Excerpt(id='2:0', episode=2, quote='길드는 밤에 문을 닫는다.'),
+                                                     Excerpt(id='card', episode=2, quote='세계관 문장', kind='setting')],
+        coverage={'expected': [{'number': 2, 'versionId': 'r4'}], 'withVerifiedExcerpt': [], 'withoutVerifiedExcerpt': []}))
     run('길드 규칙은?', scope=SCOPE, target=TARGET)
-    assert 'retrieval' not in names(calls)
+    assert ('mcp', ('work_manuscript_read', {'id': 'work', 'episode': 3}), {}) not in calls
     assert [e.id for e in calls[-1][1][0].excerpts] == ['manuscript:2:0', 'card:k']
 
 
@@ -518,7 +535,7 @@ def test_resume_uses_the_fresh_scope_token_from_content(monkeypatch):
     resumed = run(None, conversation=conversation, resume={
         'approved': True, 'inputs': {'research': WEB}, 'scope': {'scopeToken': 'fresh.token'}})
     assert resumed.status == 'completed'
-    assert [c for c in calls if c[0] == 'retrieval'] == []
+    assert [(c[1][0].scopeToken, c[1][1]) for c in calls if c[0] == 'retrieval'] == [('fresh.token', '요청')]
 
 
 TARGET = {'workId': 'work', 'episode': 3}
@@ -995,7 +1012,7 @@ def found(quote, status='confirmed'):
 def conditional(monkeypatch, *findings, revision=4, body=BODY):
     """검수 → 조건부 집필·수정 계획과 검수 결과·초안 읽기 대역. 호출 기록을 돌려준다."""
     calls = fake_agents(monkeypatch, plan('manuscript_review', ('writing_editing', 'if_issues_found')))
-    monkeypatch.setattr(tools.manuscript_review, 'review', lambda data: ReviewResponse(
+    monkeypatch.setattr(tools.manuscript_review, 'review', lambda data, scope=None: ReviewResponse(
         workId=data.workId, episode=data.episode, revision=4, check=data.check, gaps=[], model='m', providerResponseId='r', usage=None,
         findings=list(findings)))
     monkeypatch.setattr(tools.content_mcp, 'call', lambda tool, args: {'draft': {'title': '3화', 'body': body, 'revision': revision}})
@@ -1041,7 +1058,7 @@ def review_then_fix(monkeypatch, *findings, review_target=TARGET, fix_target=TAR
     """한 대화의 첫 턴은 검수만, 둘째 턴은 검수 없는 ask_writing(task=patch) 호출(#873). 둘째 턴 결과와 호출 기록을 돌려준다."""
     thread = str(uuid4())
     fake_agents(monkeypatch, plan('manuscript_review'))
-    monkeypatch.setattr(tools.manuscript_review, 'review', lambda data: ReviewResponse(
+    monkeypatch.setattr(tools.manuscript_review, 'review', lambda data, scope=None: ReviewResponse(
         workId=data.workId, episode=data.episode, revision=4, check=data.check, gaps=[], model='m', providerResponseId='r', usage=None,
         findings=list(findings)))
     write_turn(thread, request='검수해줘', target=review_target, inputs={'manuscript_review': REVIEW})
@@ -1080,7 +1097,7 @@ def test_a_failed_fix_of_an_earlier_review_still_lets_the_guard_run_the_requeste
     thread, reviews = str(uuid4()), []
     fake_agents(monkeypatch, plan('manuscript_review'))
 
-    def review(data):
+    def review(data, scope=None):
         reviews.append(data.check)
         return ReviewResponse(workId=data.workId, episode=data.episode, revision=4, check=data.check, gaps=[], model='m', providerResponseId='r',
                               usage=None, findings=[found('서윤은 웃엇다.'), found('바람이 차가왔다.')])
@@ -1144,7 +1161,7 @@ def test_the_author_picks_one_of_the_last_reviews_findings_on_resume(monkeypatch
     """#915 리뷰: 지난 턴 검수의 확정 지적이 여럿이면 작가가 고른 번호로 이어서 고친다."""
     thread = str(uuid4())
     fake_agents(monkeypatch, plan('manuscript_review'))
-    monkeypatch.setattr(tools.manuscript_review, 'review', lambda data: ReviewResponse(
+    monkeypatch.setattr(tools.manuscript_review, 'review', lambda data, scope=None: ReviewResponse(
         workId=data.workId, episode=data.episode, revision=4, check=data.check, gaps=[], model='m', providerResponseId='r', usage=None,
         findings=[found('서윤은 웃엇다.'), found('바람이 차가왔다.')]))
     write_turn(thread, request='검수해줘', target=TARGET, inputs={'manuscript_review': REVIEW})
@@ -1163,7 +1180,7 @@ def test_a_review_after_fixing_the_last_reviews_finding_checks_the_fixed_candida
     """#915 리뷰(CodeRabbit): 지난 턴 검수로 고친 뒤 같은 턴에 검수하면 저장 초안이 아니라 수정 후보를 검수한다."""
     thread = str(uuid4())
     fake_agents(monkeypatch, plan('manuscript_review'))
-    monkeypatch.setattr(tools.manuscript_review, 'review', lambda data: ReviewResponse(
+    monkeypatch.setattr(tools.manuscript_review, 'review', lambda data, scope=None: ReviewResponse(
         workId=data.workId, episode=data.episode, revision=4, check=data.check, gaps=[], model='m', providerResponseId='r', usage=None,
         findings=[found('서윤은 웃엇다.')]))
     write_turn(thread, request='검수해줘', target=TARGET, inputs={'manuscript_review': REVIEW})
@@ -1173,7 +1190,7 @@ def test_a_review_after_fixing_the_last_reviews_finding_checks_the_fixed_candida
     monkeypatch.setattr(tools.content_mcp, 'call', lambda tool, args: {'draft': {'title': '3화', 'body': BODY, 'revision': 4}})
     seen = []
 
-    def review_candidate(data, base, written):
+    def review_candidate(data, base, written, scope=None):
         seen.append(base)
         return ReviewResponse(workId=data.workId, episode=data.episode, revision=base['revision'], check=data.check, gaps=[], model='m',
                               providerResponseId='r2', usage=None, findings=[], candidate={'selection': None})
@@ -1244,7 +1261,7 @@ def test_a_selected_text_patch_after_a_same_turn_review_patches_the_selection(mo
 @pytest.mark.parametrize('fix, given', [(1, {}), (None, {'writing_editing': {'fix': 1}})], ids=['main-agent', 'author'])
 def test_an_explicit_fix_patches_the_finding_even_with_a_selected_text(monkeypatch, fix, given):
     calls = fake_agents(monkeypatch, plan('manuscript_review', Step('writing_editing', task='patch', fix=fix)))
-    monkeypatch.setattr(tools.manuscript_review, 'review', lambda data: ReviewResponse(
+    monkeypatch.setattr(tools.manuscript_review, 'review', lambda data, scope=None: ReviewResponse(
         workId=data.workId, episode=data.episode, revision=4, check=data.check, gaps=[], model='m', providerResponseId='r', usage=None,
         findings=[found('서윤은 웃엇다.'), found('바람이 차가왔다.')]))
     monkeypatch.setattr(tools.content_mcp, 'call', lambda tool, args: {'draft': {'title': '3화', 'body': BODY, 'revision': 4}})
@@ -1519,7 +1536,7 @@ def test_declining_a_scene_when_only_a_shown_copy_of_an_earlier_review_is_comple
     # #1006: 지난 턴 검수 복사본(source=previous_turn)은 이번 턴에 끝낸 작업이 아니다. 같은 턴의 수정은 건너뛰어 끝난 작업이 없다.
     thread = str(uuid4())
     fake_agents(monkeypatch, plan('manuscript_review'))
-    monkeypatch.setattr(tools.manuscript_review, 'review', lambda data: ReviewResponse(
+    monkeypatch.setattr(tools.manuscript_review, 'review', lambda data, scope=None: ReviewResponse(
         workId=data.workId, episode=data.episode, revision=4, check=data.check, gaps=[], model='m', providerResponseId='r', usage=None,
         findings=[found('비가', status='suspected')]))  # 확정 지적이 없어 다음 턴의 수정은 건너뛴다
     write_turn(thread, request='검수해줘', target=TARGET, inputs={'manuscript_review': REVIEW})
@@ -2248,7 +2265,7 @@ def test_tools_run_before_the_approval_so_retrieval_uses_the_token_of_the_turn(m
     done = write_turn(thread, resume={'approved': True, 'scope': {'scopeToken': 'fresh.token'}})
 
     assert done.status == 'completed'
-    assert [c for c in calls if c[0] == 'retrieval'] == []
+    assert [(c[1][0].scopeToken, c[1][1]) for c in calls if c[0] == 'retrieval'] == [('old.token', '고친 뒤 설명해줘')]
 
 def test_failed_first_edit_keeps_existing_history(monkeypatch):
     thread = str(uuid4())
@@ -2298,7 +2315,7 @@ def test_resume_without_a_token_keeps_the_token_of_the_stopped_turn(monkeypatch)
     done = write_turn(thread, resume={'approved': True, 'inputs': {'research': WEB}})
 
     assert (done.status, done.basis) == ('completed', None)
-    assert [c for c in calls if c[0] == 'retrieval'] == []
+    assert [(c[1][0].scopeToken, c[1][1]) for c in calls if c[0] == 'retrieval'] == [('old.token', '조사하고 설명해줘')]
 
 
 def test_reediting_a_waiting_first_turn_still_replaces_old_history(monkeypatch):
@@ -2347,7 +2364,7 @@ def test_the_clarified_request_does_not_leak_into_the_next_turn(monkeypatch):
     calls = fake_agents(monkeypatch, plan('story_context'))
     linked_world(monkeypatch, calls)
     result = write_turn(thread, request='작품 질문', scope=SCOPE, target=TARGET)
-    assert result.status == 'completed' and 'retrieval' not in names(calls) and calls[-1][0] == 'story_context'
+    assert result.status == 'completed' and calls[-1][0] == 'story_context'
     assert calls[-1][1][0].question == '길드 규칙은?'
     write_turn(thread, request='다른 질문은?', scope=SCOPE, target=TARGET)
     assert [c[1][0].question for c in calls if c[0] == 'story_context'] == ['길드 규칙은?', '다른 질문은?']
@@ -2511,7 +2528,7 @@ def test_failed_writing_allows_only_the_planned_review_of_the_saved_draft(monkey
     assert [(s.feature, s.status) for s in response.steps] == [('writing_editing', 'failed'), ('manuscript_review', 'completed')]
     assert calls.main[1]['tools'] == ['ask_manuscript_review']
     assert seen['draft'] == '원문' and response.steps[1].result.candidate is None
-    assert names(calls) == ['judge', 'plan_and_draft']
+    assert names(calls) == ['judge', 'retrieval', 'plan_and_draft']
 
 
 def test_author_plan_still_wins_and_gets_the_allowed_context(monkeypatch):
@@ -3492,7 +3509,7 @@ def test_rewriting_also_reruns_the_same_turns_candidate_review_on_the_new_result
     versions(monkeypatch)
     reviewed = []
 
-    def review_candidate(data, base, written):
+    def review_candidate(data, base, written, scope=None):
         reviewed.append((data, base, written['after']))
         if fails_once and len(reviewed) == 2:
             raise ReviewFailure(503, '검수 실패')
@@ -3526,7 +3543,7 @@ def test_rewriting_also_runs_a_candidate_review_that_failed_the_first_time(monke
     versions(monkeypatch)
     reviewed = []
 
-    def review_candidate(data, base, written):
+    def review_candidate(data, base, written, scope=None):
         reviewed.append((data, written['after']))
         if len(reviewed) == 1:  # 첫 실행의 후보 검수 실패: 단계에 result가 없다
             raise ReviewFailure(503, '검수 실패')
@@ -3548,7 +3565,7 @@ def test_rewriting_reruns_the_review_with_the_check_the_model_chose_when_the_aut
     versions(monkeypatch)
     reviewed = []
 
-    def review_candidate(data, base, written):
+    def review_candidate(data, base, written, scope=None):
         reviewed.append((data.check, written['after']))
         check = effective if data.check == requested else data.check
         gaps = [tools.manuscript_review.NO_WORLD_GAP] if check != data.check else []
@@ -3788,6 +3805,33 @@ def test_rename_and_rating_are_refused_while_this_process_runs_the_summary_and_w
     conversation('feedback', thread, ME, 0, 'up')
     history = conversation('history', thread, ME)
     assert (history.title, history.turns[0].feedback, summary_of(thread)) == ('새 제목', 'up', {'text': '요약', 'upTo': 1})
+
+
+def test_writing_qa_review_and_world_pass_the_retrieval_scope(monkeypatch):
+    from app.retrieval.models import RetrievalScope
+
+    token = {'scopeToken': 'signed.token'}
+    seen = []
+
+    def novelbrain(*args, **kwargs):
+        seen.append(kwargs.get('scope'))
+        return [], [], [], {'published': 0, 'world': False}
+
+    monkeypatch.setattr(tools, 'novelbrain_context', novelbrain)
+    scope = RetrievalScope(scopeToken=token['scopeToken'])
+    fake_agents(monkeypatch, plan('story_context'))
+    write_turn(str(uuid4()), request='카엘은 누구야', target=TARGET, scope=scope)
+    fake_agents(monkeypatch, plan(Step('writing_editing', task='plan')))
+    write_turn(str(uuid4()), request='이어서 써줘', target=TARGET, scope=scope)
+    review = fake_agents(monkeypatch, plan('manuscript_review'))
+    write_turn(str(uuid4()), request='검수해줘', target=TARGET, inputs={'manuscript_review': REVIEW}, scope=scope)
+    check = fake_agents(monkeypatch, plan(Step('world', task='check')))
+    write_turn(str(uuid4()), request='설정 맞아?', target=TARGET, scope=scope)
+    impact = fake_agents(monkeypatch, plan(Step('world', task='impact')))
+    write_turn(str(uuid4()), request='설정을 바꾸면?', target=TARGET, scope=scope)
+    assert seen == [token, token]
+    assert review[1][2]['scope'] == token
+    assert [call[2]['scope'] for call in (*check, *impact) if call[0] == 'world_review_read'] == [token, token]
 
 
 def test_a_summary_that_breaks_outside_the_failure_handling_does_not_leave_the_conversation_busy(monkeypatch):

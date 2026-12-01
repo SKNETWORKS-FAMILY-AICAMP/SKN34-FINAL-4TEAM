@@ -74,6 +74,29 @@ def test_empty_draft_is_422_without_model_call(monkeypatch):
     assert seen == {}
 
 
+def test_review_passes_the_retrieval_scope_into_novelbrain(monkeypatch):
+    from app.retrieval import service as retrieval
+    from app.retrieval.models import RetrievalResult
+
+    fake_content(monkeypatch)
+    fake_agent(monkeypatch, finding(category='setting', refs=['card:seoyun']))
+    monkeypatch.setattr(retrieval, 'retrieve', lambda scope, question: RetrievalResult(
+        status='insufficient', excerpts=[], gaps=[], steps=[],
+        coverage={'expected': [], 'withVerifiedExcerpt': [], 'withoutVerifiedExcerpt': []}))
+    seen = []
+    real = service.novelbrain_context
+
+    def wrapped(*args, **kwargs):
+        seen.append(kwargs.get('scope'))
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(service, 'novelbrain_context', wrapped)
+    token = {'scopeToken': 'tok'}
+    service.review(semantic(), scope=token)
+    service.review_candidate(semantic(), {'body': '비가 왔다.', 'revision': 4}, {'text': '서윤은 웃엇다.'}, scope=token)
+    assert seen == [token, token]
+
+
 def test_semantic_sends_settings_visible_at_the_episode(monkeypatch):
     calls = fake_content(monkeypatch)
     seen = fake_agent(monkeypatch, finding(category='setting', refs=['card:seoyun']))

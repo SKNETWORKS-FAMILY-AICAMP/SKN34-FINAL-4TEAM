@@ -28,7 +28,7 @@ BAD_FINDING = '검수 모델 응답의 위치·근거를 확인할 수 없습니
 DROPPED_FINDINGS = '인용·분류·근거를 확인할 수 없어 뺀 지적 {count}개'
 
 
-def review(data: ReviewRequest) -> ReviewResponse:
+def review(data: ReviewRequest, scope: dict | None = None) -> ReviewResponse:
     try:
         draft = content_mcp.call('episode_read', {'id': data.workId, 'number': data.episode})['draft']
         body, revision = draft['body'], draft['revision']
@@ -36,10 +36,10 @@ def review(data: ReviewRequest) -> ReviewResponse:
         raise ReviewFailure(502, BAD_CONTENT) from None
     if not isinstance(body, str) or not isinstance(revision, int):
         raise ReviewFailure(502, BAD_CONTENT)
-    return _review(data, body, revision)
+    return _review(data, body, revision, scope=scope)
 
 
-def review_candidate(data: ReviewRequest, base: dict, writing: dict) -> ReviewResponse:
+def review_candidate(data: ReviewRequest, base: dict, writing: dict, scope: dict | None = None) -> ReviewResponse:
     """이번 턴 집필 직전에 읽은 초안과 생성 결과로 검수용 본문을 만든다."""
     original = base['body']
     body, selection = content_mcp.render_writing(original, writing)
@@ -47,10 +47,10 @@ def review_candidate(data: ReviewRequest, base: dict, writing: dict) -> ReviewRe
     if selection is not None:
         start, end = selection
         source_range = SelectionRange(start=_utf16(original[:start]), end=_utf16(original[:end]))
-    return _review(data, body, base['revision'], ReviewCandidate(selection=source_range))
+    return _review(data, body, base['revision'], ReviewCandidate(selection=source_range), scope=scope)
 
 
-def _review(data: ReviewRequest, body: str, revision: int, candidate: ReviewCandidate | None = None) -> ReviewResponse:
+def _review(data: ReviewRequest, body: str, revision: int, candidate: ReviewCandidate | None = None, scope: dict | None = None) -> ReviewResponse:
     if not body.strip():
         raise ReviewFailure(422, EMPTY_DRAFT)
     checks = ('semantic', 'mechanical') if data.check == 'both' else (data.check,)
@@ -59,7 +59,7 @@ def _review(data: ReviewRequest, body: str, revision: int, candidate: ReviewCand
         if (world := _world(data.workId, data.episode)) is not None:
             def measure(chosen: list, excerpts: list) -> str:
                 return json.dumps({'check': 'semantic', 'draft': body, 'settings': [*chosen, *excerpts]}, ensure_ascii=False)
-            fitted = novelbrain_context(data.workId, data.episode, body, 60_000, world=world, measure=measure)
+            fitted = novelbrain_context(data.workId, data.episode, body, 60_000, world=world, measure=measure, scope=scope)
             # 초안만으로 한도를 넘으면 검수를 끊지 않고 설정만 비운다. 집필 허용 문맥은 그 경우 422다.
             settings, gaps = ([], [SETTINGS_TRIMMED.format(count=0)]) if fitted is None else ([*fitted[0], *fitted[1]], fitted[2])
         elif data.check == 'both':  # 세계관이 정말 없을 때만 표기·일관성으로 줄인다. 조회·형식 오류는 그대로 실패한다.

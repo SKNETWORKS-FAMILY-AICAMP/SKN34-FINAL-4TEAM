@@ -376,7 +376,7 @@ def ask_story_qa(request: Request, runtime: ToolRuntime) -> Command:
             target = _target(turn, StoryQaFailure, NO_QA_TARGET)
             episode = target.get('baseEpisode') or target['episode']
             try:
-                fitted = novelbrain_context(target['workId'], episode, request[:500], 60_000)
+                fitted = novelbrain_context(target['workId'], episode, request[:500], 60_000, scope=scope)
             except ValueError:
                 raise StoryQaFailure(502, story_qa.BAD_WORLD) from None
             if fitted is None:
@@ -418,8 +418,8 @@ def ask_manuscript_review(request: Request, runtime: ToolRuntime, check: Literal
             written = next(s['result'] for s in runtime.state['steps'] if s['feature'] == 'writing_editing' and s['status'] == 'completed')
             if not _check(inputs, None):  # 작가가 check를 보내지 않았다: 첫 후보 검수가 실패해도 다시 쓰기가 최초 검수 요청을 쓰게 호출 전에 남긴다(#984)
                 saved['inputs'] = {**inputs, 'manuscript_review': {'check': data.check}}
-            return manuscript_review.review_candidate(data, base, written)
-        return manuscript_review.review(data)
+            return manuscript_review.review_candidate(data, base, written, scope=scope)
+        return manuscript_review.review(data, scope=scope)
 
     command = _ask(runtime, 'manuscript_review', run, needs=lambda inputs, scope: WAITS['ask_manuscript_review'](turn, inputs, scope, {'check': check}))
     command.update.update(saved)
@@ -440,11 +440,11 @@ def ask_world(request: Request, task: Literal['check', 'enrich', 'impact'], runt
         target = _target(turn, WorldReviewFailure, NO_WORLD_TARGET)
         episode = target.get('baseEpisode') or target['episode']
         if task == 'check':
-            return world_review.review(world_review.linked_request(target['workId'], episode, request))
+            return world_review.review(world_review.linked_request(target['workId'], episode, request, scope=scope))
         if task == 'enrich':
             return world_review.enrich(request, *world_review.linked_world(target['workId']))
         # impact는 허용 문맥을 writing과 같은 방식으로 읽고(Retrieval이 아니다) 계획 목록(정본 아님)을 더해 분석한다.
-        data = world_review.linked_request(target['workId'], episode, request)
+        data = world_review.linked_request(target['workId'], episode, request, scope=scope)
         return world_review.impact(request, data, _read_context(target, request), content_mcp.call('story_plan_list', {'workId': target['workId']}))
 
     return _ask(runtime, 'world', run, task_kind=task)
@@ -542,18 +542,18 @@ def ask_writing(request: Request, task: Literal['plan', 'draft', 'patch', 'revis
         if 'patch' in data:
             patch = PatchRequest.model_validate(data['patch'])
             if target and not patch.context:  # 채팅 구간 입력(#497): Content는 구간만 검증하므로 허용 문맥은 여기서 채운다. gaps는 PatchResponse에 없어 버린다
-                patch.context, _ = _allowed_context(target, patch.instruction)
+                patch.context, _ = _allowed_context(target, patch.instruction, scope)
             return _recorded(recipe, 'patch', patch)
         if task == 'patch' and selected and 'draft' not in data:  # 선택한 글이 있으면 입력 대기 없이 그 글을 수정한다. 반영 때 초안에 한 번만 있어야 한다
             return _recorded(recipe, 'patch', PatchRequest(selection=selected, instruction=request or '선택한 문장을 다듬어 주세요.'))
         if 'draft' in data:
             draft, gaps = DraftRequest.model_validate(data['draft']), []
             if target and not draft.context:
-                draft.context, gaps = _allowed_context(target, draft.plan)
+                draft.context, gaps = _allowed_context(target, draft.plan, scope)
             return _recorded(recipe, 'draft', draft, gaps)
         if not target:
             raise WritingFailure(422, NO_WRITING_TARGET)
-        context, gaps = _allowed_context(target, request)
+        context, gaps = _allowed_context(target, request, scope)
         planned = PlanRequest(episodeNumber=target['episode'], request=request, context=context, previousPlans=_previous_plans(turn))
         if task == 'plan':  # 기획은 원고가 아니라 반영·다시 쓰기가 없다
             return writing.plan(planned).model_copy(update={'gaps': gaps})
@@ -707,7 +707,7 @@ def _qa_excerpts(settings: list[dict], passages: list[dict], episode: int, query
     return found
 
 
-def _allowed_context(target: dict, query: str) -> tuple[str, list[str]]:
+def _allowed_context(target: dict, query: str, scope: dict | None = None) -> tuple[str, list[str]]:
     """writing에 보내는 허용 문맥 글과 작가에게 알릴 gaps. 초안·작품 요약은 Content `work_context_read`이고,
     최근 회차 발췌와 설정은 NovelBrain이 기준 회차 안에서 고른다. 세계관이 없으면 빈 설정과 알림이다.
 
@@ -727,7 +727,7 @@ def _allowed_context(target: dict, query: str) -> tuple[str, list[str]]:
 
     try:
         world = content_mcp.linked_world(target['workId'], episode)
-        fitted = novelbrain_context(target['workId'], episode, query, 60_000, world=world, measure=measure)
+        fitted = novelbrain_context(target['workId'], episode, query, 60_000, world=world, measure=measure, scope=scope)
     except ValueError:
         raise WritingFailure(502, BAD_WORLD) from None
     if fitted is None:  # 한도(60,000자)는 모델 입력 한도다. Content는 Jackson 직렬화 길이로 재서 여기 직렬화가 더 길 수 있다.

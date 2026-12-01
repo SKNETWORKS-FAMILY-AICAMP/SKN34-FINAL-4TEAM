@@ -122,7 +122,7 @@ def _upto(read: dict, episode: int) -> dict:
     return {**read, 'cards': cards}
 
 
-def linked_request(work_id: str, episode: int | None = None, query: str = '') -> WorldReviewRequest:
+def linked_request(work_id: str, episode: int | None = None, query: str = '', *, scope: dict | None = None) -> WorldReviewRequest:
     """채팅 경로(check·impact): 작품에 연결된 세계관의 요청. 회차를 주면 그 회차 스냅샷에서 NovelBrain이 고른 카드만 남긴다."""
     from app.novelbrain.service import CONTEXT_LIMIT, context
 
@@ -135,7 +135,7 @@ def linked_request(work_id: str, episode: int | None = None, query: str = '') ->
         read = content_mcp.call('world_studio_read', {'id': linked, 'episode': str(episode)})
         if not isinstance(read, dict):
             raise WorldReviewFailure(502, BAD_CONTENT)
-        fitted = context(work_id, episode, query, CONTEXT_LIMIT, world=read)
+        fitted = context(work_id, episode, query, CONTEXT_LIMIT, world=read, scope=scope)
     except WorldReviewFailure:
         raise
     except (LookupError, TypeError, AttributeError, ValueError):

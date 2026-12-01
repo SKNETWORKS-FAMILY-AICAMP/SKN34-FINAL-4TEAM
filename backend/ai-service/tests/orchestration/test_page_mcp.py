@@ -560,7 +560,7 @@ def test_declining_a_scene_after_an_applied_write_does_not_claim_nothing_ran(mon
 
 
 def _scope_token(thread):
-    """체크포인트 상태에 남은 조회 토큰. 질의응답이 Elasticsearch를 부르지 않아도 승인 답이 저장한 값이다."""
+    """체크포인트 상태에 남은 조회 토큰. 이어지는 질문이 이 값으로 원고를 검색한다."""
     saved = list(service.CHAT.checkpointer.list({'configurable': {'thread_id': thread}}))
     scope = saved[0].checkpoint['channel_values'].get('retrievalScope') or {}
     return scope.get('scopeToken') if isinstance(scope, dict) else getattr(scope, 'scopeToken', None)
@@ -577,7 +577,7 @@ def test_every_content_action_answer_hands_the_fresh_token_to_the_following_ques
     stream(thread, resume={**answer, 'scope': {'scopeToken': 'fresh.token'}})
     if reread:  # 새 제안의 승인에는 새 토큰이 없다: 다시 받기 때 저장한 토큰을 쓴다
         stream(thread, resume={'approved': True})
-    assert [c for c in calls if c[0] == 'retrieval'] == []  # 질의응답은 Elasticsearch를 부르지 않는다
+    assert [c[1][0].scopeToken for c in calls if c[0] == 'retrieval'] == ['fresh.token']
     assert _scope_token(thread) == 'fresh.token'  # 승인과 함께 온 토큰은 이어지는 질문에 남는다
     saved = list(service.CHAT.checkpointer.list({'configurable': {'thread_id': thread}}))
     assert saved and not any('fresh.token' in str(c.metadata) for c in saved)  # 토큰은 상태에만 저장하고 목록용 metadata에는 남기지 않는다
@@ -592,7 +592,7 @@ def test_a_content_action_answer_without_a_token_keeps_the_one_the_last_answer_s
     turn(thread, page=PAGE, scope={'scopeToken': 'old.token'})
     stream(thread, resume={'approved': True, 'inputs': {'research': WEB}, 'scope': {'scopeToken': 'input.token'}})
     resume(thread, True)
-    assert [c for c in calls if c[0] == 'retrieval'] == []
+    assert [c[1][0].scopeToken for c in calls if c[0] == 'retrieval'] == ['input.token']
     assert _scope_token(thread) == 'input.token'
 
 
@@ -604,7 +604,7 @@ def test_a_work_update_asked_again_hands_the_token_of_its_own_answer_to_the_foll
     turn(thread, request='작품 소개를 바꿔 줘', scope={'scopeToken': 'old.token'})
     stream(thread, resume={'approved': True, 'scope': {'scopeToken': 'first.token'}})
     stream(thread, resume={'approved': True, 'scope': {'scopeToken': 'second.token'}})
-    assert [c for c in calls if c[0] == 'retrieval'] == []
+    assert [c[1][0].scopeToken for c in calls if c[0] == 'retrieval'] == ['second.token']
     assert _scope_token(thread) == 'second.token'
 
 
