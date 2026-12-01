@@ -68,7 +68,8 @@ export function useWorldsViewModel(useCase: PublicWorldUseCase = appContainer.re
     openAtlasNode: (node: AtlasNode) => {
       if (node.kind === 'genre') {
         if (chips.some((c) => c.genre === node.genre)) setChip(node.genre)
-      } else navigate(node.kind === 'card' ? cardPath(node.worldId, node.cardId) : `/worlds/${node.worldId}`)
+      } else if (node.kind === 'card') navigate(cardPath(node.worldId, node.cardId))
+      else if (node.kind === 'world') navigate(`/worlds/${node.worldId}`)
     },
   }
 }

@@ -5,33 +5,37 @@ import { ALL_CHIP, genreColor, genreKey, genreLabel } from '../../shared/worldGe
 /*
  * 세계관 지도(`/worlds` 상단 노드 그래프)의 순수 규칙: 공개 세계관 목록 → 노드·링크, 실시간 인기 순위, 장르 칩 하이라이트.
  *
- * 서버 목록(`PublicWorldSummary`)은 장르·카드 수만 주므로 실제 모드의 지도는 장르→세계관(크기는 모두 같다)뿐이다. 카드 점(`cards`)과
+ * 서버 목록(`PublicWorldSummary`)은 장르·카드 수와 가져온 출처(`importedFrom`)를 준다. 카드 점(`cards`)과
  * 파생·조합 선(`derivedFrom`·`combinedFrom`)은 메모리 데모만 채우는 선택 필드라 있을 때만 그린다(계약 범위 밖, DEC-35).
+ * 가져오기·복사는 목록에 원본이 있을 때만 원본 세계관과 가져간 세계관을 회색 직선 하나로 잇고, 표시만 한다.
  * ponytail: 하이라이트는 장르 칩 하나에 대해 한 단계 이웃까지만 밝힌다(여러 단계를 따라가면 이어진 망 전체가 밝아져 뜻이 없어진다).
  */
 
-/** 파생·조합 선 색. 노드 색(장르·카드 유형)과 겹치지 않는 밝은 앰버·아쿠아이고 범례와 캔버스가 함께 쓴다(범례가 캔버스 파일을 import하면 지연 로딩이 깨진다). */
-export const LINEAGE_COLORS = { derive: '#FFC857', combine: '#7FE7D9' } as const
+/** 파생·조합·가져오기 선 색. 파생·조합은 노드 색(장르·카드 유형)과 겹치지 않는 앰버·아쿠아이고, 가져오기는 은은한 회색이다. 범례와 캔버스가 함께 쓴다(범례가 캔버스 파일을 import하면 지연 로딩이 깨진다). */
+export const LINEAGE_COLORS = { derive: '#FFC857', combine: '#7FE7D9', import: 'rgba(160,178,210,.45)' } as const
 /** 세계관이 파생·조합으로 쓰인 횟수 하나를 설정 카드 몇 장만큼으로 칠지(노드 크기 가중) */
 export const WORLD_USE_WEIGHT = 2
 
 /** `genre`는 장르 이름(장르 없음·숨긴 장르는 '미지정')이라 칩의 장르 값과 같다. 장르·세계관 노드의 색은 장르 색(`genreColor`)이다. */
 type AtlasNodeBase = { id: string; name: string; genre: string; color: string; val: number; x?: number; y?: number; vx?: number; vy?: number; fx?: number; fy?: number }
-/** `name`은 장르명·세계관 이름·카드 제목이다. 세계관 노드의 `worldId`가 상세 주소(`/worlds/:id`)가, 카드 노드의 `worldId`·`cardId`(카드 id)가 카드 페이지 주소가 된다. */
-export type AtlasNode = AtlasNodeBase & ({ kind: 'genre' } | { kind: 'world'; worldId: string } | { kind: 'card'; worldId: string; cardId: string })
-/** `derive`는 원본→파생, `combine`은 조합의 원본마다 원본→조합 방향이다. `source`·`target`은 ForceGraph가 노드 객체로 바꾼다. */
-export type AtlasLink = { source: string | AtlasNode; target: string | AtlasNode; kind: 'genre' | 'card' | 'derive' | 'combine' }
-export type WorldAtlas = { nodes: AtlasNode[]; links: AtlasLink[]; stats: { worlds: number; cards: number; derived: number; combined: number } }
+/** `name`은 장르명·세계관 이름·카드 제목이다. 세계관 노드의 `worldId`가 상세 주소(`/worlds/:id`)가, 카드 노드의 `worldId`·`cardId`(카드 id)가 카드 페이지 주소가 된다. `degree`는 장르 연결 1에 가져오기 선 수를 더한 값이다. */
+export type AtlasNode = AtlasNodeBase & ({ kind: 'genre' } | { kind: 'world'; worldId: string; degree: number } | { kind: 'card'; worldId: string; cardId: string })
+/** `derive`는 원본→파생, `combine`은 조합의 원본마다 원본→조합, `import`는 원본 세계관→가져간 세계관 한 줄이다. `source`·`target`은 ForceGraph가 노드 객체로 바꾼다. */
+export type AtlasLink = { source: string | AtlasNode; target: string | AtlasNode; kind: 'genre' | 'card' | 'derive' | 'combine' | 'import' }
+export type WorldAtlas = { nodes: AtlasNode[]; links: AtlasLink[]; stats: { worlds: number; cards: number; derived: number; combined: number; imported: number } }
 
 export const atlasEndpoint = (end: string | AtlasNode) => (typeof end === 'string' ? end : end.id)
-/** 장르는 크게 고정, 카드는 작은 점, 세계관은 `val`(카드 수 + 쓰인 횟수 가중)의 제곱근에 비례한다. */
-/** 세계관 노드는 설정 카드 수와 상관없이 같은 크기다(카드가 많은 세계관이 지도를 덮어 읽기 어려웠다, 사용자 결정 2026-11-18). */
-export const nodeRadius = (n: AtlasNode) => (n.kind === 'genre' ? 16 : n.kind === 'card' ? 2.6 : 9)
+/** 장르는 16으로 고정, 카드는 작은 점. 세계관은 연결 수(장르 1 + 가져오기 선)가 1이면 7, 가져오기가 늘수록 12까지(8개에서 상한). 설정 카드 수는 크기에 넣지 않는다. */
+const worldPointRadius = (degree: number) => 7 + 5 * Math.min(1, Math.sqrt(Math.max(0, degree - 1) / 8))
+export const nodeRadius = (n: AtlasNode) => (n.kind === 'genre' ? 16 : n.kind === 'world' ? worldPointRadius(n.degree) : 2.6)
 /**
- * 캔버스에 이름을 그릴 노드. 늘 그리는 것은 장르뿐이고 세계관·카드는 마우스를 올린 노드 하나만 그린다.
- * 노드가 많아져도 글자가 겹치지 않게 확대 정도와는 연동하지 않는다. 이름 탐색은 접근성 요약·실시간 인기 순위·아래 목록이 맡는다.
+ * 캔버스에 이름을 그릴 노드. 장르만 늘 그린다. 세계관·카드는 마우스를 올리거나 첫 탭으로 고른 노드만 그린다.
+ * 화면 폭과 연결 수는 보지 않는다. 세계관 이름을 늘 그리면 1440에서도 글자가 겹친다.
  */
 export const showsLabel = (node: AtlasNode, hovered?: string) => node.kind === 'genre' || node.id === hovered
+
+/** 가져오기 선(원본 세계관→가져간 세계관)이 서로를 당기는 길이·세기. */
+export const importLinkForce = () => ({ distance: 70, strength: 0.25 })
 
 /** 세계관 id → 그 세계관이 파생·조합의 원본으로 쓰인 횟수(안 쓰였으면 0) */
 export function lineageCounts(worlds: readonly PublicWorldSummary[]) {
@@ -67,34 +71,43 @@ const cardNodeId = (id: string, cardId: string) => `card:${id}:${cardId}`
 
 /**
  * 호출마다 새 객체를 만든다. ForceGraph가 노드에 좌표를 붙이고 링크 끝점을 노드 객체로 바꾸기 때문이다.
- * 노드는 카드 → 세계관 → 장르 순이다. 뒤에 올수록 위에 그려지고 클릭도 먼저 받아, 큰 노드와 그 이름이 작은 카드 점에 가려지지 않는다.
+ * 노드는 카드 → 세계관 → 장르 순이다. 뒤에 올수록 위에 그려지고 클릭도 먼저 받아, 큰 노드와 그 이름이 작은 점에 가려지지 않는다.
  */
 export function buildWorldAtlas(worlds: readonly PublicWorldSummary[]): WorldAtlas {
   const known = new Set(worlds.map((w) => w.id))
   const used = lineageCounts(worlds)
+  const degree = new Map(worlds.map((w) => [w.id, 1]))
   const cardNodes: AtlasNode[] = []
   const worldNodes: AtlasNode[] = []
   const links: AtlasLink[] = []
-  let derived = 0, combined = 0
+  let derived = 0, combined = 0, imported = 0
   for (const w of worlds) {
     const genre = genreLabel(w)
-    worldNodes.push({ kind: 'world', id: worldNodeId(w.id), name: w.name, genre, worldId: w.id, color: genreColor(genreKey(w)), val: w.cardCount + WORLD_USE_WEIGHT * (used.get(w.id) ?? 0) })
+    worldNodes.push({ kind: 'world', id: worldNodeId(w.id), name: w.name, genre, worldId: w.id, color: genreColor(genreKey(w)), val: w.cardCount + WORLD_USE_WEIGHT * (used.get(w.id) ?? 0), degree: 1 })
     links.push({ source: genreNodeId(genre), target: worldNodeId(w.id), kind: 'genre' })
     for (const c of w.cards ?? []) {
       cardNodes.push({ kind: 'card', id: cardNodeId(w.id, c.id), name: c.title, genre, worldId: w.id, cardId: c.id, color: CARD_COLORS[kindOf(c.cardType)], val: 1 })
       links.push({ source: worldNodeId(w.id), target: cardNodeId(w.id, c.id), kind: 'card' })
+    }
+    for (const src of w.importedFrom ?? []) {
+      if (src.worldId === w.id || !known.has(src.worldId)) continue
+      links.push({ source: worldNodeId(src.worldId), target: worldNodeId(w.id), kind: 'import' })
+      degree.set(src.worldId, (degree.get(src.worldId) ?? 1) + 1)
+      degree.set(w.id, (degree.get(w.id) ?? 1) + 1)
+      imported++
     }
     const origins = lineageOrigins(w, known)
     for (const o of origins) links.push({ source: worldNodeId(o.id), target: worldNodeId(w.id), kind: o.kind })
     if (origins.some((o) => o.kind === 'derive')) derived++
     if (origins.some((o) => o.kind === 'combine')) combined++
   }
+  for (const n of worldNodes) if (n.kind === 'world') n.degree = degree.get(n.worldId) ?? 1
   const genreNodes = [...new Map(worlds.map((w) => [genreLabel(w), genreColor(genreKey(w))] as const))].map(([genre, color]): AtlasNode => ({ kind: 'genre', id: genreNodeId(genre), name: genre, genre, color, val: 1 }))
-  return { nodes: [...cardNodes, ...worldNodes, ...genreNodes], links, stats: { worlds: worlds.length, cards: worlds.reduce((n, w) => n + w.cardCount, 0), derived, combined } }
+  return { nodes: [...cardNodes, ...worldNodes, ...genreNodes], links, stats: { worlds: worlds.length, cards: worlds.reduce((n, w) => n + w.cardCount, 0), derived, combined, imported } }
 }
 
-/** 지도 아래 통계·범례가 보일 것: 카드 점이 있으면(설정 카드 유형 색 범례), 파생·조합이 있으면(연결 선 범례·파생·조합 통계). 서버 목록 지도는 둘 다 없다. */
-export const atlasFeatures = ({ nodes, stats }: Pick<WorldAtlas, 'nodes' | 'stats'>) => ({ cards: nodes.some((n) => n.kind === 'card'), lineage: stats.derived + stats.combined > 0 })
+/** 지도 아래 통계·범례가 보일 것: 카드 점(유형 색), 파생·조합(연결 선·통계), 가져오기 선(연결 선·통계). */
+export const atlasFeatures = ({ nodes, stats }: Pick<WorldAtlas, 'nodes' | 'stats'>) => ({ cards: nodes.some((n) => n.kind === 'card'), lineage: stats.derived + stats.combined > 0, imports: stats.imported > 0 })
 
 /** 이름을 캔버스에 직접 그릴 때 쓰는 글꼴. 세계관 지도와 상세의 두 그래프가 함께 쓴다. */
 export const CANVAS_FONT = '"Pretendard Variable", Pretendard, "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif'
@@ -120,7 +133,7 @@ export function aspectGravity<N extends { x?: number; y?: number; vx?: number; v
 }
 
 /**
- * 장르 칩이 골라진 동안 밝게 둘 노드 id. 그 장르의 장르·세계관·카드 노드와, 그 세계관에 파생·조합으로 바로 이어진 다른 세계관 노드다.
+ * 장르 칩이 골라진 동안 밝게 둘 노드 id. 그 장르의 장르·세계관·카드 노드와, 파생·조합·가져오기로 바로 이어진 건너편 세계관이다.
  * 추천 칩이면 흐리게 할 것이 없어 undefined, 그 장르의 세계관이 없으면 빈 집합이다.
  */
 export function highlightIds(atlas: Pick<WorldAtlas, 'nodes' | 'links'>, chip: string): ReadonlySet<string> | undefined {
@@ -133,10 +146,10 @@ export function highlightIds(atlas: Pick<WorldAtlas, 'nodes' | 'links'>, chip: s
     if (n.kind === 'world') worldsInGenre.add(n.id)
   }
   for (const l of atlas.links) {
-    if (l.kind !== 'derive' && l.kind !== 'combine') continue
+    if (l.kind !== 'derive' && l.kind !== 'combine' && l.kind !== 'import') continue
     const [from, to] = [atlasEndpoint(l.source), atlasEndpoint(l.target)]
-    if (worldsInGenre.has(from)) lit.add(to)
-    if (worldsInGenre.has(to)) lit.add(from)
+    if (!worldsInGenre.has(from) && !worldsInGenre.has(to)) continue
+    lit.add(from); lit.add(to)
   }
   return lit
 }

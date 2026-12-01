@@ -643,6 +643,10 @@ it('지표 띠는 작품 관리 개요의 .ep-dash·.ep-metrics를 다시 정의
   expect(asCard('.ep-metrics dd.world-metric-title')).toMatch(/font-size:14px;font-weight:600/) // 연결된 소설 제목은 숫자 칸(22px)이 아니라 보조 글 크기다
 })
 
+it('설정 카드 표 스크롤(.world-board-scroll)은 position:relative라 열 머리·셀의 .sr-only absolute가 스크롤 상자를 빠져나와 문서를 늘리지 않는다', () => {
+  expect(rule((s) => s === '.world-board-scroll')?.body).toMatch(/position:\s*relative/)
+})
+
 it('표지 카드는 601px부터 지금 표지(160px)를 왼쪽에 띄우고 버튼·안내를 그 오른쪽에 흘려 오른쪽이 비지 않고(반폭 카드도 같다: 카드는 360px 아래로 줄지 않아 오른쪽 열이 130px 아래가 되지 않는다), 600px 이하는 기존처럼 세로로 쌓인다', () => {
   const from601 = (selector: string) => mediaRule('(min-width:601px)', selector)
   expect(from601(`${overviewTab} .world-cover-edit`)).toMatch(/display:flow-root/) // 띄운 표지를 카드 높이에 포함한다

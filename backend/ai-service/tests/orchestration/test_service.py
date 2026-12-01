@@ -454,6 +454,14 @@ def test_qa_excerpts_rank_settings_by_the_question_before_the_cap():
     assert all(item.id != 'card:15' for item in found)
 
 
+def test_qa_excerpts_find_a_relation_by_the_names_of_its_ends():
+    # 관계 설정의 text는 '관계명\n본문'이라 양 끝 이름은 제목('A → B')에만 있다. 제목도 함께 색인한다(#1056).
+    settings = [{'ref': f'card:{i}', 'title': str(i), 'text': '무관한 설정', 'type': 'location'} for i in range(16)]
+    settings.append({'ref': 'relation:r', 'title': '카엘 → 리라', 'text': '동료', 'type': 'relation'})
+    found = tools._qa_excerpts(settings, [], 3, '카엘과 리라는 무슨 사이야?')
+    assert (found[0].id, found[0].kind) == ('relation:r', 'relationship')
+
+
 def test_qa_uses_only_manuscript_excerpts_from_novelbrain_so_worldstudio_stays_the_one_settings_source(monkeypatch):
     from app.retrieval.models import RetrievalResult
     from app.story_qa.models import Excerpt
@@ -687,7 +695,7 @@ def test_world_check_step_runs_the_same_service_function_as_the_internal_route(m
 
     assert result.status == 'completed' and result.steps[0].result.findings[0].message == '목표 문서가 비어 있어요.'
     seen = [(tool, arguments) for tool, arguments, _ in read]
-    assert ('world_studio_read', {'id': 'w', 'episode': '3'}) in seen and ('work_manuscript_read', {'id': 'work', 'episode': 3}) in seen
+    assert ('world_studio_read', {'id': 'w', 'episode': '3'}) in seen and not any(tool == 'work_manuscript_read' for tool, _ in seen)
     assert {token for *_, token in read} == {'Bearer user'}  # 작가 권한으로 읽는다
     assert [c.id for c in sent[0].cards] == ['k'] and result.steps[0].result.reviewedCards == 1
 
@@ -1015,7 +1023,7 @@ def conditional(monkeypatch, *findings, revision=4, body=BODY):
     monkeypatch.setattr(tools.manuscript_review, 'review', lambda data, scope=None: ReviewResponse(
         workId=data.workId, episode=data.episode, revision=4, check=data.check, gaps=[], model='m', providerResponseId='r', usage=None,
         findings=list(findings)))
-    monkeypatch.setattr(tools.content_mcp, 'call', lambda tool, args: {'draft': {'title': '3화', 'body': body, 'revision': revision}})
+    monkeypatch.setattr(tools.content_mcp, 'call', lambda tool, args: NO_WORLD.get(tool, {'draft': {'title': '3화', 'body': body, 'revision': revision}}))
     return calls
 
 
@@ -1027,7 +1035,34 @@ def test_one_confirmed_finding_becomes_the_patch_and_waits_for_approval(monkeypa
     [(_, (patch,), _)] = [c for c in calls if c[0] == 'patch']
     assert (patch.selection, patch.precedingText, patch.followingText) == ('서윤은 웃엇다.', '비가 왔다. ', ' 바람이 차가왔다.')
     assert '서윤은 웃엇다. 맞춤법' in patch.instruction and '고친 말' in patch.instruction
-    assert applied == []
+    assert patch.context == '' and applied == []  # 근거 설정이 없는 지적은 세계관을 읽지 않는다
+
+
+def test_cited_settings_over_the_context_limit_fail_as_too_long_instead_of_breaking_the_patch_input(monkeypatch):
+    # 인물 카드는 회차 기억이 본문에 붙어 길어질 수 있다. PatchRequest.context 한도(60,000자)를 넘기면 검증 오류 대신 422로 알린다.
+    world = {**WORLD, 'cards': [{**WORLD['cards'][0], 'body': '가' * 61_000}]}
+    monkeypatch.setattr(tools.content_mcp, 'linked_world', lambda work_id, episode: world)
+    with pytest.raises(WritingFailure) as error:
+        tools._cited_settings('work', 3, {'card:k'})
+    assert (error.value.status, str(error.value)) == (422, tools.CONTEXT_TOO_LONG)
+
+
+def test_a_fix_sends_only_the_settings_its_finding_cites_as_context(monkeypatch):
+    # 검수 지적 고치기(#1057): 검수가 이미 고른 근거(evidenceRefs)의 설정 본문만 붙인다. 새로 검색하지 않는다.
+    calls = fake_agents(monkeypatch, plan('manuscript_review', ('writing_editing', 'if_issues_found')))
+    cited = found('서윤은 웃엇다.').model_copy(update={'category': 'setting', 'evidenceRefs': ['card:k', 'manuscript:2:0']})
+    monkeypatch.setattr(tools.manuscript_review, 'review', lambda data, scope=None: ReviewResponse(
+        workId=data.workId, episode=data.episode, revision=4, check=data.check, gaps=[], model='m', providerResponseId='r', usage=None,
+        findings=[cited]))
+    world = {**WORLD, 'cards': [*WORLD['cards'], {'id': 'o', 'title': '항구', 'body': 'OTHER-CARD', 'cardType': 'location', 'lifecycle': 'active'}]}
+    read = {'world_studio_list': [{'worldId': 'w', 'linkedWorkId': 'work'}], 'world_studio_read': world}
+    monkeypatch.setattr(tools.content_mcp, 'call', lambda tool, args: read.get(tool, {'draft': {'title': '3화', 'body': BODY, 'revision': 4}}))
+    writer(monkeypatch)
+    result = write_turn(str(uuid4()), request='검수하고 틀리면 고쳐줘', target=TARGET, inputs={'manuscript_review': {'check': 'semantic'}})
+    assert (result.status, result.awaitingApproval) == ('waiting', 'writing_editing')
+    [(_, (patch,), _)] = [c for c in calls if c[0] == 'patch']
+    settings = json.loads(patch.context)['settings']
+    assert [s['ref'] for s in settings] == ['card:k'] and 'KAEL-IDENTITY' in settings[0]['text'] and 'OTHER-CARD' not in patch.context
 
 
 @pytest.mark.parametrize('findings, reason', [
@@ -1256,6 +1291,16 @@ def test_a_selected_text_patch_after_a_same_turn_review_patches_the_selection(mo
     assert (result.steps[1].status, result.steps[1].when, result.steps[1].task) == ('completed', 'always', 'patch')
     assert [patch.selection for name, (patch, *_), _ in calls if name == 'patch'] == ['비가 왔다.']
     assert applied == []
+
+
+def test_a_selected_text_patch_gets_the_allowed_context_with_the_selection_and_instruction_as_query(monkeypatch):
+    # 편집기에서 고른 글 수정(#1057)도 채팅 구간 수정처럼 허용 문맥(설정·원고)을 받는다. 지시만으로는 고른 글의 인물을 찾지 못해 고른 글도 질의어에 넣는다.
+    calls = fake_agents(monkeypatch, plan(writing_step('patch')))
+    write_turn(str(uuid4()), request='더 차갑게 다듬어줘', target=TARGET, page=SELECTED_PAGE)
+    [patch] = [patch for name, (patch, *_), _ in calls if name == 'patch']
+    assert patch.selection == '비가 왔다.' and json.loads(patch.context) == {**CONTEXT, 'settings': []}
+    asked = [args for name, (tool, args), _ in [c for c in calls if c[0] == 'mcp'] if tool == 'work_context_read']
+    assert asked == [{'id': 'work', 'episode': 3, 'query': f'비가 왔다.\n{patch.instruction}', 'includeSettings': False}]
 
 
 @pytest.mark.parametrize('fix, given', [(1, {}), (None, {'writing_editing': {'fix': 1}})], ids=['main-agent', 'author'])
@@ -2432,10 +2477,10 @@ def test_plan_only_returns_beat_plans_with_allowed_context_and_never_asks_to_wri
     result = write_turn(str(uuid4()), request='11화 전개만 짜줘', target={**TARGET, 'episode': 5, 'baseEpisode': 3})
     assert result.status == 'completed' and result.awaitingApproval is None
     assert result.steps[0].result.plans[0].title == BEAT.title
-    assert names(calls) == ['judge', 'mcp', 'mcp', 'mcp', 'mcp', 'writing_plan'] and applied == []
+    assert names(calls) == ['judge', 'mcp', 'mcp', 'mcp', 'writing_plan'] and applied == []
     # 허용 문맥은 Content가 근거 회차(지식 상한)까지 확인한 것이다. 반영 회차 5화를 기획한다. 설정은 WorldStudio로 바꾼다(#523): 연결 세계관이 없어 비어 있다. 옛 설정은 Content에서 뺀다(#602).
     assert calls[1][1] == ('work_context_read', {'id': 'work', 'episode': 3, 'query': '11화 전개만 짜줘', 'includeSettings': False})
-    sent = calls[5][1][0]
+    sent = calls[4][1][0]
     assert (sent.episodeNumber, sent.request) == (5, '11화 전개만 짜줘') and json.loads(sent.context) == {**CONTEXT, 'settings': []}
 
 
@@ -2445,7 +2490,7 @@ def test_draft_without_a_plan_plans_and_writes_in_one_step_then_waits_for_approv
     result = write_turn(str(uuid4()), request='11화를 기획하고 써서 검수해줘', target=TARGET, inputs={'manuscript_review': REVIEW})
     assert (result.status, result.awaitingApproval) == ('waiting', 'writing_editing')
     assert [(s.feature, s.status) for s in result.steps] == [('writing_editing', 'completed'), ('manuscript_review', 'completed')]
-    assert result.steps[0].result.plan == BEAT and names(calls) == ['judge', 'mcp', 'mcp', 'mcp', 'mcp', 'mcp', 'plan_and_draft', 'manuscript_review'] and applied == []
+    assert result.steps[0].result.plan == BEAT and names(calls) == ['judge', 'mcp', 'mcp', 'mcp', 'mcp', 'plan_and_draft', 'manuscript_review'] and applied == []
 
 
 @pytest.mark.parametrize('task, text, selection', [
@@ -2535,16 +2580,16 @@ def test_failed_writing_allows_only_the_planned_review_of_the_saved_draft(monkey
 def test_author_plan_still_wins_and_gets_the_allowed_context(monkeypatch):
     calls = fake_agents(monkeypatch, plan(writing_step('draft')))
     run('써줘', target=TARGET, inputs={'writing_editing': DRAFT})
-    assert names(calls) == ['judge', 'mcp', 'mcp', 'mcp', 'mcp', 'draft'] and json.loads(calls[5][1][0].context) == {**CONTEXT, 'settings': []}
+    assert names(calls) == ['judge', 'mcp', 'mcp', 'mcp', 'draft'] and json.loads(calls[4][1][0].context) == {**CONTEXT, 'settings': []}
 
 
 # 채팅 구간 입력(#497): Content가 구간만 검증해 patch로 바꿔 보내므로 허용 문맥은 AI가 Content MCP로 채운다.
 def test_a_patch_input_without_context_gets_the_allowed_context_the_instruction_as_query(monkeypatch):
     calls = fake_agents(monkeypatch, plan(writing_step('patch')))
     run('다듬어줘', target=TARGET, inputs={'writing_editing': RANGE_PATCH})
-    assert names(calls) == ['judge', 'mcp', 'mcp', 'mcp', 'mcp', 'patch']
+    assert names(calls) == ['judge', 'mcp', 'mcp', 'mcp', 'patch']
     assert calls[1][1] == ('work_context_read', {'id': 'work', 'episode': 3, 'query': '더 차갑게', 'includeSettings': False})
-    assert json.loads(calls[5][1][0].context) == {**CONTEXT, 'settings': []}
+    assert json.loads(calls[4][1][0].context) == {**CONTEXT, 'settings': []}
 
 
 def test_a_patch_input_that_already_has_context_never_reads_it_again(monkeypatch):
@@ -3808,14 +3853,15 @@ def test_rename_and_rating_are_refused_while_this_process_runs_the_summary_and_w
     assert (history.title, history.turns[0].feedback, summary_of(thread)) == ('새 제목', 'up', {'text': '요약', 'upTo': 1})
 
 
-def test_writing_qa_review_and_world_pass_the_retrieval_scope(monkeypatch):
+def test_qa_and_writing_search_with_the_scope_and_only_writing_pins_the_tail_while_review_and_world_take_no_scope(monkeypatch):
+    # 업무 Agent별 원고 후보(#1055): Q&A·집필은 Elasticsearch, anchor(직전 회차 끝)는 집필만, 검수는 낱말 검색이라 토큰이 필요 없고 세계관 검토는 원고를 받지 않는다.
     from app.retrieval.models import RetrievalScope
 
     token = {'scopeToken': 'signed.token'}
     seen = []
 
     def novelbrain(*args, **kwargs):
-        seen.append(kwargs.get('scope'))
+        seen.append((kwargs.get('scope'), kwargs.get('manuscripts', 'search'), kwargs.get('tail', False)))
         return [], [], [], {'published': 0, 'world': False}
 
     monkeypatch.setattr(tools, 'novelbrain_context', novelbrain)
@@ -3830,9 +3876,9 @@ def test_writing_qa_review_and_world_pass_the_retrieval_scope(monkeypatch):
     write_turn(str(uuid4()), request='설정 맞아?', target=TARGET, scope=scope)
     impact = fake_agents(monkeypatch, plan(Step('world', task='impact')))
     write_turn(str(uuid4()), request='설정을 바꾸면?', target=TARGET, scope=scope)
-    assert seen == [token, token]
-    assert review[1][2]['scope'] == token
-    assert [call[2]['scope'] for call in (*check, *impact) if call[0] == 'world_review_read'] == [token, token]
+    assert seen == [(token, 'search', False), (token, 'search', True)]
+    assert 'scope' not in review[1][2]
+    assert [call[2] for call in (*check, *impact) if call[0] == 'world_review_read'] == [{}, {}]
 
 
 def test_a_summary_that_breaks_outside_the_failure_handling_does_not_leave_the_conversation_busy(monkeypatch):

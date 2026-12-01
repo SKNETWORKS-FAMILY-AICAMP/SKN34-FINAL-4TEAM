@@ -122,8 +122,11 @@ def _upto(read: dict, episode: int) -> dict:
     return {**read, 'cards': cards}
 
 
-def linked_request(work_id: str, episode: int | None = None, query: str = '', *, scope: dict | None = None) -> WorldReviewRequest:
-    """채팅 경로(check·impact): 작품에 연결된 세계관의 요청. 회차를 주면 그 회차 스냅샷에서 NovelBrain이 고른 카드만 남긴다."""
+def linked_request(work_id: str, episode: int | None = None, query: str = '') -> WorldReviewRequest:
+    """채팅 경로(check·impact): 작품에 연결된 세계관의 요청. 회차를 주면 그 회차 스냅샷에서 NovelBrain이 고른 카드만 남긴다.
+
+    원고 발췌는 쓰지 않으므로 NovelBrain에 원고를 받지 않게 한다: 받으면 버려질 발췌가 카드 예산을 차지한다(#1055).
+    """
     from app.novelbrain.service import CONTEXT_LIMIT, context
 
     if episode is None:
@@ -135,7 +138,7 @@ def linked_request(work_id: str, episode: int | None = None, query: str = '', *,
         read = content_mcp.call('world_studio_read', {'id': linked, 'episode': str(episode)})
         if not isinstance(read, dict):
             raise WorldReviewFailure(502, BAD_CONTENT)
-        fitted = context(work_id, episode, query, CONTEXT_LIMIT, world=read, scope=scope)
+        fitted = context(work_id, episode, query, CONTEXT_LIMIT, world=read, manuscripts=None)
     except WorldReviewFailure:
         raise
     except (LookupError, TypeError, AttributeError, ValueError):
