@@ -48,4 +48,13 @@ class ContextService(
         return result
     }
 
+    /** 작성자용 발행 원고. 인가·기준 회차는 [read]와 같고, 초안·기준 회차 뒤 회차는 빼며 번호 순이다. */
+    fun manuscripts(id: String, owner: String, episode: Int): List<ManuscriptEpisode> {
+        access.own(id, owner)
+        val max=publication.nextEpisodeNumber(id)
+        checkContent(episode in 1..max, message="공개 회차 또는 현재 작성 회차를 선택해 주세요.")
+        return publication.publishedEpisodes(id).items.filter { it.number<=episode }.sortedBy { it.number }
+            .map { ManuscriptEpisode(it.number, it.versionId, it.title, it.body) }
+    }
+
 }

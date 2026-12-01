@@ -40,7 +40,7 @@ export class HttpStoryPlanRepository implements StoryPlanRepository {
   }
   remove(workId: string, value: StoryPlan, signal?: AbortSignal) { return this.request(`${this.path(workId, value.id)}?revision=${value.revision}`, z.undefined(), 'DELETE', undefined, signal) }
   async references(workId: string, signal?: AbortSignal) {
-    const [world, episodes] = await Promise.all([this.episodes.world(workId, signal), this.episodes.writingList(workId, signal)])
+    const [world, episodes] = await Promise.all([this.episodes.world(workId, signal), this.episodes.writingList(workId, signal, 'summary')])
     return {
       characters: world.settings.filter(s => s.category === '인물').map(s => ({ id: s.id, name: s.name })),
       places: world.settings.filter(s => s.category === '장소').map(s => ({ id: s.id, name: s.name })),

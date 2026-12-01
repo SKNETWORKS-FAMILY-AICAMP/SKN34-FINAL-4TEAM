@@ -29,17 +29,15 @@ from app import agent_runtime, tracing
 from app.content_mcp import service as content_mcp
 from app.content_mcp.errors import ContentMcpFailure
 from app.intent.prompt import CAPABILITY_NAMES, FEATURES
-from app.novelbrain.models import world_snapshot
-from app.novelbrain.service import episode_settings
+from app.novelbrain.service import SETTINGS_TRIMMED, context as novelbrain_context
 from app.rating import service as rating
 from app.rating.errors import RatingFailure
 from app.rating.models import RatingRequest
 from app.research import service as research
 from app.research.errors import ResearchFailure
 from app.research.models import ResearchRequest
-from app.retrieval import service as retrieval
-from app.retrieval.errors import RetrievalFailure, RetrievalUnavailable
-from app.retrieval.models import RetrievalScope
+from app.retrieval import service as retrieval  # noqa: F401  시뮬레이션 테스트가 이 바인딩으로 retrieve를 바꾼다
+from app.retrieval.errors import RetrievalFailure
 from app.manuscript_review import service as manuscript_review
 from app.manuscript_review.errors import ReviewFailure
 from app.manuscript_review.models import ReviewRequest
@@ -48,7 +46,7 @@ from app.simulation.errors import SimulationFailure
 from app.simulation.models import GAP_LABELS, SimulationPlan
 from app.story_qa import service as story_qa
 from app.story_qa.errors import StoryQaFailure
-from app.story_qa.models import AnswerRequest
+from app.story_qa.models import QUOTE_LIMIT, AnswerRequest, Excerpt
 from app.orchestration.models import CHOICES_MAX, REQUEST_MAX, Choice, QaStepResult, current_feature, utf16_len
 from app.world_review import service as world_review
 from app.world_review.errors import WorldReviewFailure
@@ -374,23 +372,28 @@ def ask_story_qa(request: Request, runtime: ToolRuntime) -> Command:
     def answer(inputs, scope):
         data, gaps, coverage = inputs.get('story_context'), [], None
         if data is None:
-            # 발췌가 없으면 원고는 공통 Retrieval(Content 내부 검색), 설정·관계는 Content MCP로 기준 회차 시점의 세계관을 읽는다(#490).
-            # 둘 다 근거가 없으면 모델을 부르지 않는다.
+            # 원고·설정은 NovelBrain 한 함수가 고른다. 발행 회차가 없거나 근거가 없으면 모델을 부르지 않고 gaps만 남긴다.
             target = _target(turn, StoryQaFailure, NO_QA_TARGET)
-            if not scope:  # 발행 회차가 없어 Content가 조회 토큰을 주지 않았다(#729): 세계관 근거로만 답한다
-                manuscript, gaps = [], [NO_PUBLISHED]
-            else:
-                try:
-                    found = retrieval.retrieve(RetrievalScope.model_validate(scope), request)
-                    # 설정·관계 정본은 WorldStudio 하나라(#490 결정 1) Retrieval에서는 원고 발췌만 쓴다(옛 설정 문서·현재 관계 제외).
-                    manuscript, gaps, coverage = [e for e in found.excerpts if e.kind == 'manuscript'], [g.detail for g in found.gaps], found.coverage
-                except RetrievalUnavailable as error:  # Content가 원고 검색을 쓸 수 없다고 답하면 세계관 근거로만 답하고 이유를 gap으로 알린다
-                    manuscript, gaps = [], [str(error)]
-            world, world_gaps = story_qa.world_excerpts(target['workId'], target.get('baseEpisode') or target['episode'], request[:500])
-            gaps += world_gaps
-            if not (excerpts := [e.model_dump() for e in [*manuscript, *world]]):
-                return QaStepResult(claims=[], gaps=gaps, coverage=coverage)
-            data = {'question': request[:500], 'excerpts': excerpts}
+            episode = target.get('baseEpisode') or target['episode']
+            try:
+                fitted = novelbrain_context(target['workId'], episode, request[:500], 60_000)
+            except ValueError:
+                raise StoryQaFailure(502, story_qa.BAD_WORLD) from None
+            if fitted is None:
+                return QaStepResult(claims=[], gaps=[NO_PUBLISHED], coverage=None)
+            settings, passages, gaps, info = fitted
+            if info['published'] == 0:
+                gaps = [NO_PUBLISHED, *gaps]
+            if not info['world']:
+                gaps = [*gaps, story_qa.NO_WORLD]
+            picked = _qa_excerpts(settings, passages, episode)
+            sent_world = sum(item.kind != 'manuscript' for item in picked)
+            visible = sum(bool((item.get('text') or '').strip()) for item in settings)
+            if sent_world < visible and not any(gap.startswith('세계관이 커서') for gap in gaps):
+                gaps = [*gaps, SETTINGS_TRIMMED.format(count=sent_world)]
+            if not picked:
+                return QaStepResult(claims=[], gaps=gaps, coverage=None)
+            data = {'question': request[:500], 'excerpts': [item.model_dump() for item in picked]}
         qa = [t['qa'] for t in previous(turn) if t['qa']][-HISTORY_TURNS:]
         answered = story_qa.answer(AnswerRequest.model_validate({**data, 'history': qa}))
         cited = {i for claim in answered.claims for i in claim.sourceIds}
@@ -435,12 +438,13 @@ def ask_world(request: Request, task: Literal['check', 'enrich', 'impact'], runt
 
     def run(inputs, scope):
         target = _target(turn, WorldReviewFailure, NO_WORLD_TARGET)
+        episode = target.get('baseEpisode') or target['episode']
         if task == 'check':
-            return world_review.review(world_review.linked_request(target['workId']))
+            return world_review.review(world_review.linked_request(target['workId'], episode, request))
         if task == 'enrich':
             return world_review.enrich(request, *world_review.linked_world(target['workId']))
         # impact는 허용 문맥을 writing과 같은 방식으로 읽고(Retrieval이 아니다) 계획 목록(정본 아님)을 더해 분석한다.
-        data = world_review.linked_request(target['workId'])
+        data = world_review.linked_request(target['workId'], episode, request)
         return world_review.impact(request, data, _read_context(target, request), content_mcp.call('story_plan_list', {'workId': target['workId']}))
 
     return _ask(runtime, 'world', run, task_kind=task)
@@ -683,25 +687,54 @@ def _read_context(target: dict, query: str, include_settings: bool = True) -> di
     return content_mcp.call('work_context_read', args if include_settings else {**args, 'includeSettings': False})
 
 
+def _qa_excerpts(settings: list[dict], passages: list[dict], episode: int) -> list[Excerpt]:
+    """Q&A 입력 한도(원고 8 + 나머지 세계관, 최대 16). 인용은 발행 본문·설정 글의 그대로인 앞부분이다."""
+    found = []
+    for item in passages:
+        quote = item['text'][:QUOTE_LIMIT]
+        if quote.strip() and len(found) < 8:
+            found.append(Excerpt(id=item['ref'][:100], episode=item['episode'], quote=quote, title=(item['title'] or '')[:256], kind='manuscript'))
+    for item in settings:
+        if len(found) >= 16:
+            break
+        quote = (item.get('text') or '')[:QUOTE_LIMIT]
+        if not quote.strip():
+            continue
+        found.append(Excerpt(id=item['ref'][:100], episode=episode, quote=quote, title=(item.get('title') or '')[:256],
+                             kind='relationship' if item.get('type') == 'relation' else 'setting'))
+    return found
+
+
 def _allowed_context(target: dict, query: str) -> tuple[str, list[str]]:
-    """writing에 보내는 허용 문맥 글과 작가에게 알릴 gaps. 원고 문맥은 Content가 근거 회차까지 허용한 것을 그대로 쓰고,
-    설정(settings)만 Q&A·Review와 같은 WorldStudio(연결 → Fork 상속 세계관)로 바꾼다(#523). 세계관이 없으면 빈 설정과 알림이다.
+    """writing에 보내는 허용 문맥 글과 작가에게 알릴 gaps. 초안·작품 요약은 Content `work_context_read`이고,
+    최근 회차 발췌와 설정은 NovelBrain이 기준 회차 안에서 고른다. 세계관이 없으면 빈 설정과 알림이다.
 
     옛 설정 문서는 Content에서 빼고 읽어 예산을 깎지 않는다(#602). 공개된 카드가 0건이면 알림 없이 빈 설정으로 쓴다.
+    설정이 60,000자를 넘으면 요청 문장으로 고른 것만 넣고, 원고 문맥만으로 넘치면 그대로 실패한다.
     """
-    if not isinstance(context := _read_context(target, query, include_settings=False), dict):  # settings만 바꿔 끼우므로 객체가 아니면 단계 실패다(linked_world와 같은 규칙)
+    if not isinstance(read := _read_context(target, query, include_settings=False), dict):  # settings만 바꿔 끼우므로 객체가 아니면 단계 실패다
         raise ContentMcpFailure(502, 'Content MCP 결과를 확인할 수 없습니다.')
     episode = target.get('baseEpisode') or target['episode']
-    gaps = []
-    if (world := content_mcp.linked_world(target['workId'], episode)) is None:
-        settings, gaps = [], [NO_WORLD_SETTINGS]
-    else:
-        try:
-            settings = episode_settings(world_snapshot(world, episode), episode)
-        except ValueError:
-            raise WritingFailure(502, BAD_WORLD) from None
-    text = json.dumps({**context, 'settings': settings}, ensure_ascii=False, separators=(',', ':'))
-    if len(text) > 60000:  # 한도(60,000자)는 모델 입력 한도다. Content는 Jackson 직렬화 길이로 재서 여기 직렬화가 더 길 수 있다.
+    frame = {key: value for key, value in read.items() if key not in ('episodes', 'settings', 'excerpts')}
+
+    def measure(settings: list, excerpts: list) -> str:
+        payload = {**frame, 'settings': settings}
+        if excerpts:
+            payload['excerpts'] = excerpts
+        return json.dumps(payload, ensure_ascii=False, separators=(',', ':'))
+
+    try:
+        world = content_mcp.linked_world(target['workId'], episode)
+        fitted = novelbrain_context(target['workId'], episode, query, 60_000, world=world, measure=measure)
+    except ValueError:
+        raise WritingFailure(502, BAD_WORLD) from None
+    if fitted is None:  # 한도(60,000자)는 모델 입력 한도다. Content는 Jackson 직렬화 길이로 재서 여기 직렬화가 더 길 수 있다.
+        raise WritingFailure(422, CONTEXT_TOO_LONG)
+    settings, excerpts, gaps, _info = fitted
+    if world is None:
+        gaps = [NO_WORLD_SETTINGS, *gaps]
+    text = measure(settings, excerpts)
+    if len(text) > 60000:
         raise WritingFailure(422, CONTEXT_TOO_LONG)
     return text, gaps
 

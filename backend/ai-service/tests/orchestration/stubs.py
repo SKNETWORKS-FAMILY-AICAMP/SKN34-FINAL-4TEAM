@@ -224,7 +224,7 @@ def fake_agents(monkeypatch, routed, fail=None, retrieved=FOUND, drafted=None):
     episode = {'episode_read': {'draft': {'title': '3화', 'body': '그는 웃었다.', 'revision': 4}}}
     monkeypatch.setattr(service.content_mcp, 'call', recorded('mcp', lambda tool, args:
                         {**NO_WORLD, **episode, 'story_plan_list': WORLD_PLANS, 'story_plan_read': PLAN_READ,
-                                                                                      'story_plan_update': {**PLAN_READ, 'revision': 6}}.get(tool, CONTEXT)))
+                         'story_plan_update': {**PLAN_READ, 'revision': 6}, 'work_manuscript_read': []}.get(tool, CONTEXT)))
     monkeypatch.setattr(service.writing, 'patch', recorded('patch', PatchResponse(
         before='그는 웃었다.', after='그는 차갑게 웃었다.', model='m', providerResponseId='r', usage=None)))
     monkeypatch.setattr(service.writing, 'pick_plan', recorded('pick_plan', 'scene-1'))
@@ -244,7 +244,7 @@ def fake_agents(monkeypatch, routed, fail=None, retrieved=FOUND, drafted=None):
     monkeypatch.setattr(service.rating, 'rate', recorded('rating', lambda data: RatingResponse(
         workId=data.workId, verdict='general', prohibited=False,
         episodes=[EpisodeRating(episode=n, revision=4, verdict='general', signals={'profanityCount': 0}) for n in data.episodes])))
-    monkeypatch.setattr(service.world_review, 'linked_request', recorded('world_review_read', lambda work_id: WORLD_REVIEW_REQUEST))
+    monkeypatch.setattr(service.world_review, 'linked_request', recorded('world_review_read', lambda work_id, *args: WORLD_REVIEW_REQUEST))
     monkeypatch.setattr(service.world_review, 'review', recorded('world_review', WORLD_REVIEW))
     monkeypatch.setattr(service.world_review, 'linked_world', recorded('world_read', lambda work_id: (WORLD_REVIEW_REQUEST, 'w', 7)))
     monkeypatch.setattr(service.world_review, 'enrich', recorded('world_enrich', WORLD_ENRICH))

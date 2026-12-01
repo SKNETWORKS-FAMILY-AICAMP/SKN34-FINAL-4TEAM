@@ -327,7 +327,8 @@ async def _list(url: str, authorization: str):
 LABELS = {'world_studio_read': '세계관 읽기', 'episode_read': '회차 읽기', 'episode_list': '회차 목록 읽기', 'work_read': '작품 읽기',
           'story_plan_list': '계획 목록 읽기', 'story_plan_read': '계획 읽기', 'world_studio_edit_draft': '세계관 설정 카드 수정',
           'work_update': '작품 정보 수정', 'story_plan_create': '플롯·장면 계획 추가', 'story_plan_update': '플롯·장면 계획 수정',
-          'episode_update_draft': '원고 반영', 'work_context_read': '작품 문맥 읽기', 'work_inherited_world': '이어받은 세계관 읽기',
+          'episode_update_draft': '원고 반영', 'work_context_read': '작품 문맥 읽기', 'work_manuscript_read': '원고 읽기',
+          'work_inherited_world': '이어받은 세계관 읽기',
           'world_studio_list': '세계관 목록 읽기', 'world_studio_public_list': '공개 세계관 목록 읽기', 'world_studio_public_read': '공개 세계관 읽기'}
 
 

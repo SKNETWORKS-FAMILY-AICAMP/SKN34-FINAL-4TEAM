@@ -126,6 +126,7 @@ export function createMockupWritingRepository() {
   }
   return {
     list: async () => [structuredClone(work)],
+    read: async () => structuredClone(work),
     publicList: async () => [],
     writingList: async (_id: string) => structuredClone(episodes),
     writingEpisode: async (_id: string, number: number) => structuredClone(find(number)),

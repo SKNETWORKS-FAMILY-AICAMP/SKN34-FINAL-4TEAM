@@ -52,7 +52,7 @@ describe('계획 HTTP 계약', () => {
     const fetcher = vi.fn(async (url: RequestInfo | URL) => String(url).endsWith('/world') ? Response.json({ id: 'w', name: '설정집', revision: 0, mode: 'own', basis: null, draft: null, drafts: [{ ...setting, id: 'draft' }], settings: [setting], history: [setting], sourceToken: 't', changes: [] }) : Response.json([]))
     const repo = new HttpStoryPlanRepository(new HttpEpisodeRepository(fetcher), fetcher)
     expect(await repo.references('w')).toEqual({ characters: [{ id: 'c', name: '리안' }], places: [], episodes: [] })
-    expect(fetcher.mock.calls.map(c => c[0]).sort()).toEqual(['/api/v1/works/w/episodes', '/api/v1/works/w/world'])
+    expect(fetcher.mock.calls.map(c => c[0]).sort()).toEqual(['/api/v1/works/w/episodes?view=summary', '/api/v1/works/w/world'])
   })
   it('실패·잘못된 응답·취소를 성공이나 메모리 데이터로 바꾸지 않는다', async () => {
     const fetcher = vi.fn().mockResolvedValue(Response.json({ detail: '편집 충돌' }, { status: 409 }))

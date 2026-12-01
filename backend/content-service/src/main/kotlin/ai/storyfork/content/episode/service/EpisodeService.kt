@@ -10,6 +10,7 @@ import java.time.Instant
 import ai.storyfork.content.work.repository.*
 import ai.storyfork.content.episode.entity.*
 import ai.storyfork.content.episode.repository.*
+import ai.storyfork.content.episode.domain.listed
 import ai.storyfork.content.episode.service.dto.*
 import ai.storyfork.content.episode_version.repository.*
 import ai.storyfork.content.episode_version.service.dto.*
@@ -30,9 +31,9 @@ class EpisodeService(
     private val publicationEvents: ai.storyfork.content.publication.repository.PublicationEventRepository,
 ) {
 
-    fun list(id: String, owner: String): EpisodeListResponse {
+    fun list(id: String, owner: String, summary: Boolean = false): EpisodeListResponse {
         access.own(id,owner)
-        return EpisodeListResponse(assemble(current.findAllByWorkIdOrderBySequence(id)))
+        return EpisodeListResponse(assemble(current.findAllByWorkIdOrderBySequence(id)).map { it.listed(summary) })
     }
     fun lastNumber(id: String, owner: String): Int {
         access.own(id, owner)

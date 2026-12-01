@@ -106,12 +106,22 @@ def _check_impact(result: ImpactResult, known: dict[str, set[str]]) -> None:
         raise agent_runtime.output_problem(WorldReviewFailure(502, BAD_IMPACT))
 
 
-def linked_request(work_id: str) -> WorldReviewRequest:
-    """채팅 경로(check·impact): 작품에 연결된 세계관의 요청(스냅샷)."""
-    return linked_world(work_id)[0]
+def linked_request(work_id: str, episode: int | None = None, query: str = '') -> WorldReviewRequest:
+    """채팅 경로(check·impact): 작품에 연결된 세계관의 요청. 회차를 주면 그 회차까지 NovelBrain이 고른 카드만 남긴다."""
+    from app.novelbrain.service import CONTEXT_LIMIT, context
+
+    keep = None
+    if episode is not None:
+        try:
+            fitted = context(work_id, episode, query, CONTEXT_LIMIT)
+        except ValueError:
+            raise WorldReviewFailure(502, BAD_CONTENT) from None
+        if fitted is not None and fitted[2]:
+            keep = {item['ref'].removeprefix('card:') for item in fitted[0] if item['ref'].startswith('card:')} or None
+    return linked_world(work_id, keep=keep)[0]
 
 
-def linked_world(work_id: str) -> tuple[WorldReviewRequest, str, int]:
+def linked_world(work_id: str, *, keep: set[str] | None = None) -> tuple[WorldReviewRequest, str, int]:
     """채팅 경로: 작품에 연결된 세계관을 읽어 (요청, 세계관 id, 읽은 초안 revision)으로 돌려준다. 연결이 없으면 대체 세계관을 찾지 않고 실패한다.
 
     enrich는 세계관 id와 revision으로 제안의 기준을 남기고 반영 때 그 revision이 그대로인지 본다.
@@ -126,7 +136,7 @@ def linked_world(work_id: str) -> tuple[WorldReviewRequest, str, int]:
         if linked is None:
             raise WorldReviewFailure(409, NO_LINKED_WORLD)
         read = content_mcp.call('world_studio_read', {'id': linked})
-        return _request(read), linked, int(read['draftRevision'])
+        return _request(read, keep), linked, int(read['draftRevision'])
     except (LookupError, TypeError, AttributeError, ValueError):  # pydantic ValidationError도 ValueError다. 기능·Content 실패는 그대로 올라간다
         raise WorldReviewFailure(502, BAD_CONTENT) from None
 
@@ -140,7 +150,7 @@ def _plain(card: RequestCard) -> RequestCard:
     return card.model_copy(update={'body': strip_card_links(card.body), 'characterDocs': docs})
 
 
-def _request(read: dict) -> WorldReviewRequest:
+def _request(read: dict, keep: set[str] | None = None) -> WorldReviewRequest:
     """world_studio_read 응답의 활성 카드·관계. 삭제된(lifecycle=removed) 것과 보내지 않는 카드에 이어진 관계는 뺀다."""
     cards = []
     for c in read['cards']:
@@ -148,7 +158,7 @@ def _request(read: dict) -> WorldReviewRequest:
             docs = (c.get('semanticMetadata') or {}).get('characterDocs') if c['cardType'] == 'character' else None
             cards.append(RequestCard(id=c['id'], cardType=c['cardType'], areaCode=c['areaCode'], title=c['title'], body=c['body'],
                                      characterDocs=docs))
-    cards = [c for c in map(_plain, cards) if c.chars() <= MAX_CARD_CHARS][:MAX_CARDS]
+    cards = [c for c in map(_plain, cards) if c.chars() <= MAX_CARD_CHARS and (keep is None or c.id in keep)][:MAX_CARDS]
     ids = {c.id for c in cards}
     relationships = []
     for r in read.get('relationships') or []:

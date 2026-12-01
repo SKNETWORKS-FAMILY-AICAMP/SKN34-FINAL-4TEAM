@@ -1,22 +1,23 @@
 """NovelBrain 조회: 세계관 그래프(PPR) → 원고 발췌 → BM25 → RRF 합산 → 인물 시점 필터를 단계별로 쌓는다.
 
-표준 라이브러리만 쓰는 순수 함수다(`recall`이 추적 span을 남기는 것만 예외, 결과는 그대로다). 모델·네트워크·DB를 부르지 않고, 원고 발췌는 호출자가 Content Retrieval로 받아 넘긴다.
+`recall`의 추적 span과 `context`의 Content MCP 읽기만 예외고, 나머지 조회는 표준 라이브러리 순수 함수다. 모델·DB는 부르지 않는다.
 항목 ref 형식(필터가 이 형식을 읽는다):
 - `card:<id>`: 인물이 아닌 카드의 본문
 - `card:<id>#identity|soul|goal|ep<NN>`: 인물 카드의 IDENTITY(카드 본문)·SOUL·GOAL·회차별 기억(NN은 두 자리로 0을 채운 회차, `#ep00`은 이야기 시작 전부터 아는 것)
 - `relation:<id>`: 관계, `manuscript:<발췌 id>`: 원고 발췌
 """
 
+import json
 import math
 import re
 import unicodedata
-from collections import Counter
-from collections.abc import Iterable, Sequence
+from collections import Counter, OrderedDict
+from collections.abc import Callable, Iterable, Sequence
 from typing import Literal
 
 from app import tracing
 from app.story_qa.models import Excerpt
-from app.novelbrain.models import Card, Gap, RecallItem, RecallResult, Relation, WorldSnapshot
+from app.novelbrain.models import Card, Gap, RecallItem, RecallResult, Relation, WorldSnapshot, world_snapshot
 
 # 한글 음절 덩어리 | 그 밖의 글자·숫자 덩어리(밑줄·구두점은 경계)
 _RUN = re.compile(r'[가-힣]+|[^\W_가-힣]+')
@@ -320,6 +321,142 @@ def _recalled(world: WorldSnapshot, items: list[RecallItem]) -> dict:
         card_id = rest.partition('#')[0]
         recalled.append({'ref': i.ref, **({'card_id': card_id, 'title': titles.get(card_id)} if kind == 'card' else {}), 'score': i.score})
     return {'recalled': recalled, 'count': len(items)}
+
+
+CONTEXT_LIMIT = 60_000
+SETTINGS_TRIMMED = '세계관이 커서 요청과 관련된 설정 {count}개만 참고했어요.'
+
+
+def _as_of(world: WorldSnapshot, episode: int) -> WorldSnapshot:
+    """`episode_settings`와 같은 거르기: 그 회차까지 공개된 카드, 그 회차까지의 기억, 양 끝이 공개된 관계."""
+    cards = [c.model_copy(update={'episodes': {n: text for n, text in c.episodes.items() if n <= episode}})
+             for c in world.cards if c.revealFromEpisode is None or c.revealFromEpisode <= episode]
+    ids = {c.id for c in cards}
+    relations = [r for r in world.relations if r.source in ids and r.target in ids]
+    return world.model_copy(update={'cards': cards, 'relations': relations, 'episode': episode})
+
+
+def _setting_ref(ref: str) -> str:
+    # recall은 인물 카드를 `card:<id>#identity|soul|goal|epNN`으로 나누고, 설정 항목은 카드당 `card:<id>` 하나다.
+    kind, _, rest = ref.partition(':')
+    return f'card:{rest.partition("#")[0]}' if kind == 'card' else ref
+
+
+# ponytail: 프로세스 안 LRU(작품·versionId·본문 길이, 최대 8). 프로세스가 다시 뜨면 비고, 길이가 같은 채 본문만 바뀌면 옛 문단을 쓴다.
+_MANUSCRIPTS: OrderedDict[tuple, list[tuple[int, str, str, str]]] = OrderedDict()
+_UNSET = object()
+
+
+def _paragraphs(body: str) -> list[str]:
+    """빈 줄로 나눈 문단을 약 600~1,000자 묶음으로 잇는다. 1,000자를 넘는 문단은 잘라 그 경계로 둔다."""
+    parts = [part.strip() for part in re.split(r'\n\s*\n', body) if part.strip()]
+    chunks, buf = [], ''
+    for part in parts:
+        while len(part) > 1000:
+            if buf:
+                chunks.append(buf)
+                buf = ''
+            chunks.append(part[:1000])
+            part = part[1000:]
+        if not part:
+            continue
+        if buf and len(buf) + 1 + len(part) > 1000:
+            chunks.append(buf)
+            buf = part
+        else:
+            buf = f'{buf}\n{part}' if buf else part
+    if buf:
+        chunks.append(buf)
+    return chunks
+
+
+def manuscript_passages(work_id: str, episodes: list, episode: int, query: str) -> list[dict]:
+    """기준 회차까지의 발행 본문을 문단 묶음으로 자르고 `bm25_rank` 순서로 `{ref,type,title,text,episode}`를 돌려준다.
+
+    기준 회차보다 뒤 회차는 색인에도 넣지 않는다. 같은 작품·같은 versionId 묶음은 프로세스 안에서 다시 자르지 않는다.
+    """
+    visible = [row for row in episodes if isinstance(row, dict) and isinstance(row.get('number'), int) and not isinstance(row.get('number'), bool)
+               and 1 <= row['number'] <= episode and isinstance(row.get('body'), str)]
+    key = (work_id, tuple((row['number'], str(row.get('versionId') or ''), len(row['body'])) for row in visible))
+    cached = _MANUSCRIPTS.get(key)
+    if cached is None:
+        cached = [(row['number'], str(row.get('versionId') or ''), row['title'] if isinstance(row.get('title'), str) else '', chunk)
+                  for row in visible for chunk in _paragraphs(row['body'])]
+        _MANUSCRIPTS[key] = cached
+        while len(_MANUSCRIPTS) > 8:
+            _MANUSCRIPTS.popitem(last=False)
+    else:
+        _MANUSCRIPTS.move_to_end(key)
+    if not cached:
+        return []
+    ranked = bm25_rank(query, [(str(i), f'{title}\n{text}') for i, (_, _, title, text) in enumerate(cached)])
+    return [{'ref': f'manuscript:{cached[int(ref)][0]}:{ref}', 'type': 'manuscript',
+             'title': cached[int(ref)][2] or f'{cached[int(ref)][0]}화', 'text': cached[int(ref)][3], 'episode': cached[int(ref)][0]}
+            for ref, _score in ranked]
+
+
+def _ranked(snapshot: WorldSnapshot, episode: int, query: str, settings: list[dict], passages: list[dict]) -> list[dict]:
+    """설정과 원고 발췌를 recall 2단계(PPR·BM25·RRF) 순서로 한 줄에 섞는다. 이후 회차는 스냅샷에서 이미 빠져 있다."""
+    by_ref = {item['ref']: item for item in settings}
+    passages_by_ref = {item['ref']: item for item in passages}
+    excerpts = [Excerpt(id=item['ref'].removeprefix('manuscript:'), episode=item['episode'], quote=item['text'][:2000],
+                        title=item['title'][:256], kind='manuscript') for item in passages if item['text'].strip()]
+    k = max(1, sum(4 + len(c.episodes) for c in snapshot.cards) + len(snapshot.relations) + len(excerpts))
+    order, seen = [], set()
+    for item in recall(snapshot, None, episode, query, stage=2, manuscript=excerpts, k=k).items:
+        ref = item.ref if item.ref.startswith('manuscript:') else _setting_ref(item.ref)
+        found = passages_by_ref.get(ref) if ref.startswith('manuscript:') else by_ref.get(ref)
+        if found is not None and ref not in seen:
+            seen.add(ref)
+            order.append(found)
+    return order
+
+
+def context(work_id: str, episode: int, query: str, budget: int, world: dict | WorldSnapshot | None = _UNSET,
+            measure: Callable[[list[dict], list[dict]], str] | None = None) -> tuple[list[dict], list[dict], list[str], dict] | None:
+    """세계관 설정과 발행 원고 발췌를 한 예산(글자 수) 안에 고른다. `(설정, 발췌, gaps, {published, world})`.
+
+    설정이 예산 안이면 그 회차 공개 설정을 전부 넣고 남은 자리에 원고를 검색 순서로 넣는다. 넘치면 recall 순위대로 섞어 넣는다.
+    일부만 넣으면 gaps 한 줄. 설정을 비워도 예산을 넘으면 None이다. `world`를 넘기면 세계관은 다시 읽지 않는다.
+    """
+    from app.content_mcp import service as content_mcp
+
+    if world is _UNSET:
+        world = content_mcp.linked_world(work_id, episode)
+    raw = content_mcp.call('work_manuscript_read', {'id': work_id, 'episode': episode})
+    rows = [row for row in raw if isinstance(row, dict)] if isinstance(raw, list) else []
+    published = sum(1 for row in rows if isinstance(row.get('number'), int) and not isinstance(row.get('number'), bool) and 1 <= row['number'] <= episode)
+    passages = manuscript_passages(work_id, rows, episode, query)
+    try:
+        snapshot = _as_of(world, episode) if isinstance(world, WorldSnapshot) else _as_of(world_snapshot(world, episode), episode) if isinstance(world, dict) else None
+    except ValueError:
+        raise
+    settings = episode_settings(snapshot, episode) if snapshot is not None else []
+
+    def size(chosen: list[dict], picked: list[dict]) -> int:
+        if measure is not None:
+            return len(measure(chosen, picked))
+        return len(json.dumps({'settings': chosen, 'excerpts': picked}, ensure_ascii=False, separators=(',', ':')))
+
+    if size(settings, []) <= budget:
+        chosen, picked, trimmed = settings, [], False
+        for item in passages:
+            if size(chosen, picked + [item]) > budget:
+                break
+            picked.append(item)
+    elif size([], []) > budget:
+        return None
+    else:
+        chosen, picked = [], []
+        for item in _ranked(snapshot, episode, query, settings, passages):
+            nxt = (chosen + [item], picked) if not item['ref'].startswith('manuscript:') else (chosen, picked + [item])
+            if size(*nxt) > budget:
+                break
+            chosen, picked = nxt
+        trimmed = True
+    gaps = [SETTINGS_TRIMMED.format(count=len(chosen))] if trimmed else (
+        [SETTINGS_TRIMMED.format(count=len(chosen) + len(picked))] if passages and len(picked) < len(passages) else [])
+    return chosen, picked, gaps, {'published': published, 'world': snapshot is not None}
 
 
 def recall(world: WorldSnapshot, character_id: str | None, episode: int, query: str, stage: Literal[0, 1, 2, 3] = 3,

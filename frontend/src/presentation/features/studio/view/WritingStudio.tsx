@@ -373,6 +373,7 @@ export function WritingStudio({id,episode}:{id:string;episode?:number}) {
       {/* 설정집 상세(#986)도 편집기 자리를 대신하되 편집기는 숨기기만 한다(저장하지 않은 입력·자동 저장을 지킨다). 무대가 열려 있으면 무대가, 제안 화면이 열려 있으면 제안 화면이 먼저다(가운데에는 하나만 보인다). */}
       {!stage.open&&!showProposal&&<StudioBookDetail book={book}/>}
       <div ref={editorArea} className="editor writing-editor" data-tour={writable?'studio-editor':undefined} hidden={stage.open||showProposal||!!book.card}>
+        {vm.opening!=null&&<p className="writing-message" role="status">{vm.opening}화 본문을 불러오고 있어요…</p>}
         {active?<>
           {active.hasDraft===false&&!viewOnly&&<p role="status" className="small muted writing-draftless">작업 초안이 없어요. 입력하면 새 초안으로 저장되며, 상단의 버전 · 공개에서 이전 버전을 복원할 수 있어요.</p>}
           <input className="et writing-title" aria-label="회차 제목" placeholder="제목" value={vm.draft.title} maxLength={120} readOnly={active.inherited||vm.editingLocked||frozen||viewOnly} onChange={e=>vm.edit({title:e.target.value})}/>

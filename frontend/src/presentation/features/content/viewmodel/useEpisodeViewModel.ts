@@ -52,7 +52,7 @@ export function useEpisodeViewModel(
   useEffect(() => {
     if (!selectedId) return
     const controller = new AbortController()
-    useCase.writingList(selectedId, controller.signal).then(rows => {
+    useCase.writingList(selectedId, controller.signal, 'summary').then(rows => {
       if (!controller.signal.aborted) setWriting({ id: selectedId, rows })
     }).catch(() => {
       if (!controller.signal.aborted) setWriting({ id: selectedId, error: '초안 목록을 불러오지 못했어요.' })
@@ -64,23 +64,33 @@ export function useEpisodeViewModel(
   const install = (w: Work) => setWorks((list) => [w, ...list.filter((x) => x.id !== w.id)])
   /** 서버가 revision을 올리는 변경(공개 중단 등) 뒤 목록과 열린 작품을 다시 읽는다. */
   const refresh = async () => {
-    const list = await useCase.list()
+    const id = active?.id
+    const list = id && useCase.read ? [await useCase.read(id, undefined, 'summary')] : await useCase.list()
     setWorks(list)
     setWritingRefresh((n) => n + 1)
     setListed(true)
-    const w = list.find((x) => x.id === active?.id)
+    const w = list.find((x) => x.id === id)
     if (w) install(w)
   }
   useEffect(() => {
     alive.current = true
     const controller = new AbortController()
-    useCase.list(controller.signal).then((list) => {
+    const load = workId && useCase.read ? useCase.read(workId, controller.signal, 'summary').then((w) => [w]) : useCase.list(controller.signal)
+    load.then((list) => {
       if (!controller.signal.aborted) {
         setWorks(list)
         setListed(true)
         setReady(true)
       }
     }).catch((e: unknown) => {
+      if (controller.signal.aborted) return
+      // 없는 작품(404)은 불러오기 실패가 아니라 빈 화면이다. 목록에 없을 때와 같다.
+      if (workId && e instanceof Error && e.message === '작품을 찾을 수 없어요.') {
+        setWorks([])
+        setListed(true)
+        setReady(true)
+        return
+      }
       if (!controller.signal.aborted) {
         setError(
           e instanceof Error
@@ -95,7 +105,7 @@ export function useEpisodeViewModel(
       controller.abort()
       request.current?.abort()
     }
-  }, [useCase])
+  }, [useCase, workId])
   const run = async (fn: () => Promise<void>, at: Origin = '') => {
     if (inFlight.current) return false
     inFlight.current = true

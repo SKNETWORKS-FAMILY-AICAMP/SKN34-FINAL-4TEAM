@@ -70,6 +70,8 @@ RETURN id, startNode(e).id AS source, endNode(e).id AS target, e.payload
 
 한계: 관계 조회는 읽기만 하지만 POST다. 운영자 열람은 GET·HEAD일 때만 소유자 확인을 통과하므로(`operatorReading`) 이 POST는 운영자에게 열리지 않고 소유자만 한다. 본문이 깨졌거나 필드 타입이 달라 변환되지 않으면 422 `WORLD_INPUT_INVALID`가 아니라 400이다.
 
+집필실 회차 목록(2026-12-01): `GET /api/v1/works/{id}/episodes?view=summary`는 응답 모양을 유지하고 회차마다 `draft.body`와 `versions[].body`를 `""`로, `lite: true`를 단다. `authorNote`와 그 밖 필드는 그대로다. `GET /api/v1/works/{id}?view=summary`는 발행 회차 `episodes[].body`만 `""`로 두고 최상위 `episodesLite: true`다. `view`가 `summary`가 아니면 두 GET 모두 기존 응답이며 `lite`·`episodesLite`는 null이라 JSON에서 빠진다. `GET /public/works/{id}`와 `GET …/episodes/{n}`은 본문을 그대로 준다. 인가·404는 각 기본 GET과 같다. 작품 상세의 최상위 `draft`(다음 집필 회차 초안)는 비우지 않는다.
+
 미완료를 푸는 정리는 [미완료 정리](#미완료-정리-1025)다.
 
 ### 미완료 정리 (#1025)

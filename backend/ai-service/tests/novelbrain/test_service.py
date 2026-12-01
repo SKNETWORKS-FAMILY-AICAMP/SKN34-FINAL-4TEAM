@@ -1,3 +1,4 @@
+import json
 import unicodedata
 
 import pytest
@@ -5,7 +6,7 @@ from pydantic import ValidationError
 
 from app.story_qa.models import Excerpt
 from app.novelbrain.models import Card, Gap, RecallItem, Relation, WorldSnapshot
-from app.novelbrain.service import bm25_rank, filter_for_character, ppr, recall, rrf, seed_cards, tokenize
+from app.novelbrain.service import bm25_rank, context, filter_for_character, manuscript_passages, ppr, recall, rrf, seed_cards, tokenize
 from traced import named, shown
 
 KAEL = Card(id='kael', cardType='character', title='카엘', text='성문 수비대장이다.', soul='말투는 건조하고 짧다.', goal='리라의 오빠다.',
@@ -695,6 +696,89 @@ def test_a_failed_recall_marks_its_span_as_an_error_and_still_raises(spans):
     [span] = named(spans, 'novelbrain.recall')
     assert (span.attributes['langfuse.observation.level'], span.attributes['langfuse.observation.status_message']) == ('ERROR', 'ValueError')
     assert 'langfuse.observation.output' not in span.attributes
+
+
+def test_manuscript_search_ranks_the_named_paragraph_drops_later_episodes_and_reuses_the_cache(monkeypatch):
+    from app.novelbrain import service
+
+    service._MANUSCRIPTS.clear()
+    hit = '흰할만이 웃었다. ' + ('가' * 700)
+    miss = '바람만 분다. ' + ('나' * 700)
+    later = '흰할만의 배신. ' + ('다' * 700)
+    rows = [{'number': 2, 'versionId': 'v2', 'title': '2화', 'body': f'{miss}\n\n{hit}'},
+            {'number': 9, 'versionId': 'v9', 'title': '9화', 'body': later}]
+    calls = []
+    real = service._paragraphs
+
+    def spy(body):
+        calls.append(body)
+        return real(body)
+
+    monkeypatch.setattr(service, '_paragraphs', spy)
+    first = manuscript_passages('cache-work', rows, 3, '흰할만')
+    second = manuscript_passages('cache-work', rows, 3, '흰할만')
+    manuscript_passages('cache-work', [{**rows[0], 'versionId': 'v3'}], 3, '흰할만')
+    assert '흰할만' in first[0]['text'] and all(item['episode'] <= 3 and '배신' not in item['text'] for item in first)
+    assert first == second and len(calls) == 2  # 같은 versionId 묶음은 한 번만 자르고, 판본이 바뀌면 다시 자른다
+
+
+def test_context_keeps_a_large_world_inside_the_budget_and_a_small_world_whole(monkeypatch):
+    from app.content_mcp import service as content_mcp
+    from app.novelbrain.service import episode_settings
+
+    who = Card(id='who', cardType='character', title='흰할만', text='주인공.', episodes={1: '1화의 약속', 200: '200화의 배신'}, revealFromEpisode=1)
+    ally = Card(id='ally', cardType='character', title='나루', text='흰할만의 동료', revealFromEpisode=1)
+    later = Card(id='later', cardType='location', title='나중', text='SPOILER_FUTURE_CARD', revealFromEpisode=200)
+    pads = [Card(id=f'pad{i}', cardType='location', title=f'빈{i}', text='무관한 설정. ' + ('가' * 2000)) for i in range(40)]
+    world = WorldSnapshot(worldId='w', episode=3, cards=[who, ally, later, *pads],
+                          relations=[Relation(id='rw', source='who', target='ally', label='동료'),
+                                     Relation(id='rlater', source='who', target='later', label='간다')])
+    hit = '흰할만이 웃었다. ' + ('가' * 700)
+    rows = [{'number': 2, 'versionId': 'v2', 'title': '2화', 'body': hit},
+            {'number': 9, 'versionId': 'v9', 'title': '9화', 'body': '9화 초안이 아닌 발행본의 배신'}]
+    monkeypatch.setattr(content_mcp, 'call', lambda tool, args: rows if tool == 'work_manuscript_read' else [])
+    fitted = context('bulk-work', 3, '흰할만', 60_000, world=world)
+    assert fitted is not None
+    settings, excerpts, gaps, info = fitted
+    blob = json.dumps({'settings': settings, 'excerpts': excerpts}, ensure_ascii=False)
+    refs = {item['ref'] for item in settings}
+    assert len(blob) <= 60_000 and 'card:who' in refs and 'relation:rw' in refs and 'card:later' not in refs
+    assert any('흰할만이 웃었다' in item['text'] for item in excerpts)
+    assert all('200화의 배신' not in item['text'] and 'SPOILER_FUTURE_CARD' not in item['text'] for item in settings)
+    assert all(item['episode'] <= 3 and '배신' not in item['text'] for item in excerpts) and gaps and info['published'] == 1
+
+    monkeypatch.setattr(content_mcp, 'call', lambda tool, args: [] if tool == 'work_manuscript_read' else [])
+    small = context('small-work', 2, '카엘', 60_000, world=WORLD)
+    assert small is not None and {item['ref'] for item in small[0]} == {item['ref'] for item in episode_settings(WORLD, 2)} and small[2] == []
+
+
+def test_context_reads_published_episodes_only_and_auth_failure_propagates(monkeypatch):
+    from app.content_mcp import service as content_mcp
+    from app.content_mcp.errors import ContentMcpFailure
+
+    calls = []
+
+    def call(tool, args):
+        calls.append((tool, args))
+        if tool == 'work_manuscript_read':
+            return [{'number': 2, 'versionId': 'v2', 'title': '2화', 'body': '발행된 문장. ' + ('가' * 700)},
+                    {'number': 8, 'versionId': 'v8', 'title': '8화', 'body': '나중 회차 문장'}]
+        raise AssertionError(tool)
+
+    monkeypatch.setattr(content_mcp, 'call', call)
+    monkeypatch.setattr(content_mcp, 'linked_world', lambda work_id, episode: None)
+    fitted = context('auth-work', 3, '발행된', 60_000)
+    assert fitted is not None and calls == [('work_manuscript_read', {'id': 'auth-work', 'episode': 3})]
+    assert all('발행된 문장' in item['text'] and '나중 회차' not in item['text'] for item in fitted[1])
+    assert all('초안만 있는 문장' not in item['text'] for item in fitted[1])
+
+    def denied(tool, args):
+        raise ContentMcpFailure(404, '작품을 찾을 수 없어요.')
+
+    monkeypatch.setattr(content_mcp, 'call', denied)
+    with pytest.raises(ContentMcpFailure) as error:
+        context('auth-work', 3, '발행된', 60_000)
+    assert error.value.status == 404
 
 
 def test_direct_filter_rejects_a_world_snapshot_later_than_the_character_episode():
