@@ -446,15 +446,10 @@ def _covers(anchor: dict, items: list[dict]) -> bool:
                for item in items)
 
 
-def _published_rows(content_mcp, work_id: str, episode: int) -> tuple[list[dict], int]:
+def _word_manuscripts(content_mcp, work_id: str, episode: int, query: str, tail: bool):
     raw = content_mcp.call('work_manuscript_read', {'id': work_id, 'episode': episode})
     rows = [row for row in raw if isinstance(row, dict)] if isinstance(raw, list) else []
     published = sum(1 for row in rows if isinstance(row.get('number'), int) and not isinstance(row.get('number'), bool) and 1 <= row['number'] <= episode)
-    return rows, published
-
-
-def _word_manuscripts(content_mcp, work_id: str, episode: int, query: str, tail: bool):
-    rows, published = _published_rows(content_mcp, work_id, episode)
     passages = manuscript_passages(work_id, rows, episode, query)
     anchor = _latest_manuscript(rows, episode) if tail else None  # ponytail: 끝 1,000자. 질문이 안 맞아도 기준 회차의 발행 원고는 남긴다.
     if anchor is not None and not _covers(anchor, passages):
@@ -491,7 +486,7 @@ def context(work_id: str, episode: int, query: str, budget: int, world: dict | W
     일부만 넣으면 gaps 한 줄. 설정을 비워도 예산을 넘으면 None이다. `world`를 넘기면 세계관은 다시 읽지 않는다.
     원고 후보(`manuscripts`, 업무 Agent별 결정 #1055):
     - `search`(Q&A·집필): `scope` 토큰의 Elasticsearch 발췌. Content가 검색을 쓸 수 없으면(503) 낱말 검색으로 돌아가고 gaps에 한 줄을 남긴다.
-      토큰이 없으면(발행 회차 없음, Content #729) 원고를 찾지 않는다.
+      토큰이 없으면 원고를 찾지 않는다: Content는 기준 회차 이하에 발행 판본이 없을 때만 토큰을 빼므로(#729) 읽을 원고도 없다.
     - `word`(원고 검수): 질의어가 초안 전체라 토큰과 관계없이 발행 원고 낱말 검색(BM25)만 쓴다.
     - `None`(세계관 검토): 원고를 읽지도 찾지도 않는다.
     `tail`(집필)이면 기준 회차까지 가장 최근 발행 회차의 끝 1,000자(anchor)를 질의와 관계없이 넣는다.
@@ -518,10 +513,6 @@ def context(work_id: str, episode: int, query: str, budget: int, world: dict | W
                 latest = _latest_manuscript(raw if isinstance(raw, list) else [], episode)
                 if latest is not None:
                     passages, anchor = [latest, *passages], latest
-    elif manuscripts == 'search' and tail:
-        rows, published = _published_rows(content_mcp, work_id, episode)
-        if (anchor := _latest_manuscript(rows, episode)) is not None:
-            passages = [anchor]
     try:
         snapshot = _as_of(world, episode) if isinstance(world, WorldSnapshot) else _as_of(world_snapshot(world, episode), episode) if isinstance(world, dict) else None
     except ValueError:

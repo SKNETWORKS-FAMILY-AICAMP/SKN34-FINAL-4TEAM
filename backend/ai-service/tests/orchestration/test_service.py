@@ -2431,10 +2431,10 @@ def test_plan_only_returns_beat_plans_with_allowed_context_and_never_asks_to_wri
     result = write_turn(str(uuid4()), request='11화 전개만 짜줘', target={**TARGET, 'episode': 5, 'baseEpisode': 3})
     assert result.status == 'completed' and result.awaitingApproval is None
     assert result.steps[0].result.plans[0].title == BEAT.title
-    assert names(calls) == ['judge', 'mcp', 'mcp', 'mcp', 'mcp', 'writing_plan'] and applied == []
+    assert names(calls) == ['judge', 'mcp', 'mcp', 'mcp', 'writing_plan'] and applied == []
     # 허용 문맥은 Content가 근거 회차(지식 상한)까지 확인한 것이다. 반영 회차 5화를 기획한다. 설정은 WorldStudio로 바꾼다(#523): 연결 세계관이 없어 비어 있다. 옛 설정은 Content에서 뺀다(#602).
     assert calls[1][1] == ('work_context_read', {'id': 'work', 'episode': 3, 'query': '11화 전개만 짜줘', 'includeSettings': False})
-    sent = calls[5][1][0]
+    sent = calls[4][1][0]
     assert (sent.episodeNumber, sent.request) == (5, '11화 전개만 짜줘') and json.loads(sent.context) == {**CONTEXT, 'settings': []}
 
 
@@ -2444,7 +2444,7 @@ def test_draft_without_a_plan_plans_and_writes_in_one_step_then_waits_for_approv
     result = write_turn(str(uuid4()), request='11화를 기획하고 써서 검수해줘', target=TARGET, inputs={'manuscript_review': REVIEW})
     assert (result.status, result.awaitingApproval) == ('waiting', 'writing_editing')
     assert [(s.feature, s.status) for s in result.steps] == [('writing_editing', 'completed'), ('manuscript_review', 'completed')]
-    assert result.steps[0].result.plan == BEAT and names(calls) == ['judge', 'mcp', 'mcp', 'mcp', 'mcp', 'mcp', 'plan_and_draft', 'manuscript_review'] and applied == []
+    assert result.steps[0].result.plan == BEAT and names(calls) == ['judge', 'mcp', 'mcp', 'mcp', 'mcp', 'plan_and_draft', 'manuscript_review'] and applied == []
 
 
 @pytest.mark.parametrize('task, text, selection', [
@@ -2534,16 +2534,16 @@ def test_failed_writing_allows_only_the_planned_review_of_the_saved_draft(monkey
 def test_author_plan_still_wins_and_gets_the_allowed_context(monkeypatch):
     calls = fake_agents(monkeypatch, plan(writing_step('draft')))
     run('써줘', target=TARGET, inputs={'writing_editing': DRAFT})
-    assert names(calls) == ['judge', 'mcp', 'mcp', 'mcp', 'mcp', 'draft'] and json.loads(calls[5][1][0].context) == {**CONTEXT, 'settings': []}
+    assert names(calls) == ['judge', 'mcp', 'mcp', 'mcp', 'draft'] and json.loads(calls[4][1][0].context) == {**CONTEXT, 'settings': []}
 
 
 # 채팅 구간 입력(#497): Content가 구간만 검증해 patch로 바꿔 보내므로 허용 문맥은 AI가 Content MCP로 채운다.
 def test_a_patch_input_without_context_gets_the_allowed_context_the_instruction_as_query(monkeypatch):
     calls = fake_agents(monkeypatch, plan(writing_step('patch')))
     run('다듬어줘', target=TARGET, inputs={'writing_editing': RANGE_PATCH})
-    assert names(calls) == ['judge', 'mcp', 'mcp', 'mcp', 'mcp', 'patch']
+    assert names(calls) == ['judge', 'mcp', 'mcp', 'mcp', 'patch']
     assert calls[1][1] == ('work_context_read', {'id': 'work', 'episode': 3, 'query': '더 차갑게', 'includeSettings': False})
-    assert json.loads(calls[5][1][0].context) == {**CONTEXT, 'settings': []}
+    assert json.loads(calls[4][1][0].context) == {**CONTEXT, 'settings': []}
 
 
 def test_a_patch_input_that_already_has_context_never_reads_it_again(monkeypatch):

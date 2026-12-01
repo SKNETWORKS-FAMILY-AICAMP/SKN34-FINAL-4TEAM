@@ -4,7 +4,7 @@
 원고 본문은 저장소 샘플 CSV(`ko.load_works`)를 쓴다. Content MCP와 Retrieval만 가짜로 바꾸고 `context` 코드는 그대로 돈다.
 
 구성:
-- word: `manuscripts='word'` → 발행 원고 전체 + BM25(이번 PR 첫 커밋의 동작이자 지금 원고 검수의 동작, #1055)
+- word: `manuscripts='word'` → 발행 원고 전체 + BM25(집필 문맥에서 Elasticsearch 대신 낱말 검색을 쓸 때. 503 대체와 같은 선택이며 anchor 포함, #1055)
 - search: 범위 토큰 있음 → Retrieval 발췌(Elasticsearch kNN 자리)
 - fallback: 범위 토큰 있음, Content 503 → word와 같은 선택 + gaps 안내 한 줄
 

@@ -848,8 +848,8 @@ def test_context_without_a_scope_token_searches_no_manuscript(monkeypatch):
     monkeypatch.setattr(content_mcp, 'linked_world', lambda work_id, episode: None)
     fitted = context('w', 3, '카엘', 60_000)
     assert called == [] and reads == [] and fitted is not None and fitted[1] == [] and fitted[3]['published'] == 0
-    with_tail = context('w', 3, '카엘', 60_000, tail=True)  # 집필은 이어쓸 직전 회차 끝만 읽는다
-    assert with_tail is not None and [(item['episode'], item['text']) for item in with_tail[1]] == [(3, rows[0]['body'])]
+    with_tail = context('w', 3, '카엘', 60_000, tail=True)  # 토큰이 없으면 기준 회차 이하 발행 원고가 없어 집필도 읽을 끝이 없다
+    assert with_tail is not None and with_tail[1] == [] and reads == []
 
 
 def test_context_word_mode_ignores_the_scope_token(monkeypatch):
@@ -919,7 +919,7 @@ def test_context_keeps_the_latest_published_tail_when_the_query_matches_nothing(
             {'number': 9, 'versionId': 'v9', 'title': '9화', 'body': '나중 회차 문장'}]
     monkeypatch.setattr(content_mcp, 'call', lambda tool, args: rows if tool == 'work_manuscript_read' else [])
     monkeypatch.setattr(content_mcp, 'linked_world', lambda work_id, episode: None)
-    fitted = context('tail-work', 3, '이어서 써줘', 60_000, tail=True)
+    fitted = context('tail-work', 3, '이어서 써줘', 60_000, manuscripts='word', tail=True)  # 집필의 503 낱말 검색 대체
     assert fitted is not None
     excerpts = fitted[1]
     assert any(item['episode'] == 3 and item['text'] == body for item in excerpts)
