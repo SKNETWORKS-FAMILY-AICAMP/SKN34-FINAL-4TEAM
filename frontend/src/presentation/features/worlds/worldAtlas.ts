@@ -29,11 +29,10 @@ export const atlasEndpoint = (end: string | AtlasNode) => (typeof end === 'strin
 const worldPointRadius = (degree: number) => 7 + 5 * Math.min(1, Math.sqrt(Math.max(0, degree - 1) / 8))
 export const nodeRadius = (n: AtlasNode) => (n.kind === 'genre' ? 16 : n.kind === 'world' ? worldPointRadius(n.degree) : 2.6)
 /**
- * 캔버스에 이름을 그릴 노드. 장르와 가져오기 선이 있는 세계관(연결 2 이상)만 늘 그린다.
- * 나머지 세계관·카드는 마우스를 올리거나 첫 탭으로 고른 노드만 그린다. 세계관 이름을 전부 늘 그리면 1440에서도 글자가 겹친다.
+ * 캔버스에 이름을 그릴 노드. 장르만 늘 그린다. 세계관·카드는 마우스를 올리거나 첫 탭으로 고른 노드만 그린다.
+ * 화면 폭과 연결 수는 보지 않는다. 세계관 이름을 늘 그리면 1440에서도 글자가 겹친다.
  */
-export const showsLabel = (node: AtlasNode, hovered?: string) =>
-  node.kind === 'genre' || (node.kind === 'world' && node.degree >= 2) || node.id === hovered
+export const showsLabel = (node: AtlasNode, hovered?: string) => node.kind === 'genre' || node.id === hovered
 
 /** 가져오기 선(원본 세계관→가져간 세계관)이 서로를 당기는 길이·세기. */
 export const importLinkForce = () => ({ distance: 70, strength: 0.25 })

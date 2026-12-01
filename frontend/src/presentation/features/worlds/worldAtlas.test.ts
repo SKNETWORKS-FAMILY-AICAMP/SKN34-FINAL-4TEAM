@@ -200,23 +200,24 @@ describe('showsLabel', () => {
   const genres = ['판타지', 'SF', '무협', '로맨스', '현대']
   const named = (hovered?: string) => atlas.nodes.filter((n) => showsLabel(n, hovered)).map(tag)
 
-  it('가져오기가 없으면 늘 그리는 이름은 장르뿐이다', () => {
+  it('늘 그리는 이름은 장르뿐이다', () => {
     expect(named()).toEqual(genres)
     expect(named('없는-id')).toEqual(genres)
   })
 
-  it('가져오기 선이 있는 세계관(연결 2 이상)은 이름을 늘 그리고 연결 1인 세계관은 올린 것만 그린다', () => {
+  it('가져오기 선이 있는 세계관도 이름은 올린 노드만 그린다', () => {
     const linked = buildWorldAtlas([
       listed('a', 'genre-01'),
       listed('b', 'genre-14', { importedFrom: [{ worldId: 'a', cards: 2 }] }),
       listed('c', 'genre-01'),
     ])
     const labels = (hovered?: string) => linked.nodes.filter((n) => showsLabel(n, hovered)).map(tag)
-    expect(labels()).toEqual(['a', 'b', '판타지', 'SF'])
-    expect(labels(find(linked, 'world', 'c').id)).toEqual(['a', 'b', 'c', '판타지', 'SF'])
+    expect(labels()).toEqual(['판타지', 'SF'])
+    expect(labels(find(linked, 'world', 'a').id)).toEqual(['a', '판타지', 'SF'])
+    expect(labels(find(linked, 'world', 'c').id)).toEqual(['c', '판타지', 'SF'])
   })
 
-  it('카드 이름과 연결 1인 세계관 이름은 마우스를 올린 노드만 그린다', () => {
+  it('카드 이름과 세계관 이름은 마우스를 올린 노드만 그린다', () => {
     expect(named(find(atlas, 'world', 'b').id)).toEqual(['b', ...genres])
     expect(named(find(atlas, 'card', 'b:b 카드 1').id)).toEqual(['b:b 카드 1', ...genres])
   })
