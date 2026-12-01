@@ -682,6 +682,7 @@ def _cited_settings(work_id: str, episode: int, refs: set[str]) -> str:
     새로 검색하지 않는다. 근거가 없거나 세계관이 없으면 빈 문맥이다.
     shortcut: 원고 발췌 근거(`manuscript:`)는 검수 때 자른 조각을 다시 만들 수 없어 넣지 않는다. 앞뒤 원문(preceding·followingText)이 그 몫을 한다.
     """
+    refs = {ref for ref in refs if ref.startswith(('card:', 'relation:'))}
     if not refs or (read := content_mcp.linked_world(work_id, episode)) is None:
         return ''
     try:

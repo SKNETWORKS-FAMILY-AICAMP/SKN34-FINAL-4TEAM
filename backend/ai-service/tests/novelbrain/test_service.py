@@ -908,6 +908,24 @@ def test_context_falls_back_to_word_search_when_retrieval_is_unavailable(monkeyp
     assert fitted[2] == ['원고 의미 검색을 쓸 수 없어 낱말 검색으로 찾았어요.']
 
 
+def test_context_fallback_keeps_the_tail_only_for_writing(monkeypatch):
+    # 503 낱말 대체(#1072): 질의 낱말은 2화에만 있다. 직전 회차 끝(manuscript:3:tail)은 집필(tail)만 받는다.
+    from app.content_mcp import service as content_mcp
+    from app.retrieval import service as retrieval
+    from app.retrieval.errors import RetrievalUnavailable
+
+    rows = [{'number': 2, 'versionId': 'v2', 'title': '2화', 'body': '카엘은 왔다.'},
+            {'number': 3, 'versionId': 'v3', 'title': '3화', 'body': '바람만 분다.'}]
+    monkeypatch.setattr(retrieval, 'retrieve', lambda scope, question: (_ for _ in ()).throw(RetrievalUnavailable(503, '검색을 쓸 수 없어요')))
+    monkeypatch.setattr(content_mcp, 'call', lambda tool, args: rows if tool == 'work_manuscript_read' else [])
+    monkeypatch.setattr(content_mcp, 'linked_world', lambda work_id, episode: None)
+    quiet = context('fallback-tail', 3, '카엘', 60_000, scope={'scopeToken': 'tok'})
+    writing = context('fallback-tail', 3, '카엘', 60_000, scope={'scopeToken': 'tok'}, tail=True)
+    assert quiet is not None and writing is not None
+    assert 'manuscript:3:tail' not in [item['ref'] for item in quiet[1]]
+    assert 'manuscript:3:tail' in [item['ref'] for item in writing[1]]
+
+
 def test_context_propagates_retrieval_failures_other_than_unavailable(monkeypatch):
     from app.content_mcp import service as content_mcp
     from app.retrieval import service as retrieval

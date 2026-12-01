@@ -33,7 +33,7 @@ internal val PIPELINE_NODES = listOf(
     chat("guard", "Decision Guard", listOf("main"), "decision_guard", "decision_guard.generation"),
     chat("main", "메인 에이전트", AGENTS + "mcp", "main_agent", "main_agent.blocked"),
     chat("qa", "작품 질문", BACK, "step.story_context", "story_context.qa", "qa.generation", "retrieval", "retrieval.embedding", "retrieval.elasticsearch", "retrieval.postgres_verify",
-        "world_read", "evidence_check"),
+        "evidence_check"),
     chat("manuscript_review", "원고 검수", BACK, "step.manuscript_review", "manuscript_review.generation"),
     chat("rating", "심의 등급", BACK, "step.rating", "rating.generation"),
     chat("research", "고증 조사", BACK, "step.research", "research.generation", "research.platform_pick", "research.platform_refer"),

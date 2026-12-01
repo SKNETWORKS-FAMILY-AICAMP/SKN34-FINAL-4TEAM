@@ -1065,6 +1065,22 @@ def test_a_fix_sends_only_the_settings_its_finding_cites_as_context(monkeypatch)
     assert [s['ref'] for s in settings] == ['card:k'] and 'KAEL-IDENTITY' in settings[0]['text'] and 'OTHER-CARD' not in patch.context
 
 
+def test_a_fix_with_only_manuscript_evidence_does_not_read_the_world(monkeypatch):
+    # 원고 ref만 있으면 card·relation 본문이 없어 세계관 조회(MCP 2회)를 하지 않는다(#1072).
+    calls = fake_agents(monkeypatch, plan('manuscript_review', ('writing_editing', 'if_issues_found')))
+    cited = found('서윤은 웃엇다.').model_copy(update={'evidenceRefs': ['manuscript:2:0']})
+    monkeypatch.setattr(tools.manuscript_review, 'review', lambda data, scope=None: ReviewResponse(
+        workId=data.workId, episode=data.episode, revision=4, check=data.check, gaps=[], model='m', providerResponseId='r', usage=None,
+        findings=[cited]))
+    monkeypatch.setattr(tools.content_mcp, 'call', lambda tool, args: {'draft': {'title': '3화', 'body': BODY, 'revision': 4}})
+    monkeypatch.setattr(tools.content_mcp, 'linked_world', lambda work_id, episode: (_ for _ in ()).throw(RuntimeError('world')))
+    writer(monkeypatch)
+    result = write_turn(str(uuid4()), request='검수하고 틀리면 고쳐줘', target=TARGET, inputs={'manuscript_review': {'check': 'semantic'}})
+    assert (result.status, result.awaitingApproval) == ('waiting', 'writing_editing')
+    [(_, (patch,), _)] = [c for c in calls if c[0] == 'patch']
+    assert patch.context == ''
+
+
 @pytest.mark.parametrize('findings, reason', [
     ((), tools.NO_ISSUES),
     ((found('비가', status='suspected'),), tools.ONLY_SUSPECTED),
