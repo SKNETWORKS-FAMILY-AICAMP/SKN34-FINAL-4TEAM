@@ -5,6 +5,7 @@ import pytest
 from pydantic import ValidationError
 
 from app.story_qa.models import Excerpt
+from app.novelbrain import service as novelbrain
 from app.novelbrain.models import Card, Gap, RecallItem, Relation, WorldSnapshot
 from app.novelbrain.service import bm25_rank, context, filter_for_character, manuscript_passages, ppr, recall, rrf, seed_cards, tokenize
 from traced import named, shown
@@ -918,6 +919,34 @@ def test_context_reads_published_episodes_only_and_auth_failure_propagates(monke
     with pytest.raises(ContentMcpFailure) as error:
         context('auth-work', 3, '발행된', 60_000)
     assert error.value.status == 404
+
+
+def _rows(result):
+    return [(item.ref, item.rank, item.score) for item in result.items]
+
+
+def test_repeated_queries_on_one_snapshot_reuse_the_index_and_keep_the_same_ranking(monkeypatch):
+    # 같은 스냅샷의 두 번째 질의는 문서 토큰화를 다시 하지 않는다. 순위·점수는 색인을 비운 뒤의 계산과 같다.
+    world = WORLD.model_copy(deep=True)
+    calls = {'n': 0}
+    real = novelbrain.tokenize
+
+    def counting(text):
+        calls['n'] += 1
+        return real(text)
+
+    monkeypatch.setattr(novelbrain, 'tokenize', counting)
+    cached = [recall(world, who, 2, query, stage, [M1, M2]) for query, who, stage in (('카엘', 'kael', 3), ('성문', None, 2))]
+    after_first = calls['n']
+    recall(world, None, 2, '리라', 2)
+    assert calls['n'] - after_first == 1  # 질의 문장만 토큰화한다
+    novelbrain._RECALL_INDEX.clear()
+    fresh = [recall(world, who, 2, query, stage, [M1, M2]) for query, who, stage in (('카엘', 'kael', 3), ('성문', None, 2))]
+    assert [_rows(result) for result in cached] == [_rows(result) for result in fresh]
+    other = world.model_copy(deep=True)
+    before = calls['n']
+    recall(other, None, 2, '카엘', 2)
+    assert calls['n'] - before > 1  # 다른 스냅샷이면 문서 색인을 새로 만든다
 
 
 def test_direct_filter_rejects_a_world_snapshot_later_than_the_character_episode():

@@ -842,11 +842,16 @@ def editable_world(monkeypatch, listed=LISTED):
     return calls, state
 
 
-def test_without_the_cache_switch_every_request_reads_the_world_again(monkeypatch):
+def test_the_cache_is_on_by_default_and_zero_turns_it_off(monkeypatch):
+    # 채팅 장면은 턴마다 새 요청이라 캐시가 없으면 매 턴 세계관 전체를 다시 읽는다(HP 세계관 턴당 약 26초, 2026-12-01 실측).
     calls, _ = editable_world(monkeypatch)
     service.read_world('work', EPISODE)
     service.read_world('work', EPISODE)
-    assert calls == ['world_studio_list', 'world_studio_read', 'world_studio_read'] * 2
+    assert calls == ['world_studio_list', 'world_studio_read', 'world_studio_read', 'world_studio_list']
+    monkeypatch.setenv('SIMULATION_WORLD_CACHE', '0')
+    calls.clear()
+    service.read_world('work', EPISODE)
+    assert calls == ['world_studio_list', 'world_studio_read', 'world_studio_read']
 
 
 def test_the_cache_reuses_the_same_revision_but_asks_for_the_list_every_time(monkeypatch):
@@ -929,6 +934,25 @@ def test_threads_filling_a_full_cache_at_once_neither_break_it_nor_overfill_it(m
         sys.setswitchinterval(interval)
     assert len(service._WORLDS) <= service.WORLD_CACHE_SLOTS
 
+
+def test_load_world_reuses_the_assembled_snapshot_until_the_revision_changes(monkeypatch):
+    # 채팅은 턴마다 새 요청이다. 같은 revision이면 스냅샷 객체를 다시 써서 회상 색인이 요청을 넘어 남고, revision이 바뀌거나 캐시를 끄면 다시 조립한다.
+    calls, state = editable_world(monkeypatch)
+    service._BUILT.clear()
+    target = {'workId': 'work', 'episode': EPISODE}
+    first = service.load_world(target, '요청', None)
+    second = service.load_world(target, '다른 요청', None)
+    assert first.snapshot is second.snapshot and first.characters is second.characters and first.bodies is second.bodies
+    seen = service._visible(first.snapshot, EPISODE)
+    assert service._visible(first.snapshot, EPISODE) is seen  # 나레이터도 같은 스냅샷이면 자른 세계관을 다시 쓴다
+    state['revision'] = 5
+    assert service.load_world(target, '요청', None).snapshot is not first.snapshot
+    monkeypatch.setenv('SIMULATION_WORLD_CACHE', '0')
+    service._WORLDS.clear()
+    service._BUILT.clear()
+    alone = service.load_world(target, '요청', None)
+    assert service.load_world(target, '요청', None).snapshot is not alone.snapshot
+    assert calls  # 목록은 매번 읽는다
 
 
 # --- 검사 입력: 금지 목록은 문단·직전 장면과 관련된 것만(#646, 원문 기반 평가 V2) ---------------------------------------------

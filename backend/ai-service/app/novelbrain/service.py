@@ -10,8 +10,9 @@
 import json
 import math
 import re
+import threading
 import unicodedata
-from collections import Counter, OrderedDict
+from collections import Counter, OrderedDict, namedtuple
 from collections.abc import Callable, Iterable, Sequence
 from typing import Literal
 
@@ -69,18 +70,25 @@ def tokenize(text: str) -> list[str]:
     return tokens
 
 
-def bm25_rank(query: str, docs: list[tuple[str, str]], k1: float = 1.5, b: float = 0.75) -> list[tuple[str, float]]:
-    """Okapi BM25로 `(ref, text)` 문서를 질문에 맞춰 점수 내림차순으로 돌려준다. 질문 낱말이 하나도 없는 문서는 뺀다."""
-    terms = set(tokenize(query))
+def _bm25_build(docs: list[tuple[str, str]]):
+    """문서 토큰·문서 빈도·길이를 한 번 만든다. 질의 점수는 `_bm25_score`가 이 색인으로 계산한다."""
     counts = [(ref, Counter(tokenize(text))) for ref, text in docs]
-    total = sum(sum(tf.values()) for _, tf in counts)
+    lengths = [sum(tf.values()) for _, tf in counts]
+    total = sum(lengths)
+    df: Counter[str] = Counter()
+    for _, tf in counts:
+        df.update(tf.keys())
+    n = len(counts)
+    return counts, lengths, df, n, (total / n if n else 0.0), total
+
+
+def _bm25_score(index, query: str, k1: float = 1.5, b: float = 0.75) -> list[tuple[str, float]]:
+    counts, lengths, df, n, average, total = index
+    terms = set(tokenize(query))
     if not terms or not total:
         return []
-    average, n = total / len(counts), len(counts)
-    df = {t: sum(t in tf for _, tf in counts) for t in terms}
     scored = []
-    for ref, tf in counts:
-        length = sum(tf.values())
+    for (ref, tf), length in zip(counts, lengths):
         score = sum(math.log(1 + (n - df[t] + 0.5) / (df[t] + 0.5)) * tf[t] * (k1 + 1)
                     / (tf[t] + k1 * (1 - b + b * length / average)) for t in terms if t in tf)
         if score > 0:
@@ -88,25 +96,31 @@ def bm25_rank(query: str, docs: list[tuple[str, str]], k1: float = 1.5, b: float
     return sorted(scored, key=lambda pair: -pair[1])
 
 
-def ppr(nodes: Iterable[str], edges: Iterable[tuple[str, str]], seeds: dict[str, float], damping: float = 0.5,
-        iters: int = 50, tol: float = 1e-8) -> dict[str, float]:
-    """Personalized PageRank(거듭제곱 반복). `damping`은 관계를 따라 걸을 확률이고 나머지는 seed로 돌아간다(HippoRAG와 같은 0.5).
+def bm25_rank(query: str, docs: list[tuple[str, str]], k1: float = 1.5, b: float = 0.75) -> list[tuple[str, float]]:
+    """Okapi BM25로 `(ref, text)` 문서를 질문에 맞춰 점수 내림차순으로 돌려준다. 질문 낱말이 하나도 없는 문서는 뺀다."""
+    return _bm25_score(_bm25_build(docs), query, k1, b)
 
-    방향 관계도 양방향으로 걷는다. 알 수 없는 노드의 seed·관계와 자기 자신으로 가는 관계는 무시하고, 갈 곳 없는 노드의 몫은 seed로 돌린다.
-    쓸 수 있는 seed가 없으면 빈 결과이며, 아니면 모든 노드의 점수(합 1)를 돌려준다.
-    """
+
+def _adjacency(nodes: Iterable[str], edges: Iterable[tuple[str, str]]):
+    """PPR이 걷는 노드 순서와 이웃 목록. 질의(seed)와 무관하다."""
     names = list(dict.fromkeys(nodes))
+    known = set(names)
+    neighbours: dict[str, list[str]] = {n: [] for n in names}
+    for a, b in edges:
+        if a != b and a in known and b in known:
+            neighbours[a].append(b)
+            neighbours[b].append(a)
+    return names, neighbours
+
+
+def _walk(names: list[str], neighbours: dict[str, list[str]], seeds: dict[str, float], damping: float = 0.5,
+          iters: int = 50, tol: float = 1e-8) -> dict[str, float]:
     known = set(names)
     restart = {n: w for n, w in seeds.items() if n in known and w > 0}
     total = sum(restart.values())
     if not total:
         return {}
     restart = {n: w / total for n, w in restart.items()}
-    neighbours: dict[str, list[str]] = {n: [] for n in names}
-    for a, b in edges:
-        if a != b and a in known and b in known:
-            neighbours[a].append(b)
-            neighbours[b].append(a)
     score = {n: restart.get(n, 0.0) for n in names}
     for _ in range(iters):
         nxt = {n: (1 - damping) * restart.get(n, 0.0) for n in names}
@@ -127,6 +141,17 @@ def ppr(nodes: Iterable[str], edges: Iterable[tuple[str, str]], seeds: dict[str,
     return score
 
 
+def ppr(nodes: Iterable[str], edges: Iterable[tuple[str, str]], seeds: dict[str, float], damping: float = 0.5,
+        iters: int = 50, tol: float = 1e-8) -> dict[str, float]:
+    """Personalized PageRank(거듭제곱 반복). `damping`은 관계를 따라 걸을 확률이고 나머지는 seed로 돌아간다(HippoRAG와 같은 0.5).
+
+    방향 관계도 양방향으로 걷는다. 알 수 없는 노드의 seed·관계와 자기 자신으로 가는 관계는 무시하고, 갈 곳 없는 노드의 몫은 seed로 돌린다.
+    쓸 수 있는 seed가 없으면 빈 결과이며, 아니면 모든 노드의 점수(합 1)를 돌려준다.
+    """
+    names, neighbours = _adjacency(nodes, edges)
+    return _walk(names, neighbours, seeds, damping, iters, tol)
+
+
 def _mentions(title: str, asked: str) -> bool:
     # 제목이 라틴 문자·숫자로 시작하거나 끝나면 그쪽 끝은 낱말 경계(앞뒤가 라틴 문자·숫자가 아님)여야 한다('Hat'이 'what'에, 'Doe'가 'does'에
     # 맞지 않게). 한글 제목은 조사가 붙어도 맞도록 부분 일치다. title·asked는 _fold한 글이다.
@@ -135,7 +160,7 @@ def _mentions(title: str, asked: str) -> bool:
     return re.search(head + re.escape(title) + tail, asked) is not None
 
 
-def seed_cards(query: str, cards: list[Card]) -> dict[str, float]:
+def seed_cards(query: str, cards: list[Card], card_bm25=None) -> dict[str, float]:
     """PPR 출발점: 제목이 질문에 나오는 카드(가중치 1). 하나도 없으면 카드 BM25 상위 3개.
 
     ponytail: 한글 제목은 부분 문자열로 찾아 조사가 붙어도 맞지만 한 글자 제목은 다른 낱말 속에서도 일치한다. 라틴 문자는 ASCII만
@@ -145,7 +170,14 @@ def seed_cards(query: str, cards: list[Card]) -> dict[str, float]:
     named = {c.id: 1.0 for c in cards if c.title.strip() and _mentions(_fold(c.title.strip()), asked)}
     if named:
         return named
-    return {ref: 1.0 for ref, _ in bm25_rank(query, [(c.id, f'{c.title} {c.text}') for c in cards])[:3]}
+    if card_bm25 is None:
+        return {ref: 1.0 for ref, _ in bm25_rank(query, [(c.id, f'{c.title} {c.text}') for c in cards])[:3]}
+    # 제목이 맞는 질의는 이 색인을 쓰지 않는다. 처음 필요할 때만 만든다.
+    if card_bm25[0] is None:
+        with _RECALL_LOCK:
+            if card_bm25[0] is None:
+                card_bm25[0] = _bm25_build([(c.id, f'{c.title} {c.text}') for c in cards])
+    return {ref: 1.0 for ref, _ in _bm25_score(card_bm25[0], query)[:3]}
 
 
 def rrf(rankings: list[list[str]], k: int = 60) -> list[tuple[str, float]]:
@@ -254,18 +286,54 @@ def relation_text(r: Relation, cards: dict[str, Card]) -> str:
     return (f'{line}: {r.label}' if r.label else line) + denied
 
 
-def _graph(world: WorldSnapshot, query: str) -> list[tuple[str, str, float]]:
-    # 0단계: 질문에서 찾은 카드를 출발점으로 한 PPR 점수순 (ref, 본문, 점수). 관계의 점수는 두 끝점 점수의 평균이다.
-    # 부정(denied) 관계는 PPR이 걷는 간선에서 빼지만 관계 항목으로는 남는다(문장에 부정임이 드러난다).
+# ponytail: 스냅샷 객체 id 4칸. 같은 객체가 아니면(id가 재사용돼도) 버린다. 호출자가 그 스냅샷의 카드를 고치면 색인이 낡는다.
+_RECALL_SLOTS = 4
+_Prepared = namedtuple('_Prepared', 'docs bm25 card_bm25 names neighbours card_rows relation_rows')
+_RECALL_INDEX: OrderedDict[int, tuple[WorldSnapshot, _Prepared]] = OrderedDict()
+_RECALL_LOCK = threading.Lock()
+
+
+def _prepare(world: WorldSnapshot) -> _Prepared:
+    docs = _documents(world.cards)
     cards = {c.id: c for c in world.cards}
     relations = [r for r in world.relations if r.source in cards and r.target in cards]
     edges = [(r.source, r.target) for r in relations if r.polarity == 'asserted']
-    scores = ppr(list(cards), edges, seed_cards(query, world.cards))
-    found = [(_body_ref(cards[i]), cards[i].text, s) for i, s in scores.items() if s > 0 and cards[i].text.strip()]
-    for r in relations:
-        score = (scores.get(r.source, 0) + scores.get(r.target, 0)) / 2
+    names, neighbours = _adjacency(list(cards), edges)
+    return _Prepared(
+        docs,
+        _bm25_build([(ref, f'{title} {text}') for ref, (title, text) in docs.items()]),
+        [None],
+        names, neighbours,
+        [(i, _body_ref(cards[i]), cards[i].text) for i in names if cards[i].text.strip()],
+        [(r.source, r.target, f'relation:{r.id}', relation_text(r, cards)) for r in relations])
+
+
+def _prepared(world: WorldSnapshot) -> _Prepared:
+    """같은 스냅샷의 BM25 색인과 PPR 인접을 재사용한다. 질의의 seed·점수만 매번 계산한다."""
+    key = id(world)
+    with _RECALL_LOCK:
+        hit = _RECALL_INDEX.get(key)
+        if hit is not None and hit[0] is world:
+            _RECALL_INDEX.move_to_end(key)
+            return hit[1]
+        prepared = _prepare(world)
+        _RECALL_INDEX[key] = (world, prepared)
+        _RECALL_INDEX.move_to_end(key)
+        while len(_RECALL_INDEX) > _RECALL_SLOTS:
+            _RECALL_INDEX.popitem(last=False)
+        return prepared
+
+
+def _graph(world: WorldSnapshot, query: str) -> list[tuple[str, str, float]]:
+    # 0단계: 질문에서 찾은 카드를 출발점으로 한 PPR 점수순 (ref, 본문, 점수). 관계의 점수는 두 끝점 점수의 평균이다.
+    # 부정(denied) 관계는 PPR이 걷는 간선에서 빼지만 관계 항목으로는 남는다(문장에 부정임이 드러난다).
+    prepared = _prepared(world)
+    scores = _walk(prepared.names, prepared.neighbours, seed_cards(query, world.cards, prepared.card_bm25))
+    found = [(ref, text, scores[i]) for i, ref, text in prepared.card_rows if scores.get(i, 0) > 0]
+    for source, target, ref, text in prepared.relation_rows:
+        score = (scores.get(source, 0) + scores.get(target, 0)) / 2
         if score > 0:
-            found.append((f'relation:{r.id}', relation_text(r, cards), score))
+            found.append((ref, text, score))
     return sorted(found, key=lambda row: -row[2])
 
 
@@ -294,8 +362,9 @@ def _recall(world: WorldSnapshot, character_id: str | None, episode: int, query:
         for e in manuscript:
             found.setdefault(f'manuscript:{e.id}', ('manuscript', e.quote))
     if stage >= 2:
-        docs = _documents(world.cards)
-        hits = bm25_rank(query, [(ref, f'{title} {text}') for ref, (title, text) in docs.items()])
+        prepared = _prepared(world)
+        docs = prepared.docs
+        hits = _bm25_score(prepared.bm25, query)
         rankings.append([ref for ref, _ in hits])
         for ref, _ in hits:
             found.setdefault(ref, ('bm25', docs[ref][1]))

@@ -132,6 +132,16 @@ def test_episode_runs_summary_plan_simulation_draft_and_review_in_that_order_and
     assert sent(calls[2])[0] == DRAFT_INSTRUCTIONS and sent(calls[3])[0] == REVIEW_INSTRUCTIONS
 
 
+def test_a_serial_scene_does_not_write_the_next_turn_while_the_check_runs(monkeypatch):
+    # 연재는 보는 사람이 없는 백그라운드다. 검사 중에 미리 만든 턴은 버려져도 작가 크레딧에 남으므로 겹치지 않는다.
+    engine = staged_engine(monkeypatch)
+    answers(monkeypatch, SUMMARY, PLAN, DRAFT, PASS)
+
+    run_episode()
+
+    assert (engine.director, engine.narrate, len(engine.act), engine.check) == (4, 2, 2, 4)  # 계획 1을 빼면 ENGINE_CALLS와 같다
+
+
 def test_the_serial_draft_gets_a_larger_output_budget_than_writings_default(monkeypatch):
     staged_engine(monkeypatch)
     calls = answers(monkeypatch, SUMMARY, PLAN, DRAFT, PASS)

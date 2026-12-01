@@ -3,7 +3,7 @@
 한 번 도는 루프는 이렇다. `ProgressMiddleware.before_model`(공통, 직전 턴이 상태에 남긴 단계 결과를 SSE step으로 알림) → `StageMiddleware.before_model`(작가의 조작을 기다리는 턴 사이 interrupt) → `DirectorMiddleware.before_model`
 (연출 결정: 이번 턴·화자·시점) → 모델 노드(`DirectorMiddleware.wrap_model_call`이 결정대로 도구 호출을 만든다. 도구를 고르는 건 연출
 결정이라 실제 모델은 부르지 않는다) → 도구(나레이션·독백·대사·마무리) → `SceneCheckMiddleware.wrap_tool_call`(검사, 위반이면 그 턴만 최대
-2회 재실행, 통과한 턴을 장면에 붙임). 검사가 모델 호출이면 대화 안(pausing)에서도 그 검사가 도는 동안 다음 턴의 연출·생성을 먼저 한다(#1052).
+2회 재실행, 통과한 턴을 장면에 붙임). 검사가 모델 호출이면 대화 안(pausing)에서도 그 검사가 도는 동안 다음 턴의 연출·생성을 먼저 한다(#1052). 자율 연재는 overlap을 꺼 겹치지 않는다.
 장면이 멈춰 interrupt하기 전에는 그 턴을 쓰지 않는다.
 통과하고 그 결정이 통과 뒤 규칙에도 맞으면 이어서 검사하고, 아니면 미리 만든 턴은 버린다. 생성 중·검사 중인 글은 진행 스트림의 drafts로만 보내고 체크포인트에는 넣지 않는다. 호출 한도는 라이브러리의 ModelCallLimit·ToolCallLimit이 안전망으로 지킨다. 한도에 닿으면
 예외 없이 에이전트가 끝나(exit_behavior='end') 쌓은 장면이 상태에 그대로 남는다. 에이전트는 장면이 끝나거나 멈춰야만 끝나므로 이어 갈
@@ -311,11 +311,11 @@ class SceneCheckMiddleware(AgentMiddleware):
 
 
 def _can_overlap(context: SceneContext, scene: Scene, decision: Decision) -> bool:
-    """검사와 다음 턴을 겹친다. 다시 말하기·끼어들기·마무리·한도에 닿는 턴은 지금처럼 검사를 기다린다.
+    """검사와 다음 턴을 겹친다. 겹침을 끈 요청·다시 말하기·끼어들기·마무리·한도에 닿는 턴은 지금처럼 검사를 기다린다.
 
-    대화 안(pausing)도 겹친다: pausing은 장면이 멈출 때만 작가를 기다리고 턴 사이에서는 멈추지 않는다.
+    대화 안(pausing)도 겹친다: pausing은 장면이 멈출 때만 작가를 기다리고 턴 사이에서는 멈추지 않는다. 자율 연재는 overlap을 끈다.
     """
-    if scene.redo or scene.memo or scene.hint or decision.turn == 'end':
+    if not context.overlap or scene.redo or scene.memo or scene.hint or decision.turn == 'end':
         return False
     spoken = sum(t.kind == 'character' for t in scene.result.turns) + (decision.turn == 'speech')
     return spoken < service.TURN_LIMIT and len(scene.result.turns) + 1 < service.MAX_TURNS

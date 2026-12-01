@@ -109,7 +109,7 @@ async def episode(data: EpisodeRequest) -> EpisodeResponse:
 
 
 async def _simulate(data: EpisodeRequest, plan: BeatPlan, world: simulation.World, credit: agent_runtime.CreditMiddleware) -> str:
-    """인물 시뮬레이션: 장면 1개를 대화 없이 끝까지 한 번에 쓰고(pausing=False, 승인 질문 없음) 장면의 문단을 순서대로 이은 뼈대 글을 돌려준다.
+    """인물 시뮬레이션: 장면 1개를 대화 없이 끝까지 한 번에 쓰고(pausing=False, 턴 겹침 없음, 승인 질문 없음) 장면의 문단을 순서대로 이은 뼈대 글을 돌려준다.
 
     계획은 엔진의 계획 모델(SimulationPlan)이 1위 선택지·추천 상위 제안 글로 만들고, 세계관은 요청의 것을 엔진에 넣는다(read_world 대신). 엔진의 모델 호출은 모두
     호출마다 알리는 MODEL_EVENT로 같은 크레딧에 세고(CreditLedger) 상한에 닿으면 다음 호출 없이 402다. 장면이 끝나지 않으면 대체 없이 엔진의 이유 그대로 실패한다.
@@ -125,7 +125,7 @@ async def _simulate(data: EpisodeRequest, plan: BeatPlan, world: simulation.Worl
     except ValidationError:
         raise SimulationFailure(502, simulation.BAD_PLAN) from None
     simulation.check_plan(chosen, world)
-    context = SceneContext(plan=chosen, target=None, request=request, scope=None, steps=[STEP], pausing=False, loaded=world)
+    context = SceneContext(plan=chosen, target=None, request=request, scope=None, steps=[STEP], pausing=False, overlap=False, loaded=world)
     seed = {'scene': simulation.new_scene(chosen).model_dump(mode='json')}
     try:
         out = await asyncio.wait_for(scene_agent(False).ainvoke(seed, ledger, context=context), SIMULATION_TIMEOUT)
