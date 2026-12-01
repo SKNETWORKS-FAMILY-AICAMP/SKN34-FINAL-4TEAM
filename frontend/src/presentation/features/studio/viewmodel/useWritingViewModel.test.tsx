@@ -822,6 +822,17 @@ it('summary 목록의 빈 본문은 편집기에 넣지 않고 그 회차만 받
   expect(result.current.active?.lite).not.toBe(true)
 })
 
+// 실제 EpisodeUseCase는 클래스라 메서드를 떼어 부르면 this가 없어진다("reading 'repository'" 오류).
+it('클래스 UseCase의 writingEpisode도 this를 잃지 않고 불러 연다', async () => {
+  const lite = row(1, { lite: true, draft: { title: '1화', body: '', revision: 4 } })
+  const full = row(1, { draft: { title: '1화', body: '진짜', revision: 4 } })
+  class Api { repository = { writingEpisode: vi.fn().mockResolvedValue(full) }; writingEpisode(id: string, n: number, signal?: AbortSignal) { return this.repository.writingEpisode(id, n, signal) } }
+  const api = Object.assign(new Api(), deletionApi([lite]))
+  const { result } = renderHook(() => useWritingViewModel('w', api))
+  await act(async () => {})
+  expect(result.current.draft.body).toBe('진짜')
+})
+
 it('본문을 못 받거나 단건도 lite면 빈 본문을 저장·발행·복원·버전 보기에 보내지 않는다', async () => {
   const lite = row(1, { lite: true, draft: { title: '1화', body: '', revision: 4 }, versions: [{ id: 'v', title: '1화', body: '', revision: 1, episode: 1, savedAt: '2026-11-01T00:00:00Z' }] })
   const api = { ...deletionApi([lite]), writingEpisode: vi.fn().mockRejectedValueOnce(new Error('실패')).mockResolvedValue(lite) }

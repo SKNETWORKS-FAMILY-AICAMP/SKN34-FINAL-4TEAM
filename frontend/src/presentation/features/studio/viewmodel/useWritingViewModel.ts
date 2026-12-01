@@ -20,9 +20,9 @@ function deleteBlocker(active:WritingEpisode|null,episodes:WritingEpisode[]) {
 }
 function readFull(api: WritingApi, id: string, row: WritingEpisode, signal: AbortSignal) {
   if (episodeBodyReady(row)) return Promise.resolve(row)
-  const read = api.writingEpisode
-  if (!read) return Promise.reject(new Error(EPISODE_NOT_LOADED))
-  return read(id, row.number, signal).then(loaded => { if (!episodeBodyReady(loaded)) throw new Error(EPISODE_NOT_LOADED); return loaded })
+  // 메서드를 떼어 부르면 클래스 UseCase의 this가 없어진다: api에서 바로 부른다.
+  if (!api.writingEpisode) return Promise.reject(new Error(EPISODE_NOT_LOADED))
+  return api.writingEpisode(id, row.number, signal).then(loaded => { if (!episodeBodyReady(loaded)) throw new Error(EPISODE_NOT_LOADED); return loaded })
 }
 /** initialEpisode(주소의 ?ep=n)는 처음 목록을 읽을 때 열 회차다. 없는 번호면 목록에서 직접 고르게 한다. */
 export function useWritingViewModel(id:string, api:WritingApi=appContainer.resolve('episodeUseCase'), media:Pick<MediaUseCase,'upload'>=appContainer.resolve('mediaUseCase'), initialEpisode?:number, confirmPlanLeave?:()=>boolean) {
