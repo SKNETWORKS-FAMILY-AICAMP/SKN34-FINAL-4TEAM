@@ -1023,7 +1023,7 @@ def conditional(monkeypatch, *findings, revision=4, body=BODY):
     monkeypatch.setattr(tools.manuscript_review, 'review', lambda data, scope=None: ReviewResponse(
         workId=data.workId, episode=data.episode, revision=4, check=data.check, gaps=[], model='m', providerResponseId='r', usage=None,
         findings=list(findings)))
-    monkeypatch.setattr(tools.content_mcp, 'call', lambda tool, args: {'draft': {'title': '3화', 'body': body, 'revision': revision}})
+    monkeypatch.setattr(tools.content_mcp, 'call', lambda tool, args: NO_WORLD.get(tool, {'draft': {'title': '3화', 'body': body, 'revision': revision}}))
     return calls
 
 
@@ -1035,7 +1035,25 @@ def test_one_confirmed_finding_becomes_the_patch_and_waits_for_approval(monkeypa
     [(_, (patch,), _)] = [c for c in calls if c[0] == 'patch']
     assert (patch.selection, patch.precedingText, patch.followingText) == ('서윤은 웃엇다.', '비가 왔다. ', ' 바람이 차가왔다.')
     assert '서윤은 웃엇다. 맞춤법' in patch.instruction and '고친 말' in patch.instruction
-    assert applied == []
+    assert patch.context == '' and applied == []  # 근거 설정이 없는 지적은 세계관을 읽지 않는다
+
+
+def test_a_fix_sends_only_the_settings_its_finding_cites_as_context(monkeypatch):
+    # 검수 지적 고치기(#1057): 검수가 이미 고른 근거(evidenceRefs)의 설정 본문만 붙인다. 새로 검색하지 않는다.
+    calls = fake_agents(monkeypatch, plan('manuscript_review', ('writing_editing', 'if_issues_found')))
+    cited = found('서윤은 웃엇다.').model_copy(update={'category': 'setting', 'evidenceRefs': ['card:k', 'manuscript:2:0']})
+    monkeypatch.setattr(tools.manuscript_review, 'review', lambda data, scope=None: ReviewResponse(
+        workId=data.workId, episode=data.episode, revision=4, check=data.check, gaps=[], model='m', providerResponseId='r', usage=None,
+        findings=[cited]))
+    world = {**WORLD, 'cards': [*WORLD['cards'], {'id': 'o', 'title': '항구', 'body': 'OTHER-CARD', 'cardType': 'location', 'lifecycle': 'active'}]}
+    read = {'world_studio_list': [{'worldId': 'w', 'linkedWorkId': 'work'}], 'world_studio_read': world}
+    monkeypatch.setattr(tools.content_mcp, 'call', lambda tool, args: read.get(tool, {'draft': {'title': '3화', 'body': BODY, 'revision': 4}}))
+    writer(monkeypatch)
+    result = write_turn(str(uuid4()), request='검수하고 틀리면 고쳐줘', target=TARGET, inputs={'manuscript_review': {'check': 'semantic'}})
+    assert (result.status, result.awaitingApproval) == ('waiting', 'writing_editing')
+    [(_, (patch,), _)] = [c for c in calls if c[0] == 'patch']
+    settings = json.loads(patch.context)['settings']
+    assert [s['ref'] for s in settings] == ['card:k'] and 'KAEL-IDENTITY' in settings[0]['text'] and 'OTHER-CARD' not in patch.context
 
 
 @pytest.mark.parametrize('findings, reason', [
@@ -1264,6 +1282,16 @@ def test_a_selected_text_patch_after_a_same_turn_review_patches_the_selection(mo
     assert (result.steps[1].status, result.steps[1].when, result.steps[1].task) == ('completed', 'always', 'patch')
     assert [patch.selection for name, (patch, *_), _ in calls if name == 'patch'] == ['비가 왔다.']
     assert applied == []
+
+
+def test_a_selected_text_patch_gets_the_allowed_context_with_the_instruction_as_query(monkeypatch):
+    # 편집기에서 고른 글 수정(#1057)도 채팅 구간 수정처럼 허용 문맥(설정·원고)을 받는다.
+    calls = fake_agents(monkeypatch, plan(writing_step('patch')))
+    write_turn(str(uuid4()), request='더 차갑게 다듬어줘', target=TARGET, page=SELECTED_PAGE)
+    [patch] = [patch for name, (patch, *_), _ in calls if name == 'patch']
+    assert patch.selection == '비가 왔다.' and json.loads(patch.context) == {**CONTEXT, 'settings': []}
+    asked = [args for name, (tool, args), _ in [c for c in calls if c[0] == 'mcp'] if tool == 'work_context_read']
+    assert asked == [{'id': 'work', 'episode': 3, 'query': patch.instruction, 'includeSettings': False}]
 
 
 @pytest.mark.parametrize('fix, given', [(1, {}), (None, {'writing_editing': {'fix': 1}})], ids=['main-agent', 'author'])

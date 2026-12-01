@@ -29,7 +29,8 @@ from app import agent_runtime, tracing
 from app.content_mcp import service as content_mcp
 from app.content_mcp.errors import ContentMcpFailure
 from app.intent.prompt import CAPABILITY_NAMES, FEATURES
-from app.novelbrain.service import SETTINGS_TRIMMED, bm25_rank, context as novelbrain_context
+from app.novelbrain.models import world_snapshot
+from app.novelbrain.service import SETTINGS_TRIMMED, bm25_rank, context as novelbrain_context, episode_settings
 from app.rating import service as rating
 from app.rating.errors import RatingFailure
 from app.rating.models import RatingRequest
@@ -545,7 +546,10 @@ def ask_writing(request: Request, task: Literal['plan', 'draft', 'patch', 'revis
                 patch.context, _ = _allowed_context(target, patch.instruction, scope)
             return _recorded(recipe, 'patch', patch)
         if task == 'patch' and selected and 'draft' not in data:  # 선택한 글이 있으면 입력 대기 없이 그 글을 수정한다. 반영 때 초안에 한 번만 있어야 한다
-            return _recorded(recipe, 'patch', PatchRequest(selection=selected, instruction=request or '선택한 문장을 다듬어 주세요.'))
+            patch = PatchRequest(selection=selected, instruction=request or '선택한 문장을 다듬어 주세요.')
+            if target:  # 채팅 구간 수정과 같은 허용 문맥(#1057). gaps는 PatchResponse에 없어 버린다
+                patch.context, _ = _allowed_context(target, patch.instruction, scope)
+            return _recorded(recipe, 'patch', patch)
         if 'draft' in data:
             draft, gaps = DraftRequest.model_validate(data['draft']), []
             if target and not draft.context:
@@ -661,14 +665,31 @@ def _fix(runtime: ToolRuntime, reviewed: dict | None, fix: int | None, shown: li
         if content_mcp.place(body, body[start:end]) != start:  # 반영은 고칠 구간이 초안에 한 곳만 있어야 한다
             raise ContentMcpFailure(409, DRAFT_CHANGED)
         lines = [f"{f['reason']} 제안: {f['suggestion']}" for _, f in chosen]
+        cited = {ref for _, f in chosen for ref in f.get('evidenceRefs') or []}
         instruction = lines[0] if len(lines) == 1 else '\n'.join(f'{n}. "{f["quote"]}": {line}' for n, ((_, f), line) in enumerate(zip(chosen, lines), 1))
         if len(lines) > 1 and len(instruction) > 2000:
             raise WritingFailure(422, FIX_DETAILS_TOO_LONG)
-        # shortcut: 허용 문맥(context) 없이 지적의 이유·제안만 지시로 보낸다. 설정을 고쳐 써야 하는 수정이 약하면 Semantic 근거 설정을 context로 넘긴다.
         return _recorded(recipe, 'patch', PatchRequest(selection=body[start:end], instruction=instruction[:2000],
-                                                        precedingText=body[:start][-2000:], followingText=body[end:][:2000]))
+                                                        precedingText=body[:start][-2000:], followingText=body[end:][:2000],
+                                                        context=_cited_settings(target['workId'], reviewed['result']['episode'], cited)))
 
     return _written(_ask(runtime, 'writing_editing', run, needs=needs, when='if_issues_found', task_kind='patch', shown=shown), recipe, base or None)
+
+
+def _cited_settings(work_id: str, episode: int, refs: set[str]) -> str:
+    """지적이 근거로 든 설정·관계(`card:`·`relation:` ref)의 본문을 검수와 같은 회차 시점 세계관에서 찾아 허용 문맥 JSON으로 돌려준다(#1057).
+
+    새로 검색하지 않는다. 근거가 없거나 세계관이 없으면 빈 문맥이다.
+    shortcut: 원고 발췌 근거(`manuscript:`)는 검수 때 자른 조각을 다시 만들 수 없어 넣지 않는다. 앞뒤 원문(preceding·followingText)이 그 몫을 한다.
+    """
+    if not refs or (read := content_mcp.linked_world(work_id, episode)) is None:
+        return ''
+    try:
+        world = world_snapshot(read, episode)
+    except ValueError:
+        raise WritingFailure(502, BAD_WORLD) from None
+    settings = [item for item in episode_settings(world, episode) if item['ref'] in refs]
+    return json.dumps({'settings': settings}, ensure_ascii=False, separators=(',', ':')) if settings else ''
 
 
 def _previous_plans(turn: dict) -> list[dict]:
