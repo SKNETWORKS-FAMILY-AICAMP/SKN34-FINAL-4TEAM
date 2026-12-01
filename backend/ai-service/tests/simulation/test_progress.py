@@ -61,7 +61,8 @@ def test_usage_callback_collects_each_model_call_per_turn_and_never_keeps_text(m
            reviews=reporting(lambda payload: verdict(payload), 'check', tokens=(30, 2)))
     usage = UsageLedger('simulation.turn', scene_agent.turn)
     run_with([usage])
-    assert [(t['turn'], t['status'], t['modelCalls']) for t in usage.records] == [(1, 'paused', 2), (2, 'paused', 2), (3, 'completed', 2)]
+    assert [(t['turn'], t['status'], t['modelCalls']) for t in usage.records] == [(1, 'paused', 2), (2, 'paused', 2), (3, 'completed', 3)]
+    assert [c['name'] for c in usage.records[2]['calls']] == ['act', 'narrate', 'check']  # 완결 뒤 버린 대사의 사용량이 마무리 장부에 남는다
     opening = usage.records[0]
     assert (opening['inputTokens'], opening['outputTokens'], opening['failures']) == (50, 10, 0) and opening['ms'] == 10
     assert [(c['name'], c['inputTokens']) for c in opening['calls']] == [('narrate', 20), ('check', 30)]
@@ -131,6 +132,6 @@ def test_the_directors_decisions_call_lands_in_the_ledger_of_the_turn_it_decided
     run_with([usage])
     assert [t['status'] for t in usage.records] == ['paused', 'paused', 'completed']  # 시작 나레이션, 카엘, 마무리
     for turn in usage.records:  # 턴마다 그 턴을 정한 연출 결정 호출이 한 번 있고 토큰이 장부에 남는다
-        (decided,) = [c for c in turn['calls'] if c['name'] == 'director']
-        assert (decided['failed'], decided['inputTokens'], decided['outputTokens']) == (False, 100, 5)
+        decided = [c for c in turn['calls'] if c['name'] == 'director']
+        assert decided and all((c['failed'], c['inputTokens'], c['outputTokens']) == (False, 100, 5) for c in decided)
         assert turn['inputTokens'] >= 100

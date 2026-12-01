@@ -36,7 +36,7 @@ async def _write(runtime: Runtime, kind: str, pov: str, character_id: str | None
                  feedback: list[str] | None = None) -> tuple[str, dict]:
     """한 턴을 쓴다. kind는 character(대사)·monologue(독백)·narration(나레이션). 시점 인물이 있으면 그 인물이 아는 것만으로 쓴다."""
     context: SceneContext = runtime.context
-    plan, scene = context.plan, Scene.model_validate(runtime.state['scene'])
+    plan, scene = context.plan, context.preview or Scene.model_validate(runtime.state['scene'])
     world = await asyncio.to_thread(context.world)
     owner = _owner(world, plan, kind, pov, character_id)
     key = (len(scene.result.turns), kind, owner and owner.id)

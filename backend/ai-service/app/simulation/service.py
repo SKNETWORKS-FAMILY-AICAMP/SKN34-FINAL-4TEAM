@@ -217,6 +217,11 @@ class SceneContext:
     pausing: bool       # 대화 안이면 턴 사이에서 멈춘다. 대화가 없으면 끝까지 한 번에 실행한다
     loaded: World | None = field(default=None, repr=False)
     views: dict = field(default_factory=dict, repr=False)  # 이번 요청에서 조립한 턴 입력. 같은 턴의 재생성이 다시 조회하지 않게 한다
+    ahead: object | None = field(default=None, repr=False)  # 진행 중 검사(asyncio.Task). 체크포인트에 넣지 않는다(#1052).
+    preview: Scene | None = field(default=None, repr=False)  # 검사 전 턴을 붙인 다음 턴 입력. 장면 결과·step에는 들어가지 않는다.
+    ready_decision: object | None = field(default=None, repr=False)  # 검사가 통과하면 그대로 쓸 다음 턴의 연출.
+    ready_made: dict | None = field(default=None, repr=False)  # 그 연출로 이미 쓴 다음 턴. 그래프가 다시 쓰지 않는다.
+    hold: list | None = field(default=None, repr=False)  # 다음 턴의 모델 사용량. 노드를 넘어가도 같은 요청 객체가 가진다.
 
     def world(self) -> World:
         """첫 호출 때 한 번 읽는다. 한 요청 안의 재생성·검사가 같은 세계관을 쓴다."""

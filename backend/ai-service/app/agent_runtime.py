@@ -22,6 +22,7 @@ generation으로 감싸 모델·사용량·출력을 남기고, 제공사 오류
 import json
 import os
 from contextlib import contextmanager
+from contextvars import ContextVar
 from time import sleep
 from typing import Any, NotRequired
 from uuid import uuid4
@@ -41,6 +42,7 @@ from app import tracing
 WEB_SEARCH = {'type': 'web_search'}
 MODEL_EVENT = 'agent.model'  # 모델 호출 하나의 {name, ms, failed, inputTokens, outputTokens}
 STEP_EVENT = 'agent.step'  # 단계 결과 하나(SSE step 항목). 사용량 장부가 이 단계까지의 호출을 묶는다
+usage_hold: ContextVar[list | None] = ContextVar('usage_hold', default=None)  # 설정돼 있으면 모델 호출을 장부 대신 이 목록에 둔다(시뮬레이션이 다음 턴 사용량을 이번 턴과 나누려고)
 
 
 TRANSIENT = (APIConnectionError, RateLimitError, InternalServerError)  # 일시 장애(APITimeoutError는 APIConnectionError). 같은 입력으로 한 번 더 부른다(DEC-61)
@@ -116,7 +118,11 @@ class UsageLedger(BaseCallbackHandler):
 
     def on_custom_event(self, name: str, data: dict, **kwargs) -> None:
         if name == MODEL_EVENT:
-            self.calls.append(data)
+            box = usage_hold.get()
+            if box is not None:
+                box.append(data)
+            else:
+                self.calls.append(data)
         elif name == STEP_EVENT:
             self._flush(data)
 

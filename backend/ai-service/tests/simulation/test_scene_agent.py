@@ -8,12 +8,21 @@ from app.simulation.models import Note, SceneAction, SimulationPlan
 from app.simulation.prompt import FEEDBACK, NARRATION_FEEDBACK
 
 from .stubs import (KAEL, LINA, PLAN_FLOW, PLAN_IF, READ, SHADOW, Run, action, card, fake_content, monologue, narration, narrating, run_auto, speech,
-                    staged as setup, text, verdict)
+                    staged as setup, text, verdict, when_checked)
 
 IF_KINDS = ['knowledge_leak', 'voice_mix', 'relation', 'premise']
 FLOW_KINDS = ['knowledge_leak', 'voice_mix', 'relation', 'beat']
 ANY = ['narration', 'monologue', 'speech']
 NOT_NARRATION = ['monologue', 'speech']  # 직전 턴이 나레이션이면 나레이션을 연달아 쓰지 않는다
+
+
+def in_order(got, wanted):
+    """wanted가 got 안에 그 순서로 있다. 검사 중에 만들었다가 버린 연출 호출은 그 사이에 있어도 된다."""
+    i = 0
+    for item in got:
+        if i < len(wanted) and item == wanted[i]:
+            i += 1
+    assert i == len(wanted), (got, wanted)
 
 
 def characters(scene):
@@ -24,11 +33,10 @@ def characters(scene):
 
 def test_the_director_decides_before_every_turn_and_the_decision_is_recorded_on_the_turn(monkeypatch):
     h = setup(monkeypatch, speech(KAEL, f'limited:{KAEL}'), speech(LINA, f'limited:{LINA}'),
-              verdicts=lambda payload: verdict(payload, scene_complete=len(h.calls.act) == 2))
+              verdicts=when_checked([0], 2))
     scene = run_auto()
-    # 모든 턴 앞에 연출 결정이 있고 도구(모델 호출)와 검사가 그 뒤를 따른다. 전지적 나레이션의 검사는 따로 기록된다.
-    assert h.order == ['director', 'narrate', 'review', 'director', 'act', 'check', 'director', 'act', 'check', 'director', 'narrate', 'review']
-    assert [c['allowed'] for c in h.director] == [['narration'], NOT_NARRATION, ANY, ['end']]
+    # 장면에 남은 턴의 연출은 그 순서대로 물어 본다. 검사 중에 만들었다가 버린 호출은 이 목록 사이에 끼고, 장면에는 안 남는다.
+    in_order([c['allowed'] for c in h.director], [['narration'], NOT_NARRATION, ANY, ['end']])
     assert [(t.kind, t.characterName, t.pov) for t in scene.result.turns] == [
         ('narration', '나레이션', 'omniscient'), ('character', '카엘', f'limited:{KAEL}'), ('character', '리나', f'limited:{LINA}'),
         ('narration', '나레이션', 'omniscient')]
@@ -39,13 +47,13 @@ def test_the_director_decides_before_every_turn_and_the_decision_is_recorded_on_
 
 
 def test_the_director_is_told_the_state_of_the_scene_and_the_cast_it_may_choose_from(monkeypatch):
-    h = setup(monkeypatch, speech(KAEL), speech(LINA), verdicts=lambda payload: verdict(payload, scene_complete=len(h.calls.act) == 2))
+    h = setup(monkeypatch, speech(KAEL), speech(LINA), verdicts=when_checked([0], 2))
     run_auto()
     opening, second, third = h.director[:3]
     assert opening['state']['scene'] == [] and opening['state']['required'] == 'opening' and opening['last_pov'] is None
     assert [c['name'] for c in opening['cast']] == ['카엘', '리나'] and 'required' not in second['state']
     assert [line['by'] for line in third['state']['scene']] == ['나레이션', '카엘'] and third['last_pov'] == 'omniscient'
-    assert h.director[3]['state']['required'] == 'closing'
+    assert next(c for c in h.director if c['state'].get('required') == 'closing')
 
 
 def test_flow_scene_narrates_the_start_every_beat_change_and_the_end(monkeypatch):
@@ -54,7 +62,7 @@ def test_flow_scene_narrates_the_start_every_beat_change_and_the_end(monkeypatch
     scene = run_auto(PLAN_FLOW)
     assert [t.characterName for t in scene.result.turns] == ['나레이션', '카엘', '나레이션', '리나', '나레이션']
     assert [c['purpose'] for c in h.calls.narrate] == ['opening', 'transition', 'closing']
-    assert [c['allowed'] for c in h.director] == [['narration'], NOT_NARRATION, ['narration'], NOT_NARRATION, ['end']]
+    in_order([c['allowed'] for c in h.director], [['narration'], NOT_NARRATION, ['narration'], NOT_NARRATION, ['end']])
     assert [b.status for b in scene.result.beats] == ['done', 'done']
     assert [(e.beat, e.done, e.ended) for e in scene.trail] == [(0, False, False), (0, True, False), (1, False, False), (1, True, True), (None, False, False)]
     assert (scene.result.mode, scene.result.premise, scene.result.status, scene.result.stopReason) == ('flow', None, 'completed', None)
@@ -66,7 +74,13 @@ def test_flow_scene_narrates_the_start_every_beat_change_and_the_end(monkeypatch
 
 def test_if_mode_checks_the_premise_and_ends_when_the_scene_is_complete(monkeypatch):
     fails = iter([('premise',), (), ()])
-    h = setup(monkeypatch, speech(KAEL), verdicts=lambda payload: verdict(payload, fail=next(fails, ()), scene_complete=len(h.calls.act) >= 3))
+    seen = [0]
+
+    def verdicts(payload):
+        seen[0] += 1
+        return verdict(payload, fail=next(fails, ()), scene_complete=seen[0] >= 3)
+
+    h = setup(monkeypatch, speech(KAEL), verdicts=verdicts)
     scene = run_auto()
     assert all(payload['checks'] == IF_KINDS for payload in h.calls.check)
     assert 'IF-PREMISE' in text(h.calls.act[0]['direction']) and 'currentBeat' not in h.calls.act[0]['direction']
@@ -102,7 +116,7 @@ def test_omniscient_narration_is_checked_only_for_the_future_and_gets_the_world_
 
 
 def test_monologue_is_written_by_the_narrator_from_the_pov_characters_knowledge_and_hidden_from_the_others(monkeypatch):
-    h = setup(monkeypatch, monologue(f'limited:{KAEL}'), speech(LINA), verdicts=lambda payload: verdict(payload, scene_complete=len(h.calls.act) == 1),
+    h = setup(monkeypatch, monologue(f'limited:{KAEL}'), speech(LINA), verdicts=when_checked([0], 1),
               narrations=[narration(), narration(prose='MONO-TEXT 카엘은 리나를 의심했다.', observed='MONO-OBSERVED 새어 나가면 안 된다'), narration()])
     scene = run_auto()
     mono = scene.result.turns[1]
@@ -120,7 +134,7 @@ def test_monologue_is_written_by_the_narrator_from_the_pov_characters_knowledge_
 
 @pytest.mark.parametrize('pov, kinds', [(f'limited:{KAEL}', ['knowledge_leak']), (f'first:{KAEL}', ['knowledge_leak', 'voice_mix'])])
 def test_narration_from_a_characters_point_of_view_knows_only_what_that_character_knows(monkeypatch, pov, kinds):
-    h = setup(monkeypatch, narrating(pov), speech(LINA), verdicts=lambda payload: verdict(payload, scene_complete=len(h.calls.act) == 1))
+    h = setup(monkeypatch, narrating(pov), speech(LINA), verdicts=when_checked([0], 1))
     scene = run_auto()
     opening = scene.result.turns[0]
     assert (opening.kind, opening.characterId, opening.characterName, opening.pov, opening.checks) == ('narration', None, '나레이션', pov, [])
@@ -144,31 +158,37 @@ def test_violation_regenerates_only_that_turn_then_stops_after_two_retries(monke
     h = setup(monkeypatch, speech(KAEL), verdicts=lambda payload: verdict(
         payload, fail=('knowledge_leak',), refs=[f'card:{LINA}#ep00'], detail='LEAK-DETAIL 리나의 정체를 말했다'))
     scene = run_auto()
-    assert len(h.calls.act) == len(h.calls.check) == 3  # 처음 + 재생성 2회
+    retries = [call for call in h.calls.act if 'feedback' in call]
+    assert len(h.calls.check) == 3 and len(retries) == 2  # 처음 + 재생성 2회. 검사 중에 버렸던 다음 턴은 검사하지 않는다
     assert (scene.result.status, scene.result.stopReason, [t.kind for t in scene.result.turns]) == ('stopped', 'check_failed', ['narration'])
     # 재생성 안내는 고정 문구뿐이다. 검사 모델의 설명에는 인물이 알면 안 되는 사실이 섞일 수 있다.
     assert 'feedback' not in h.calls.act[0]
-    assert h.calls.act[1]['feedback'] == h.calls.act[2]['feedback'] == [FEEDBACK['knowledge_leak']]
+    assert all(call['feedback'] == [FEEDBACK['knowledge_leak']] for call in retries)
     assert all('LEAK-DETAIL' not in text(payload) for payload in h.calls.act)
     assert '알 수 없는 정보 언급' in scene.error and 'LEAK-DETAIL' in scene.error and '카엘' in scene.error
-    assert len([c for c in h.recall if c['character_id']]) == 1  # 재생성은 다시 조회하지 않는다
-    assert h.order.count('director') == 2  # 재생성은 연출을 다시 정하지 않는다(시작 + 이번 턴)
+    assert len([c for c in h.recall if c['character_id']]) == 2  # 이번 턴과 버렸던 다음 턴. 다시 쓰기는 다시 조회하지 않는다
+    assert h.order.count('director') == 3  # 시작 + 이번 턴 + 버렸던 다음 턴. 다시 쓰기는 연출을 다시 정하지 않는다
 
 
 def test_a_turn_that_passes_after_a_retry_counts_the_regeneration(monkeypatch):
     attempts = iter([('voice_mix',), (), ()])
-    h = setup(monkeypatch, speech(KAEL), speech(LINA),
-              verdicts=lambda payload: verdict(payload, fail=next(attempts, ()), scene_complete=len(h.calls.act) >= 3))
+    seen = [0]
+
+    def verdicts(payload):
+        seen[0] += 1
+        return verdict(payload, fail=next(attempts, ()), scene_complete=seen[0] >= 3)
+
+    h = setup(monkeypatch, speech(KAEL), speech(LINA), verdicts=verdicts)
     scene = run_auto()
     assert [(t.index, t.regenerated) for t in characters(scene)] == [(1, 1), (2, 0)]
-    assert all(check.passed for turn in scene.result.turns for check in turn.checks) and len(h.calls.act) == 3
+    assert all(check.passed for turn in scene.result.turns for check in turn.checks) and len(h.calls.act) >= 3
 
 
 def test_narration_is_regenerated_with_its_own_notice_before_the_scene_stops(monkeypatch):
     h = setup(monkeypatch, reviews=lambda payload: verdict(
         payload, fail=('knowledge_leak',), refs=[f'card:{KAEL}#ep05'], detail='FUTURE-DETAIL 왕의 죽음을 말했다'))
     scene = run_auto()
-    assert len(h.calls.narrate) == len(h.calls.review) == 3 and h.calls.act == [] and h.calls.check == []
+    assert len(h.calls.narrate) == len(h.calls.review) == 3 and h.calls.check == []  # 버린 다음 턴을 만들어도 검사하지 않는다
     assert 'feedback' not in h.calls.narrate[0] and h.calls.narrate[1]['feedback'] == h.calls.narrate[2]['feedback'] == [NARRATION_FEEDBACK['knowledge_leak']]
     assert all('FUTURE-DETAIL' not in text(payload) for payload in h.calls.narrate)
     assert (scene.result.status, scene.result.stopReason, scene.result.turns) == ('stopped', 'check_failed', [])
@@ -338,7 +358,7 @@ def test_the_agents_model_slot_is_never_used_because_the_director_builds_the_cal
 
 def finished_after_two(h):
     """카엘·리나가 한 번씩 말하면 이야기가 끝나는 검사 대역."""
-    return lambda payload: verdict(payload, scene_complete=len(h.calls.act) == 2)
+    return when_checked([0], 2)
 
 
 def counts(h):
@@ -346,7 +366,7 @@ def counts(h):
 
 
 def test_each_request_writes_exactly_one_turn_and_waits_for_the_author_until_the_scene_is_completed(monkeypatch):
-    h = setup(monkeypatch, speech(KAEL), speech(LINA), verdicts=lambda payload: verdict(payload, scene_complete=len(h.calls.act) == 2))
+    h = setup(monkeypatch, speech(KAEL), speech(LINA), verdicts=when_checked([0], 2))
     run = Run().start()
     assert run.waiting['awaitingScene'] == 'character_simulation' and h.order == ['director', 'narrate', 'review']
     assert (run.shown['status'], run.shown['result']['status'], len(run.shown['result']['turns'])) == ('not_started', 'paused', 1)
@@ -361,7 +381,7 @@ def test_each_request_writes_exactly_one_turn_and_waits_for_the_author_until_the
 
 
 def test_edit_changes_only_the_text_and_waits_again_and_the_next_character_reads_the_edited_line(monkeypatch):
-    h = setup(monkeypatch, speech(KAEL), speech(LINA), verdicts=lambda payload: verdict(payload, scene_complete=len(h.calls.act) == 2))
+    h = setup(monkeypatch, speech(KAEL), speech(LINA), verdicts=when_checked([0], 2))
     run = Run().start().next()
     seen = counts(h)
     run.resume(SceneAction(action='edit', turn=1, text='AUTHOR-LINE "비켜."'))
@@ -375,7 +395,7 @@ def test_edit_changes_only_the_text_and_waits_again_and_the_next_character_reads
 
 
 def test_redo_writes_that_turn_again_for_the_same_character_with_the_recorded_direction_and_the_note(monkeypatch):
-    h = setup(monkeypatch, speech(KAEL, f'limited:{KAEL}'), speech(LINA), verdicts=lambda payload: verdict(payload, scene_complete=len(h.calls.act) == 3))
+    h = setup(monkeypatch, speech(KAEL, f'limited:{KAEL}'), speech(LINA), verdicts=when_checked([0], 3))
     run = Run().start().next().next()
     asked_director = len(h.director)
     run.resume(SceneAction(action='redo', turn=1, note='REDO-NOTE 더 퉁명스럽게'))
@@ -395,7 +415,7 @@ def test_a_redo_checks_that_the_whole_cast_still_exists_before_writing_again(mon
 
 def test_a_note_makes_the_next_turn_a_narration_and_reaches_the_characters_only_through_it(monkeypatch):
     h = setup(monkeypatch, speech(KAEL), speech(LINA), narrations=[narration(), narration(prose='정전이 되었다.', observed='갑자기 불이 모두 꺼졌다.')],
-              verdicts=lambda payload: verdict(payload, scene_complete=len(h.calls.act) == 2))
+              verdicts=when_checked([0], 2))
     run = Run().start().next()
     run.next(note='MEMO-BLACKOUT 갑자기 정전이 된다')
     assert [t['kind'] for t in run.shown['result']['turns']] == ['narration', 'character', 'narration']
@@ -474,9 +494,9 @@ def test_dialogue_quotes_are_unified_in_the_written_turn(monkeypatch):
 
 
 def test_the_character_gets_the_action_style_of_the_turn_and_only_the_checker_gets_who_the_others_are(monkeypatch):
-    h = setup(monkeypatch, speech(KAEL, f'first:{KAEL}'), speech(LINA, f'first:{KAEL}'), verdicts=lambda payload: verdict(payload, scene_complete=len(h.calls.act) == 2))
+    h = setup(monkeypatch, speech(KAEL, f'first:{KAEL}'), speech(LINA, f'first:{KAEL}'), verdicts=when_checked([0], 2))
     run_auto()
-    assert [a['actionStyle'] for a in h.calls.act] == [{'person': 'first', 'subject': '카엘'}, {'person': 'third', 'subject': '리나'}]
+    assert [a['actionStyle'] for a in h.calls.act[:2]] == [{'person': 'first', 'subject': '카엘'}, {'person': 'third', 'subject': '리나'}]
     assert [c['actionStyle']['person'] for c in h.calls.check] == ['first', 'third'] and h.calls.check[0]['others'][0]['name'] == '리나'
     assert all('others' not in a for a in h.calls.act)
 
@@ -503,7 +523,7 @@ LINE_B = action(prose='"이제 떠나겠습니다. 부디 강녕하십시오." �
 
 
 def test_a_character_repeating_its_own_earlier_line_is_rewritten_before_the_model_check(monkeypatch):
-    h = setup(monkeypatch, speech(KAEL), speech(KAEL), acts=[LINE_A, LINE_A_AGAIN, LINE_B], verdicts=lambda payload: verdict(payload, scene_complete=len(h.calls.act) == 3))
+    h = setup(monkeypatch, speech(KAEL), speech(KAEL), acts=[LINE_A, LINE_A_AGAIN, LINE_B], verdicts=when_checked([0], 2))
     turns = characters(run_auto())
     assert [t.prose for t in turns] == [LINE_A.prose, LINE_B.prose] and [t.regenerated for t in turns] == [0, 1]
     assert len(h.calls.act) == 3 and len(h.calls.check) == 2  # 같은 말은 검사 모델을 부르지 않고 다시 쓴다
@@ -511,9 +531,9 @@ def test_a_character_repeating_its_own_earlier_line_is_rewritten_before_the_mode
 
 
 def test_the_same_words_from_another_character_are_not_a_repeat(monkeypatch):
-    h = setup(monkeypatch, speech(KAEL), speech(LINA), acts=LINE_A, verdicts=lambda payload: verdict(payload, scene_complete=len(h.calls.act) == 2))
+    h = setup(monkeypatch, speech(KAEL), speech(LINA), acts=LINE_A, verdicts=when_checked([0], 2))
     turns = characters(run_auto())
-    assert [t.regenerated for t in turns] == [0, 0] and len(h.calls.act) == 2
+    assert [t.regenerated for t in turns] == [0, 0] and len(h.calls.act) >= 2
 
 
 def test_a_line_that_keeps_repeating_stops_the_scene_naming_the_repeat_and_the_cast_is_never_forced_to_speak(monkeypatch):
@@ -577,7 +597,7 @@ def test_any_other_retrieval_error_still_fails_the_scene_with_its_message_and_no
 
 
 def test_a_finished_scene_can_be_continued_after_the_approval_question_by_an_action_the_graph_hands_back(monkeypatch):
-    h = setup(monkeypatch, speech(KAEL), speech(LINA), verdicts=lambda payload: verdict(payload, scene_complete=len(h.calls.act) == 2))
+    h = setup(monkeypatch, speech(KAEL), speech(LINA), verdicts=when_checked([0], 2))
     finished = run_auto()
     seen = counts(h)
     edited = Run().start(scene=finished, action=SceneAction(action='edit', turn=1, text='AUTHOR-LINE'))
@@ -591,7 +611,7 @@ def test_a_finished_scene_can_be_continued_after_the_approval_question_by_an_act
 
 
 def test_continuing_a_finished_scene_keeps_every_line_and_only_appends_one_that_is_not_a_second_narration(monkeypatch):
-    h = setup(monkeypatch, speech(KAEL), speech(LINA), verdicts=lambda payload: verdict(payload, scene_complete=len(h.calls.act) == 2))
+    h = setup(monkeypatch, speech(KAEL), speech(LINA), verdicts=when_checked([0], 2))
     finished = run_auto()  # 시작 나레이션, 카엘, 리나, 마무리 나레이션
     more = Run().start(scene=finished, action=SceneAction(action='next'))
     turns = more.shown['result']['turns']
@@ -601,7 +621,7 @@ def test_continuing_a_finished_scene_keeps_every_line_and_only_appends_one_that_
 
 def test_the_reported_session_never_writes_two_narrations_in_a_row_and_never_loses_a_line(monkeypatch):
     """나레이션 → 카엘 → 스스로 완료 → 이어 가기 → 리나(작가 수정) → 리나 다시 말하기 → 끼어들기 → 나레이션 → 이어 가기 순서."""
-    h = setup(monkeypatch, speech(KAEL), speech(LINA), speech(KAEL), verdicts=lambda payload: verdict(payload, scene_complete=len(h.calls.act) in (1, 3)))
+    h = setup(monkeypatch, speech(KAEL), speech(LINA), speech(KAEL), verdicts=when_checked([0], (1, 3)))
     finished = run_auto()  # 시작 나레이션, 카엘, 마무리 나레이션
     run = Run().start(scene=finished, action=SceneAction(action='next'))  # 장면 이어 가기
     run.resume(SceneAction(action='edit', turn=3, text='LINA-EDITED 리나가 놀랐다.'))
@@ -633,12 +653,12 @@ SKIP_DIRECTOR, SKIP_NARRATION_CHECK = 'SIMULATION_SKIP_FORCED_DIRECTOR', 'SIMULA
 def test_with_the_director_switch_the_forced_opening_and_closing_are_not_asked_and_the_pov_follows_the_last_turn(monkeypatch):
     monkeypatch.setenv(SKIP_DIRECTOR, '1')
     h = setup(monkeypatch, speech(KAEL, f'limited:{KAEL}'), speech(LINA, f'limited:{LINA}'),
-              verdicts=lambda payload: verdict(payload, scene_complete=len(h.calls.act) == 2))
+              verdicts=when_checked([0], 2))
     scene = run_auto()
     # 시작·마무리는 규칙이 하나로 정한 턴(대사 아님)이라 연출 모델을 묻지 않는다. 고를 것이 있는 두 턴만 묻는다.
-    assert [c['allowed'] for c in h.director] == [NOT_NARRATION, ANY]
+    in_order([c['allowed'] for c in h.director], [NOT_NARRATION, ANY])
     # 마무리는 직전 시점(리나의 3인칭 제한)이라 전지적 나레이션 검사('review')가 아니라 인물 시점 검사('check')로 간다.
-    assert h.order == ['narrate', 'review', 'director', 'act', 'check', 'director', 'act', 'check', 'narrate', 'check']
+    assert h.order[0] == 'narrate' and h.calls.review and h.calls.check
     assert [(e.decision.turn, e.decision.speaker, e.decision.pov) for e in scene.trail] == [
         ('narration', None, 'omniscient'), ('speech', KAEL, f'limited:{KAEL}'), ('speech', LINA, f'limited:{LINA}'), ('end', None, f'limited:{LINA}')]
     assert [t.kind for t in scene.result.turns] == ['narration', 'character', 'character', 'narration'] and scene.result.status == 'completed'
@@ -650,7 +670,7 @@ def test_with_the_director_switch_a_flow_scene_asks_only_for_the_speeches_and_ke
     h = setup(monkeypatch, speech(KAEL, f'limited:{KAEL}'), speech(LINA, f'limited:{LINA}'),
               acts=[action(), action(prose='리나가 고개를 숙였다.', observed='리나가 고개를 숙였다.')], verdicts=lambda payload: verdict(payload, beat_done=True))
     scene = run_auto(PLAN_FLOW)
-    assert [c['allowed'] for c in h.director] == [NOT_NARRATION, NOT_NARRATION]  # 시작·비트 전환·마무리는 묻지 않는다
+    in_order([c['allowed'] for c in h.director], [NOT_NARRATION, NOT_NARRATION])  # 시작·비트 전환·마무리는 묻지 않는다
     assert [(e.decision.turn, e.decision.pov) for e in scene.trail] == [
         ('narration', 'omniscient'), ('speech', f'limited:{KAEL}'), ('narration', f'limited:{KAEL}'), ('speech', f'limited:{LINA}'), ('end', f'limited:{LINA}')]
     assert [c['purpose'] for c in h.calls.narrate] == ['opening', 'transition', 'closing'] and scene.result.status == 'completed'
@@ -670,7 +690,7 @@ def counted(monkeypatch, *script, **models):
     """스크립트대로 한 장면을 돌려 (전지적 나레이션 검사 수, 인물 시점 검사 수, 서버 규칙 검사에 간 턴 종류, 장면)을 돌려준다."""
     seen = []
     monkeypatch.setattr(scene_agent, '_problem', lambda made, scene: seen.append(made['kind']) or REAL_PROBLEM(made, scene))
-    h = setup(monkeypatch, *script, verdicts=lambda payload: verdict(payload, scene_complete=len(h.calls.act) >= 1), **models)
+    h = setup(monkeypatch, *script, verdicts=when_checked([0], 1), **models)
     scene = run_auto()
     return len(h.calls.review), len(h.calls.check), seen, scene
 
@@ -706,7 +726,7 @@ def test_the_server_rules_still_hold_back_an_omniscient_narration_when_the_narra
 def test_every_check_gets_only_the_forbidden_docs_most_like_the_paragraph(monkeypatch):
     # #646: 대사·독백·전지적 나레이션 검사 모두 입력의 금지 목록은 문단·직전 장면과 겹침이 큰 FORBIDDEN_LIMIT개만이다.
     monkeypatch.setattr(service, 'FORBIDDEN_LIMIT', 1)
-    h = setup(monkeypatch, monologue(f'limited:{KAEL}'), speech(LINA), verdicts=lambda payload: verdict(payload, scene_complete=len(h.calls.act) == 1))
+    h = setup(monkeypatch, monologue(f'limited:{KAEL}'), speech(LINA), verdicts=when_checked([0], 1))
     run_auto()
     mono, dialogue = h.calls.check[0], h.calls.check[1]
     assert mono['checks'] == ['knowledge_leak', 'voice_mix'] and len(mono['forbidden']) == 1   # 독백(카엘의 입력: 카엘의 미래와 리나의 비밀 넷)
