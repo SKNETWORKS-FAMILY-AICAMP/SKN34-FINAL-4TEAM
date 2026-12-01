@@ -10,6 +10,9 @@ entities의 기존 UUID만 참조한다. 새 UUID를 만들거나 이름만으�
 동명이인·별칭 충돌·미등록 대상·모호한 참조는 후보에서 제외하고 diagnostics에 구체적으로 보고한다.
 각 후보는 고유 localRef와 ai_extraction provenance를 가지며 goal/plan에는 subjectId가 필요하다.
 relation에만 관계 payload를 쓰며 서로 다른 기존 양 끝 ID, 종류, 방향, 극성을 지정한다.
+방향 관계는 “target은 source의 label”로 읽는다. targetCardId의 인물이 sourceCardId의 인물에 대해 갖는 역할을 label에 명사로 쓴다.
+문장의 어순과 무관하게 같은 역할은 같은 방향으로 표현한다. 두 인물의 상반된 역할을 한 라벨에 합치지 않는다.
+서로 같은 역할이면 symmetric으로 한 번만 제안하고, 부정 관계는 역할을 유지한 채 polarity를 denied로 쓴다.
 근거는 sourceId와 정확한 원문 quote만 제안한다. 해시·위치를 생성하지 않는다.
 인용문은 해당 출처에서 유일하게 찾을 수 있게 충분히 길게 쓰고 공백·CRLF를 그대로 보존한다.
 확실하지 않으면 후보 대신 diagnostics로 보고한다. 원문을 저장·승인·수정했다고 주장하지 않는다.'''

@@ -34,7 +34,8 @@ def checked_output(data: Input, proposed: ProposedOutput) -> Output:
             end = start + len(quote.quote)
             # 명시적 한국어 계획/추측의 확정 승격만 막는 보수적 보조 검사다. 의미 판정기가 아니다.
             left = re.split(r'[.!?。！？\r\n]', source.text[:start])[-1]
-            right = re.split(r'[.!?。！？\r\n]', source.text[end:])[0]
+            # 인용이 종결 부호까지 포함하면 그 뒤 문장은 이 근거에 속하지 않는다.
+            right = '' if re.search(r'[.!?。！？\r\n]\s*$', quote.quote) else re.split(r'[.!?。！？\r\n]', source.text[end:])[0]
             sentence = left + quote.quote + right
             if candidate.type in ('fact', 'event') and re.search(r'계획|예정|추측|추정|가능성|것 같|원한다|바란다', sentence):
                 raise ExtractionFailure('UNCERTAIN_AS_ASSERTED')
