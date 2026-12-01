@@ -548,3 +548,51 @@ describe('오류 응답의 code', () => {
     expect((error as Error).cause).toBeUndefined()
   })
 })
+
+describe('회차·작품 summary', () => {
+  const version = { id: 'v1', title: '1화', body: '원고', authorNote: '말', revision: 1, episode: 1, savedAt: '2026-11-01T00:00:00Z' }
+  const episode = {
+    number: 1, draft: { title: '1화', body: '원고', authorNote: '말', revision: 4 }, versions: [version],
+    publishedVersionId: 'v2', inherited: false, updatedAt: null, checkpointStatus: 'content_only',
+    checkpoints: [{ versionId: 'v1', publishedAt: '2026-11-01T00:01:00Z', active: true }], publicationStatus: 'draft' as const, hasDraft: true,
+  }
+  const work = {
+    id: 'w', title: '작품', summary: '소개', visibility: 'private' as const, allowFork: false, source: null, revision: 0,
+    episodes: [{ number: 1, version: 1, title: '1화', body: '원고', authorNote: '말', inherited: false }],
+    draft: { title: '', body: '', revision: 0 },
+  }
+  it('summary 목록은 본문만 비우고 lite와 나머지 필드를 남긴다', async () => {
+    const lite = { ...episode, lite: true, draft: { ...episode.draft, body: '' }, versions: [{ ...version, body: '' }] }
+    const fetcher = vi.fn().mockResolvedValue(Response.json([lite]))
+    const signal = new AbortController().signal
+    const [row] = await new HttpEpisodeRepository(fetcher).writingList('w', signal, 'summary')
+    expect(fetcher.mock.calls[0][0]).toBe('/api/v1/works/w/episodes?view=summary')
+    expect(row.lite).toBe(true)
+    expect(row.draft.body).toBe('')
+    expect(row.draft.authorNote).toBe('말')
+    expect(row.versions[0].body).toBe('')
+    expect(row.versions[0].authorNote).toBe('말')
+    expect(row.publishedVersionId).toBe('v2')
+  })
+  it('기본 목록은 쿼리 없이 본문을 유지하고 lite가 없거나 null이어도 읽는다', async () => {
+    const fetcher = vi.fn().mockResolvedValue(Response.json([episode]))
+    const [row] = await new HttpEpisodeRepository(fetcher).writingList('w')
+    expect(fetcher.mock.calls[0][0]).toBe('/api/v1/works/w/episodes')
+    expect(row.draft.body).toBe('원고')
+    expect(row.lite).toBeUndefined()
+    const nulled = vi.fn().mockResolvedValue(Response.json([{ ...episode, lite: null }]))
+    const [again] = await new HttpEpisodeRepository(nulled).writingList('w')
+    expect(again.lite).toBeNull()
+    expect(again.draft.body).toBe('원고')
+  })
+  it('summary 작품 상세는 회차 본문을 비우고 episodesLite를 남긴다', async () => {
+    const lite = { ...work, episodesLite: true, episodes: [{ ...work.episodes[0], body: '' }] }
+    const fetcher = vi.fn().mockResolvedValue(Response.json(lite))
+    const read = await new HttpEpisodeRepository(fetcher).read('w', undefined, 'summary')
+    expect(fetcher.mock.calls[0][0]).toBe('/api/v1/works/w?view=summary')
+    expect(read.episodesLite).toBe(true)
+    expect(read.episodes[0].body).toBe('')
+    expect(read.episodes[0].title).toBe('1화')
+    expect(read.episodes[0].authorNote).toBe('말')
+  })
+})

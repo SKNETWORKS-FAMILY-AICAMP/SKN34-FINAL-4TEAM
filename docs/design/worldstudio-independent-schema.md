@@ -57,6 +57,21 @@ RETURN id, startNode(e).id AS source, endNode(e).id AS target, e.payload
 
 같은 미완료를 `draft`(기본)·`draftForReview`·MCP `world_studio_read`·초기 입력·자율 연재·원고 구축 등 다른 읽기와 쓰기(`edit`·`save`·`restore`)는 `RELATIONSHIP_WRITE_INCOMPLETE`로 거절한다. 같은 키·같은 입력의 재시도 완료는 그대로다.
 
+### 대규모 세계관 관계 지연 로딩 (#1038)
+
+관계도만 나눈다(2026-11-30 사용자 결정). 이어서 같은 날, summary 응답의 카드는 목록용으로 가볍게 하고 카드 본문은 열 때 한 장씩 받는다. 쿼리 없는 기본 `GET /api/v1/world-studios/{id}`와 `PUT …/draft`의 카드는 그대로다. 인가·`episode` 해석은 소유자 GET과 같다.
+
+- `GET …/{id}?view=summary`(회차는 기존 `episode`)는 `relationships=[]`, `relationshipEpisodes={}`, `relationshipCount`는 그 시점 활성 관계 수, `cardsLite=true`다. `relationshipDegrees`는 같은 조회의 카드별 끝점 등장 수(0인 카드는 없음. summary가 아니거나 미완료면 null)다. 카드는 `liteCard` 한 함수다: `body`는 `""`, `summary`는 본문 앞 80자(코드포인트. `\r\n`·`\n`·`\r`은 공백 하나), `semanticMetadata`에서 `characterDocs`와 `studio`가 객체일 때의 `item`만 뺀다. 그 밖 키(`revealFromEpisode`·`studio.userCategory`·`tags`·`aliases`·이미지 id 등)와 최상위 필드는 그대로다. `studio`에 `item`만 있으면 `studio`는 빈 객체로 남는다. 기본 GET의 `summary`·`cardsLite`는 null이라 JSON에서 빠진다. `view`가 없거나 빈 값이면 기본 GET이다. 그 밖의 값은 422 `WORLD_INPUT_INVALID`. 관계 저장 미완료면 기존처럼 200 `relationshipStatus=incomplete`, `relationshipCount=null`이며 Neo4j를 읽지 않고, 카드만 같이 가볍게 한다.
+- `GET …/{id}/cards/{cardId}?episode=N`은 `{ "card": CardPayload }`로 기본 GET의 그 카드와 같은 값(body·characterDocs·studio.item 포함)을 준다. 인가·`episode` 값·404·미완료는 바로 아래 카드 관계 조회와 같다. 카드 본문은 회차별로 저장되지 않아 회차는 그 값을 고르지 않는다.
+- `GET …/{id}/cards/{cardId}/relationships?episode=N`은 그 시점 활성 관계 중 이 카드가 끝점인 것과 `relationshipEpisodes`만 준다. 없거나 지운 카드·다른 세계관·UUID가 아니면 404 `WORLD_NOT_FOUND`. 미완료면 503 `RELATIONSHIP_WRITE_INCOMPLETE`.
+- `POST …/{id}/relationships/query` 본문 `{episode, cardIds}`(중복을 뺀 1~2000개. 0개·중복을 뺀 2000 초과·UUID 아님은 422)는 양 끝이 모두 `cardIds` 안인 그 시점 활성 관계를 최대 5000개 준다. 넘으면 `truncated=true`이고, 관계가 있는 카드마다 상대 카드의 그 시점 degree가 가장 큰 관계 하나(동점은 관계 id 순, 카드가 5000을 넘으면 카드 id 순 앞 5000장)를 먼저 남긴 뒤 남은 자리는 양 끝 degree 합이 큰 순(동점은 관계 id 순)으로 채운다. degree는 summary의 `relationshipDegrees`와 같은 그 회차 활성 관계의 끝점 등장 수다. 읽기 전용이고 저장하지 않는다. 미완료면 503.
+- `PUT …/draft?view=summary`는 저장·검사·요청 hash가 그대로이고(쿼리는 hash에 넣지 않는다. 카드 `summary`는 null이면 직렬화하지 않아 hash도 이전과 같다) 응답만 summary 초안이다(가벼운 카드 포함). `view` 검사는 GET과 같다.
+- 카드 하나·카드 집합은 Cypher가 회차 시점의 최신 연결을 고른 뒤 끝점으로 거른다. 카드 집합은 그 관계를 개수로 자르기 전에 모두 읽고(payload는 고른 뒤에만 읽는다) 위에서 5000개를 고른다. Neo4j 트랜잭션 60초는 이 절의 구현이 바꾸지 않는다.
+
+한계: 관계 조회는 읽기만 하지만 POST다. 운영자 열람은 GET·HEAD일 때만 소유자 확인을 통과하므로(`operatorReading`) 이 POST는 운영자에게 열리지 않고 소유자만 한다. 본문이 깨졌거나 필드 타입이 달라 변환되지 않으면 422 `WORLD_INPUT_INVALID`가 아니라 400이다.
+
+집필실 회차 목록(2026-12-01): `GET /api/v1/works/{id}/episodes?view=summary`는 응답 모양을 유지하고 회차마다 `draft.body`와 `versions[].body`를 `""`로, `lite: true`를 단다. `authorNote`와 그 밖 필드는 그대로다. `GET /api/v1/works/{id}?view=summary`는 발행 회차 `episodes[].body`만 `""`로 두고 최상위 `episodesLite: true`다. `view`가 `summary`가 아니면 두 GET 모두 기존 응답이며 `lite`·`episodesLite`는 null이라 JSON에서 빠진다. `GET /public/works/{id}`와 `GET …/episodes/{n}`은 본문을 그대로 준다. 인가·404는 각 기본 GET과 같다. 작품 상세의 최상위 `draft`(다음 집필 회차 초안)는 비우지 않는다.
+
 미완료를 푸는 정리는 [미완료 정리](#미완료-정리-1025)다.
 
 ### 미완료 정리 (#1025)

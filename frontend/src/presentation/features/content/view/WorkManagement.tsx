@@ -360,7 +360,7 @@ export function WorkManagement({ vm, work: w, useCase, initialTab, onForked, onD
                           <div>
                             <b>{e.title}</b>
                             <div className='d'>
-                              {e.body.length.toLocaleString()}자 (공백 포함)
+                              {w.episodesLite === true ? '집계 없음' : `${e.body.length.toLocaleString()}자 (공백 포함)`}
                               {/* 상속 회차는 저장 버전이 없다(원작 기준 원고). 공개 중인 저장 버전만 순번으로 알린다. */}
                               {!e.inherited && <> <i className='sep' /> 공개 중 · {savedVersion(e.number, e.versionId)}</>}
                               {forks > 0 && <> <i className='sep' /> <span title='이 회차에서 갈라진 포크'><Branch /> <span className='sr-only'>이 회차에서 갈라진 포크 </span>{forks}<span className='sr-only'>편</span></span></>}

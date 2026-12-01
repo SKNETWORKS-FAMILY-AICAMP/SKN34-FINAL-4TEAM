@@ -17,6 +17,7 @@ import { labelOf } from '../../../shared/settingBoard'
 import type { CardPane } from '../viewmodel/cardPanels'
 import { BOARD_SORTS, useCardBoard } from '../viewmodel/useCardBoard'
 import type { CardImages } from '../../../shared/useCardImages'
+import { LARGE_WORLD_UNSUPPORTED, LITE_ORDER_NOTE } from '../viewmodel/useWorldStudioViewModel'
 import type { useWorldStudioViewModel } from '../viewmodel/useWorldStudioViewModel'
 import { cardPath } from '../../worlds/worldDetail'
 import { CardCategoryNotice } from './CardCategoryNotice'
@@ -97,14 +98,14 @@ function Row({ row, setting, status, images, picked, linked, limit, countsKnown,
  * `Esc`는 미리보기 안 어디서든 닫고 제목으로 초점을 돌려준다(`닫기`와 같다).
  * ponytail: 게시판 폭이 1,000px 이상(채팅 닫힘 + 사이드바 접힘 + 1440px 이상)일 때의 옆 패널(표 | 미리보기)은 만들지 않는다. 필요해지면 `@container worlds-board (min-width:1000px)`에서 이 줄을 sticky 옆 칸으로 옮긴다.
  */
-function RowPreview({ id, row, setting, settings, linked, limit, publicPath, images, onOpen, onClose, relationsUnavailable }: { id: string; row: BoardRow; setting?: StudioSetting; settings: readonly StudioSetting[]; linked: boolean; limit?: number; publicPath: string | null; images: CardImages; onOpen: (id: string) => void; onClose: () => void; relationsUnavailable?: boolean }) {
+function RowPreview({ id, row, setting, settings, linked, limit, publicPath, images, onOpen, onClose, relationsUnavailable, loadRelations, loadError }: { id: string; row: BoardRow; setting?: StudioSetting; settings: readonly StudioSetting[]; linked: boolean; limit?: number; publicPath: string | null; images: CardImages; onOpen: (id: string) => void; onClose: () => void; relationsUnavailable?: boolean; loadRelations?: (cardId: string) => Promise<StudioSetting[]>; loadError?: string }) {
   const section = useRef<HTMLElement>(null)
   useEffect(() => { section.current?.scrollIntoView?.({ block: 'nearest' }) }, []) // 미리보기는 열릴 때마다 새로 그려진다(jsdom에는 scrollIntoView가 없다)
   return (
     <tr className="world-row-preview" role="presentation">
       <td colSpan={linked ? 8 : 7} role="presentation">
         <section ref={section} id={id} className="world-preview" aria-label={`${row.title} 미리보기`} onKeyDown={(e) => { if (e.key === 'Escape') onClose() }}>
-          {setting && <CardWikiPreview settings={settings} setting={setting} row={row} linked={linked} limit={limit} images={images} onOpen={onOpen} relationsUnavailable={relationsUnavailable} />}
+          {setting && <CardWikiPreview settings={settings} setting={setting} row={row} linked={linked} limit={limit} images={images} onOpen={onOpen} relationsUnavailable={relationsUnavailable} loadRelations={loadRelations} loadError={loadError} />}
           <div className="world-preview-actions">
             <button type="button" className="btn pri sm" onClick={() => onOpen(row.cardId)}>수정하기</button>
             {publicPath && <Go to={publicPath} target="_blank" rel="noopener noreferrer" className="btn sm">공개 화면 보기</Go>}
@@ -176,6 +177,7 @@ export function WorldCardBoard({ vm, onPreviewEdit }: { vm: VM; onPreviewEdit?: 
   const episode = typed !== undefined && !invalidReveal({ revealFromEpisode: typed }) && !late ? typed : undefined
   const episodeError = episode !== undefined ? '' : late && limit !== undefined ? revealBeyondNovelError(limit) : REVEAL_EPISODE_ERROR
   const change = (on: boolean) => {
+    if (unsupported) return
     const next = setCardReveal(world.settings, new Set(picked), on ? episode : undefined)
     if (next !== world.settings) vm.patch({ settings: next })
     setDone({ text: `현재 페이지 설정 ${picked.length}개를 ${on ? `${episode}화부터 공개` : '비공개'}로 뒀어요.`, settings: next })
@@ -186,6 +188,7 @@ export function WorldCardBoard({ vm, onPreviewEdit }: { vm: VM; onPreviewEdit?: 
   const allHidden = hideAllCards(world.settings)
   // 전체 공개·전체 비공개는 고른 줄·필터·쪽과 상관없이 세계관의 모든 설정 카드를 바꾼다(공개 회차가 필요 없는 전체 비공개는 소설에 회차가 없어도 쓴다).
   const changeAll = (next: StudioSetting[], text: string) => {
+    if (unsupported) return
     vm.patch({ settings: next })
     setDone({ text, settings: next })
     head.current?.focus()
@@ -199,9 +202,14 @@ export function WorldCardBoard({ vm, onPreviewEdit }: { vm: VM; onPreviewEdit?: 
   const [preview, setPreview] = useState('')
   const previewBase = useId()
   const lockId = useId()
+  const unsupportedId = useId()
+  const unsupported = vm.largeWorld ? LARGE_WORLD_UNSUPPORTED : ''
   const locked = !!vm.writeLock
   const countsKnown = visibleRelationCount(world.relationshipStatus, 0) !== null
-  const toggle = (id: string) => setPreview((current) => (current === id ? '' : id))
+  const toggle = (id: string) => {
+    setPreview((current) => (current === id ? '' : id))
+    if (preview !== id) void vm.ensureCard(id)
+  }
   const closePreview = (id: string) => {
     setPreview('')
     table.current?.querySelector<HTMLElement>(`[data-card="${id}"]`)?.focus()
@@ -260,7 +268,7 @@ export function WorldCardBoard({ vm, onPreviewEdit }: { vm: VM; onPreviewEdit?: 
               {!emptyType && <>
                 <label className="worlds-search">
                   <span className="sr-only">설정 검색</span>
-                  <input ref={search} type="search" className="inp" placeholder="제목·본문·태그 검색" value={vm.cardQuery} onChange={(e) => { vm.setCardQuery(e.target.value); board.setPage(0) }} />
+                  <input ref={search} type="search" className="inp" placeholder={vm.largeWorld ? '제목·별칭·태그·요약 검색' : '제목·본문·태그 검색'} value={vm.cardQuery} onChange={(e) => { vm.setCardQuery(e.target.value); board.setPage(0) }} />
                 </label>
                 <label className="worlds-sort">
                   <span>정렬</span>
@@ -271,7 +279,8 @@ export function WorldCardBoard({ vm, onPreviewEdit }: { vm: VM; onPreviewEdit?: 
                 {/* 검색·분류·보완 필터가 걸린 동안에만 결과 수를 알린다. */}
                 <p className="muted small" role="status">{vm.cardQuery || board.kind || board.todo ? `설정 ${board.rows.length}개` : ''}</p>
               </>}
-              <button type="button" className="btn sm" aria-haspopup="dialog" disabled={locked} aria-describedby={locked ? lockId : undefined} onClick={() => setImporting(true)}>다른 세계관에서 가져오기</button>
+              <button type="button" className="btn sm" aria-haspopup="dialog" disabled={locked || !!unsupported} aria-describedby={unsupported ? unsupportedId : locked ? lockId : undefined} onClick={() => setImporting(true)}>다른 세계관에서 가져오기</button>
+              {unsupported && <p id={unsupportedId} role="status" className="small muted">{unsupported}</p>}
               {!emptyType && <NewCardMenu vm={vm} className="world-new-menu" trigger={<><span aria-hidden="true">+</span> 새 설정</>} before={board.reset} />}
             </div>
             {!emptyType && linked && <details className="world-bulk" data-tour="world-book-bulk" open={bulkOpen} onToggle={(e) => setBulkOpen(e.currentTarget.open)}>
@@ -292,10 +301,11 @@ export function WorldCardBoard({ vm, onPreviewEdit }: { vm: VM; onPreviewEdit?: 
                       {episode === undefined && <p id={`${episodeId}-error`} role="alert" className="small world-field-error">{episodeError}</p>}
                     </>
                   )}
-                {limit !== 0 && <button type="button" className="btn sm" disabled={locked || !picked.length || episode === undefined} aria-describedby={locked ? lockId : undefined} onClick={() => change(true)}>선택 공개</button>}
-                <button type="button" className="btn sm" disabled={locked || !picked.length} aria-describedby={locked ? lockId : undefined} onClick={() => change(false)}>선택 비공개</button>
-                {limit !== 0 && <button type="button" className="btn sm" disabled={locked || allPublic === world.settings} aria-describedby={locked ? lockId : undefined} onClick={() => changeAll(allPublic, `모든 설정 ${board.total}개를 ${episode}화부터 공개로 뒀어요.`)}>전체 공개</button>}
-                <button type="button" className="btn sm" disabled={locked || allHidden === world.settings} aria-describedby={locked ? lockId : undefined} onClick={() => changeAll(allHidden, `모든 설정 ${board.total}개를 비공개로 뒀어요.`)}>전체 비공개</button>
+                {unsupported && <p className="small muted" role="status">{LITE_ORDER_NOTE}</p>}
+                {limit !== 0 && <button type="button" className="btn sm" disabled={locked || !!unsupported || !picked.length || episode === undefined} aria-describedby={unsupported ? unsupportedId : locked ? lockId : undefined} onClick={() => change(true)}>선택 공개</button>}
+                <button type="button" className="btn sm" disabled={locked || !!unsupported || !picked.length} aria-describedby={unsupported ? unsupportedId : locked ? lockId : undefined} onClick={() => change(false)}>선택 비공개</button>
+                {limit !== 0 && <button type="button" className="btn sm" disabled={locked || !!unsupported || allPublic === world.settings} aria-describedby={unsupported ? unsupportedId : locked ? lockId : undefined} onClick={() => changeAll(allPublic, `모든 설정 ${board.total}개를 ${episode}화부터 공개로 뒀어요.`)}>전체 공개</button>}
+                <button type="button" className="btn sm" disabled={locked || !!unsupported || allHidden === world.settings} aria-describedby={unsupported ? unsupportedId : locked ? lockId : undefined} onClick={() => changeAll(allHidden, `모든 설정 ${board.total}개를 비공개로 뒀어요.`)}>전체 비공개</button>
               </div>
             </details>}
             {!emptyType && <div className="world-board-scroll" data-tour="world-book-list">
@@ -314,7 +324,7 @@ export function WorldCardBoard({ vm, onPreviewEdit }: { vm: VM; onPreviewEdit?: 
                     return (
                       <Fragment key={row.cardId}>
                         <Row row={row} setting={byId.get(row.cardId)} status={board.statuses.get(row.cardId)} images={vm.cardImages} picked={selected.has(row.cardId)} linked={linked} limit={limit} countsKnown={countsKnown} previewing={preview === row.cardId} previewId={previewId} onPick={pick} onOpen={vm.editCard} onToggle={toggle} />
-                        {preview === row.cardId && <RowPreview id={previewId} row={row} setting={byId.get(row.cardId)} settings={world.settings} linked={linked} limit={limit} publicPath={vm.publicHref && shownPublicly(reveal(row.cardId), linked, limit) ? cardPath(world.id, row.cardId) : null} images={vm.cardImages} onOpen={openFromPreview} onClose={() => closePreview(row.cardId)} relationsUnavailable={locked} />}
+                        {preview === row.cardId && <RowPreview id={previewId} row={row} setting={byId.get(row.cardId)} settings={world.settings} linked={linked} limit={limit} publicPath={vm.publicHref && shownPublicly(reveal(row.cardId), linked, limit) ? cardPath(world.id, row.cardId) : null} images={vm.cardImages} onOpen={openFromPreview} onClose={() => closePreview(row.cardId)} relationsUnavailable={locked} loadRelations={vm.largeWorld ? vm.cardRelations : undefined} loadError={vm.cardLoad?.id === row.cardId && vm.cardLoad.status === 'error' ? vm.cardLoad.message : undefined} />}
                       </Fragment>
                     )
                   })}

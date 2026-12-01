@@ -22,6 +22,15 @@ const eventButtons = () => within(region()).getAllByRole('button').filter((b) =>
 const titles = () => eventButtons().map((b) => b.querySelector('strong')!.textContent)
 const pressed = () => eventButtons().filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.querySelector('strong')!.textContent)
 
+it('본문을 아직 받지 않은 사건은 빈 설명 대신 이유를 보인다', () => {
+  const hidden = event('비밀', 1)
+  hidden.lite = true
+  hidden.item.text = '비밀 본문'
+  render(<WorldTimeline settings={[hidden]} />)
+  expect(screen.getByRole('status').textContent).toContain('대규모 세계관에서는 아직 지원하지 않아요')
+  expect(screen.queryByText('비밀 본문')).toBeNull()
+})
+
 it('사건이 없으면 안내 한 줄만 보인다', () => {
   render(<WorldTimeline settings={[]} />)
   expect(screen.getByText('아직 확정한 과거 사건이 없어요.')).toBeTruthy()

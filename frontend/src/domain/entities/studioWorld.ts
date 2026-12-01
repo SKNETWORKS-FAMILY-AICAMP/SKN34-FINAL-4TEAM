@@ -37,7 +37,11 @@ export type StudioSetting = {serverMetadata?:Record<string,unknown>;item:Setting
  /** 장르 템플릿 카드의 읽기 순서(서버 `semanticMetadata.studio.templateOrder`). 없으면 뒤로 간다. */
  templateOrder?:number
  /** 원고로 세계관을 만들거나 업데이트할 때 이름이 같은 카드가 둘 이상이라 작가 확인을 남긴 카드다(서버 `semanticMetadata.manuscriptBuild.needsReview`, initial-build-storage-contract). true일 때만 있고 읽기 전용 표시값이라 저장 때 `studio`에 쓰지 않는다(서버 메타데이터가 그대로 돌아간다). */
- needsReview?:boolean}
+ needsReview?:boolean
+ /** summary 응답의 가벼운 카드. 본문·인물 문서·`studio.item`을 아직 받지 않았다. 저장 변경에 넣으면 빈 본문으로 덮인다. */
+ lite?: true
+ /** 게시판 요약. body 앞 80자(줄바꿈은 공백). lite일 때만 있다. */
+ summary?: string}
 /**
  * 카드의 유효 공개 회차(DEC-53)다: `revealFromEpisode`가 있으면 그 값, 없고 `visibility`가 공개면 1(옛 공개 카드), 그 밖은 작가 전용(undefined).
  * 서버 `shownCardEpisode`와 같은 규칙이되, 서버 값이 잘못된 경우(키는 있는데 JSON null·문자열·0·소수 등)는 서버가 작가 전용으로 닫으므로 읽는 어댑터(`HttpWorldStudioRepository`)가

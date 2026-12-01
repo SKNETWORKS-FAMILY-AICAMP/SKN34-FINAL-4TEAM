@@ -17,7 +17,7 @@ export function useLinkedEpisodeLimit(linkedWorkId: string | null, reload?: numb
     const controller = new AbortController()
     void (async () => {
       try {
-        const rows = await appContainer.resolve('episodeUseCase').writingList(linkedWorkId, controller.signal)
+        const rows = await appContainer.resolve('episodeUseCase').writingList(linkedWorkId, controller.signal, 'summary')
         if (!controller.signal.aborted) setRead({ workId: linkedWorkId, limit: Math.max(0, ...rows.map((row) => row.number)) })
       } catch {
         // 읽지 못하면 상한 없이 둔다(검사도 표시 문구도 만들지 않는다).

@@ -3,7 +3,7 @@ import { useId } from 'react'
 import { Sheet } from '../../../shared/Sheet'
 import { reviewButtonLabel, reviewGroups } from '../viewmodel/reviewQueue'
 import { useInitialWorldReview } from '../viewmodel/useInitialWorldReview'
-import type { useWorldStudioViewModel } from '../viewmodel/useWorldStudioViewModel'
+import { LARGE_WORLD_UNSUPPORTED, type useWorldStudioViewModel } from '../viewmodel/useWorldStudioViewModel'
 import { ReviewBody } from './InitialWorldReview'
 import { WorldReviewSection } from './WorldReviewSection'
 
@@ -15,7 +15,7 @@ type VM = ReturnType<typeof useWorldStudioViewModel>
  * 후보 분석 목록은 화면이 열릴 때 한 번 읽어 대기 수를 보이고(데모는 저장한 후보의 대기 수), 훅을 이 컴포넌트가 가져 시트를 닫아도 분석·검토 상태가 남는다. 설정집 화면이 편집 화면 뒤에 가려져 있는 동안에도 마운트된 채라 같은 상태를 이어 쓴다.
  */
 export function WorldAiReview({ studio, lockNote }: { studio: VM; lockNote?: string }) {
-  const vm = useInitialWorldReview(studio.reviewWorldId, true, studio.dirty || studio.relationDirty, studio.saved?.version, studio.reload, studio.setReviewBusy)
+  const vm = useInitialWorldReview(studio.reviewWorldId, true, studio.dirty || studio.relationDirty, studio.saved?.version, studio.reload, studio.setReviewBusy, undefined, studio.largeWorld ? LARGE_WORLD_UNSUPPORTED : '')
   const waiting = vm.demo ? (studio.saved?.analysis?.candidates.filter((c) => c.decision === 'pending').length ?? 0) : reviewGroups(vm.analysis).pending.length
   const close = () => studio.setReviewOpen(false)
   const reason = useId()

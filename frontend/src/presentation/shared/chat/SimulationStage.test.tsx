@@ -159,7 +159,12 @@ it('시뮬레이션 버튼으로 무대를 열면 IF 양식이 먼저 나와 예
   const premise = box().getByRole('textbox', { name: '전제' }) as HTMLInputElement
   expect(premise.placeholder).toMatch(/만약 .*다면/)
   expect(premise.maxLength).toBe(500)
-  expect(people().map((c) => c.labels?.[0]?.textContent)).toEqual(CHARACTERS.map((c) => c.name)) // 장소 카드(성문)는 후보가 아니다.
+  // 장소 카드(성문)는 후보가 아니다. 인물은 게시판처럼 한 줄에 한 명, 한 쪽에 5명이다.
+  expect(people().map((c) => c.labels?.[0]?.textContent)).toEqual(CHARACTERS.slice(0, 5).map((c) => c.name))
+  expect(box().getByText('1/2쪽 · 7명')).toBeTruthy()
+  fireEvent.click(box().getByRole('button', { name: '다음' }))
+  expect(people().map((c) => c.labels?.[0]?.textContent)).toEqual(CHARACTERS.slice(5).map((c) => c.name))
+  fireEvent.click(box().getByRole('button', { name: '이전' }))
   expect(startButton().disabled).toBe(true)
   fireEvent.change(premise, { target: { value: PREMISE } })
   pick('카엘')
@@ -217,11 +222,28 @@ it('IF 시작은 operation과 simulation(전제·인물)을 싣고 요청 문장
   serve()
 })
 
+it('인물 검색은 검색 버튼이나 Enter로 이름·별칭을 거르고 첫 쪽으로 가며, 줄마다 모델 테라를 적는다', async () => {
+  setup()
+  await openForm()
+  const search = box().getByRole('searchbox', { name: '인물 검색' })
+  fireEvent.change(search, { target: { value: '민서' } })
+  expect(people()).toHaveLength(5) // 누르기 전에는 거르지 않는다.
+  fireEvent.click(box().getByRole('button', { name: '검색' }))
+  expect(people().map((c) => c.labels?.[0]?.textContent)).toEqual(['민서'])
+  expect(box().getAllByText('모델 · 테라')).toHaveLength(1)
+  fireEvent.change(search, { target: { value: '없는 이름' } })
+  fireEvent.keyDown(search, { key: 'Enter' })
+  expect(box().getByText('검색 결과가 없어요.')).toBeTruthy()
+})
+
 it('참여 인물은 6명까지만 고를 수 있다', async () => {
   setup()
   await openForm()
-  pick('카엘', '리안', '도윤', '서연', '하준', '지우')
+  pick('카엘', '리안', '도윤', '서연', '하준')
+  fireEvent.click(box().getByRole('button', { name: '다음' }))
+  pick('지우')
   expect((box().getByRole('checkbox', { name: '민서' }) as HTMLInputElement).disabled).toBe(true)
+  expect(box().getByText('고른 인물: 카엘, 리안, 도윤, 서연, 하준, 지우')).toBeTruthy()
   expect(box().getByText(/^6\/6명 선택/)).toBeTruthy()
   pick('지우')
   expect((box().getByRole('checkbox', { name: '민서' }) as HTMLInputElement).disabled).toBe(false)
@@ -492,7 +514,7 @@ it('Fork가 이어받은 원작 세계관의 「동일 인물」로도 같은 �
 it('자기 세계관이 연결돼 있으면 그것이 우선이라 이어받은 세계관을 묻지 않는다', async () => {
   setup()
   await openForm()
-  expect(people().map((c) => c.labels?.[0]?.textContent)).toEqual(['카엘', '리안', '도윤', '서연', '하준', '지우', '민서'])
+  expect(people().map((c) => c.labels?.[0]?.textContent)).toEqual(['카엘', '리안', '도윤', '서연', '하준'])
   expect(inherited).not.toHaveBeenCalled()
   expect(box().queryByText(/이어받았어요/)).toBeNull()
 })

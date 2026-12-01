@@ -17,6 +17,10 @@ export class InMemoryWorldStudioRepository implements WorldStudioRepository {
   this.worlds.set(saved.id,saved);return structuredClone(saved)
  }
  async deleteStudio(id:string){await this.read(id);this.worlds.delete(id)}
+ async readSummary(id:string){const found=this.worlds.get(id);if(!found)throw new Error('데모 세계관을 찾을 수 없습니다. 새로고침하면 데이터가 초기화됩니다.');const world=structuredClone(found);return {world,relationshipCount:world.settings.filter(s=>s.item.kind==='relation').length,relationshipDegrees:null}}
+ async readCardRelations(): Promise<StudioSetting[]> { throw new Error('데모에서는 관계 지연 로딩을 지원하지 않습니다.') }
+ async queryRelations(): Promise<{ relationships: StudioSetting[]; truncated: boolean }> { throw new Error('데모에서는 관계 지연 로딩을 지원하지 않습니다.') }
+ async saveStudioSummary(world:StudioWorld){return Object.assign(await this.saveStudio(world),{relationshipDegrees:null})}
  async setPublication(id:string,{visibility,genre}:WorldPublicationInput):Promise<WorldPublication>{
   const world=await this.read(id)
   this.worlds.set(id,structuredClone({...world,visibility,genre}))

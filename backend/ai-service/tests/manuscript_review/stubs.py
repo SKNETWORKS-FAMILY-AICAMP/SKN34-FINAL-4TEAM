@@ -23,7 +23,7 @@ def finding(quote='서윤은 웃엇다.', category='repetition', status='confirm
 NO_INHERITED = {'workId': WORK, 'worldId': None, 'upto': 0, 'cards': [], 'relationships': [], 'relationshipStatus': 'current', 'relationshipVersion': 0}
 
 
-def fake_content(monkeypatch, body='비가 왔다. 서윤은 웃엇다.', world=WORLD, linked=WORK, inherited=NO_INHERITED):
+def fake_content(monkeypatch, body='비가 왔다. 서윤은 웃엇다.', world=WORLD, linked=WORK, inherited=NO_INHERITED, manuscripts=None):
     """Content MCP 대역. 호출한 도구 이름과 인자 목록을 돌려준다."""
     calls = []
 
@@ -37,6 +37,8 @@ def fake_content(monkeypatch, body='비가 왔다. 서윤은 웃엇다.', world=
             return world
         if tool == 'work_inherited_world':
             return inherited
+        if tool == 'work_manuscript_read':
+            return manuscripts or []
         raise AssertionError(tool)
 
     monkeypatch.setattr(service.content_mcp, 'call', call)

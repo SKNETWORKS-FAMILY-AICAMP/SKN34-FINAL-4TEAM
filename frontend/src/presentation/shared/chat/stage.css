@@ -47,7 +47,13 @@
 .stage-plan { display: grid; gap: 6px; }
 .stage-plan p { font-size: 13.5px; }
 .stage-plan ol { margin: 0; padding-left: 20px; font-size: 13.5px; line-height: 1.6; overflow-wrap: anywhere; }
-.stage-people { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 2px 12px; max-height: 220px; margin: 0 0 6px; padding: 0; overflow: auto; list-style: none; }
+.stage-people { display: flex; flex-direction: column; margin: 0 0 6px; padding: 0; list-style: none; border-top: 1px solid var(--line2); }
+.stage-people li { display: flex; align-items: center; gap: 12px; border-bottom: 1px solid var(--line2); padding: 2px 4px; }
+.stage-people li > label { flex: 1; min-width: 0; }
+.stage-person-meta { color: var(--sub); font-size: 12px; white-space: nowrap; }
+.stage-people-search { display: flex; gap: 8px; margin: 0 0 8px; }
+.stage-people-search input { flex: 1; min-width: 0; }
+.stage-people-pager { display: flex; align-items: center; justify-content: center; gap: 12px; font-size: 13px; color: var(--sub); }
 .stage-people label { display: flex; align-items: center; gap: 8px; min-height: 32px; font-size: 14px; }
 .stage-answer { padding: 10px 14px; border: 1px solid var(--tline); border-radius: 12px; background: var(--tcard); line-height: 1.6; }
 .stage-reason { color: var(--danger); font-size: 13px; line-height: 1.55; overflow-wrap: anywhere; }
@@ -126,7 +132,6 @@
   .stage-beat-no { margin-top: 10px; }
   .stage-beat-remove { width: 44px; height: 44px; margin-top: 0; }
 }
-@media (max-width: 600px) { .stage-people { max-height: none; overflow: visible; } }
 @media (pointer: coarse) { .stage-edit textarea, .stage-note-form input, .stage-beat-inputs textarea { font-size: 16px; } }
 /* 집필 AI 제안(#909): 지금 초안·제안을 나란히 비교한다. 승인 카드는 채팅 카드와 같은 컴포넌트라 채팅용 안쪽 여백만 풀어 넓게 쓴다. */
 .proposal-stage .chat-hitl { margin: 0; }

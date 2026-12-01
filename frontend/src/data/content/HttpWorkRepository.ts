@@ -51,10 +51,11 @@ export class HttpWorkRepository implements WorkRepository {
   }
   async getDraft(key: string): Promise<Draft | undefined> {
     const [id, selected] = key.split(':ep:')
-    const rows = await this.api.writingList(id)
+    const rows = await this.api.writingList(id, undefined, 'summary')
     const row = selected ? rows.find(e => e.number === +selected) : [...rows].reverse().find(e => !e.inherited && e.hasDraft !== false)
     if (!row || row.hasDraft === false) return undefined
-    return { no: row.number, title: row.draft.title, paras: row.draft.body ? row.draft.body.split('\n\n') : [], authorNote: row.draft.authorNote ?? '',
+    const full = row.lite === true ? await this.api.writingEpisode(id, row.number) : row
+    return { no: full.number, title: full.draft.title, paras: full.draft.body ? full.draft.body.split('\n\n') : [], authorNote: full.draft.authorNote ?? '',
       links: [], sim: null, proposal: null, check: null, saved: true }
   }
   async listDrafts(): Promise<Record<string, Draft>> {

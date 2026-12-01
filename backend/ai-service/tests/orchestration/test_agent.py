@@ -348,7 +348,8 @@ def test_boundary_writing_gets_the_allowed_context_and_never_retrieval_or_simula
     calls = fake_agents(monkeypatch, plan(Step('writing_editing', task='plan')))
     result = run('11화 사건 추천해줘', target=TARGET)
     assert result.steps[0].status == 'completed'
-    assert [args[0] for name, args, _ in calls if name == 'mcp'] == ['work_context_read', 'world_studio_list', 'work_inherited_world']
+    assert [args[0] for name, args, _ in calls if name == 'mcp'] == [
+        'work_context_read', 'world_studio_list', 'work_inherited_world', 'work_manuscript_read']
     assert not {'retrieval', 'sim_plan'} & set(names(calls))
 
 
@@ -552,7 +553,7 @@ def finding(quote, status='confirmed'):
 
 
 def reviewed(monkeypatch, *findings, revision=4, body=BODY):
-    monkeypatch.setattr(tools.manuscript_review, 'review', lambda data: ReviewResponse(
+    monkeypatch.setattr(tools.manuscript_review, 'review', lambda data, scope=None: ReviewResponse(
         workId=data.workId, episode=data.episode, revision=4, check=data.check, gaps=[], model='m', providerResponseId='r', usage=None,
         findings=list(findings)))
     monkeypatch.setattr(tools.content_mcp, 'call', lambda tool, args: {'draft': {'title': '3화', 'body': body, 'revision': revision}})
@@ -797,7 +798,7 @@ def test_writing_and_review_wait_for_an_earlier_tool_in_the_same_batch(monkeypat
 
     assert result.status == 'completed'
     assert [s.feature for s in result.steps] == ['story_context', 'writing_editing', 'manuscript_review']
-    assert names(calls) == ['judge', 'story_context', 'mcp', 'mcp', 'mcp', 'mcp', 'plan_and_draft', 'manuscript_review']
+    assert names(calls) == ['judge', 'story_context', 'mcp', 'mcp', 'mcp', 'mcp', 'mcp', 'plan_and_draft', 'manuscript_review']
 
 
 @pytest.mark.parametrize('task, service_call', [('check', (tools.world_review, 'review')), ('impact', (tools.world_review, 'impact'))])

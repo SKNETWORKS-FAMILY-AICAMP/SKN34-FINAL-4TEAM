@@ -11,9 +11,10 @@ import ai.storyfork.content.episode.service.dto.*
 @RequestMapping("/api/v1")
 class EpisodeController(private val service: ai.storyfork.content.episode.service.EpisodeService) {
 
-    /** 소유자의 회차 목록을 JSON 배열로 반환한다. 인증 필요, 접근 불가 작품은 404다. */
+    /** 소유자의 회차 목록을 JSON 배열로 반환한다. 인증 필요, 접근 불가 작품은 404다. view=summary는 본문만 비운다(#1038). */
     @GetMapping("/works/{id}/episodes")
-    fun list(@PathVariable id: String, principal: Principal): EpisodeListResponse = service.list(id,principal.name)
+    fun list(@PathVariable id: String, principal: Principal, @RequestParam(required = false) view: String? = null): EpisodeListResponse =
+        service.list(id, principal.name, view == "summary")
 
     /** 제목 DTO로 비공개 회차를 만든다. 소유자만 가능하며 입력 오류는 422다. */
     @PostMapping("/works/{id}/episodes") @ResponseStatus(HttpStatus.CREATED)
