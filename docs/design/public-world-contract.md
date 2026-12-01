@@ -192,7 +192,8 @@ WorldCoverResponse  = { "worldId", "hasCover": true }
 ```text
 PublicWorldPageResponse = { "items": [PublicWorldSummary], "page", "size", "total" }
 PublicWorldSummary = { "id", "name", "description", "genre": code | null, "authorNickname",
-                       "cardCount", "relationshipCount", "publishedAt", "hasCover": boolean }
+                       "cardCount", "relationshipCount", "publishedAt", "hasCover": boolean,
+                       "importedFrom": [ { "worldId", "cards" } ] }
 PublicWorld        = { "id", "name", "description", "genre", "authorNickname", "publishedAt", "revisionNo",
                        "cards": [ { "id", "title", "text", "cardType", "aliases": [..], "tags": [..] } ],
                        "relationships": [ { "id", "sourceCardId", "targetCardId", "label", "category", "body", "direction", "polarity" } ],
@@ -394,6 +395,15 @@ InheritedWorld = { "workId": "<Fork>", "worldId": "<원작 세계관 uuid>" | nu
 - 카드의 `visibility`는 기존 카드 필드(`private`|`public`) 그대로이며 초안 저장이 값을 검사한다(그 밖의 값은 422 `WORLD_INPUT_INVALID`). 소유자 API는 카드마다 저장한 `visibility`를 그대로 돌려준다. DEC-53 이후 새 화면은 `revealFromEpisode`만 정하고 `visibility`는 회차 값이 있으면 `public`, 없으면 `private`로 맞춰 저장하며 판정에는 쓰지 않는다([DEC-53 절](#카드-공개-기준-일원화--dec-53)).
 - 화면 흐름(로그인한 회원에게만 보이는 진입점 셋): 공개 세계관 화면의 ① 설정집 게시판의 줄 선택(`보이는 설정 모두 선택` 포함) 뒤 `선택한 설정 가져오기 (N)`과 ② 설정 카드 페이지의 `이 설정 가져오기`는 이동 없이 고른 설정만 고른 내 세계관의 **초안에 바로 추가·저장**한다: 대상의 최신 초안을 읽어(`GET /api/v1/world-studios/{id}`) 새 카드를 끝에 붙이고 초안 저장을 보내며, 관계는 함께 오지 않고 진행·결과·실패 사유와 `다시 시도`를 그 자리에 보인다. ③ 내 세계관 관리 화면 게시판의 `다른 세계관에서 가져오기`는 가져오기 시트를 열며 공개 세계관 목록(대상 세계관 자신은 제외, 공개 설정이 0개인 세계관은 고를 수 없음) → 그 세계관의 공개 설정 체크 → `같이 가져온 카드 사이 관계 포함`(기본 꺼짐) 순서다. 공개 세계관 상세 헤더에서 이 시트로 이동하던 `내 세계관으로 가져오기`와 그 주소(`/worldstudio/<대상>?import=<원본>`)는 2026-11-12에 없앴다(사용자 결정).
 - 가져온 카드는 초안 끝에 **새 카드 id·작가 전용(비공개·공개 회차 없음)**으로 더해지고 제목·본문·유형·별칭·태그만 옮긴다. 본문 링크는 같이 가져온 카드끼리만 새 id로 잇고 나머지는 글자로 둔다(DEC-53). 관계는 양 끝을 모두 가져온 것만 옮긴다. 기존 가져오기 화면은 양 끝 순서와 `label`을 쓰며, 새로 공개한 방향·본문·극성의 가져오기 반영은 화면 작업에서 별도로 확인한다. 관계를 불러오지 못한 응답(`relationshipStatus: unavailable`)이면 관계 포함을 고를 수 없고, 활성 카드 1,000개 한도를 넘기면 아무것도 더하지 않고 이유를 보인다. 화면은 가져온 카드에 `가져옴`과 `참고: {worldName} 세계관 · {authorNickname}`를 보인다.
+
+## 공개 목록의 가져온 출처 (#1065)
+
+공개 목록 `importedFrom`은 그 세계관의 확정 버전에서 **지금 보이는 카드**(`shownAt`, 목록 카드 수와 같은 집합)의 `semanticMetadata.importedFrom.worldId`를 세계관별로 센 것이다. 설정 가져오기와 Fork 세계관 독립 복사가 같은 키를 남기므로 둘 다 센다. 항목은 `{ worldId, cards }`이고 `cards`는 그 원본에서 가져온 보이는 카드 수다. 카드 수가 많은 순, 같으면 `worldId` 순이다.
+
+- 자기 자신, UUID가 아닌 문자열, 키가 없는 카드는 버린다.
+- 출처 세계관이 지금 공개 목록 기준(삭제·제한이 아니고 `isListed`)일 때만 응답에 싣는다. 비공개 세계관 id는 내보내지 않는다. 한 페이지의 출처 id는 조회 한 번으로 가른다.
+- 화면은 지금 읽어 온 목록에 원본이 있을 때만 `원본 → 관계 원(가져옴 N장) → 가져간 세계관`으로 잇는다. 다른 페이지에만 있는 원본은 잇지 않는다.
+- **표시만** 한다. 참조·추종 이용은 없고(DEC-35), 이 세계관을 가져간 세계관 수도 없다. `importedFrom`은 클라이언트가 적는 값이라 서버가 출처를 보증하지 않는다.
 
 ## 설정 카드 대표 이미지 (#401, 2026-11-16 사용자 결정)
 

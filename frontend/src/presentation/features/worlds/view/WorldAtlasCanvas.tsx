@@ -8,11 +8,11 @@ import { useRelayout } from './useRelayout'
 
 // 힘의 세기. 장르 허브는 서로 멀리, 설정 카드는 자기 세계관 곁에 촘촘히 모이게 하고, 파생·조합 선은 약하게 당겨 장르 무리를 흩뜨리지 않으면서 무리 사이를 가로지르게 한다.
 // 수치는 데모 26개·카드 108장으로 d3-force를 돌려 골랐다(허브 간격 130 이상, 카드는 세계관에서 평균 26, 세계관 사이 15 이상).
-const CHARGE = { genre: -320, world: -110, card: -12 }
-const DISTANCE = { genre: 60, card: 18, derive: 70, combine: 70 }
-const STRENGTH = { genre: 0.4, card: 0.9, derive: 0.05, combine: 0.05 }
+const CHARGE = { genre: -320, world: -110, card: -12, relation: -20 }
+const DISTANCE = { genre: 60, card: 18, derive: 70, combine: 70, import: 42 }
+const STRENGTH = { genre: 0.4, card: 0.9, derive: 0.05, combine: 0.05, import: 0.15 }
 
-const isLineage = (l: AtlasLink) => l.kind === 'derive' || l.kind === 'combine'
+const isLineage = (l: AtlasLink) => l.kind === 'derive' || l.kind === 'combine' || l.kind === 'import'
 // 맞춤(zoomToFit)과 화살표 끝은 force-graph가 반지름을 sqrt(nodeVal)·nodeRelSize(기본 4)로 읽는다. 기본 `val`은 세계관의 설정 카드 수(수천)라 그린 반지름(`nodeRadius`)과 달라 맞춤이 헐겁고 지도가 위로 몰렸다.
 const radiusVal = (n: AtlasNode) => (nodeRadius(n) / 4) ** 2
 
@@ -26,11 +26,13 @@ const radiusVal = (n: AtlasNode) => (nodeRadius(n) / 4) ** 2
 export default function WorldAtlasCanvas({ atlas, lit, onOpen }: { atlas: WorldAtlas; lit?: ReadonlySet<string>; onOpen: (node: AtlasNode) => void }) {
   const canvas = useMapCanvas<AtlasNode, AtlasLink>()
   const { host, graph, width, reduced, paused } = canvas
-  const pointer = useNodePointer(showsLabel, onOpen)
+  const pointer = useNodePointer(showsLabel, (node) => { if (node.kind !== 'relation') onOpen(node) })
   const hover = pointer.shown
   const [height, setHeight] = useState(380)
-  const { worlds, derived, combined } = atlas.stats
-  const summary = atlasFeatures(atlas).lineage ? `공개 세계관 ${worlds}개가 파생 ${derived}개, 조합 ${combined}개로 이어진 지도` : `공개 세계관 ${worlds}개를 장르별로 모은 지도`
+  const { worlds, derived, combined, imported } = atlas.stats
+  const summary = atlasFeatures(atlas).lineage
+    ? `공개 세계관 ${worlds}개가 파생 ${derived}개, 조합 ${combined}개${imported ? `, 가져오기 ${imported}곳` : ''}로 이어진 지도`
+    : `공개 세계관 ${worlds}개를 장르별로 모은 지도${imported ? ` · 가져오기 ${imported}곳` : ''}`
   const { replay, onEngineTick, onEngineStop } = useRelayout(canvas, atlas.nodes, 40)
 
   // 높이는 CSS(데스크톱 380px·모바일 340px)가 정하고 캔버스가 같은 값을 읽는다. 그리기 전에 맞춰 크기가 튀지 않는다.
@@ -56,7 +58,7 @@ export default function WorldAtlasCanvas({ atlas, lit, onOpen }: { atlas: WorldA
     const r = nodeRadius(node)
     const alpha = alphaOf(node)
     ctx.globalAlpha = alpha
-    if (node.kind !== 'card' && alpha === 1) {
+    if (node.kind !== 'card' && node.kind !== 'relation' && alpha === 1) {
       ctx.shadowColor = node.color
       // 번짐은 별자리 느낌만 남기고 줄였다(quieter). 허브·세계관의 위계는 크기와 흰 테두리가 맡는다.
       ctx.shadowBlur = node.kind === 'genre' ? 12 : 6
@@ -67,7 +69,7 @@ export default function WorldAtlasCanvas({ atlas, lit, onOpen }: { atlas: WorldA
     ctx.fill()
     ctx.shadowBlur = 0
     if (node.kind !== 'card') {
-      ctx.lineWidth = (node.kind === 'genre' ? 2.5 : 1.2) / scale
+      ctx.lineWidth = (node.kind === 'genre' ? 2.5 : node.kind === 'relation' ? 0.6 : 1.2) / scale
       ctx.strokeStyle = 'rgba(255,255,255,.85)'
       ctx.stroke()
     }
@@ -104,7 +106,7 @@ export default function WorldAtlasCanvas({ atlas, lit, onOpen }: { atlas: WorldA
 
   const linkColor = (l: AtlasLink) => {
     const bright = !lit || (lit.has(atlasEndpoint(l.source)) && lit.has(atlasEndpoint(l.target)))
-    if (l.kind === 'derive' || l.kind === 'combine') return bright ? LINEAGE_COLORS[l.kind] : 'rgba(255,255,255,.06)'
+    if (l.kind === 'derive' || l.kind === 'combine' || l.kind === 'import') return bright ? LINEAGE_COLORS[l.kind] : 'rgba(255,255,255,.06)'
     if (!bright) return 'rgba(160,178,210,.04)'
     return l.kind === 'genre' ? 'rgba(160,178,210,.3)' : 'rgba(160,178,210,.17)'
   }
@@ -133,7 +135,7 @@ export default function WorldAtlasCanvas({ atlas, lit, onOpen }: { atlas: WorldA
         </div>
         {/* role="img"의 자식은 보조기기에서 그림의 일부가 되므로 상태 안내는 캔버스 바깥 형제로, 레이아웃에 영향이 없게 겹쳐 둔다. 터치에서 첫 탭으로 이름을 보인 노드는 여기서도 알린다(이름이 길어 잘려도 안내는 남게 안내를 앞에 둔다). */}
         <p className="atlas-note">
-          <span role="status">{revealed ? `한 번 더 누르면 열려요 · ${revealed.name}` : canvas.status}</span>
+          <span role="status">{revealed ? (revealed.kind === 'relation' ? revealed.name : `한 번 더 누르면 열려요 · ${revealed.name}`) : canvas.status}</span>
           <span className="atlas-hint">{pointer.coarse ? ' · 노드를 누르면 이름, 한 번 더 누르면 열려요 · 화살표 버튼으로 지도 이동' : ' · 노드에 올리면 이름 · Ctrl(⌘)+휠로 확대'}</span>
         </p>
       </div>

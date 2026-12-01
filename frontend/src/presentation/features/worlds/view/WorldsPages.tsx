@@ -34,23 +34,30 @@ class AtlasBoundary extends Component<{ children: ReactNode; message: string }, 
 }
 
 /** 파생·조합 선 모양: 실선 화살표와 점선 화살표 */
-const LineKey = ({ kind }: { kind: keyof typeof LINEAGE_COLORS }) => (
+const LineKey = ({ kind }: { kind: 'derive' | 'combine' }) => (
   <svg viewBox="0 0 28 10" width="28" height="10" aria-hidden="true">
     <line x1="1" y1="5" x2="21" y2="5" stroke={LINEAGE_COLORS[kind]} strokeWidth="2" strokeLinecap="round" strokeDasharray={kind === 'combine' ? '4 3' : undefined} />
     <path d="M21 1.5 27 5 21 8.5z" fill={LINEAGE_COLORS[kind]} />
   </svg>
 )
+/** 가져오기: 관계 원과 그 선 */
+const ImportKey = () => (
+  <svg viewBox="0 0 28 10" width="28" height="10" aria-hidden="true">
+    <line x1="1" y1="5" x2="16" y2="5" stroke={LINEAGE_COLORS.import} strokeWidth="2" strokeLinecap="round" />
+    <circle cx="22" cy="5" r="3.2" fill="none" stroke={LINEAGE_COLORS.import} strokeWidth="1.2" />
+  </svg>
+)
 
 /**
  * 지도 카드 아래쪽의 작은 범례: 지도에 있는 장르의 색 · 설정 카드 유형 색 · 파생/조합 선 모양. 묶음째, 묶음 안에서도 줄바꿈한다(좁은 화면에서 장르 일곱 개는 두 줄이 된다).
- * 카드 점이 없는 서버 목록 지도는 카드 유형 색을, 파생·조합이 없으면 연결 선을 보이지 않는다(그리지 않는 것을 설명하지 않는다).
+ * 카드 점이 없는 서버 목록 지도는 카드 유형 색을, 파생·조합·가져오기가 없으면 연결 선을 보이지 않는다(그리지 않는 것을 설명하지 않는다).
  * 둘 다 없으면(서버 목록) 남는 것은 장르 색뿐인데 장르 이름은 노드에 늘 그려져 같은 이름을 한 번 더 적는 셈이라 범례 자체를 그리지 않는다(`WorldAtlasSection`).
  */
 const AtlasLegend = ({ features, genres }: { features: ReturnType<typeof atlasFeatures>; genres: readonly AtlasNode[] }) => (
   <div className="atlas-legend" role="group" aria-label="지도 범례">
     <ul aria-label="장르 색">{genres.map((g) => <li key={g.id}><i style={{ background: g.color }} />{g.name}</li>)}</ul>
     {features.cards && <ul aria-label="설정 카드 유형 색">{Object.entries(CARD_COLORS).map(([kind, color]) => <li key={kind}><i className="dot" style={{ background: color }} />{kind}</li>)}</ul>}
-    {features.lineage && <ul aria-label="연결 선"><li><LineKey kind="derive" />파생</li><li><LineKey kind="combine" />조합</li></ul>}
+    {(features.lineage || features.imports) && <ul aria-label="연결 선">{features.lineage && <><li><LineKey kind="derive" />파생</li><li><LineKey kind="combine" />조합</li></>}{features.imports && <li><ImportKey />가져오기</li>}</ul>}
   </div>
 )
 
@@ -61,7 +68,7 @@ const AtlasLegend = ({ features, genres }: { features: ReturnType<typeof atlasFe
  * 마우스로만 쓰는 시각 탐색이라 같은 세계관은 아래 모아 보기에서도 목록으로 찾을 수 있다.
  */
 function WorldAtlasSection({ atlas, lit, total, onOpen }: { atlas: WorldAtlas; lit?: ReadonlySet<string>; total: number; onOpen: (node: AtlasNode) => void }) {
-  const { worlds, cards, derived, combined } = atlas.stats
+  const { worlds, cards, derived, combined, imported } = atlas.stats
   const features = atlasFeatures(atlas)
   return (
     <section className="hero worlds-atlas" aria-labelledby="world-atlas-heading">
@@ -72,8 +79,8 @@ function WorldAtlasSection({ atlas, lit, total, onOpen }: { atlas: WorldAtlas; l
             <WorldAtlasCanvas atlas={atlas} lit={lit} onOpen={onOpen} />
           </Suspense>
           <div className="atlas-info">
-            <p className="atlas-stats">{`${worlds < total ? `공개 세계관 ${total}개 중 최근 ${worlds}개` : `공개 세계관 ${worlds}개`} · 설정 카드 ${cards}개${features.lineage ? ` · 파생 ${derived} · 조합 ${combined}` : ''}`}</p>
-            {(features.cards || features.lineage) && <AtlasLegend features={features} genres={atlas.nodes.filter((n) => n.kind === 'genre')} />}
+            <p className="atlas-stats">{`${worlds < total ? `공개 세계관 ${total}개 중 최근 ${worlds}개` : `공개 세계관 ${worlds}개`} · 설정 카드 ${cards}개${features.lineage ? ` · 파생 ${derived} · 조합 ${combined}` : ''}${features.imports ? ` · 가져오기 ${imported}` : ''}`}</p>
+            {(features.cards || features.lineage || features.imports) && <AtlasLegend features={features} genres={atlas.nodes.filter((n) => n.kind === 'genre')} />}
           </div>
         </AtlasBoundary>
       </div>

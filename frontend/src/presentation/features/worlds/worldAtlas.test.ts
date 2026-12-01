@@ -43,7 +43,7 @@ const broken = [
 ]
 
 /** 노드를 읽기 쉬운 이름으로: 장르는 장르명, 세계관은 id, 카드는 `세계관id:카드제목` */
-const tag = (n: AtlasNode) => (n.kind === 'genre' ? n.genre : n.kind === 'world' ? n.worldId : `${n.worldId}:${n.name}`)
+const tag = (n: AtlasNode) => (n.kind === 'genre' ? n.genre : n.kind === 'world' ? n.worldId : n.kind === 'relation' ? n.id : `${n.worldId}:${n.name}`)
 const find = (atlas: WorldAtlas, kind: AtlasNode['kind'], key: string) => atlas.nodes.find((n) => n.kind === kind && tag(n) === key)!
 const pairs = (atlas: WorldAtlas, kind: AtlasLink['kind']) => {
   const byId = new Map(atlas.nodes.map((n) => [n.id, n]))
@@ -102,7 +102,7 @@ describe('buildWorldAtlas', () => {
   })
 
   it('통계는 세계관·카드 수와 파생·조합된 세계관 수다', () => {
-    expect(buildWorldAtlas(sample).stats).toEqual({ worlds: 5, cards: 10, derived: 2, combined: 1 })
+    expect(buildWorldAtlas(sample).stats).toEqual({ worlds: 5, cards: 10, derived: 2, combined: 1, imported: 0 })
   })
 
   it('세계관 크기는 설정 카드 수에 파생·조합으로 쓰인 횟수 가중을 더한 값이다', () => {
@@ -328,7 +328,7 @@ describe('서버 목록으로 만든 지도(카드 점·계보 없음)', () => {
   })
 
   it('통계는 세계관 수와 카드 수 합계이고 파생·조합은 0이다', () => {
-    expect(buildWorldAtlas(real).stats).toEqual({ worlds: 4, cards: 5 + 0 + 2 + 3, derived: 0, combined: 0 })
+    expect(buildWorldAtlas(real).stats).toEqual({ worlds: 4, cards: 5 + 0 + 2 + 3, derived: 0, combined: 0, imported: 0 })
   })
 
   it('장르가 없는 세계관은 미지정 장르 노드에 이어지고 그 색을 쓴다', () => {
@@ -340,11 +340,36 @@ describe('서버 목록으로 만든 지도(카드 점·계보 없음)', () => {
 
 describe('atlasFeatures', () => {
   it('카드 점이 있으면 설정 카드 유형 범례를, 파생·조합이 있으면 연결 선 범례와 파생·조합 통계를 보인다', () => {
-    expect(atlasFeatures(buildWorldAtlas(DEMO))).toEqual({ cards: true, lineage: true })
-    expect(atlasFeatures(buildWorldAtlas([world('a', '판타지'), world('b', 'SF')]))).toEqual({ cards: true, lineage: false })
+    expect(atlasFeatures(buildWorldAtlas(DEMO))).toEqual({ cards: true, lineage: true, imports: false })
+    expect(atlasFeatures(buildWorldAtlas([world('a', '판타지'), world('b', 'SF')]))).toEqual({ cards: true, lineage: false, imports: false })
   })
 
   it('서버 목록 지도는 둘 다 숨긴다', () => {
-    expect(atlasFeatures(buildWorldAtlas([listed('a', 'genre-01')]))).toEqual({ cards: false, lineage: false })
+    expect(atlasFeatures(buildWorldAtlas([listed('a', 'genre-01')]))).toEqual({ cards: false, lineage: false, imports: false })
+  })
+})
+
+describe('가져오기 관계 원', () => {
+  const linked = [
+    listed('a', 'genre-01'),
+    listed('b', 'genre-14', { importedFrom: [{ worldId: 'a', cards: 2 }, { worldId: 'gone', cards: 4 }, { worldId: 'b', cards: 9 }] }),
+    listed('c', 'genre-01', { importedFrom: [{ worldId: 'a', cards: 1 }] }),
+  ]
+
+  it('목록에 있는 원본마다 관계 원과 원본→원→가져간 세계관 링크를 만들고 없는 원본·자기 자신은 버린다', () => {
+    const atlas = buildWorldAtlas(linked)
+    const relations = atlas.nodes.filter((n) => n.kind === 'relation')
+    expect(relations.map((n) => [n.id, n.name])).toEqual([['rel:a:b', '가져옴 2장'], ['rel:a:c', '가져옴 1장']])
+    expect(pairs(atlas, 'import')).toEqual([['a', 'rel:a:b'], ['rel:a:b', 'b'], ['a', 'rel:a:c'], ['rel:a:c', 'c']])
+    expect(atlas.stats.imported).toBe(2)
+    expect(atlasFeatures(atlas).imports).toBe(true)
+    expect(nodeRadius(relations[0])).toBe(3.5)
+  })
+
+  it('장르 칩은 그 장르 세계관과 관계 원·건너편 세계관만 밝힌다', () => {
+    const atlas = buildWorldAtlas(linked)
+    const lit = (chip: string) => [...(highlightIds(atlas, chip) ?? [])].map((id) => tag(atlas.nodes.find((n) => n.id === id)!)).sort()
+    expect(lit('판타지')).toEqual(['a', 'b', 'c', 'rel:a:b', 'rel:a:c', '판타지'])
+    expect(lit('SF')).toEqual(['SF', 'a', 'b', 'rel:a:b'])
   })
 })
