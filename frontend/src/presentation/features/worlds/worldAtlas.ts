@@ -27,12 +27,15 @@ export type WorldAtlas = { nodes: AtlasNode[]; links: AtlasLink[]; stats: { worl
 export const atlasEndpoint = (end: string | AtlasNode) => (typeof end === 'string' ? end : end.id)
 /** 장르는 크게 고정, 카드는 작은 점, 세계관은 `val`(카드 수 + 쓰인 횟수 가중)의 제곱근에 비례한다. */
 /** 세계관 노드는 설정 카드 수와 상관없이 같은 크기다(카드가 많은 세계관이 지도를 덮어 읽기 어려웠다, 사용자 결정 2026-11-18). */
-export const nodeRadius = (n: AtlasNode) => (n.kind === 'genre' ? 16 : n.kind === 'world' ? 9 : n.kind === 'relation' ? 3.5 : 2.6)
+export const nodeRadius = (n: AtlasNode) => (n.kind === 'genre' ? 16 : n.kind === 'world' ? 9 : n.kind === 'relation' ? 6 : 2.6)
 /**
- * 캔버스에 이름을 그릴 노드. 늘 그리는 것은 장르뿐이고 세계관·카드는 마우스를 올린 노드 하나만 그린다.
+ * 캔버스에 이름을 그릴 노드. 장르는 늘 그린다. 관계 원(`가져옴 N장`)은 `relations`가 12 이하일 때 늘 그리고, 넘으면 마우스를 올린 원만 그린다.
+ * 세계관·카드는 마우스를 올린 노드 하나만 그린다.
  * 노드가 많아져도 글자가 겹치지 않게 확대 정도와는 연동하지 않는다. 이름 탐색은 접근성 요약·실시간 인기 순위·아래 목록이 맡는다.
+ * ponytail: 관계 원이 12개를 넘으면 올린 원만. 글자가 겹치면 그때 자리 잡기를 넣는다.
  */
-export const showsLabel = (node: AtlasNode, hovered?: string) => node.kind === 'genre' || node.id === hovered
+export const showsLabel = (node: AtlasNode, hovered?: string, relations = Infinity) =>
+  node.kind === 'genre' || node.id === hovered || (node.kind === 'relation' && relations <= 12)
 
 /** 세계관 id → 그 세계관이 파생·조합의 원본으로 쓰인 횟수(안 쓰였으면 0) */
 export function lineageCounts(worlds: readonly PublicWorldSummary[]) {

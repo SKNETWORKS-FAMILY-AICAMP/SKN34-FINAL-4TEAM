@@ -199,6 +199,20 @@ describe('showsLabel', () => {
     expect(named(find(atlas, 'world', 'b').id)).toEqual(['b', ...genres])
     expect(named(find(atlas, 'card', 'b:b 카드 1').id)).toEqual(['b:b 카드 1', ...genres])
   })
+
+  it('관계 원이 12개 이하면 가져옴 이름을 늘 그리고, 넘으면 올린 원만 그린다', () => {
+    const one = buildWorldAtlas([
+      listed('a', 'genre-01'),
+      listed('b', 'genre-14', { importedFrom: [{ worldId: 'a', cards: 2 }] }),
+    ])
+    const rel = one.nodes.find((n) => n.kind === 'relation')!
+    const world = one.nodes.find((n) => n.kind === 'world')!
+    expect(showsLabel(rel, undefined, one.stats.imported)).toBe(true)
+    expect(showsLabel(rel, undefined, 12)).toBe(true)
+    expect(showsLabel(rel, undefined, 13)).toBe(false)
+    expect(showsLabel(rel, rel.id, 13)).toBe(true)
+    expect(showsLabel(world, undefined, one.stats.imported)).toBe(false)
+  })
 })
 
 describe('highlightIds', () => {
@@ -363,7 +377,8 @@ describe('가져오기 관계 원', () => {
     expect(pairs(atlas, 'import')).toEqual([['a', 'rel:a:b'], ['rel:a:b', 'b'], ['a', 'rel:a:c'], ['rel:a:c', 'c']])
     expect(atlas.stats.imported).toBe(2)
     expect(atlasFeatures(atlas).imports).toBe(true)
-    expect(nodeRadius(relations[0])).toBe(3.5)
+    expect(nodeRadius(relations[0])).toBe(6)
+    expect(nodeRadius(relations[0])).toBeLessThan(nodeRadius(find(atlas, 'world', 'a')))
   })
 
   it('장르 칩은 그 장르 세계관과 관계 원·건너편 세계관만 밝힌다', () => {

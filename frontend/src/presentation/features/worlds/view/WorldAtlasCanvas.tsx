@@ -18,7 +18,7 @@ const radiusVal = (n: AtlasNode) => (nodeRadius(n) / 4) ** 2
 
 /**
  * 공개 세계관 지도의 캔버스. 노드 이름은 HTML 툴팁(`nodeLabel`) 대신 캔버스에 직접 그린다(툴팁은 문자열을 HTML로 넣는다).
- * 늘 그리는 이름은 장르뿐이고 세계관·카드 이름은 마우스를 올린 노드 하나만 그린다(`showsLabel`, 확대와 연동하지 않는다).
+ * 늘 그리는 이름은 장르와, 관계 원이 12개 이하일 때의 `가져옴 N장`이다. 세계관·카드 이름은 마우스를 올린 노드 하나만 그린다(`showsLabel`, 확대와 연동하지 않는다).
  * 터치 기기에서는 한 손가락 끌기가 페이지 스크롤이 되도록 지도 이동·노드 끌기를 끄고, 올리기가 없으므로 첫 탭에 이름을 보이고 다음 탭에 연다(`useNodePointer`).
  * 장르 칩이 골라지면 그 장르와 이어진 노드만 밝다. 위치는 저장하지 않는다.
  * `atlas`는 ForceGraph가 좌표를 붙이고 링크 끝점을 바꾸는 가변 객체라 화면마다 새로 만든 것을 그대로 넘기고, 읽을 때는 `atlasEndpoint`를 쓴다.
@@ -26,7 +26,8 @@ const radiusVal = (n: AtlasNode) => (nodeRadius(n) / 4) ** 2
 export default function WorldAtlasCanvas({ atlas, lit, onOpen }: { atlas: WorldAtlas; lit?: ReadonlySet<string>; onOpen: (node: AtlasNode) => void }) {
   const canvas = useMapCanvas<AtlasNode, AtlasLink>()
   const { host, graph, width, reduced, paused } = canvas
-  const pointer = useNodePointer(showsLabel, (node) => { if (node.kind !== 'relation') onOpen(node) })
+  const labelShown = (node: AtlasNode, hovered?: string) => showsLabel(node, hovered, atlas.stats.imported)
+  const pointer = useNodePointer(labelShown, (node) => { if (node.kind !== 'relation') onOpen(node) })
   const hover = pointer.shown
   const [height, setHeight] = useState(380)
   const { worlds, derived, combined, imported } = atlas.stats
@@ -57,20 +58,21 @@ export default function WorldAtlasCanvas({ atlas, lit, onOpen }: { atlas: WorldA
     const y = node.y ?? 0
     const r = nodeRadius(node)
     const alpha = alphaOf(node)
+    const relation = node.kind === 'relation'
     ctx.globalAlpha = alpha
-    if (node.kind !== 'card' && node.kind !== 'relation' && alpha === 1) {
+    if (node.kind !== 'card' && alpha === 1) {
       ctx.shadowColor = node.color
-      // 번짐은 별자리 느낌만 남기고 줄였다(quieter). 허브·세계관의 위계는 크기와 흰 테두리가 맡는다.
-      ctx.shadowBlur = node.kind === 'genre' ? 12 : 6
+      // 번짐은 별자리 느낌만 남기고 줄였다(quieter). 허브·세계관의 위계는 크기와 흰 테두리가 맡는다. 관계 원은 주황 고리만 은은하게 번진다.
+      ctx.shadowBlur = node.kind === 'genre' ? 12 : relation ? 8 : 6
     }
     ctx.beginPath()
     ctx.arc(x, y, r, 0, 2 * Math.PI)
-    ctx.fillStyle = node.color
+    ctx.fillStyle = relation ? '#0b1324' : node.color
     ctx.fill()
     ctx.shadowBlur = 0
     if (node.kind !== 'card') {
-      ctx.lineWidth = (node.kind === 'genre' ? 2.5 : node.kind === 'relation' ? 0.6 : 1.2) / scale
-      ctx.strokeStyle = 'rgba(255,255,255,.85)'
+      ctx.lineWidth = (node.kind === 'genre' ? 2.5 : relation ? 2 : 1.2) / scale
+      ctx.strokeStyle = relation ? LINEAGE_COLORS.import : 'rgba(255,255,255,.85)'
       ctx.stroke()
     }
     if (hover === node.id) {
@@ -86,19 +88,21 @@ export default function WorldAtlasCanvas({ atlas, lit, onOpen }: { atlas: WorldA
   // 이름은 모든 노드를 그린 뒤 한 번에 얹는다. 노드 안에서 그리면 뒤에 그려지는 세계관·장르 원에 가려진다.
   const paintLabels = (ctx: CanvasRenderingContext2D, scale: number) => {
     for (const node of atlas.nodes) {
-      if (!showsLabel(node, hover)) continue
+      if (!labelShown(node, hover)) continue
       const text = node.name.length > 18 ? `${node.name.slice(0, 17)}…` : node.name
-      const x = node.x ?? 0
-      const y = (node.y ?? 0) + nodeRadius(node) + 3 / scale
+      const relation = node.kind === 'relation'
+      // 가져오기 선이 원의 가로축을 지나므로 이름은 원 오른쪽 위(선 밖)에 붙인다.
+      const x = (node.x ?? 0) + (relation ? nodeRadius(node) + 4 / scale : 0)
+      const y = relation ? (node.y ?? 0) - 3 / scale : (node.y ?? 0) + nodeRadius(node) + 3 / scale
       ctx.globalAlpha = alphaOf(node)
-      ctx.font = `700 ${(node.kind === 'genre' ? 14 : node.kind === 'world' ? 12 : 10.5) / scale}px ${CANVAS_FONT}`
-      ctx.textAlign = 'center'
-      ctx.textBaseline = 'top'
+      ctx.font = `700 ${(node.kind === 'genre' ? 14 : node.kind === 'world' ? 12 : relation ? 11 : 10.5) / scale}px ${CANVAS_FONT}`
+      ctx.textAlign = relation ? 'left' : 'center'
+      ctx.textBaseline = relation ? 'bottom' : 'top'
       ctx.lineJoin = 'round'
       ctx.lineWidth = 3 / scale
       ctx.strokeStyle = 'rgba(8,14,27,.9)'
       ctx.strokeText(text, x, y)
-      ctx.fillStyle = '#EAF0FF'
+      ctx.fillStyle = relation ? '#FFC4AE' : '#EAF0FF'
       ctx.fillText(text, x, y)
     }
     ctx.globalAlpha = 1
