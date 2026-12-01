@@ -5,7 +5,7 @@ import type { PublicWorldSummary } from '../../../domain/entities/publicWorld'
 import { CARD_COLORS } from '../../shared/worldBoard'
 import { ALL_CHIP, UNSET_COLOR, genreColor } from '../../shared/worldGenres'
 import {
-  LINEAGE_COLORS, WORLD_USE_WEIGHT, aspectGravity, atlasEndpoint, atlasFeatures, buildWorldAtlas, highlightIds, importLinkForce, lineageCounts, liveRank, nodeRadius, rankByLineage, rankByRecent, showsLabel,
+  LINEAGE_COLORS, WORLD_USE_WEIGHT, aspectGravity, atlasEndpoint, atlasFeatures, buildWorldAtlas, highlightIds, importLinkForce, lineageCounts, liveRank, nodeRadius, rankByLineage, rankByRecent, showsLabel, showsWorldLabels,
   type AtlasLink, type AtlasNode, type WorldAtlas,
 } from './worldAtlas'
 
@@ -43,7 +43,7 @@ const broken = [
 ]
 
 /** 노드를 읽기 쉬운 이름으로: 장르는 장르명, 세계관은 id, 카드는 `세계관id:카드제목` */
-const tag = (n: AtlasNode) => (n.kind === 'genre' ? n.genre : n.kind === 'world' ? n.worldId : n.kind === 'relation' ? n.id : `${n.worldId}:${n.name}`)
+const tag = (n: AtlasNode) => (n.kind === 'genre' ? n.genre : n.kind === 'world' ? n.worldId : `${n.worldId}:${n.name}`)
 const find = (atlas: WorldAtlas, kind: AtlasNode['kind'], key: string) => atlas.nodes.find((n) => n.kind === kind && tag(n) === key)!
 const pairs = (atlas: WorldAtlas, kind: AtlasLink['kind']) => {
   const byId = new Map(atlas.nodes.map((n) => [n.id, n]))
@@ -146,14 +146,23 @@ describe('색', () => {
 })
 
 describe('nodeRadius', () => {
-  it('설정 카드 < 세계관 < 장르 순으로 크고 세계관은 설정 카드 수·쓰인 횟수와 상관없이 같은 크기다', () => {
+  it('설정 카드 < 세계관 < 장르 순으로 크고, 가져오기가 없으면 세계관은 설정 카드 수와 상관없이 반지름 7이다', () => {
     const atlas = buildWorldAtlas(DEMO)
     const radii = (kind: AtlasNode['kind']) => atlas.nodes.filter((n) => n.kind === kind).map(nodeRadius)
     expect(Math.max(...radii('card'))).toBeLessThan(Math.min(...radii('world')))
     expect(Math.max(...radii('world'))).toBeLessThan(Math.min(...radii('genre')))
-    expect(new Set(radii('world')).size).toBe(1)
+    expect(radii('world')).toEqual(radii('world').map(() => 7))
     const small = buildWorldAtlas(sample)
     expect(nodeRadius(find(small, 'world', 'a'))).toBe(nodeRadius(find(small, 'world', 'e')))
+  })
+
+  it('가져오기 선이 많은 세계관이 더 크고 8개에서 반지름 12로 막힌다', () => {
+    const hub = listed('hub', 'genre-01')
+    const spokes = Array.from({ length: 9 }, (_, i) => listed(`s${i}`, 'genre-14', { importedFrom: [{ worldId: 'hub', cards: 1 }] }))
+    const sized = buildWorldAtlas([hub, ...spokes])
+    expect(nodeRadius(find(sized, 'world', 'hub'))).toBe(12)
+    expect(nodeRadius(find(sized, 'world', 's0'))).toBeCloseTo(7 + 5 * Math.sqrt(1 / 8))
+    expect(nodeRadius(find(sized, 'world', 'hub'))).toBeGreaterThan(nodeRadius(find(sized, 'world', 's0')))
   })
 })
 
@@ -189,28 +198,24 @@ describe('aspectGravity', () => {
 describe('showsLabel', () => {
   const atlas = buildWorldAtlas(sample)
   const genres = ['판타지', 'SF', '무협', '로맨스', '현대']
-  const named = (hovered?: string) => atlas.nodes.filter((n) => showsLabel(n, hovered)).map(tag)
+  const worlds = ['a', 'b', 'c', 'd', 'e']
+  const named = (hovered?: string, worldsAlways = true) => atlas.nodes.filter((n) => showsLabel(n, hovered, worldsAlways)).map(tag)
 
-  it('이름을 늘 그리는 노드는 장르뿐이다', () => {
-    expect(named()).toEqual(genres)
-    expect(named('없는-id')).toEqual(genres)
+  it('넓은 화면은 장르와 세계관 이름을 늘 그린다', () => {
+    expect(named()).toEqual([...worlds, ...genres])
+    expect(named('없는-id')).toEqual([...worlds, ...genres])
   })
 
-  it('세계관·카드 이름은 마우스를 올린 노드 하나만 그린다', () => {
-    expect(named(find(atlas, 'world', 'b').id)).toEqual(['b', ...genres])
-    expect(named(find(atlas, 'card', 'b:b 카드 1').id)).toEqual(['b:b 카드 1', ...genres])
+  it('카드 이름은 마우스를 올린 노드만 그린다', () => {
+    expect(named(find(atlas, 'card', 'b:b 카드 1').id)).toEqual(['b:b 카드 1', ...worlds, ...genres])
   })
 
-  it('관계 원 이름은 가리켜도 그리지 않는다', () => {
-    const one = buildWorldAtlas([
-      listed('a', 'genre-01'),
-      listed('b', 'genre-14', { importedFrom: [{ worldId: 'a', cards: 2 }] }),
-    ])
-    const rel = one.nodes.find((n) => n.kind === 'relation')!
-    const world = one.nodes.find((n) => n.kind === 'world')!
-    expect(showsLabel(rel)).toBe(false)
-    expect(showsLabel(rel, rel.id)).toBe(false)
-    expect(showsLabel(world, world.id)).toBe(true)
+  it('좁은 화면은 세계관 이름을 올린 노드만 그린다', () => {
+    expect(showsWorldLabels(390)).toBe(false)
+    expect(showsWorldLabels(500)).toBe(false)
+    expect(showsWorldLabels(560)).toBe(true)
+    expect(named(undefined, false)).toEqual(genres)
+    expect(named(find(atlas, 'world', 'b').id, false)).toEqual(['b', ...genres])
   })
 })
 
@@ -362,36 +367,33 @@ describe('atlasFeatures', () => {
   })
 })
 
-describe('가져오기 관계 원', () => {
+describe('가져오기 선', () => {
   const linked = [
     listed('a', 'genre-01'),
     listed('b', 'genre-14', { importedFrom: [{ worldId: 'a', cards: 2 }, { worldId: 'gone', cards: 4 }, { worldId: 'b', cards: 9 }] }),
     listed('c', 'genre-01', { importedFrom: [{ worldId: 'a', cards: 1 }] }),
   ]
 
-  it('목록에 있는 원본마다 관계 원과 원본→원→가져간 세계관 링크를 만들고 없는 원본·자기 자신은 버린다', () => {
+  it('목록에 있는 원본마다 원본→가져간 세계관 선 하나를 만들고 없는 원본·자기 자신은 버린다', () => {
     const atlas = buildWorldAtlas(linked)
-    const relations = atlas.nodes.filter((n) => n.kind === 'relation')
-    expect(relations.map((n) => [n.id, n.name])).toEqual([['rel:a:b', '가져옴 2장'], ['rel:a:c', '가져옴 1장']])
-    expect(pairs(atlas, 'import')).toEqual([['a', 'rel:a:b'], ['rel:a:b', 'b'], ['a', 'rel:a:c'], ['rel:a:c', 'c']])
+    expect(atlas.nodes.every((n) => n.kind === 'world' || n.kind === 'genre')).toBe(true)
+    expect(pairs(atlas, 'import')).toEqual([['a', 'b'], ['a', 'c']])
     expect(atlas.stats.imported).toBe(2)
     expect(atlasFeatures(atlas).imports).toBe(true)
-    expect(nodeRadius(relations[0])).toBe(4)
-    expect(nodeRadius(relations[0])).toBeLessThan(nodeRadius(find(atlas, 'world', 'a')))
+    expect(nodeRadius(find(atlas, 'world', 'a'))).toBeCloseTo(7 + 5 * Math.sqrt(2 / 8))
+    expect(nodeRadius(find(atlas, 'world', 'a'))).toBeGreaterThan(nodeRadius(find(atlas, 'world', 'b')))
   })
 
-  it('원본→관계 원은 멀고 약하고, 관계 원→가져간 세계관은 가깝고 세다', () => {
+  it('가져오기 선은 길이 70·세기 0.25로 세계관끼리 당긴다', () => {
+    expect(importLinkForce()).toEqual({ distance: 70, strength: 0.25 })
     const atlas = buildWorldAtlas(linked)
-    const far = atlas.links.find((l) => l.kind === 'import' && atlasEndpoint(l.target) === 'rel:a:b')!
-    const near = atlas.links.find((l) => l.kind === 'import' && atlasEndpoint(l.source) === 'rel:a:b')!
-    expect(importLinkForce(far)).toEqual({ distance: 70, strength: 0.05 })
-    expect(importLinkForce(near)).toEqual({ distance: 14, strength: 0.9 })
+    expect(atlas.links.filter((l) => l.kind === 'import')).toHaveLength(2)
   })
 
-  it('장르 칩은 그 장르 세계관과 관계 원·건너편 세계관만 밝힌다', () => {
+  it('장르 칩은 그 장르 세계관과 가져오기로 바로 이어진 건너편 세계관만 밝힌다', () => {
     const atlas = buildWorldAtlas(linked)
     const lit = (chip: string) => [...(highlightIds(atlas, chip) ?? [])].map((id) => tag(atlas.nodes.find((n) => n.id === id)!)).sort()
-    expect(lit('판타지')).toEqual(['a', 'b', 'c', 'rel:a:b', 'rel:a:c', '판타지'])
-    expect(lit('SF')).toEqual(['SF', 'a', 'b', 'rel:a:b'])
+    expect(lit('판타지')).toEqual(['a', 'b', 'c', '판타지'])
+    expect(lit('SF')).toEqual(['SF', 'a', 'b'])
   })
 })

@@ -40,11 +40,10 @@ const LineKey = ({ kind }: { kind: 'derive' | 'combine' }) => (
     <path d="M21 1.5 27 5 21 8.5z" fill={LINEAGE_COLORS[kind]} />
   </svg>
 )
-/** 가져오기: 관계 원과 그 선 */
+/** 가져오기: 회색 직선 */
 const ImportKey = () => (
   <svg viewBox="0 0 28 10" width="28" height="10" aria-hidden="true">
-    <line x1="1" y1="5" x2="16" y2="5" stroke={LINEAGE_COLORS.import} strokeWidth="2" strokeLinecap="round" />
-    <circle cx="22" cy="5" r="3.2" fill="none" stroke={LINEAGE_COLORS.import} strokeWidth="1.2" />
+    <line x1="1" y1="5" x2="27" y2="5" stroke={LINEAGE_COLORS.import} strokeWidth="2" strokeLinecap="round" />
   </svg>
 )
 
