@@ -3,7 +3,7 @@ import { Link } from 'react-router'
 
 import { promptViewHref, type PipelineFlowKey } from '../../../../domain/entities/admin'
 import {
-  RUN_STATUS, WRITING_ROLES, roleMetrics, runDay, observedText, officialText, passText, percent, roleLabel, runLabel,
+  RUN_STATUS, WRITING_ROLES, metricLabel, roleMetrics, runDay, observedText, officialText, passText, percent, roleLabel, runLabel,
   type WritingMetric, type WritingPromptUsed, type WritingRepetition, type WritingRole, type WritingRun, type WritingScenario,
 } from '../../../../domain/entities/writingEvaluation'
 import { LLM_FORBIDDEN } from '../../../../domain/entities/llmOps'
@@ -41,13 +41,13 @@ function prompts(used?: WritingPromptUsed) {
   return Object.entries(used.versions).map(([name, version]) => `${name} ${version === null ? '버전 모름' : `v${version}`}`).join(' · ')
 }
 
-function MetricRow({ m }: { m: WritingMetric & { label: string } }) {
+function MetricRow({ m }: { m: WritingMetric }) {
   const notes = [m.productFailures && `제품 실패 ${m.productFailures}`, m.unscored && `미채점 ${m.unscored}`, m.notApplicable && `비적용 ${m.notApplicable}`].filter(Boolean)
   return (
     <li>
       <span className={`weval-mode ${m.mode}`} aria-label={m.mode === 'G' ? '생성(G)' : '검색(S)'}>{m.mode}</span>
-      <span className="weval-metric">{m.label}</span>
-      <Meter value={m.mean} label={m.label} />
+      <span className="weval-metric">{metricLabel(m.metric)}</span>
+      <Meter value={m.mean} label={metricLabel(m.metric)} />
       <span className="small muted">{m.scored} / {m.planned}{notes.length ? ` · ${notes.join(' · ')}` : ''}</span>
     </li>
   )

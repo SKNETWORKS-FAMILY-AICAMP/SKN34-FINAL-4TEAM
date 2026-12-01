@@ -12,27 +12,32 @@ export const WRITING_ROLES: { role: WritingRole; label: string }[] = [
 ]
 export const roleLabel = (role: WritingRole) => WRITING_ROLES.find((r) => r.role === role)?.label ?? role
 
-type Shown = [WritingMetric['mode'], string, string]
-const G = (metric: string, label: string): Shown => ['G', metric, label]
-const S = (metric: string, label: string): Shown => ['S', metric, label]
-const GEVAL = G('geval', 'G-Eval')
-const FAITH = G('faithfulness', 'Faithfulness')
-/** 역할마다 화면에 보이는 지표(순서·이름). 서버가 더 내는 진단(근거 확인 실패·기능 선택 개수 등)은 보이지 않는다. */
-const ROLE_METRICS: Record<WritingRole, Shown[]> = {
-  guard: [GEVAL, G('correct', '요청 판정 정확도'), G('f1', '기능 선택 F1')],
-  main: [GEVAL, G('trajectory', '경로 일치')],
-  qa: [GEVAL, FAITH, G('answer_correct', '답변 정확도'), S('recall_at_8', '검색 재현율@8')],
-  review: [GEVAL, FAITH, G('consistency_detected', '설정 오류 탐지율'), S('relation_accuracy', '검색 정확도')],
-  world: [GEVAL, FAITH, G('world_conflict_detected', '설정 충돌 탐지율'), S('relation_accuracy', '검색 정확도')],
-  editing: [GEVAL],
-  research: [GEVAL, FAITH, S('world_recall', '검색 재현율')],
-  rating: [GEVAL, G('correct', '판정 정확도')],
+const METRICS: Record<string, string> = {
+  geval: '생성 품질(G-Eval)', faithfulness: '근거 충실도(Faithfulness)', trajectory: '기대 경로(AgentEvals)', recall_at_8: '검색 재현율 Recall@8',
+  relation_accuracy: '관계 정확도', world_recall: '공개 세계관 재현율', correct: '판정 정확도', answer_correct: '답변 정확도', f1: '기능 선택 F1',
+  consistency_detected: '설정 모순 탐지', world_conflict_detected: '설정 충돌 탐지', bad_reason: '근거 확인 실패',
 }
-/** 그 역할에 정한 지표 중 결과가 있는 것만 정한 순서로. */
-export const roleMetrics = (role: WritingRole, metrics: WritingMetric[]) => ROLE_METRICS[role].flatMap(([mode, metric, label]) => {
-  const found = metrics.find((m) => m.mode === mode && m.metric === metric)
-  return found ? [{ ...found, label }] : []
+export const metricLabel = (metric: string) => METRICS[metric] ?? metric
+
+const FIRST = ['geval', 'faithfulness', 'trajectory']
+/** 펼친 지표 순서: G의 공통 G-Eval·필수 지표(근거 충실도·기대 경로) → G 진단 → S. 서버는 이름순으로 준다. */
+export const orderedMetrics = (metrics: WritingMetric[]) => [...metrics].sort((a, b) => {
+  const rank = (m: WritingMetric) => (m.mode === 'S' ? 10 : FIRST.includes(m.metric) ? FIRST.indexOf(m.metric) : 5)
+  return rank(a) - rank(b) || a.metric.localeCompare(b.metric)
 })
+
+/** 역할마다 화면에 보이는 지표(사용자 결정 2026-12-01). 그 밖의 지표는 결과·API에 남지만 화면에서 뺀다. */
+const ROLE_METRICS: Record<WritingRole, string[]> = {
+  guard: ['G:geval', 'G:correct', 'G:f1'],
+  main: ['G:geval', 'G:trajectory'],
+  qa: ['G:geval', 'G:faithfulness', 'G:answer_correct', 'S:recall_at_8'],
+  review: ['G:geval', 'G:faithfulness', 'G:consistency_detected', 'S:relation_accuracy'],
+  world: ['G:geval', 'G:faithfulness', 'G:world_conflict_detected', 'S:relation_accuracy'],
+  editing: ['G:geval'],
+  research: ['G:geval', 'G:faithfulness', 'S:world_recall'],
+  rating: ['G:geval', 'G:correct'],
+}
+export const roleMetrics = (role: WritingRole, metrics: WritingMetric[]) => orderedMetrics(metrics.filter((m) => ROLE_METRICS[role].includes(`${m.mode}:${m.metric}`)))
 
 export type WritingMetric = {
   mode: 'G' | 'S'; metric: string; mean: number | null; scored: number; planned: number; productFailures: number; unscored: number; notApplicable: number

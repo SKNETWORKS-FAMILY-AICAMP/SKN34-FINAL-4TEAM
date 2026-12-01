@@ -26,7 +26,7 @@ it('에이전트별 평가 위에 집필 AI 8역할 행이 있고 펼치면 그 
   table.getByText('358 / 359')
   fireEvent.click(table.getByRole('button', { name: '작품 질의응답' }))
   const metrics = within(await screen.findByRole('list', { name: '작품 질의응답 지표' }))
-  metrics.getByText('검색 재현율@8')
+  metrics.getByText('검색 재현율 Recall@8')
   metrics.getByText('130 / 130')
   screen.getByText(/사용한 프롬프트: 코드 지시문 · 앱 c9256511/)
   expect(table.getByRole('button', { name: '작품 질의응답' }).getAttribute('aria-expanded')).toBe('true')

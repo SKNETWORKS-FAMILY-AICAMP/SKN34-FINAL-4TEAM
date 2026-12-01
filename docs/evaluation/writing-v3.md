@@ -99,16 +99,16 @@ uv run --locked --extra dev python eval/writing/v3_seed.py --v3 <v3 폴더> --hp
 
   | 역할 | 화면 지표(순서대로) |
   |---|---|
-  | 요청 판정 | G-Eval · 요청 판정 정확도(`correct`) · 기능 선택 F1(`f1`) |
-  | 메인 에이전트 | G-Eval · 경로 일치(`trajectory`) |
-  | 작품 질의응답 | G-Eval · Faithfulness · 답변 정확도(`answer_correct`) · 검색 재현율@8(S `recall_at_8`) |
-  | 원고 검수 | G-Eval · Faithfulness · 설정 오류 탐지율(`consistency_detected`) · 검색 정확도(S `relation_accuracy`) |
-  | 세계관 검토 | G-Eval · Faithfulness · 설정 충돌 탐지율(`world_conflict_detected`) · 검색 정확도(S `relation_accuracy`) |
-  | 기획·집필·수정 | G-Eval |
-  | 고증 조사 | G-Eval · Faithfulness · 검색 재현율(S `world_recall`) |
-  | 심의 등급 | G-Eval · 판정 정확도(`correct`) |
+  | 요청 판정 | 생성 품질(G-Eval) · 판정 정확도(`correct`) · 기능 선택 F1(`f1`) |
+  | 메인 에이전트 | 생성 품질(G-Eval) · 기대 경로(`trajectory`) |
+  | 작품 질의응답 | 생성 품질(G-Eval) · 근거 충실도(Faithfulness) · 답변 정확도(`answer_correct`) · 검색 재현율 Recall@8(S `recall_at_8`) |
+  | 원고 검수 | 생성 품질(G-Eval) · 근거 충실도(Faithfulness) · 설정 모순 탐지(`consistency_detected`) · 관계 정확도(S `relation_accuracy`) |
+  | 세계관 검토 | 생성 품질(G-Eval) · 근거 충실도(Faithfulness) · 설정 충돌 탐지(`world_conflict_detected`) · 관계 정확도(S `relation_accuracy`) |
+  | 기획·집필·수정 | 생성 품질(G-Eval) |
+  | 고증 조사 | 생성 품질(G-Eval) · 근거 충실도(Faithfulness) · 공개 세계관 재현율(S `world_recall`) |
+  | 심의 등급 | 생성 품질(G-Eval) · 판정 정확도(`correct`) |
 
-  **사용자 결정(2026-12-01)**: 위에 없는 지표(심의 `bad_reason`, 역할에 맞지 않는 Faithfulness·비적용 행 등)는 화면에서 뺀다. 결과·API·Langfuse에는 그대로 남는다.
+  **사용자 결정(2026-12-01)**: 위에 없는 지표(심의 `bad_reason`, 역할에 맞지 않는 Faithfulness·비적용 행 등)는 화면에서 뺀다. 지표 이름은 바꾸지 않고, 결과·API·Langfuse에는 그대로 남는다.
 - **전체(AI 파이프라인)**: [AI 파이프라인 계약](../design/operations-ai-pipeline-contract.md#화면)의 전체 파이프라인 평가 패널.
 - 대기·실행 중인 평가가 있으면 15초마다 목록을 다시 읽어 버튼 자리의 상태를 맞춘다. 정기 작업 종류에 `writing_eval`(집필 AI 평가(v3))이 더해졌다.
 
