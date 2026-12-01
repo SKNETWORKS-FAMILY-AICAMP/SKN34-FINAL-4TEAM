@@ -172,7 +172,7 @@ export function planBeats(plans: (Pick<StoryPlan, 'kind' | 'episodeNumber' | 'ti
  * 시작 양식의 인물 후보. id는 연결 WorldStudio의 인물 카드 id다. person은 「동일 인물」의 다른 이름 카드일 때의 본체 카드 id다(#485).
  * missing은 비어 있는 필수 인물 문서의 파일 이름(IDENTITY.md·SOUL.md)이다. 하나라도 있으면 참여 인물로 고를 수 없다(#357, GOAL.md는 선택이라 세지 않는다).
  */
-export type SimulationCharacter = { id: string; name: string; aliases: string[]; missing: string[]; person?: string }
+export type SimulationCharacter = { id: string; name: string; aliases: string[]; missing: string[]; person?: string; /** 이 인물 카드에 이어진 관계 수(서버 summary의 relationshipDegrees). 모르면 없다. */ links?: number }
 
 // 제목이 '나레이터'로 시작하는 카드(나레이터 — 작품명)는 인물이 아니라 서술 문체 지침이다. 서버(simulation/service.py NARRATOR_CARD)와 같은 규칙: NFC → trim → 시작 일치.
 const isNarratorCard = (title: string) => title.normalize('NFC').trim().startsWith('나레이터')
@@ -189,9 +189,20 @@ export const worldCharacters = (settings: StudioSetting[]): SimulationCharacter[
     .map((setting) => {
       // 다른 이름 카드는 SOUL·GOAL·회차 기억을 본체의 것으로 쓰므로(서버 `_characters`) 본체와 합친 문서로 비어 있는지 본다. 본문(IDENTITY.md)은 그 카드 자신의 것이다.
       const body = identityBodyOf(settings, setting.item.id)
-      const missing = missingCharacterDocs(body ? { ...setting, characterDocs: body.characterDocs } : setting).map(characterDocName)
+      // 본문을 아직 받지 않은 가벼운 카드(대규모 세계관, #1038)는 문서를 몰라 잠그지 않고 서버 시작 검증에 맡긴다.
+      const missing = setting.lite ? [] : missingCharacterDocs(body ? { ...setting, characterDocs: body.characterDocs } : setting).map(characterDocName)
       return { id: setting.item.id, name: setting.item.title.trim(), aliases: setting.aliases ?? [], missing, ...(bodies.has(setting.item.id) && { person: bodies.get(setting.item.id) }) }
     })
+}
+
+/** 인물 후보를 관계가 많은 순으로 세우고(같으면 원래 순서) 관계 수를 단다. 관계 수를 모르면 원래 순서 그대로다. */
+export const rankByLinks = (characters: SimulationCharacter[], degrees: Record<string, number> | null): SimulationCharacter[] =>
+  degrees ? characters.map((character) => ({ ...character, links: degrees[character.id] ?? 0 })).sort((a, b) => (b.links ?? 0) - (a.links ?? 0)) : characters
+
+/** 이름·별칭에 검색어가 들어간 인물(앞뒤 공백·대소문자 무시, 비우면 전체). */
+export const searchCharacters = (characters: SimulationCharacter[], query: string): SimulationCharacter[] => {
+  const q = query.trim().toLowerCase()
+  return q ? characters.filter((character) => [character.name, ...character.aliases].some((name) => name.toLowerCase().includes(q))) : characters
 }
 
 /** 같은 사람(「동일 인물」로 이어진 본체와 다른 이름들)의 다른 카드를 이미 [ids]에 골라 [candidate]를 고를 수 없는지. 한 사람은 카드 하나로만 고른다(#485). */

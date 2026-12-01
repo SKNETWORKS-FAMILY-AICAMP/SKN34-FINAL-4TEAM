@@ -1,6 +1,10 @@
 import { appContainer } from '../../../app/appContainer'
-import { beatCharacterIds, inheritedCharacters, planBeats, worldCharacters } from '../../../domain/entities/characterSimulation'
+import { beatCharacterIds, inheritedCharacters, planBeats, rankByLinks, worldCharacters } from '../../../domain/entities/characterSimulation'
+import type { WorldStudioUseCase } from '../../../domain/usecases/WorldStudioUseCase'
 import { useAsyncData } from '../useAsyncData'
+
+/** 세계관 관리와 같은 대규모 기준(관계 수, #1038). */
+const LARGE_WORLD_RELATIONS = 3000
 
 /**
  * 이 작품에 연결된 내 세계관의 조회 상태. 내 세계관 연결이 없거나 읽기 전용인 원작 세계관을 이어받으면 성공 응답은 null이다.
@@ -29,6 +33,19 @@ export function useWorldMissing(workId: string, linked: string | null | undefine
  *   서버가 공개 카드·Fork 기준 회차로 거른 이어받은 카드를 받고, 서버도 같은 카드 집합으로 characterIds를 검증한다.
  * - 흐름 비트: 열린 회차의 장면 계획(기존 StoryPlanUseCase). 참여 인물은 그 비트 문장에 이름이 나오는 카드를 미리 고른다.
  */
+/**
+ * 연결 세계관의 인물 후보를 관계가 많은 순으로 고른다(주인공이 위로). 관계 수는 summary 응답의 relationshipDegrees다.
+ * summary는 카드 목록만 실어(#1038) 인물 문서를 모르므로, 대규모가 아닌 세계관(관계 3000개 이하)은 전체를 다시 읽어 빈 문서 잠금(#357)을 지킨다.
+ * 대규모 세계관은 131MB 전체 읽기를 하지 않고 서버 시작 검증에 맡긴다. 메모리 데모(summary 없음)는 전체 읽기 그대로다.
+ */
+async function linkedCharacters(worlds: WorldStudioUseCase, id: string, signal: AbortSignal) {
+  if (!worlds.supportsLazyRelations) return worldCharacters((await worlds.read(id, signal)).settings)
+  const summary = await worlds.readSummary(id, signal)
+  const large = (summary.relationshipCount ?? 0) > LARGE_WORLD_RELATIONS
+  const settings = large ? summary.world.settings : (await worlds.read(id, signal)).settings
+  return rankByLinks(worldCharacters(settings), summary.relationshipDegrees)
+}
+
 export function useSimulationSetupViewModel(workId: string, episode: number | null, plansVersion = 0) {
   const plans = appContainer.resolve('storyPlanUseCase')
   const worlds = appContainer.resolve('worldStudioUseCase')
@@ -38,7 +55,7 @@ export function useSimulationSetupViewModel(workId: string, episode: number | nu
     const linked = owned.find((world) => world.linkedWorkId === workId)
     // 상한은 지금 여는 회차다. 서버가 Fork 기준 회차를 넘지 않게 자르고 AI 요청의 근거 회차도 같은 규칙으로 잘려, 후보와 서버 검증이 같은 카드 집합이 된다.
     const inherited = linked ? null : await episodes.inheritedWorld(workId, episode ?? undefined, signal)
-    const characters = linked ? worldCharacters((await worlds.read(linked.id, signal)).settings) : inherited ? inheritedCharacters(inherited.cards, inherited.identity) : []
+    const characters = linked ? await linkedCharacters(worlds, linked.id, signal) : inherited ? inheritedCharacters(inherited.cards, inherited.identity) : []
     const beats = planBeats(list, episode)
     return { plansVersion, linked: !!linked, inheritedUpto: inherited?.upto ?? null, characters, beats, characterIds: beatCharacterIds(beats, characters) }
   }, [plans, worlds, episodes, workId, episode], [plansVersion])
