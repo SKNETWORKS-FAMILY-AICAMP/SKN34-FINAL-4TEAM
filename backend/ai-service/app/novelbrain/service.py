@@ -412,13 +412,14 @@ def _ranked(snapshot: WorldSnapshot, episode: int, query: str, settings: list[di
     """설정과 원고 발췌를 원고 순서·BM25의 RRF로 한 줄에 섞는다. 이후 회차는 스냅샷에서 이미 빠져 있다.
 
     PPR(그래프)은 쓰지 않는다: 평가에서 작가용 검색의 재현율을 더하지 않고 정답 순위만 밀었다(docs/evaluation/retrieval.md, MRR 0.93 → 0.51).
-    인물 시점 필터가 없어 그래프의 노출 감소 효과도 여기서는 쓸 데가 없다. 관계는 문장으로 BM25 후보에 넣어 큰 세계관에서도 빠지지 않게 한다.
+    인물 시점 필터가 없어 그래프의 노출 감소 효과도 여기서는 쓸 데가 없다. 관계는 문장(양 끝 이름·관계명)과 관계 본문으로 BM25 후보에 넣어
+    큰 세계관에서도 빠지지 않게 한다(#1056).
     """
     by_ref = {item['ref']: item for item in settings}
     passages_by_ref = {item['ref']: item for item in passages if item['text'].strip()}
     cards = {c.id: c for c in snapshot.cards}
     docs = [(ref, f'{title} {text}') for ref, (title, text) in _documents(snapshot.cards).items()]
-    docs += [(f'relation:{r.id}', relation_text(r, cards)) for r in snapshot.relations if r.source in cards and r.target in cards]
+    docs += [(f'relation:{r.id}', f'{relation_text(r, cards)}\n{r.body}') for r in snapshot.relations if r.source in cards and r.target in cards]
     order, seen = [], set()
     for ref, _ in rrf([list(passages_by_ref), [ref for ref, _ in bm25_rank(query, docs)]]):
         ref = ref if ref.startswith('manuscript:') else _setting_ref(ref)

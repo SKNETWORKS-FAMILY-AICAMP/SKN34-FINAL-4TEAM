@@ -454,6 +454,14 @@ def test_qa_excerpts_rank_settings_by_the_question_before_the_cap():
     assert all(item.id != 'card:15' for item in found)
 
 
+def test_qa_excerpts_find_a_relation_by_the_names_of_its_ends():
+    # 관계 설정의 text는 '관계명\n본문'이라 양 끝 이름은 제목('A → B')에만 있다. 제목도 함께 색인한다(#1056).
+    settings = [{'ref': f'card:{i}', 'title': str(i), 'text': '무관한 설정', 'type': 'location'} for i in range(16)]
+    settings.append({'ref': 'relation:r', 'title': '카엘 → 리라', 'text': '동료', 'type': 'relation'})
+    found = tools._qa_excerpts(settings, [], 3, '카엘과 리라는 무슨 사이야?')
+    assert (found[0].id, found[0].kind) == ('relation:r', 'relationship')
+
+
 def test_qa_uses_only_manuscript_excerpts_from_novelbrain_so_worldstudio_stays_the_one_settings_source(monkeypatch):
     from app.retrieval.models import RetrievalResult
     from app.story_qa.models import Excerpt

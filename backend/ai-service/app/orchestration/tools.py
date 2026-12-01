@@ -694,7 +694,9 @@ def _qa_excerpts(settings: list[dict], passages: list[dict], episode: int, query
         quote = item['text'][:QUOTE_LIMIT]
         if quote.strip() and len(found) < 8:
             found.append(Excerpt(id=item['ref'][:100], episode=item['episode'], quote=quote, title=(item['title'] or '')[:256], kind='manuscript'))
-    order = {ref: rank for rank, (ref, _) in enumerate(bm25_rank(query, [(item['ref'], item.get('text') or '') for item in settings]))}
+    # 관계의 양 끝 이름은 제목('A → B')에만 있어 제목도 색인한다(#1056).
+    order = {ref: rank for rank, (ref, _) in enumerate(bm25_rank(query, [(item['ref'], f"{item.get('title') or ''}\n{item.get('text') or ''}")
+                                                                          for item in settings]))}
     settings = sorted(settings, key=lambda item: (item['ref'] not in order, order.get(item['ref'], 0)))
     for item in settings:
         if len(found) >= 16:

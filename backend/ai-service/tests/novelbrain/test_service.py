@@ -817,6 +817,18 @@ def test_context_ranks_without_the_graph_but_keeps_relations(monkeypatch):
     assert 'manuscript:1:0' in refs and any(r.startswith('relation:') for r in refs) and any(r.startswith('card:') for r in refs)
 
 
+def test_ranked_finds_a_relation_by_its_body_as_well_as_its_ends():
+    # 관계 문서는 'A의 관계명: B'와 관계 본문이다(#1056). 본문의 낱말로도, 양 끝 이름으로도 찾는다.
+    from app.novelbrain import service
+
+    world = WorldSnapshot(worldId='w', episode=2, cards=[Card(id='a', cardType='character', title='카엘', text='기사.'),
+                                                         Card(id='b', cardType='character', title='리라', text='마법사.')],
+                          relations=[Relation(id='r', source='a', target='b', label='동료', direction='directed', body='비밀 계약을 맺었다.')])
+    settings = service.episode_settings(world, 2)
+    assert [item['ref'] for item in service._ranked(world, 2, '계약', settings, [])] == ['relation:r']
+    assert 'relation:r' in [item['ref'] for item in service._ranked(world, 2, '카엘 리라', settings, [])]
+
+
 def test_context_adds_the_latest_episode_tail_when_search_misses_it(monkeypatch):
     from app.content_mcp import service as content_mcp
     from app.retrieval import service as retrieval
