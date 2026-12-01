@@ -26,8 +26,8 @@ internal fun sampleRequestHash(operation: String, id: UUID, value: Any, mapper: 
 internal fun samplePosition(sample: SampleWorld, inputHash: String, world: StudioWorld, draft: WorldDraft,
     state: WorldRelationshipState, saved: WorldSaveRequest?, mapper: JsonMapper): SampleSeedPosition? {
     val id = sample.worldId
-    if (world.id != id || world.ownerSubject.toString() != sample.ownerId || world.deletedAt != null || world.restricted ||
-        (state.completed && (world.visibility != "private" || world.genre != null || world.ownerMetadataVersion != 0L || world.coverObjectKey != null)) ||
+    if (world.id != id || world.ownerSubject.toString() != sample.ownerId || world.deletedAt != null ||
+        (state.completed && (world.restricted || world.visibility != "private" || world.genre != null || world.ownerMetadataVersion != 0L || world.coverObjectKey != null)) ||
         draft.worldId != id || draft.name != sample.name || draft.description != sample.description || state.worldId != id ||
         state.creationHash != sampleCreationHash(inputHash) || sample.steps.isEmpty()) return null
 
