@@ -13,6 +13,7 @@ import ai.storyfork.content.work.service.dto.WorkAccessResult
 import ai.storyfork.content.world.domain.WorldStudioFailure
 import ai.storyfork.content.world.domain.cardImageId
 import ai.storyfork.content.world.domain.coverStorage
+import ai.storyfork.content.world.domain.importSources
 import ai.storyfork.content.world.domain.hideCardLinks
 import ai.storyfork.content.world.domain.isGenreCode
 import ai.storyfork.content.world.domain.isListed
@@ -96,6 +97,8 @@ class PublicWorldService(
         val shown = cards.map { it.first.cardId }.toSet()
     }
     private class Listing(val page: Page<StudioWorld>, val revisions: Map<UUID, WorldRevision>, val cards: Map<UUID, List<SettingCardVersion>>, val states: Map<UUID, WorldRelationshipState>)
+    /** 목록 한 줄로 만들기 전의 세계관. [sources]는 보이는 카드의 출처이고, 공개 목록 기준인 것만 응답에 남긴다. */
+    private class SummaryDraft(val world: StudioWorld, val revision: WorldRevision, val basis: Basis, val cardIds: Set<UUID>, val sources: List<PublicWorldImportSource>)
     /** 기준 회차에 양 끝이 보이는 관계와, 그 관계마다 기준 회차까지의 변화다(DEC-54 2단계, 저장소가 기준 회차 뒤의 변화는 담아 주지 않는다). [episodes]는 관계 id → 그 시점 관계가 시작된 회차다(Fork 독립이 쓴다). */
     private class Visible(val rows: List<RelationshipPayload>, val history: Map<UUID, List<RelationshipChange>>, val episodes: Map<UUID, Int>)
     /** q로 거른 세계관의 한 페이지와, 거르려고 전체 작가를 한 번에 조회한 닉네임이다(페이지 항목이 그대로 쓴다). */
@@ -131,13 +134,19 @@ class PublicWorldService(
         val names = matched?.names ?: authors(shown.map { it.ownerSubject.toString() }.distinct())
         // 기준 회차는 페이지 전체에 쿼리 둘로 센다. ponytail: Neo4j는 세계관마다 한 번씩 읽는다(한 쪽 최대 100번). 느려지면 한 쿼리로 묶는 배치 조회를 둔다.
         val bases = basisEpisodes(shown.map { it.id })
-        val items = shown.map { world ->
+        val drafts = shown.map { world ->
             val revision = found.revisions.getValue(requireNotNull(world.currentRevisionId))
-            // 카드·관계 수는 상세와 같은 기준 회차의 같은 카드 집합이다(DEC-53).
+            // 카드·관계 수는 상세와 같은 기준 회차의 같은 카드 집합이다(DEC-53). 출처도 그 카드만 센다.
             val basis = bases.getValue(world.id)
-            val cardIds = shownAt(found.cards[revision.id].orEmpty(), basis).map { it.first.cardId }.toSet()
-            PublicWorldSummaryResponse(world.id, revision.name, revision.description, world.genre, names.getValue(world.ownerSubject.toString()),
-                cardIds.size, currentRelationships(world.id, found.states[world.id], revision.id, cardIds, basis.relationEpisode)?.rows?.size, world.published(), world.coverObjectKey != null)
+            val visible = shownAt(found.cards[revision.id].orEmpty(), basis)
+            SummaryDraft(world, revision, basis, visible.map { it.first.cardId }.toSet(), importSources(world.id, visible.map { it.first.fields.semanticMetadata }))
+        }
+        // 페이지의 출처 id를 한 번에 읽어, 지금 공개 목록 기준인 세계관만 남긴다. 비공개 id는 내보내지 않는다(#1065).
+        val listedSources = listedAmong(drafts.flatMap { it.sources }.map { it.worldId }.toSet())
+        val items = drafts.map { draft ->
+            PublicWorldSummaryResponse(draft.world.id, draft.revision.name, draft.revision.description, draft.world.genre, names.getValue(draft.world.ownerSubject.toString()),
+                draft.cardIds.size, currentRelationships(draft.world.id, found.states[draft.world.id], draft.revision.id, draft.cardIds, draft.basis.relationEpisode)?.rows?.size,
+                draft.world.published(), draft.world.coverObjectKey != null, draft.sources.filter { it.worldId in listedSources })
         }
         if (!stillCurrent(shown.associate { it.id to it.currentRevisionId }, bases.mapValues { it.value.linked })) return null
         return PublicWorldPageResponse(items, request.pageNumber, request.pageSize, found.page.totalElements)
@@ -184,6 +193,11 @@ class PublicWorldService(
         val names = authors(listed.map { it.first.ownerSubject.toString() }.distinct())
         val hits = listed.filter { (world, revision) -> matchesWorld(revision.name, revision.description, names.getValue(world.ownerSubject.toString()), term) }.map { it.first }
         return Matched(PageImpl(hits.drop(request.offset.toInt()).take(request.pageSize), request, hits.size.toLong()), names)
+    }
+
+    /** [ids] 중 지금 공개 목록에 나오는 세계관. [listedAll]의 only 분기와 같은 조건이고 조회는 한 번이다. */
+    private fun listedAmong(ids: Set<UUID>): Set<UUID> = if (ids.isEmpty()) emptySet() else tx {
+        worlds.findAllById(ids).filter { it.deletedAt == null && !it.restricted && isListed(it.visibility, it.currentRevisionId) }.map { it.id }.toSet()
     }
 
     /**

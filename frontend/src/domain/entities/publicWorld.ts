@@ -37,6 +37,8 @@ export type PublicWorldSummary = {
   publishedAt: string
   /** 소유자가 올린 표지가 있는지. 있으면 공개 cover 주소(`/api/v1/public/world-studios/{id}/cover`)가 이미지를 주고, 없거나 값이 없으면(데모) 기본 표지를 쓴다. */
   hasCover?: boolean
+  /** 서버 목록: 보이는 카드가 적어 둔 출처. 화면은 지금 목록에 있는 원본만 잇는다(#1065). */
+  importedFrom?: readonly { worldId: string; cards: number }[]
   /** 데모 전용: 파생 원본 세계관 id */
   derivedFrom?: string
   /** 데모 전용: 조합 원본 세계관 id들(둘 이상) */
