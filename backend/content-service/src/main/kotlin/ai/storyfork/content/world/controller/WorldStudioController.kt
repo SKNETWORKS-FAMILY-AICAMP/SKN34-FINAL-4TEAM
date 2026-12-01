@@ -2,7 +2,11 @@ package ai.storyfork.content.world.controller
 
 import ai.storyfork.content.work.service.WorkWorldService
 import ai.storyfork.content.world.domain.episodeFromText
+import ai.storyfork.content.world.domain.memoryReviews
 import ai.storyfork.content.world.domain.worldCoverFile
+import ai.storyfork.content.world.domain.withMemoryReviews
+import ai.storyfork.content.world.domain.WorldConflict
+import ai.storyfork.content.world.service.ManuscriptBuildSnapshot
 import ai.storyfork.content.world.service.WorldCardImageService
 import ai.storyfork.content.world.service.WorldCoverService
 import ai.storyfork.content.world.service.WorldStudioService
@@ -22,14 +26,24 @@ import org.springframework.web.multipart.MultipartFile
  */
 @RestController
 @RequestMapping("/api/v1/world-studios")
-class WorldStudioController(private val service:WorldStudioService,private val covers:WorldCoverService,private val links:WorkWorldService,private val cardImages:WorldCardImageService) {
+class WorldStudioController(private val service:WorldStudioService,private val covers:WorldCoverService,private val links:WorkWorldService,
+    private val cardImages:WorldCardImageService,private val manuscripts:ManuscriptBuildSnapshot) {
     /** 소유 세계관 요약을 반환하며 미전환·미완료 상태도 표시한다. */
     @GetMapping
     fun list(principal:Principal):List<WorldStudioSummaryResponse> {
         val rows=service.list(UUID.fromString(principal.name));val linked=links.linkedWorkIds(rows.map { it.worldId })
         return rows.map { it.copy(linkedWorkId=linked[it.worldId]) }
     }
-    private fun linked(draft:WorldDraftResponse)=draft.copy(linkedWorkId=links.linkedWorkIds(listOf(draft.worldId))[draft.worldId])
+    private fun linked(draft:WorldDraftResponse):WorldDraftResponse {
+        val workId=links.linkedWorkIds(listOf(draft.worldId))[draft.worldId]
+        val pending=draft.cards.any { card -> card.memoryReviews().values.any { !it.settled } }
+        val published=if(pending && workId!=null) manuscripts.publishedVersionIds(workId) else emptyMap()
+        return draft.copy(linkedWorkId=workId,cards=draft.cards.map { card ->
+            card.withMemoryReviews(card.memoryReviews().filter { (episode,review) ->
+                card.lifecycle=="active" && !review.settled && published[episode]==review.versionId
+            })
+        })
+    }
 
     /** caller UUID로 생성/동일 입력 재시도를 처리한다. 권한 오류는 404, 입력 오류는 422다. */
     @PostMapping
@@ -50,7 +64,15 @@ class WorldStudioController(private val service:WorldStudioService,private val c
 
     /** 예상 revision과 요청 키로 `episode`(생략하면 최신 회차) 시점의 관계를 저장한다(DEC-51). 확정 비적용 409는 재조회·수정하며 결과 미확인 충돌은 동일 입력으로 재시도한다. */
     @PutMapping("/{id}/draft")
-    fun edit(@PathVariable id:UUID,principal:Principal,@RequestBody request:EditWorldDraftRequest)=linked(service.edit(id,UUID.fromString(principal.name),request))
+    fun edit(@PathVariable id:UUID,principal:Principal,@RequestBody request:EditWorldDraftRequest):WorldDraftResponse {
+        val subject=UUID.fromString(principal.name)
+        if(request.cards.none { card -> card.memoryReviews().values.any { it.settled } }) return linked(service.edit(id,subject,request))
+        return linked(service.editWithMemoryDecisions(id,subject,request) { decisions ->
+            val workId=links.linkedWorkIds(listOf(id))[id] ?: throw WorldConflict()
+            val published=manuscripts.publishedVersionIds(workId)
+            if(decisions.any { published[it.number]!=it.versionId }) throw WorldConflict()
+        })
+    }
 
     /** 카드/설정 버전을 확정한다. 관계 과거 상태는 저장하지 않으며 응답에서도 not_recorded로 구분한다. */
     @PostMapping("/{id}/revisions")
