@@ -1,0 +1,234 @@
+# Local source-built stack, also reused by CI; nginx runtime, NOT HMR.
+# A new project-scoped volume deliberately does not reuse storyfork-dev or deployment data.
+name: storyfork-local
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: storyfork
+      POSTGRES_USER: ${DATABASE_USER:?Set DATABASE_USER}
+      POSTGRES_PASSWORD: ${DATABASE_PASSWORD:?Set DATABASE_PASSWORD}
+    ports:
+      - "127.0.0.1:${DATABASE_PORT:-5432}:5432"
+    volumes:
+      - core-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  # WorldStudio 관계 정본. local·개발 배포 모두 항상 띄운다.
+  neo4j:
+    image: neo4j:5.26.0-community
+    environment:
+      NEO4J_AUTH: neo4j/${NEO4J_PASSWORD:?Set NEO4J_PASSWORD}
+    ports:
+      - "127.0.0.1:${NEO4J_BOLT_PORT:-7687}:7687"
+    volumes:
+      - worldstudio-neo4j:/data
+    healthcheck:
+      test: ["CMD-SHELL", "cypher-shell -u neo4j -p \"$${NEO4J_AUTH#*/}\" 'RETURN 1' >/dev/null 2>&1"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+
+  # 원고 색인·검색(Elasticsearch 단일 노드). Content가 항상 쓰므로 local·개발 배포 모두 항상 띄운다(끄는 플래그 없음).
+  # 네이티브 Content용 단독 실행 파일(docker-compose.elasticsearch.yaml)과 같은 공식 이미지·설정이다: 둘을 함께 띄우면 호스트 포트 9200이 겹친다.
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:9.5.6
+    mem_limit: 1g
+    environment:
+      discovery.type: single-node
+      xpack.security.enabled: "false"
+    ports:
+      - "127.0.0.1:9200:9200"
+    volumes:
+      - manuscript-index:/usr/share/elasticsearch/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:9200/_cluster/health?wait_for_status=yellow&timeout=3s"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+      start_period: 60s
+
+  mailpit:
+    image: axllent/mailpit:v1.27
+    ports:
+      - "127.0.0.1:${CORE_MAILPIT_SMTP_PORT:-1025}:1025"
+      - "127.0.0.1:${CORE_MAILPIT_WEB_PORT:-8025}:8025"
+
+  # 알림 사건 브로커. local·개발 배포 모두 항상 띄운다. 관리 UI·포트는 열지 않는다.
+  rabbitmq:
+    image: rabbitmq:4.1.0-alpine
+    hostname: storyfork-rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: ${CORE_RABBITMQ_USER:-storyfork}
+      RABBITMQ_DEFAULT_PASS: ${CORE_RABBITMQ_PASSWORD:?Set CORE_RABBITMQ_PASSWORD}
+    volumes:
+      - core-rabbitmq:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 10s
+      retries: 20
+      start_period: 20s
+
+  # 첨부 파일 저장소(S3 호환). 공식 이미지 배포 중단으로 소스 빌드하며, 태그는 Dockerfile의 고정 버전과 같다.
+  # 한 번 빌드한 이미지를 계속 쓴다(ghcr에서 받을 수 없으면 처음 한 번만 빌드). local·개발 배포 모두 항상 띄운다.
+  minio:
+    image: ghcr.io/sknetworks-family-aicamp/storyfork-minio:RELEASE.2025-10-15T17-29-55Z
+    build:
+      context: ./minio
+    environment:
+      MINIO_ROOT_USER: ${AWS_ACCESS_KEY_ID:?Set AWS_ACCESS_KEY_ID}
+      MINIO_ROOT_PASSWORD: ${AWS_SECRET_ACCESS_KEY:?Set AWS_SECRET_ACCESS_KEY}
+    command: [server, /data, --console-address, ':9001']
+    ports:
+      - "127.0.0.1:${MINIO_API_PORT:-9000}:9000"
+      - "127.0.0.1:${MINIO_CONSOLE_PORT:-9001}:9001"
+    volumes:
+      - setting-attachments:/data
+    healthcheck:
+      test: [CMD, curl, --fail, --silent, http://localhost:9000/minio/health/live]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  image-worker:
+    build:
+      context: ../backend/ai-service
+      dockerfile: Dockerfile
+    environment:
+      ATTACHMENT_S3_ENDPOINT: http://minio:9000
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+
+  ai-service:
+    build: &ai-build
+      context: ../backend/ai-service
+      dockerfile: Dockerfile
+    # 체크포인트 URL을 설정하면 시작 때 테이블을 준비하므로 PostgreSQL이 먼저 떠 있어야 한다.
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment: &ai-environment
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN:?Set INTERNAL_TOKEN}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:?Set OPENAI_API_KEY}
+
+  # 회차 원고 전처리 Celery 워커. ai-service와 같은 소스 빌드·환경이고 브로커가 준비된 뒤 시작한다.
+  ai-worker:
+    build: *ai-build
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    environment: *ai-environment
+
+  # 작업 Celery 워커(회귀 평가·운영 정기 작업). ai-service와 같은 소스 빌드·환경이고 브로커가 준비된 뒤 시작한다.
+  ai-jobs-worker:
+    build: *ai-build
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    environment: *ai-environment
+
+  ai-eval-seed:
+    build: *ai-build
+
+  core-api:
+    build:
+      context: ../backend/core-api
+      dockerfile: Dockerfile
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    environment:
+      CONTENT_CORE_AUTH_TOKEN: ${CONTENT_CORE_AUTH_TOKEN:?Set CONTENT_CORE_AUTH_TOKEN}
+      OPERATIONS_SERVICE_TOKEN: ${OPERATIONS_SERVICE_TOKEN:?Set OPERATIONS_SERVICE_TOKEN}
+      DATABASE_URL: jdbc:postgresql://postgres:5432/storyfork
+      DATABASE_USER: ${DATABASE_USER:?Set DATABASE_USER}
+      DATABASE_PASSWORD: ${DATABASE_PASSWORD:?Set DATABASE_PASSWORD}
+      CORE_SMTP_HOST: mailpit
+      CORE_RABBITMQ_HOST: rabbitmq
+      CORE_SMTP_PORT: 1025
+      AUTH_PUBLIC_ORIGIN: ${AUTH_PUBLIC_ORIGIN:-http://127.0.0.1:${WEB_PORT:-5173}}
+      AUTH_MAIL_FROM: ${AUTH_MAIL_FROM:?Set AUTH_MAIL_FROM}
+      AUTH_JWT_SECRET: ${AUTH_JWT_SECRET:?Set AUTH_JWT_SECRET}
+      AUTH_COOKIE_SECURE: ${AUTH_COOKIE_SECURE:-false}
+      APP_CORS_ALLOWED_ORIGIN: ${APP_CORS_ALLOWED_ORIGIN:-http://127.0.0.1:${WEB_PORT:-5173}}
+    ports:
+      - "127.0.0.1:${CORE_API_PORT:-8080}:8080"
+
+  content-service:
+    build:
+      context: ../backend/content-service
+      dockerfile: Dockerfile
+    depends_on:
+      postgres:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+      neo4j:
+        condition: service_healthy
+      elasticsearch:
+        condition: service_healthy
+    environment:
+      CONTENT_CORE_AUTH_TOKEN: ${CONTENT_CORE_AUTH_TOKEN:?Set CONTENT_CORE_AUTH_TOKEN}
+      OPERATIONS_SERVICE_TOKEN: ${OPERATIONS_SERVICE_TOKEN:?Set OPERATIONS_SERVICE_TOKEN}
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN:?Set INTERNAL_TOKEN}
+      DATABASE_URL: jdbc:postgresql://postgres:5432/storyfork
+      DATABASE_USER: ${DATABASE_USER:?Set DATABASE_USER}
+      DATABASE_PASSWORD: ${DATABASE_PASSWORD:?Set DATABASE_PASSWORD}
+      ATTACHMENT_S3_BUCKET: ${ATTACHMENT_S3_BUCKET:-storyfork-setting-attachments}
+      ATTACHMENT_S3_REGION: ${ATTACHMENT_S3_REGION:-us-east-1}
+      ATTACHMENT_S3_ENDPOINT: http://minio:9000
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:?Set AWS_ACCESS_KEY_ID}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:?Set AWS_SECRET_ACCESS_KEY}
+      NEO4J_URI: bolt://neo4j:7687
+      APP_CORS_ALLOWED_ORIGIN: ${APP_CORS_ALLOWED_ORIGIN:-http://127.0.0.1:${WEB_PORT:-5173}}
+      # 원고 색인·Q&A(#475, 항상 켬)와 자율 연재의 관련 장면 검색. 위 elasticsearch 서비스를 쓰고, 임베딩은 ai-service 이미지의 E5 모델이 만든다.
+      MANUSCRIPT_INDEX_URL: http://elasticsearch:9200
+      MANUSCRIPT_INDEX_NAME: ${MANUSCRIPT_INDEX_NAME:-storyfork-manuscript-v1}
+      # 작품·세계관·설정 카드 검색 색인(#505). 기본은 끄고(DB 검색 그대로), 켜면 같은 Elasticsearch가 검색어 후보를 찾는다.
+      SEARCH_INDEX_ENABLED: ${SEARCH_INDEX_ENABLED:-false}
+      SEARCH_INDEX_URL: http://elasticsearch:9200
+    ports:
+      - "127.0.0.1:${CONTENT_SERVICE_PORT:-8081}:8081"
+
+  operations-service:
+    build:
+      context: ../backend/operations-service
+      dockerfile: Dockerfile
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    environment:
+      OPERATIONS_SERVICE_TOKEN: ${OPERATIONS_SERVICE_TOKEN:?Set OPERATIONS_SERVICE_TOKEN}
+      DATABASE_URL: jdbc:postgresql://postgres:5432/storyfork
+      DATABASE_USER: ${DATABASE_USER:?Set DATABASE_USER}
+      DATABASE_PASSWORD: ${DATABASE_PASSWORD:?Set DATABASE_PASSWORD}
+    ports:
+      - "127.0.0.1:${OPERATIONS_SERVICE_PORT:-8082}:8082"
+
+  web:
+    build:
+      context: ../frontend
+      dockerfile: Dockerfile
+    ports:
+      - "127.0.0.1:${WEB_PORT:-5173}:80"
+
+volumes:
+  core-postgres:
+  worldstudio-neo4j:
+  core-rabbitmq:
+  setting-attachments:
+  manuscript-index:

@@ -1,0 +1,238 @@
+# Develop-server deployment: published apps + project-local PostgreSQL/Mailpit, NOT HMR.
+# External/shared DB cutover is NOT performed by this configuration change.
+name: storyfork-develop-cd
+
+# Langfuse(LLMOps, DEC-55)를 앱 스택과 같은 프로젝트로 함께 켠다. 정의는 로컬 별도 실행과 같은 한 파일이다.
+# 원격 CD는 --project-directory 때문에 상대 경로가 어긋나므로 임시로 둔 절대 경로(CD_LANGFUSE_COMPOSE_FILE)를 받는다.
+include:
+  - path: ${CD_LANGFUSE_COMPOSE_FILE:-docker-compose.langfuse.yaml}
+
+x-cd-labels: &cd-labels
+  io.storyfork.cd.repository: SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM
+  io.storyfork.cd.directory: ${CD_DIRECTORY:?Provision a dedicated deployment directory}
+
+# 컨테이너 로그가 디스크를 채우지 않게 모든 서비스에 같은 크기 제한을 둔다(기본 json-file에는 제한이 없다).
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  postgres:
+    extends:
+      file: ${CD_LOCAL_COMPOSE_FILE:-docker-compose.local.yaml}
+      service: postgres
+    labels: *cd-labels
+    logging: *logging
+    ports: !reset []
+
+  mailpit:
+    extends:
+      file: ${CD_LOCAL_COMPOSE_FILE:-docker-compose.local.yaml}
+      service: mailpit
+    labels: *cd-labels
+    logging: *logging
+    ports: !reset []
+
+  neo4j:
+    extends:
+      file: ${CD_LOCAL_COMPOSE_FILE:-docker-compose.local.yaml}
+      service: neo4j
+    labels: *cd-labels
+    logging: *logging
+    ports: !reset []
+
+  rabbitmq:
+    extends:
+      file: ${CD_LOCAL_COMPOSE_FILE:-docker-compose.local.yaml}
+      service: rabbitmq
+    labels: *cd-labels
+    logging: *logging
+
+  # local과 같은 소스(infrastructure/minio)로 버전당 한 번 빌드해 게시한 이미지.
+  minio:
+    image: ghcr.io/sknetworks-family-aicamp/storyfork-minio:RELEASE.2025-10-15T17-29-55Z
+    platform: linux/amd64
+    labels: *cd-labels
+    logging: *logging
+    environment:
+      MINIO_ROOT_USER: ${AWS_ACCESS_KEY_ID:?Set AWS_ACCESS_KEY_ID}
+      MINIO_ROOT_PASSWORD: ${AWS_SECRET_ACCESS_KEY:?Set AWS_SECRET_ACCESS_KEY}
+    command: [server, /data, --console-address, ':9001']
+    volumes:
+      - setting-attachments:/data
+    healthcheck:
+      test: [CMD, curl, --fail, --silent, http://localhost:9000/minio/health/live]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # 원고 검색 v1 색인. 로컬 전용 docker-compose.elasticsearch.yaml과 같은 공식 이미지다. 볼륨은 배포마다 보존한다.
+  # 인덱스는 Content가 시작할 때 없을 때만 만들고 매핑을 검증한다. 내부 네트워크에서만 접근하며 호스트 포트는 없다.
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:9.5.6
+    platform: linux/amd64
+    labels: *cd-labels
+    logging: *logging
+    mem_limit: 1g
+    environment:
+      discovery.type: single-node
+      xpack.security.enabled: "false"
+    volumes:
+      - manuscript-index:/usr/share/elasticsearch/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:9200/_cluster/health?wait_for_status=yellow&timeout=3s"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+      start_period: 60s
+
+  image-worker:
+    image: ghcr.io/sknetworks-family-aicamp/storyfork-ai-service:develop
+    platform: linux/amd64
+    logging: *logging
+    environment:
+      ATTACHMENT_S3_ENDPOINT: http://minio:9000
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+
+  ai-service:
+    image: ghcr.io/sknetworks-family-aicamp/storyfork-ai-service:develop
+    platform: linux/amd64
+    labels: *cd-labels
+    logging: *logging
+    environment: &ai-environment
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN:?Set INTERNAL_TOKEN}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:?Set OPENAI_API_KEY}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-5.6-luna}
+
+  # 회차 원고 전처리 Celery 워커. ai-service와 같은 이미지·환경이고 브로커가 준비된 뒤 시작한다.
+  ai-worker:
+    image: ghcr.io/sknetworks-family-aicamp/storyfork-ai-service:develop
+    platform: linux/amd64
+    labels: *cd-labels
+    logging: *logging
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    environment: *ai-environment
+
+  # 작업 Celery 워커(회귀 평가·운영 정기 작업). ai-service와 같은 이미지·환경이고 브로커가 준비된 뒤 시작한다.
+  ai-jobs-worker:
+    image: ghcr.io/sknetworks-family-aicamp/storyfork-ai-service:develop
+    platform: linux/amd64
+    labels: *cd-labels
+    logging: *logging
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    environment: *ai-environment
+
+  ai-eval-seed:
+    image: ghcr.io/sknetworks-family-aicamp/storyfork-ai-service:develop
+    platform: linux/amd64
+    labels: *cd-labels
+    logging: *logging
+
+  core-api:
+    image: ghcr.io/sknetworks-family-aicamp/storyfork-core-api:develop
+    platform: linux/amd64
+    labels: *cd-labels
+    logging: *logging
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    environment:
+      CONTENT_CORE_AUTH_TOKEN: ${CONTENT_CORE_AUTH_TOKEN:?Set CONTENT_CORE_AUTH_TOKEN}
+      OPERATIONS_SERVICE_TOKEN: ${OPERATIONS_SERVICE_TOKEN:?Set OPERATIONS_SERVICE_TOKEN}
+      DATABASE_URL: jdbc:postgresql://postgres:5432/storyfork
+      DATABASE_USER: ${DATABASE_USER:?Set DATABASE_USER}
+      DATABASE_PASSWORD: ${DATABASE_PASSWORD:?Set DATABASE_PASSWORD}
+      CORE_SMTP_HOST: mailpit
+      CORE_RABBITMQ_HOST: rabbitmq
+      CORE_SMTP_PORT: 1025
+      AUTH_PUBLIC_ORIGIN: ${AUTH_PUBLIC_ORIGIN:?Set AUTH_PUBLIC_ORIGIN}
+      AUTH_MAIL_FROM: ${AUTH_MAIL_FROM:?Set AUTH_MAIL_FROM}
+      AUTH_JWT_SECRET: ${AUTH_JWT_SECRET:?Set AUTH_JWT_SECRET}
+      AUTH_COOKIE_SECURE: ${AUTH_COOKIE_SECURE:-true}
+      APP_CORS_ALLOWED_ORIGIN: ${APP_CORS_ALLOWED_ORIGIN:-http://127.0.0.1:${CD_WEB_PORT:?Provision a free loopback port}}
+
+  content-service:
+    image: ghcr.io/sknetworks-family-aicamp/storyfork-content-service:develop
+    platform: linux/amd64
+    labels: *cd-labels
+    logging: *logging
+    depends_on:
+      minio:
+        condition: service_healthy
+      neo4j:
+        condition: service_healthy
+      elasticsearch:
+        condition: service_healthy
+    environment:
+      CONTENT_CORE_AUTH_TOKEN: ${CONTENT_CORE_AUTH_TOKEN:?Set CONTENT_CORE_AUTH_TOKEN}
+      OPERATIONS_SERVICE_TOKEN: ${OPERATIONS_SERVICE_TOKEN:?Set OPERATIONS_SERVICE_TOKEN}
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN:?Set INTERNAL_TOKEN}
+      DATABASE_URL: jdbc:postgresql://postgres:5432/storyfork
+      DATABASE_USER: ${DATABASE_USER:?Set DATABASE_USER}
+      DATABASE_PASSWORD: ${DATABASE_PASSWORD:?Set DATABASE_PASSWORD}
+      ATTACHMENT_S3_BUCKET: ${ATTACHMENT_S3_BUCKET:-storyfork-setting-attachments}
+      ATTACHMENT_S3_REGION: ${ATTACHMENT_S3_REGION:-us-east-1}
+      ATTACHMENT_S3_ENDPOINT: http://minio:9000
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:?Set AWS_ACCESS_KEY_ID}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:?Set AWS_SECRET_ACCESS_KEY}
+      NEO4J_URI: bolt://neo4j:7687
+      # 발행 원고 자동 색인·검색(끄는 플래그 없음, 항상 켠다). 임베딩은 ai-service 이미지의 고정 리비전 E5 모델이 만든다.
+      MANUSCRIPT_INDEX_URL: http://elasticsearch:9200
+      # 작품·세계관·설정 카드 검색어 후보를 같은 Elasticsearch가 찾는다(#505). 켜져 있는데 색인 호출이 실패하면 검색은 DB로 대신하지 않고 503이다.
+      SEARCH_INDEX_ENABLED: "true"
+      SEARCH_INDEX_URL: http://elasticsearch:9200
+      APP_CORS_ALLOWED_ORIGIN: ${APP_CORS_ALLOWED_ORIGIN:-http://127.0.0.1:${CD_WEB_PORT:?Provision a free loopback port}}
+
+  operations-service:
+    image: ghcr.io/sknetworks-family-aicamp/storyfork-operations-service:develop
+    platform: linux/amd64
+    labels: *cd-labels
+    logging: *logging
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    environment:
+      OPERATIONS_SERVICE_TOKEN: ${OPERATIONS_SERVICE_TOKEN:?Set OPERATIONS_SERVICE_TOKEN}
+      DATABASE_URL: jdbc:postgresql://postgres:5432/storyfork
+      DATABASE_USER: ${DATABASE_USER:?Set DATABASE_USER}
+      DATABASE_PASSWORD: ${DATABASE_PASSWORD:?Set DATABASE_PASSWORD}
+
+  web:
+    image: ghcr.io/sknetworks-family-aicamp/storyfork-web:develop
+    platform: linux/amd64
+    labels: *cd-labels
+    logging: *logging
+    ports:
+      - "127.0.0.1:${CD_WEB_PORT:?Provision a free loopback port}:80"
+
+volumes:
+  core-postgres:
+    labels: *cd-labels
+  worldstudio-neo4j:
+    labels: *cd-labels
+  core-rabbitmq:
+    labels: *cd-labels
+  setting-attachments:
+    labels: *cd-labels
+  manuscript-index:
+    labels: *cd-labels
+
+networks:
+  default:
+    labels:
+      io.storyfork.cd.repository: SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM
+      io.storyfork.cd.directory: ${CD_DIRECTORY:?Provision a dedicated deployment directory}

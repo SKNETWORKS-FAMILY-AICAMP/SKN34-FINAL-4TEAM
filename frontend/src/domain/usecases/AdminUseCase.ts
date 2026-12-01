@@ -1,0 +1,94 @@
+import type { AdminState } from '../entities/admin'
+import { forkList, hashText, isPub, nid, ofKind, publicCast, type Work } from '../entities/work'
+import type { AdminRepository } from '../repositories/AdminRepository'
+import type { ChatRepository } from '../repositories/ChatRepository'
+import type { CreditRepository } from '../repositories/CreditRepository'
+import type { FeedbackRepository } from '../repositories/FeedbackRepository'
+import type { WorkRepository } from '../repositories/WorkRepository'
+import { chatsOf } from './ChatUseCase'
+
+/** 조치 결과: ok면 데이터를 다시 읽습니다. null이면 대상이 없어 아무것도 하지 않았습니다. */
+export type AdminResult = { ok: boolean; msg: string } | null
+const ok = (msg: string) => ({ ok: true, msg }), fail = (msg: string) => ({ ok: false, msg })
+
+/** 목업 admin()·adminLegacy()·adminExtra()와 15절 관리자 핸들러. 실제 권한 판단은 Core가 맡아야 합니다. */
+export class AdminUseCase {
+  private readonly adminRepository: AdminRepository
+  private readonly workRepository: WorkRepository
+  private readonly feedbackRepository: FeedbackRepository
+  private readonly creditRepository: CreditRepository
+  private readonly chatRepository: ChatRepository
+  constructor(adminRepository: AdminRepository, workRepository: WorkRepository, feedbackRepository: FeedbackRepository, creditRepository: CreditRepository, chatRepository: ChatRepository) {
+    this.adminRepository = adminRepository
+    this.workRepository = workRepository
+    this.feedbackRepository = feedbackRepository
+    this.creditRepository = creditRepository
+    this.chatRepository = chatRepository
+  }
+
+  /** 목업 adminLog(): change가 상태를 바꾸고 로그 내용을 돌려주면 맨 앞에 남깁니다. null이면 저장하지 않습니다. */
+  private async log(action: string, change: (a: AdminState) => string | null) {
+    const a = await this.adminRepository.get()
+    const detail = change(a)
+    if (detail === null) return false
+    a.audit.unshift({ at: new Date().toISOString(), actor: a.profile.nick, action, detail })
+    await this.adminRepository.save(a)
+    return true
+  }
+
+  /** 화면 하나에 필요한 데이터를 한 번에 모읍니다. */
+  async load() {
+    const [admin, works, worlds, queue, reports, credits, inbox] = await Promise.all([
+      this.adminRepository.get(), this.workRepository.listWorks(), this.workRepository.listWorlds(),
+      this.feedbackRepository.listReview(), this.feedbackRepository.listReports(), this.creditRepository.get(), this.feedbackRepository.listInbox(),
+    ])
+    const chats = await chatsOf(this.chatRepository, works)
+    const comments = (await this.adminRepository.listComments(works)).map((c) => ({ ...c, status: admin.hiddenComments.includes(c.id) ? '숨김' : '게시' }))
+    const originals = works.filter((w) => !w.parent)
+    const rights = originals.map((w) => ({
+      id: w.id, title: w.title, owner: w.owner === 'me' ? '나' : w.owner ?? '', kind: w.kind, rights: w.rights,
+      fork: forkList(w, worlds).length ? (w.forkAll ? '전체 회차' : forkList(w, worlds).join('·') + '화') : '불가',
+      reports: queue.filter((q) => q.w === w.id).length, state: w.hidden ? '비공개 (신고 조치)' : w.private ? '비공개' : '공개',
+    })).concat([admin.flagged])
+    const isolation = works.filter((f) => !f.canonical && f.parent && f.snap && works.some(w=>w.id===f.parent)).map((fk) => {
+      const p = works.find((w) => w.id === fk.parent)!, snap = fk.snap!
+      const now = hashText(JSON.stringify(p.eps.slice(0, fk.forkAt))), snapNow = hashText(JSON.stringify(snap.eps))
+      const diff = snap.cast.flatMap((c) => { const pc = p.cast.find((x) => x.n === c.n); return pc && pc.st !== c.st ? [c.n + ': ' + pc.st + ' → ' + c.st] : [] })
+      return { title: fk.title, parent: p.title, forkAt: fk.forkAt, snapNow, now, diff, ok: snapNow === snap.srcHash, same: now === snapNow }
+    })
+    return {
+      admin, works, queue, comments, rights, isolation,
+      alerts: credits.alerts,
+      chats: chats.flatMap((c) => { const w = works.find((x) => x.id === c.workId); return w ? [{ ...c, w }] : [] }),
+      reports: reports.filter((r) => !r.type.startsWith('신고 ·')),
+      expired: originals.filter((w) => w.kind === '저작권 만료'),
+      chunhyang: works.find((w) => w.id === 'chunhyang'),
+      pending: inbox.filter((i) => ['작가 검토 대기', '수정 진행 중', '발행 대기'].includes(i.status)).length,
+    }
+  }
+
+  /** 목업 #adminCharacterChatForm 선택지: 공개 작품과 공개 인물 */
+  chatChoices(works: Work[], kind: string) {
+    return works.filter((w) => isPub(w) && ofKind(kind, w)).map((w) => ({ w, cast: publicCast(w, Math.max(w.eps.length, 1)) }))
+  }
+
+  async toggleChat(id: string): Promise<AdminResult> {
+    const works = await this.workRepository.listWorks(), chats = await chatsOf(this.chatRepository, works)
+    const chat = chats.find((c) => c.id === id), w = chat && works.find((x) => x.id === chat.workId)
+    if (!chat || !w) return null
+    chat.enabled = chat.enabled === false
+    await this.chatRepository.saveChats(chats)
+    await this.log(chat.enabled ? '캐릭터챗 운영 재개' : '캐릭터챗 중지', () => w.title + ' · ' + chat.character)
+    return ok(chat.enabled ? '캐릭터챗 운영을 재개했어요 (데모)' : '캐릭터챗을 중지했어요 (데모)')
+  }
+
+  async addChat(workId: string, character: string): Promise<AdminResult> {
+    const works = await this.workRepository.listWorks(), w = works.find((x) => x.id === workId)
+    if (!w || !isPub(w) || !publicCast(w, Math.max(w.eps.length, 1)).some((c) => c.n === character)) return fail('공개 작품과 캐릭터를 확인해 주세요')
+    const chats = await chatsOf(this.chatRepository, works), existing = chats.find((c) => c.workId === w.id && c.character === character)
+    if (existing) { if (existing.enabled !== false) return fail('이미 운영 중인 캐릭터챗이에요'); existing.enabled = true } else chats.unshift({ id: nid('cchat'), workId: w.id, character, enabled: true })
+    await this.chatRepository.saveChats(chats)
+    await this.log('캐릭터챗 추가', () => w.title + ' · ' + character)
+    return ok('캐릭터챗을 추가했어요 (데모)')
+  }
+}

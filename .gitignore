@@ -27,3 +27,9 @@ coverage/
 .vscode/
 # Do not ignore *.jar: Gradle wrapper JAR must remain versioned.
 **/graphify-out/**
+
+# Local recording fixtures, captures and recorder output.
+/.recordings/
+backend/ai-service/eval/novelbrain/.data/
+backend/ai-service/eval/simulation/.data/
+backend/ai-service/eval/extraction/.data/
