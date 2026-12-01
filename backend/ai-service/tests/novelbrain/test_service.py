@@ -1,4 +1,5 @@
 import json
+import random
 import unicodedata
 
 import pytest
@@ -6,7 +7,7 @@ from pydantic import ValidationError
 
 from app.story_qa.models import Excerpt
 from app.novelbrain import service as novelbrain
-from app.novelbrain.models import Card, Gap, RecallItem, Relation, WorldSnapshot
+from app.novelbrain.models import Card, Gap, RecallItem, RecallResult, Relation, WorldSnapshot
 from app.novelbrain.service import bm25_rank, context, filter_for_character, manuscript_passages, ppr, recall, rrf, seed_cards, tokenize
 from traced import named, shown
 
@@ -954,3 +955,149 @@ def test_direct_filter_rejects_a_world_snapshot_later_than_the_character_episode
     with pytest.raises(ValueError):
         filter_for_character([], WORLD, 'kael', 1)
     assert filter_for_character([], WORLD, None, 1) == ([], [])
+
+
+def _synthetic_world() -> WorldSnapshot:
+    """시드가 고정된 작은 세계. 라틴 경계·한글 조사·빈 제목·NFD·미래 공개·부정 관계가 섞여 있다."""
+    rng = random.Random(11135)
+    planted = [
+        Card(id='doe', cardType='character', title='Doe', text='Doe lives by the gate.', soul='quiet', goal='find the 수정구',
+             episodes={1: 'Doe saw the gate', 4: 'Doe left'}, revealFromEpisode=1),
+        Card(id='hero', cardType='character', title='Hero', text='A hero.', soul='bold', goal='', episodes={0: 'before'}),
+        Card(id='heroic', cardType='character', title='Heroic', text='Not the same person.', revealFromEpisode=1),
+        Card(id='yeong', cardType='character', title='영웅', text='마을의 영웅.', soul='따뜻하다', goal='수정구를 지킨다',
+             episodes={2: '영웅은 성문을 지켰다'}, revealFromEpisode=1),
+        Card(id='blank', cardType='location', title='  ', text='이름 없는 곳 수정구'),
+        Card(id='nfd', cardType='object', title=unicodedata.normalize('NFD', '성문'), text='북쪽 성문.'),
+        Card(id='future', cardType='event', title='대관식', text='아직 없는 사건', revealFromEpisode=9),
+        Card(id='rule', cardType='rule', title='통행금지', text='밤에는 성문을 닫는다'),
+    ]
+    extra = []
+    for i in range(16):
+        kind = ('character', 'event', 'object', 'location')[i % 4]
+        title = f'N{i:02d}' if i % 2 == 0 else f'사람{i}'
+        extra.append(Card(
+            id=f'x{i}', cardType=kind, title=title,
+            text=f'{title} 본문' + (' 수정구' if i % 3 == 0 else ''),
+            soul='속마음' if kind == 'character' else '',
+            goal='목표' if kind == 'character' else '',
+            episodes={1: f'{title}의 기억'} if kind == 'character' else {},
+            revealFromEpisode=1 if i % 4 == 0 else None,
+        ))
+    cards = planted + extra
+    ids = [c.id for c in cards]
+    relations = [
+        Relation(id='r-doe-hero', source='doe', target='hero', label='동료', direction='symmetric'),
+        Relation(id='r-yeong-gate', source='yeong', target='nfd', label='지킴', direction='directed'),
+        Relation(id='r-denied', source='doe', target='heroic', label='형제', direction='directed', polarity='denied'),
+        Relation(id='r-future', source='yeong', target='future', label='목격', direction='directed'),
+    ]
+    for j in range(30):
+        a, b = rng.sample(ids, 2)
+        relations.append(Relation(
+            id=f'r{j}', source=a, target=b, label='관계' if j % 2 == 0 else '',
+            direction=rng.choice(('directed', 'symmetric', None)),
+            polarity='denied' if j % 7 == 0 else 'asserted'))
+    return WorldSnapshot(worldId='synth', episode=3, cards=cards, relations=relations)
+
+
+def _slow_recall(world, character_id, episode, query, stage=3, manuscript=(), k=8) -> RecallResult:
+    """bm25_rank·ppr로 순위 전체를 만든 뒤 필터한다. recall과 항목·gaps·stage가 같아야 하는 느린 기준."""
+    filtering = stage >= 3 and character_id is not None
+    manuscript = list(manuscript)
+    skipped = []
+    if filtering:
+        if world.episode > episode:
+            raise ValueError('관계 스냅샷이 인물의 기준 회차보다 늦은 시점입니다.')
+        skipped = [Gap(ref=f'manuscript:{e.id}', reason={'relationship': 'relationship_current_not_episode',
+                                                        'setting': 'setting_via_retrieval'}[e.kind])
+                   for e in manuscript if e.kind != 'manuscript']
+        manuscript = [e for e in manuscript if e.kind == 'manuscript' and e.episode <= episode]
+    by_id = {c.id: c for c in world.cards}
+    docs = {}
+    for c in world.cards:
+        ref = f'card:{c.id}#identity' if c.cardType == 'character' else f'card:{c.id}'
+        docs[ref] = (c.title, c.text)
+        if c.cardType == 'character':
+            docs[f'card:{c.id}#soul'] = (c.title, c.soul)
+            docs[f'card:{c.id}#goal'] = (c.title, c.goal)
+            for n, text in sorted(c.episodes.items()):
+                docs[f'card:{c.id}#ep{n:02d}'] = (c.title, text)
+    docs = {ref: pair for ref, pair in docs.items() if pair[1].strip()}
+    relations = [r for r in world.relations if r.source in by_id and r.target in by_id]
+    edges = [(r.source, r.target) for r in relations if r.polarity == 'asserted']
+    scores = ppr(list(by_id), edges, seed_cards(query, world.cards))
+    graph = []
+    for i, c in by_id.items():
+        if c.text.strip() and scores.get(i, 0) > 0:
+            ref = f'card:{i}#identity' if c.cardType == 'character' else f'card:{i}'
+            graph.append((ref, c.text, scores[i]))
+    for r in relations:
+        score = (scores.get(r.source, 0) + scores.get(r.target, 0)) / 2
+        if score > 0:
+            graph.append((f'relation:{r.id}', novelbrain.relation_text(r, by_id), score))
+    graph.sort(key=lambda row: -row[2])
+    rankings = [[ref for ref, _, _ in graph]]
+    found = {ref: ('graph', text) for ref, text, _ in graph}
+    if stage >= 1:
+        rankings.append([f'manuscript:{e.id}' for e in manuscript])
+        for e in manuscript:
+            found.setdefault(f'manuscript:{e.id}', ('manuscript', e.quote))
+    if stage >= 2:
+        hits = bm25_rank(query, [(ref, f'{title} {text}') for ref, (title, text) in docs.items()])
+        rankings.append([ref for ref, _ in hits])
+        for ref, _ in hits:
+            found.setdefault(ref, ('bm25', docs[ref][1]))
+    ranked = [(ref, score) for ref, _, score in graph] if stage == 0 else rrf(rankings)
+    items = [RecallItem(ref=ref, source=found[ref][0], text=found[ref][1], rank=n, score=score)
+             for n, (ref, score) in enumerate(ranked, 1)]
+    gaps: list[Gap] = []
+    if filtering:
+        before = {item.ref: item.rank for item in items}
+        items, gaps = filter_for_character(items, world, character_id, episode)
+        last = items[k - 1].rank if len(items) >= k else len(before) + 1
+        gaps = [g for g in gaps if before[g.ref] < last] + skipped
+    items = [item.model_copy(update={'rank': n}) for n, item in enumerate(items[:k], 1)]
+    return RecallResult(items=items, gaps=gaps, stage=stage)
+
+
+def _recall_signature(result: RecallResult):
+    return (result.stage,
+            [(i.ref, i.source, i.text, i.rank, i.score) for i in result.items],
+            [(g.ref, g.reason) for g in result.gaps])
+
+
+def test_recall_matches_a_slow_ranking_from_public_bm25_and_ppr():
+    # 새 구현(제목 패턴 재사용·k개에서 끊기)이 공개 함수로 만든 느린 기준과 항목·gaps·stage가 같아야 한다.
+    world = _synthetic_world()
+    excerpts = [
+        Excerpt(id='seen', episode=2, quote='영웅이 성문 앞에서 Doe를 불렀다.'),
+        Excerpt(id='later', episode=5, quote='영웅이 나중에 왔다.'),
+        Excerpt(id='hidden', episode=2, kind='setting', quote='비밀 설정'),
+        Excerpt(id='rel', episode=2, kind='relationship', quote='영웅의 관계'),
+        Excerpt(id='other', episode=1, quote='아무도 없는 골목.'),
+    ]
+    queries = ['Doe가 영웅에게 말했다', 'see Hero now', 'Heroic tale', 'he does not know',
+               '성문 앞에서', '수정구는 어디에 있나', '   ', '사람1과 N00']
+    for query in queries:
+        for actor in (None, 'doe', 'yeong', 'heroic', 'x0'):
+            for stage in (0, 1, 2, 3):
+                for k in (1, 3, 8, 10**6):
+                    got = recall(world, actor, 3, query, stage, excerpts, k)
+                    expected = _slow_recall(world, actor, 3, query, stage, excerpts, k)
+                    assert _recall_signature(got) == _recall_signature(expected), (query, actor, stage, k)
+
+
+def test_a_second_recall_on_the_same_snapshot_does_not_recompile_title_patterns(monkeypatch):
+    world = _synthetic_world()
+    recall(world, None, 3, '영웅', stage=0, k=3)
+    seen = {'n': 0}
+    real = novelbrain.re.search
+
+    def counting(pattern, string, flags=0):
+        seen['n'] += 1
+        return real(pattern, string, flags)
+
+    monkeypatch.setattr(novelbrain.re, 'search', counting)
+    recall(world, None, 3, 'Doe', stage=0, k=3)
+    assert seen['n'] == 0

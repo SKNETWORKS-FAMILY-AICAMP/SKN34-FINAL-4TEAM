@@ -152,22 +152,30 @@ def ppr(nodes: Iterable[str], edges: Iterable[tuple[str, str]], seeds: dict[str,
     return _walk(names, neighbours, seeds, damping, iters, tol)
 
 
-def _mentions(title: str, asked: str) -> bool:
+def _mention_pattern(title: str) -> re.Pattern[str]:
     # 제목이 라틴 문자·숫자로 시작하거나 끝나면 그쪽 끝은 낱말 경계(앞뒤가 라틴 문자·숫자가 아님)여야 한다('Hat'이 'what'에, 'Doe'가 'does'에
-    # 맞지 않게). 한글 제목은 조사가 붙어도 맞도록 부분 일치다. title·asked는 _fold한 글이다.
+    # 맞지 않게). 한글 제목은 조사가 붙어도 맞도록 부분 일치다. title은 _fold한 글이다.
     head = r'(?<![0-9a-z])' if re.match(r'[0-9a-z]', title) else ''
     tail = r'(?![0-9a-z])' if re.search(r'[0-9a-z]\Z', title) else ''
-    return re.search(head + re.escape(title) + tail, asked) is not None
+    return re.compile(head + re.escape(title) + tail)
 
 
-def seed_cards(query: str, cards: list[Card], card_bm25=None) -> dict[str, float]:
+def _mentions(title: str, asked: str) -> bool:
+    return _mention_pattern(title).search(asked) is not None
+
+
+def seed_cards(query: str, cards: list[Card], card_bm25=None, patterns=None) -> dict[str, float]:
     """PPR 출발점: 제목이 질문에 나오는 카드(가중치 1). 하나도 없으면 카드 BM25 상위 3개.
 
+    `patterns`는 같은 스냅샷에서 한 번 컴파일한 `(카드 id, 제목 패턴)`이다. 없으면 질의마다 컴파일한다.
     ponytail: 한글 제목은 부분 문자열로 찾아 조사가 붙어도 맞지만 한 글자 제목은 다른 낱말 속에서도 일치한다. 라틴 문자는 ASCII만
     경계로 치고(é 같은 악센트 문자는 아님) 별칭은 지원하지 않는다.
     """
     asked = _fold(query)
-    named = {c.id: 1.0 for c in cards if c.title.strip() and _mentions(_fold(c.title.strip()), asked)}
+    if patterns is None:
+        named = {c.id: 1.0 for c in cards if c.title.strip() and _mentions(_fold(c.title.strip()), asked)}
+    else:
+        named = {card_id: 1.0 for card_id, pattern in patterns if pattern.search(asked)}
     if named:
         return named
     if card_bm25 is None:
@@ -205,12 +213,26 @@ def filter_for_character(items: list[RecallItem], world: WorldSnapshot, characte
     """
     if character_id is None:
         return list(items), []
+    judge = _character_judge(world, character_id, episode)
+    kept, gaps = [], []
+    for item in items:
+        allowed, reason = judge(item.ref, item.text)
+        if allowed:
+            kept.append(item)
+        elif reason:
+            gaps.append(Gap(ref=item.ref, reason=reason))
+    return kept, gaps
+
+
+def _character_judge(world: WorldSnapshot, character_id: str, episode: int) -> Callable[[str, str], tuple[bool, str]]:
+    """항목 하나(ref, 본문)가 이 인물이 `episode`화까지 아는 것인지. 이유는 비어 있으면 gap 없이 조용히 뺀다."""
     if world.episode > episode:
         raise ValueError('관계 스냅샷이 인물의 기준 회차보다 늦은 시점입니다.')
     cards = {c.id: c for c in world.cards}
     if character_id not in cards:
         raise ValueError('세계관에 없는 인물입니다.')
     name = _fold(cards[character_id].title.strip())
+    named = _mention_pattern(name) if name else None
     ends = {r.id: (r.source, r.target) for r in world.relations}
     linked = {end for r in world.relations if r.polarity == 'asserted' and character_id in (r.source, r.target)
               for end in (r.source, r.target)}
@@ -218,9 +240,8 @@ def filter_for_character(items: list[RecallItem], world: WorldSnapshot, characte
     def future(card: Card) -> bool:
         return card.revealFromEpisode is not None and card.revealFromEpisode > episode
 
-    def judge(item: RecallItem) -> tuple[bool, str]:
-        # (허용 여부, 허용하지 않을 때의 gap 이유). 이유가 비어 있으면 gap 없이 조용히 뺀다.
-        kind, _, rest = item.ref.partition(':')
+    def judge(ref: str, text: str) -> tuple[bool, str]:
+        kind, _, rest = ref.partition(':')
         if kind == 'relation':
             if rest not in ends:
                 return False, _UNKNOWN
@@ -231,7 +252,7 @@ def filter_for_character(items: list[RecallItem], world: WorldSnapshot, characte
                 return False, _UNKNOWN
             return (False, _NOT_REVEALED) if any(future(c) for c in others) else (True, '')
         if kind == 'manuscript':
-            return (True, '') if name and _mentions(name, _fold(item.text)) else (False, _NOT_NAMED)
+            return (True, '') if named is not None and named.search(_fold(text)) else (False, _NOT_NAMED)
         card_id, _, part = rest.partition('#')
         card = cards.get(card_id) if kind == 'card' else None
         if card is None:
@@ -247,14 +268,7 @@ def filter_for_character(items: list[RecallItem], world: WorldSnapshot, characte
             return False, _UNKNOWN
         return (True, '') if card_id == character_id and (not number or int(number.group(1)) <= episode) else (False, '')
 
-    kept, gaps = [], []
-    for item in items:
-        allowed, reason = judge(item)
-        if allowed:
-            kept.append(item)
-        elif reason:
-            gaps.append(Gap(ref=item.ref, reason=reason))
-    return kept, gaps
+    return judge
 
 
 def _body_ref(card: Card) -> str:
@@ -288,7 +302,7 @@ def relation_text(r: Relation, cards: dict[str, Card]) -> str:
 
 # ponytail: 스냅샷 객체 id 4칸. 같은 객체가 아니면(id가 재사용돼도) 버린다. 호출자가 그 스냅샷의 카드를 고치면 색인이 낡는다.
 _RECALL_SLOTS = 4
-_Prepared = namedtuple('_Prepared', 'docs bm25 card_bm25 names neighbours card_rows relation_rows')
+_Prepared = namedtuple('_Prepared', 'docs bm25 card_bm25 names neighbours card_rows relation_rows patterns')
 _RECALL_INDEX: OrderedDict[int, tuple[WorldSnapshot, _Prepared]] = OrderedDict()
 _RECALL_LOCK = threading.Lock()
 
@@ -299,13 +313,15 @@ def _prepare(world: WorldSnapshot) -> _Prepared:
     relations = [r for r in world.relations if r.source in cards and r.target in cards]
     edges = [(r.source, r.target) for r in relations if r.polarity == 'asserted']
     names, neighbours = _adjacency(list(cards), edges)
+    patterns = [(c.id, _mention_pattern(_fold(c.title.strip()))) for c in world.cards if c.title.strip()]
     return _Prepared(
         docs,
         _bm25_build([(ref, f'{title} {text}') for ref, (title, text) in docs.items()]),
         [None],
         names, neighbours,
         [(i, _body_ref(cards[i]), cards[i].text) for i in names if cards[i].text.strip()],
-        [(r.source, r.target, f'relation:{r.id}', relation_text(r, cards)) for r in relations])
+        [(r.source, r.target, f'relation:{r.id}', relation_text(r, cards)) for r in relations],
+        patterns)
 
 
 def _prepared(world: WorldSnapshot) -> _Prepared:
@@ -328,7 +344,7 @@ def _graph(world: WorldSnapshot, query: str) -> list[tuple[str, str, float]]:
     # 0단계: 질문에서 찾은 카드를 출발점으로 한 PPR 점수순 (ref, 본문, 점수). 관계의 점수는 두 끝점 점수의 평균이다.
     # 부정(denied) 관계는 PPR이 걷는 간선에서 빼지만 관계 항목으로는 남는다(문장에 부정임이 드러난다).
     prepared = _prepared(world)
-    scores = _walk(prepared.names, prepared.neighbours, seed_cards(query, world.cards, prepared.card_bm25))
+    scores = _walk(prepared.names, prepared.neighbours, seed_cards(query, world.cards, prepared.card_bm25, prepared.patterns))
     found = [(ref, text, scores[i]) for i, ref, text in prepared.card_rows if scores.get(i, 0) > 0]
     for source, target, ref, text in prepared.relation_rows:
         score = (scores.get(source, 0) + scores.get(target, 0)) / 2
@@ -342,8 +358,8 @@ def _recall(world: WorldSnapshot, character_id: str | None, episode: int, query:
     """한 번의 조회. 단계는 앞 단계에 하나씩 쌓인다(`stage`는 0~3, `k`는 1 이상).
 
     0 = PPR 그래프(카드·관계), 1 = + `manuscript` 발췌(받은 순서가 순위), 2 = + 카드·인물 문서 BM25, 3 = + 인물 시점 필터.
-    1단계부터는 순위를 RRF로 합치고(source는 처음 찾은 방식) 0단계는 PPR 점수 그대로다. 필터는 합친 목록 전체에 적용한 뒤 k개를 자르며,
-    gaps는 그렇게 남은 k개보다 앞 순위였던 항목만 담는다. `character_id=None`이면 3단계에서도 거르지 않는다.
+    1단계부터는 순위를 RRF로 합치고(source는 처음 찾은 방식) 0단계는 PPR 점수 그대로다. 필터는 순위대로 적용하고 허용이 k개가 되면 멈춘다.
+    gaps는 그 k개 마지막보다 앞 순위에서 확인하지 못한 항목만 담으며, k개를 못 채우면 목록 전체를 본다. `character_id=None`이면 3단계에서도 거르지 않는다.
     필터할 때 `world`는 `episode` 이전 시점의 관계여야 하고(더 늦으면 ValueError), 인물의 기준 회차 뒤 원고 발췌는 입력에서 뺀다.
     원고(kind=manuscript)가 아닌 발췌는 시점을 보증할 수 없어 쓰지 않고, 순위에 들기 전에 걸러 gap으로 남긴다(윈도우와 무관하게 항상).
     """
@@ -369,15 +385,22 @@ def _recall(world: WorldSnapshot, character_id: str | None, episode: int, query:
         for ref, _ in hits:
             found.setdefault(ref, ('bm25', docs[ref][1]))
     ranked = [(ref, score) for ref, _, score in graph] if stage == 0 else rrf(rankings)
-    items = [RecallItem(ref=ref, source=found[ref][0], text=found[ref][1], rank=n, score=score)
-             for n, (ref, score) in enumerate(ranked, 1)]
+    judge = _character_judge(world, character_id, episode) if filtering and character_id is not None else None
+    items: list[RecallItem] = []
     gaps: list[Gap] = []
+    for ref, score in ranked:
+        source, text = found[ref]
+        if judge is not None:
+            allowed, reason = judge(ref, text)
+            if not allowed:
+                if reason:
+                    gaps.append(Gap(ref=ref, reason=reason))
+                continue
+        items.append(RecallItem(ref=ref, source=source, text=text, rank=len(items) + 1, score=score))
+        if len(items) == k:
+            break
     if filtering:
-        before = {i.ref: i.rank for i in items}
-        items, gaps = filter_for_character(items, world, character_id, episode)
-        last = items[k - 1].rank if len(items) >= k else len(before) + 1
-        gaps = [g for g in gaps if before[g.ref] < last] + skipped
-    items = [i.model_copy(update={'rank': n}) for n, i in enumerate(items[:k], 1)]
+        gaps += skipped
     return RecallResult(items=items, gaps=gaps, stage=stage)
 
 
