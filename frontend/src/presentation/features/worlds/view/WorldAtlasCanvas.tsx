@@ -18,7 +18,7 @@ const radiusVal = (n: AtlasNode) => (nodeRadius(n) / 4) ** 2
 
 /**
  * 공개 세계관 지도의 캔버스. 노드 이름은 HTML 툴팁(`nodeLabel`) 대신 캔버스에 직접 그린다(툴팁은 문자열을 HTML로 넣는다).
- * 늘 그리는 이름은 장르와, 관계 원이 12개 이하일 때의 `가져옴 N장`이다. 세계관·카드 이름은 마우스를 올린 노드 하나만 그린다(`showsLabel`, 확대와 연동하지 않는다).
+ * 늘 그리는 이름은 장르다. 세계관·카드·관계 원(`가져옴 N장`) 이름은 마우스를 올린 노드 하나만 그린다(`showsLabel`, 확대와 연동하지 않는다).
  * 터치 기기에서는 한 손가락 끌기가 페이지 스크롤이 되도록 지도 이동·노드 끌기를 끄고, 올리기가 없으므로 첫 탭에 이름을 보이고 다음 탭에 연다(`useNodePointer`).
  * 장르 칩이 골라지면 그 장르와 이어진 노드만 밝다. 위치는 저장하지 않는다.
  * `atlas`는 ForceGraph가 좌표를 붙이고 링크 끝점을 바꾸는 가변 객체라 화면마다 새로 만든 것을 그대로 넘기고, 읽을 때는 `atlasEndpoint`를 쓴다.
@@ -26,8 +26,7 @@ const radiusVal = (n: AtlasNode) => (nodeRadius(n) / 4) ** 2
 export default function WorldAtlasCanvas({ atlas, lit, onOpen }: { atlas: WorldAtlas; lit?: ReadonlySet<string>; onOpen: (node: AtlasNode) => void }) {
   const canvas = useMapCanvas<AtlasNode, AtlasLink>()
   const { host, graph, width, reduced, paused } = canvas
-  const labelShown = (node: AtlasNode, hovered?: string) => showsLabel(node, hovered, atlas.stats.imported)
-  const pointer = useNodePointer(labelShown, (node) => { if (node.kind !== 'relation') onOpen(node) })
+  const pointer = useNodePointer(showsLabel, (node) => { if (node.kind !== 'relation') onOpen(node) })
   const hover = pointer.shown
   const [height, setHeight] = useState(380)
   const { worlds, derived, combined, imported } = atlas.stats
@@ -62,8 +61,8 @@ export default function WorldAtlasCanvas({ atlas, lit, onOpen }: { atlas: WorldA
     ctx.globalAlpha = alpha
     if (node.kind !== 'card' && alpha === 1) {
       ctx.shadowColor = node.color
-      // 번짐은 별자리 느낌만 남기고 줄였다(quieter). 허브·세계관의 위계는 크기와 흰 테두리가 맡는다. 관계 원은 주황 고리만 은은하게 번진다.
-      ctx.shadowBlur = node.kind === 'genre' ? 12 : relation ? 8 : 6
+      // 번짐은 별자리 느낌만 남기고 줄였다(quieter). 허브·세계관의 위계는 크기와 흰 테두리가 맡는다. 관계 원은 번지지 않는다.
+      ctx.shadowBlur = node.kind === 'genre' ? 12 : relation ? 0 : 6
     }
     ctx.beginPath()
     ctx.arc(x, y, r, 0, 2 * Math.PI)
@@ -71,8 +70,8 @@ export default function WorldAtlasCanvas({ atlas, lit, onOpen }: { atlas: WorldA
     ctx.fill()
     ctx.shadowBlur = 0
     if (node.kind !== 'card') {
-      ctx.lineWidth = (node.kind === 'genre' ? 2.5 : relation ? 2 : 1.2) / scale
-      ctx.strokeStyle = relation ? LINEAGE_COLORS.import : 'rgba(255,255,255,.85)'
+      ctx.lineWidth = (node.kind === 'genre' ? 2.5 : 1.2) / scale
+      ctx.strokeStyle = relation ? 'rgba(160,178,210,.7)' : 'rgba(255,255,255,.85)'
       ctx.stroke()
     }
     if (hover === node.id) {
@@ -88,7 +87,7 @@ export default function WorldAtlasCanvas({ atlas, lit, onOpen }: { atlas: WorldA
   // 이름은 모든 노드를 그린 뒤 한 번에 얹는다. 노드 안에서 그리면 뒤에 그려지는 세계관·장르 원에 가려진다.
   const paintLabels = (ctx: CanvasRenderingContext2D, scale: number) => {
     for (const node of atlas.nodes) {
-      if (!labelShown(node, hover)) continue
+      if (!showsLabel(node, hover)) continue
       const text = node.name.length > 18 ? `${node.name.slice(0, 17)}…` : node.name
       const relation = node.kind === 'relation'
       // 가져오기 선이 원의 가로축을 지나므로 이름은 원 오른쪽 위(선 밖)에 붙인다.
@@ -102,7 +101,7 @@ export default function WorldAtlasCanvas({ atlas, lit, onOpen }: { atlas: WorldA
       ctx.lineWidth = 3 / scale
       ctx.strokeStyle = 'rgba(8,14,27,.9)'
       ctx.strokeText(text, x, y)
-      ctx.fillStyle = relation ? '#FFC4AE' : '#EAF0FF'
+      ctx.fillStyle = relation ? '#C9D2E3' : '#EAF0FF'
       ctx.fillText(text, x, y)
     }
     ctx.globalAlpha = 1
@@ -129,8 +128,8 @@ export default function WorldAtlasCanvas({ atlas, lit, onOpen }: { atlas: WorldA
               ctx.arc(n.x ?? 0, n.y ?? 0, Math.max(nodeRadius(n) + 2, 7 / scale), 0, 2 * Math.PI)
               ctx.fill()
             }}
-            linkColor={linkColor} linkWidth={(l) => (isLineage(l) ? 1.6 : l.kind === 'genre' ? 0.9 : 0.5) + (touchesHover(l) ? 0.8 : 0)}
-            linkCurvature={(l) => (isLineage(l) ? 0.16 : 0)} linkLineDash={(l) => (l.kind === 'combine' ? [5, 4] : null)}
+            linkColor={linkColor} linkWidth={(l) => (l.kind === 'import' ? 1 : isLineage(l) ? 1.6 : l.kind === 'genre' ? 0.9 : 0.5) + (touchesHover(l) ? 0.8 : 0)}
+            linkCurvature={(l) => (l.kind === 'derive' || l.kind === 'combine' ? 0.16 : 0)} linkLineDash={(l) => (l.kind === 'combine' ? [5, 4] : null)}
             linkDirectionalArrowLength={(l) => (isLineage(l) ? 6 : 0)} linkDirectionalArrowRelPos={0.82}
             enableZoomInteraction={(e) => e.ctrlKey || e.metaKey} {...pointer.graphProps}
             onNodeDragEnd={(n) => { n.fx = n.x; n.fy = n.y }}

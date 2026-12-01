@@ -138,9 +138,10 @@ describe('buildWorldAtlas', () => {
 })
 
 describe('색', () => {
-  it('모든 장르·카드 유형 묶음·파생/조합 선에 #RRGGBB 색이 있다', () => {
+  it('모든 장르·카드 유형 묶음·파생/조합 선에 #RRGGBB 색이 있고 가져오기는 은은한 회색이다', () => {
     for (const color of [...Object.values(CODES).map(genreColor), UNSET_COLOR]) expect(color).toMatch(/^#[0-9a-f]{6}$/i)
-    for (const [kind, color] of Object.entries({ ...CARD_COLORS, ...LINEAGE_COLORS })) expect(color, kind).toMatch(/^#[0-9a-f]{6}$/i)
+    for (const [kind, color] of Object.entries({ ...CARD_COLORS, derive: LINEAGE_COLORS.derive, combine: LINEAGE_COLORS.combine })) expect(color, kind).toMatch(/^#[0-9a-f]{6}$/i)
+    expect(LINEAGE_COLORS.import).toBe('rgba(160,178,210,.45)')
   })
 })
 
@@ -200,18 +201,16 @@ describe('showsLabel', () => {
     expect(named(find(atlas, 'card', 'b:b 카드 1').id)).toEqual(['b:b 카드 1', ...genres])
   })
 
-  it('관계 원이 12개 이하면 가져옴 이름을 늘 그리고, 넘으면 올린 원만 그린다', () => {
+  it('관계 원 이름은 마우스를 올린 원만 그린다', () => {
     const one = buildWorldAtlas([
       listed('a', 'genre-01'),
       listed('b', 'genre-14', { importedFrom: [{ worldId: 'a', cards: 2 }] }),
     ])
     const rel = one.nodes.find((n) => n.kind === 'relation')!
     const world = one.nodes.find((n) => n.kind === 'world')!
-    expect(showsLabel(rel, undefined, one.stats.imported)).toBe(true)
-    expect(showsLabel(rel, undefined, 12)).toBe(true)
-    expect(showsLabel(rel, undefined, 13)).toBe(false)
-    expect(showsLabel(rel, rel.id, 13)).toBe(true)
-    expect(showsLabel(world, undefined, one.stats.imported)).toBe(false)
+    expect(showsLabel(rel)).toBe(false)
+    expect(showsLabel(rel, rel.id)).toBe(true)
+    expect(showsLabel(world)).toBe(false)
   })
 })
 
@@ -377,7 +376,7 @@ describe('가져오기 관계 원', () => {
     expect(pairs(atlas, 'import')).toEqual([['a', 'rel:a:b'], ['rel:a:b', 'b'], ['a', 'rel:a:c'], ['rel:a:c', 'c']])
     expect(atlas.stats.imported).toBe(2)
     expect(atlasFeatures(atlas).imports).toBe(true)
-    expect(nodeRadius(relations[0])).toBe(6)
+    expect(nodeRadius(relations[0])).toBe(4)
     expect(nodeRadius(relations[0])).toBeLessThan(nodeRadius(find(atlas, 'world', 'a')))
   })
 
