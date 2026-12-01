@@ -687,7 +687,7 @@ def test_world_check_step_runs_the_same_service_function_as_the_internal_route(m
 
     assert result.status == 'completed' and result.steps[0].result.findings[0].message == '목표 문서가 비어 있어요.'
     seen = [(tool, arguments) for tool, arguments, _ in read]
-    assert ('world_studio_read', {'id': 'w', 'episode': '3'}) in seen and ('work_manuscript_read', {'id': 'work', 'episode': 3}) in seen
+    assert ('world_studio_read', {'id': 'w', 'episode': '3'}) in seen and not any(tool == 'work_manuscript_read' for tool, _ in seen)
     assert {token for *_, token in read} == {'Bearer user'}  # 작가 권한으로 읽는다
     assert [c.id for c in sent[0].cards] == ['k'] and result.steps[0].result.reviewedCards == 1
 
@@ -3807,14 +3807,15 @@ def test_rename_and_rating_are_refused_while_this_process_runs_the_summary_and_w
     assert (history.title, history.turns[0].feedback, summary_of(thread)) == ('새 제목', 'up', {'text': '요약', 'upTo': 1})
 
 
-def test_writing_qa_review_and_world_pass_the_retrieval_scope(monkeypatch):
+def test_qa_and_writing_search_with_the_scope_and_only_writing_pins_the_tail_while_review_and_world_take_no_scope(monkeypatch):
+    # 업무 Agent별 원고 후보(#1055): Q&A·집필은 Elasticsearch, anchor(직전 회차 끝)는 집필만, 검수는 낱말 검색이라 토큰이 필요 없고 세계관 검토는 원고를 받지 않는다.
     from app.retrieval.models import RetrievalScope
 
     token = {'scopeToken': 'signed.token'}
     seen = []
 
     def novelbrain(*args, **kwargs):
-        seen.append(kwargs.get('scope'))
+        seen.append((kwargs.get('scope'), kwargs.get('manuscripts', 'search'), kwargs.get('tail', False)))
         return [], [], [], {'published': 0, 'world': False}
 
     monkeypatch.setattr(tools, 'novelbrain_context', novelbrain)
@@ -3829,9 +3830,9 @@ def test_writing_qa_review_and_world_pass_the_retrieval_scope(monkeypatch):
     write_turn(str(uuid4()), request='설정 맞아?', target=TARGET, scope=scope)
     impact = fake_agents(monkeypatch, plan(Step('world', task='impact')))
     write_turn(str(uuid4()), request='설정을 바꾸면?', target=TARGET, scope=scope)
-    assert seen == [token, token]
-    assert review[1][2]['scope'] == token
-    assert [call[2]['scope'] for call in (*check, *impact) if call[0] == 'world_review_read'] == [token, token]
+    assert seen == [(token, 'search', False), (token, 'search', True)]
+    assert 'scope' not in review[1][2]
+    assert [call[2] for call in (*check, *impact) if call[0] == 'world_review_read'] == [{}, {}]
 
 
 def test_a_summary_that_breaks_outside_the_failure_handling_does_not_leave_the_conversation_busy(monkeypatch):

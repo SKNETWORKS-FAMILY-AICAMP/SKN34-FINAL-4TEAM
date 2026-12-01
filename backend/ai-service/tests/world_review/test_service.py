@@ -167,15 +167,16 @@ def test_linked_request_sends_card_links_as_plain_text_in_the_body_and_the_chara
     assert cards[0].characterDocs.model_dump() == {'soul': '말투 승상', 'goal': '목표 승상', 'episodes': {0: '기억 승상'}}
 
 
-def test_an_episode_request_passes_the_retrieval_scope_into_novelbrain(monkeypatch):
+def test_an_episode_request_asks_novelbrain_for_settings_only(monkeypatch):
+    # 세계관 검토는 원고 발췌를 쓰지 않는다: 원고를 받으면 버려질 발췌가 카드 예산을 차지한다(#1055).
     from app.novelbrain import service as novelbrain
 
     seen = []
-    monkeypatch.setattr(novelbrain, 'context', lambda *args, **kwargs: seen.append(kwargs.get('scope')) or ([], [], [], {'published': 0, 'world': True}))
+    monkeypatch.setattr(novelbrain, 'context', lambda *args, **kwargs: seen.append(kwargs) or ([], [], [], {'published': 0, 'world': True}))
     monkeypatch.setattr(service.content_mcp, 'call', lambda tool, arguments: [{'worldId': 'world-2', 'linkedWorkId': 'work-1'}]
                         if tool == 'world_studio_list' else read([]) if tool == 'world_studio_read' else [])
-    service.linked_request('work-1', 3, '서윤', scope={'scopeToken': 'tok'})
-    assert seen == [{'scopeToken': 'tok'}]
+    service.linked_request('work-1', 3, '서윤')
+    assert seen[0]['manuscripts'] is None and 'scope' not in seen[0]
 
 
 def test_an_episode_request_uses_that_episodes_cards_and_drops_later_memories(monkeypatch):

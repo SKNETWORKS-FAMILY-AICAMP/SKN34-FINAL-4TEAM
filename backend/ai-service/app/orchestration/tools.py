@@ -418,8 +418,8 @@ def ask_manuscript_review(request: Request, runtime: ToolRuntime, check: Literal
             written = next(s['result'] for s in runtime.state['steps'] if s['feature'] == 'writing_editing' and s['status'] == 'completed')
             if not _check(inputs, None):  # 작가가 check를 보내지 않았다: 첫 후보 검수가 실패해도 다시 쓰기가 최초 검수 요청을 쓰게 호출 전에 남긴다(#984)
                 saved['inputs'] = {**inputs, 'manuscript_review': {'check': data.check}}
-            return manuscript_review.review_candidate(data, base, written, scope=scope)
-        return manuscript_review.review(data, scope=scope)
+            return manuscript_review.review_candidate(data, base, written)
+        return manuscript_review.review(data)
 
     command = _ask(runtime, 'manuscript_review', run, needs=lambda inputs, scope: WAITS['ask_manuscript_review'](turn, inputs, scope, {'check': check}))
     command.update.update(saved)
@@ -440,11 +440,11 @@ def ask_world(request: Request, task: Literal['check', 'enrich', 'impact'], runt
         target = _target(turn, WorldReviewFailure, NO_WORLD_TARGET)
         episode = target.get('baseEpisode') or target['episode']
         if task == 'check':
-            return world_review.review(world_review.linked_request(target['workId'], episode, request, scope=scope))
+            return world_review.review(world_review.linked_request(target['workId'], episode, request))
         if task == 'enrich':
             return world_review.enrich(request, *world_review.linked_world(target['workId']))
         # impact는 허용 문맥을 writing과 같은 방식으로 읽고(Retrieval이 아니다) 계획 목록(정본 아님)을 더해 분석한다.
-        data = world_review.linked_request(target['workId'], episode, request, scope=scope)
+        data = world_review.linked_request(target['workId'], episode, request)
         return world_review.impact(request, data, _read_context(target, request), content_mcp.call('story_plan_list', {'workId': target['workId']}))
 
     return _ask(runtime, 'world', run, task_kind=task)
@@ -727,7 +727,7 @@ def _allowed_context(target: dict, query: str, scope: dict | None = None) -> tup
 
     try:
         world = content_mcp.linked_world(target['workId'], episode)
-        fitted = novelbrain_context(target['workId'], episode, query, 60_000, world=world, measure=measure, scope=scope)
+        fitted = novelbrain_context(target['workId'], episode, query, 60_000, world=world, measure=measure, scope=scope, tail=True)
     except ValueError:
         raise WritingFailure(502, BAD_WORLD) from None
     if fitted is None:  # 한도(60,000자)는 모델 입력 한도다. Content는 Jackson 직렬화 길이로 재서 여기 직렬화가 더 길 수 있다.
