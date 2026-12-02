@@ -179,27 +179,3 @@ def prepare_world(session: Session, world: dict, namespace: str = '') -> str:
         session.call('PUT', path + '/draft', {'expectedDraftRevision': draft['draftRevision'], 'name': world['name'], 'description': world['description'],
                                               'cards': cards, 'relationships': relations, 'replace': False, 'episode': int(episode), 'key': f'v3-{parent}-{episode}'})
     return parent
-
-
-def prepare_public(session: Session, public: list[dict], details: dict) -> None:
-    """고증 조사 S·G의 공개 세계관(seed_public_v3 그대로, 계정만 작가): 카드를 250개씩 넣고 확정해 공개한다. 이미 있는 카드는 건너뛴다."""
-    types = ('character', 'location', 'event', 'object', 'other', 'rule', 'organization', 'ability')
-    for world in public:
-        wid, root = world['id'], f"/api/v1/world-studios/{world['id']}"
-        cards = [{'id': c['id'], 'title': c['title'], 'body': (c['text'].strip() or c['title']).encode('utf-16-le')[:6000].decode('utf-16-le', errors='ignore'),
-                  'cardType': c['cardType'] if c['cardType'] in types else 'other', 'areaCode': 'basic', 'classification': '', 'aliases': c['aliases'],
-                  'tags': c['tags'], 'semanticMetadata': {}, 'visibility': 'public', 'lifecycle': 'active'} for c in details[wid]['cards'] if c['title']]
-        if session.request('GET', root)[0] == 404:
-            session.call('POST', '/api/v1/world-studios', {'id': wid, 'name': world['name'], 'description': world['description'] or ''})
-        for start in range(0, len(cards), 250):
-            draft = session.call('GET', root)
-            loaded = {c['id'] for c in draft['cards']}
-            pending = [c for c in cards[start:start + 250] if c['id'] not in loaded]
-            if pending:
-                session.call('PUT', root + '/draft', {'expectedDraftRevision': draft['draftRevision'], 'name': world['name'], 'description': world['description'] or '',
-                                                      'cards': pending, 'relationships': [], 'replace': False, 'episode': 1, 'key': f'v3-public-{wid}-{start}'})
-        current = session.call('GET', root)
-        if current.get('visibility') != 'public':
-            confirm(session, wid)
-            genre = world.get('genre') if isinstance(world.get('genre'), str) and world['genre'].startswith('genre-') else None
-            session.call('PUT', root + '/publication', {'visibility': 'public', 'genre': genre})

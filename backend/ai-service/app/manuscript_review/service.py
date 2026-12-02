@@ -58,11 +58,7 @@ def _review(data: ReviewRequest, body: str, revision: int, candidate: ReviewCand
     settings, gaps = [], []
     if 'semantic' in checks:
         if (world := _world(data.workId, data.episode)) is not None:
-            def measure(chosen: list, excerpts: list) -> str:
-                return json.dumps({'check': 'semantic', 'draft': body, 'settings': [*chosen, *excerpts]}, ensure_ascii=False)
-            fitted = novelbrain_context(data.workId, data.episode, body, 60_000, world=world, measure=measure, manuscripts='word')
-            # 초안만으로 한도를 넘으면 검수를 끊지 않고 설정만 비운다. 집필 허용 문맥은 그 경우 422다.
-            settings, gaps = ([], [SETTINGS_TRIMMED.format(count=0)]) if fitted is None else ([*fitted[0], *fitted[1]], fitted[2])
+            settings, gaps = semantic_settings(data.workId, data.episode, body, world)
         elif data.check == 'both':  # 세계관이 정말 없을 때만 표기·일관성으로 줄인다. 조회·형식 오류는 그대로 실패한다.
             checks, gaps = ('mechanical',), [NO_WORLD_GAP]
         else:
@@ -89,6 +85,17 @@ def _review(data: ReviewRequest, body: str, revision: int, candidate: ReviewCand
     return ReviewResponse(workId=data.workId, episode=data.episode, revision=revision, check=checks[0] if len(checks) == 1 else 'both', findings=findings,
                           gaps=gaps, model=metas[0]['model'], providerResponseId=','.join(m['providerResponseId'] for m in metas),
                           usage=usage, candidate=candidate)
+
+
+def semantic_settings(work_id: str, episode: int, body: str, world: WorldSnapshot) -> tuple[list[dict], list[str]]:
+    """Semantic 검수에 보낼 설정·원고 발췌와 gaps. 60,000자를 넘으면 NovelBrain이 초안 전체를 질의어로 고른다(원고는 낱말 검색).
+
+    초안만으로 한도를 넘으면 검수를 끊지 않고 설정만 비운다(집필 허용 문맥은 그 경우 422다). NovelBrain 평가(N)가 같은 함수를 부른다.
+    """
+    def measure(chosen: list, excerpts: list) -> str:
+        return json.dumps({'check': 'semantic', 'draft': body, 'settings': [*chosen, *excerpts]}, ensure_ascii=False)
+    fitted = novelbrain_context(work_id, episode, body, 60_000, world=world, measure=measure, manuscripts='word')
+    return ([], [SETTINGS_TRIMMED.format(count=0)]) if fitted is None else ([*fitted[0], *fitted[1]], fitted[2])
 
 
 def _valid(check: str, body: str, found, refs: set[str]) -> bool:
