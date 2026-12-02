@@ -76,12 +76,12 @@ class Index:
         self.vectors = np.array([v for i in range(0, len(texts), BATCH) for v in encoder.encode(texts[i:i + BATCH])])
 
     def search(self, query: str, published: int) -> list[list[int]]:
-        """기준 회차까지 발행된 조각 중 질의와 코사인이 큰 8개(Elasticsearch kNN 자리, 정확 탐색)."""
+        """기준 회차까지 발행된 조각 중 질의와 코사인이 큰 8개(Elasticsearch kNN 자리, 정확 탐색). 운영 retrieval처럼 질의 앞 500자만 쓴다."""
         np = self.np
         allowed = np.array([n <= published for n, _, _ in self.spans])
         if not allowed.any():
             return []
-        scores = self.vectors @ np.array(self.encoder.encode([f'query: {query}'])[0])
+        scores = self.vectors @ np.array(self.encoder.encode([f'query: {query[:500]}'])[0])
         scores[~allowed] = -np.inf
         top = np.argsort(-scores, kind='stable')[:TOP_K]
         return [list(self.spans[i]) for i in top if np.isfinite(scores[i])]
@@ -136,6 +136,12 @@ def _reference_spans(references: list[dict], body) -> list[list]:
     return spans
 
 
+def named_cards(reason: str, titles) -> list[str]:
+    """검수 이유 문장에 '<제목> 카드'로 이름이 나온 카드(따옴표·낫표 허용, 앞이 낱말이면 아니다). 더 긴 제목의 끝과 겹치면 긴 제목만 남긴다."""
+    found = {t for t in titles if re.search(rf"(?<![가-힣A-Za-z0-9]){re.escape(t)}[」’']?\s*카드", reason)}
+    return sorted(t for t in found if not any(o != t and o.endswith(t) for o in found))
+
+
 def cases(v3: Path, fx: Fixtures) -> tuple[dict[str, list[dict]], dict]:
     """역할별 문항(검색 발췌 없이)과 한국어 샘플 자료. 문항: {id, group, work, episode, published, query, gold}."""
     search, generated = _json(v3 / 'frozen/search.json'), _json(v3 / 'frozen/generation.json')
@@ -143,6 +149,8 @@ def cases(v3: Path, fx: Fixtures) -> tuple[dict[str, list[dict]], dict]:
     tc_basis = _json(v3.parent / 'verification.json')['new_search_s']['shared_index_read_only']['timechara_basis_by_id']
     titles = {c['title'] for c in fx.json('hp/world.json')['cards']}
     chara = {key: {r['number']: r['text'] for r in fx.json(f'chara-sources/{key}/work.json')['episodes']} for key in ('c01', 'c05')}
+    # 질의응답은 독자가 앞 회차에서 묻는 상황이라 작품의 모든 회차가 발행돼 있다(Content는 요청한 회차까지만 돌려준다).
+    last = {'hp': max(fx.episodes()), **{key: max(bodies) for key, bodies in chara.items()}}
     out = defaultdict(list)
 
     def add(role, group, case_id, work, episode, published, query, gold):
@@ -154,10 +162,10 @@ def cases(v3: Path, fx: Fixtures) -> tuple[dict[str, list[dict]], dict]:
             gold = _reference_spans(c['references'], (lambda n: fx.episode(n)[1]) if key == 'hp' else chara[key].__getitem__)
             basis = max(g[1] for g in gold)
             basis = tc_basis.get(c['id'], basis) if key == 'hp' else basis
-            add('qa', f'v3-s:{"timechara" if key == "hp" else "classic"}', c['id'], key, basis, basis, rephrased[c['id']], gold)
+            add('qa', f'v3-s:{"timechara" if key == "hp" else "classic"}', c['id'], key, basis, last[key], rephrased[c['id']], gold)
             continue
         gold = [['card', c['gold_card']]] if c['family'] == 'setting' else [['span', g['episode'], g['start'], g['end']] for g in c['gold']]
-        add('qa', f"v3-s:{c['family']}", c['id'], 'hp', c['basis'], c['basis'], rephrased[c['id']], gold)
+        add('qa', f"v3-s:{c['family']}", c['id'], 'hp', c['basis'], last['hp'], rephrased[c['id']], gold)
         add('editing', f"v3-s:{c['family']}", 'editing.' + c['id'], 'hp', c['basis'], c['basis'], WRITE.format(rephrased[c['id']]), gold)
     for c in generated['editing'].values():   # G 기획·초안: 정답 근거 없이 직전 회차·누설만 본다
         if c['family'] in ('plan', 'draft'):
@@ -170,8 +178,7 @@ def cases(v3: Path, fx: Fixtures) -> tuple[dict[str, list[dict]], dict]:
         elif c.get('role') == 'review':
             add('review', f"v3-s:relation-{c['family']}", c['id'], 'relations:review', c['episode'], 0, c['body'], [['relation', r['id']] for r in c['gold']])
         else:
-            named = [t for t in titles if any(f'{a}{t}{b} 카드' in c['reason'] for a, b in (('「', '」'), ('‘', '’'), ("'", "'"), ('', '')))]
-            add('review', 'v3-g:contradiction', c['id'], 'hp', c['episode'], c['episode'] - 1, c['body'], [['card', t] for t in sorted(named)])
+            add('review', 'v3-g:contradiction', c['id'], 'hp', c['episode'], c['episode'] - 1, c['body'], [['card', t] for t in named_cards(c['reason'], titles)])
     for c in generated['world'].values():   # G 세계관 충돌 30(최신 시점 해리 포터 세계관) + S 관계 20. 보강(enrich)은 NovelBrain을 쓰지 않아 뺀다
         if c.get('family') == 'conflict':
             add('world', 'v3-g:conflict', c['id'], 'hp', BASIS, 0, CONFLICT.format(c['card'], c['body']), [['card', c['partner']]])
@@ -180,7 +187,7 @@ def cases(v3: Path, fx: Fixtures) -> tuple[dict[str, list[dict]], dict]:
     material, questions = ko_material()
     for q in questions:   # NovelBrain 한국어 샘플 51(원고 24·설정 14·미래 13)
         gold, work = _ko_gold(q, material), f"ko:{q['work']}"
-        add('qa', f"ko:{q['kind']}", q['id'], work, q['episode'], q['episode'], q['question'], gold)
+        add('qa', f"ko:{q['kind']}", q['id'], work, q['episode'], max(map(int, material['works'][q['work']])), q['question'], gold)
         add('editing', f"ko:{q['kind']}", 'editing.' + q['id'], work, q['episode'], q['episode'], WRITE.format(q['question']), gold)
         if q['kind'] != 'known':
             add('world', f"ko:{q['kind']}", 'world.' + q['id'], work, q['episode'], 0, CHECK.format(q['question']), gold)
@@ -198,7 +205,7 @@ def build(v3: Path, base: Fixtures, encoder) -> dict:
         for case in roles[role]:
             if case['work'] not in indexes:
                 indexes[case['work']] = Index(encoder, bodies[case['work']]())
-            case['search'] = indexes[case['work']].search(case['query'], case['published'])
+            case['search'] = indexes[case['work']].search(case['query'], case['episode'])   # Content 검색 범위는 기준 회차까지
     for role in ('review', 'world'):
         for case in roles[role]:
             case['search'] = []
@@ -258,14 +265,11 @@ def main(argv=None) -> int:
 
 def _upload(files: dict) -> int:
     from app import tracing
+    from v3_seed import upload
     if not tracing.enabled():
         print('Langfuse 키(LANGFUSE_PUBLIC_KEY·SECRET_KEY)가 없어 올릴 수 없습니다.', file=sys.stderr)
         return 2
-    client = tracing.client()
-    client.create_dataset(name=fixtures.DATASET, description='집필 v3 평가 고정 자료(로컬 전용 원문 포함, 저장소에 두지 않음)')
-    for item in fixtures.items(files):
-        client.create_dataset_item(dataset_name=fixtures.DATASET, input=item['input'], id=item['id'])
-    client.flush()
+    upload(fixtures.items(files))
     print(json.dumps({'dataset': fixtures.DATASET, 'files': sorted(files)}, ensure_ascii=False))
     return 0
 

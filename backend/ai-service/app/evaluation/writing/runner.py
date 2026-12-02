@@ -14,10 +14,10 @@ def run(run: dict):
     modes, roles, run_id = run['modes'], run['roles'], run['id']
     session = Session() if 'P' in modes else None
     rows, scenarios, executions = [], None, None
+    for role in roles if 'N' in modes else ():   # 공짜인 N을 먼저: N 자료가 없어 실패하면 유료 G를 쓰기 전에 끝난다
+        rows += novelbrain.run(run_id, role, fx)
     for role in roles if 'G' in modes else ():
         rows += generation.run(run_id, role, fx)
-    for role in roles if 'N' in modes else ():
-        rows += novelbrain.run(run_id, role, fx)
     if 'P' in modes:
         found, scenarios, executions = pipeline.run(run_id, fx, session)
         rows += found

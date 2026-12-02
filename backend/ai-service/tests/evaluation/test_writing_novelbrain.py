@@ -77,14 +77,65 @@ def test_world_sends_cards_and_relations_and_a_case_without_gold_is_not_applicab
     assert by_case[('w2', 'future_leak')] == (0, 'scored')
 
 
-def test_a_product_failure_scores_zero_and_a_fixture_error_is_unscored():
+def test_a_product_failure_scores_zero_but_leaves_the_leak_unscored_and_a_fixture_error_is_unscored():
     no_world = case(work='c01', episode=1, published=0, query='검토해 줘', gold=[['card', '카엘']])
     fx = fixtures('world', [no_world])
     fx.files['chara-sources/c01/work.json'] = {'episodes': []}
-    assert set(values(novelbrain.run('r1', 'world', fx)).values()) == {(0, 'product_failure')}   # 연결된 세계관이 없으면 세계관 검토는 409
+    got = values(novelbrain.run('r1', 'world', fx))   # 연결된 세계관이 없으면 세계관 검토는 409
+    assert got['evidence_recall'] == (0, 'product_failure')
+    assert got['future_leak'] == (None, 'not_applicable')   # 보낸 것이 없다: 누설 0(만점)으로 세지 않는다
 
     broken = case(work='ko:없는 작품', query='질문')
     assert set(values(novelbrain.run('r1', 'qa', fixtures('qa', [broken]))).values()) == {(None, 'unscored')}
+    missing = case(query='질문', gold=[['card', '없는 카드']])   # 정답 카드가 세계관에 없으면 검색 실패가 아니라 자료 오류다
+    assert set(values(novelbrain.run('r1', 'qa', fixtures('qa', [missing]))).values()) == {(None, 'unscored')}
+
+
+def test_a_content_read_failure_from_bad_fixture_data_is_unscored_not_a_product_zero():
+    fx = fixtures('qa', [case(query='질문', gold=[['card', '카엘']])])
+    fx.files['novelbrain/ko.json']['worlds']['샘플'] = {'cards': [{'id': 'x', 'title': '카엘'}], 'relationships': []}   # cardType 없는 형식 오류 → 제품은 502
+
+    assert set(values(novelbrain.run('r1', 'qa', fx)).values()) == {(None, 'unscored')}
+
+
+def test_reading_the_world_without_the_basis_episode_or_another_world_is_a_product_failure():
+    source = novelbrain.Source(case(), fixtures('qa', []))
+    for args in ({'id': novelbrain.world_id(case())}, {'id': 'other', 'episode': '2'}, {'id': novelbrain.world_id(case()), 'episode': '3'}):
+        try:
+            source.call('world_studio_read', args)
+        except Exception as error:
+            assert type(error).__name__.endswith('Failure') and error.status == 409
+        else:
+            raise AssertionError(args)
+
+
+def test_the_fixture_serves_later_published_episodes_so_a_wrong_episode_read_is_caught_as_a_leak():
+    source = novelbrain.Source(case(episode=2, published=3), fixtures('qa', []))
+
+    assert [r['number'] for r in source.call('work_manuscript_read', {'id': 'w', 'episode': '3'})] == [1, 2, 3]   # Content처럼 요청한 회차까지
+    miss = source.span('manuscript:3:x', 3, '본문에 없는 글')
+    assert source.episode_of(miss) == 3   # 본문에서 못 찾아도 회차는 남겨 누설을 센다
+    assert novelbrain.score('qa', case(episode=2), [miss], source)['future_leak'] == 1
+
+
+def test_a_search_hit_keeps_its_own_position_even_when_the_same_line_appears_twice():
+    twice = ['“네.”', '리안이 답했다.', '“네.”']
+    fx = fixtures('qa', [])
+    fx.files['novelbrain/ko.json']['works']['샘플']['1'] = twice
+    second = span(1, twice, 2)
+    source = novelbrain.Source(case(episode=1, published=1), fx)
+
+    assert source.span(f'manuscript:1:{second[1]}-{second[2]}', 1, '“네.”') == tuple(second)
+    assert source.span('manuscript:1:tail', 1, '“네.”') == (1, 0, 4)   # 위치가 없는 발췌(끝 1,000자·낱말 검색)만 본문에서 찾는다
+
+
+def test_a_relation_that_starts_after_the_basis_episode_counts_as_a_leak():
+    rel = {'id': 'late', 'sourceCardId': 'a', 'targetCardId': 'b', 'label': '스승', 'direction': 'directed', 'lifecycle': 'active'}
+    cards = [{'id': c, 'title': c, 'body': c, 'cardType': 'character', 'areaCode': 'basic', 'lifecycle': 'active'} for c in 'ab']
+    fx = Fixtures({'frozen/relations.json': {'world': {'worldId': 'w', 'name': 'w', 'description': '', 'cards': cards, 'history': {'1': [], '2': [rel]}}}})
+    source = novelbrain.Source(case(work='relations:world', episode=1, published=0), fx)
+
+    assert source.episode_of('relation:late') == 2
 
 
 @pytest.mark.parametrize('sent, leaked', [(['card:c-sera'], 1), (['relation:r-2'], 1), ([(3, 0, 5)], 1), (['card:c-lian', (2, 0, 5)], 0)])

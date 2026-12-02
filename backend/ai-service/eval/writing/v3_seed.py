@@ -41,12 +41,17 @@ def main(argv=None) -> int:
     items = fixtures.items(collect(args.v3, args.hp, args.data))
     print(json.dumps({'dataset': fixtures.DATASET, 'items': len(items), 'chars': sum(len(json.dumps(i['input'], ensure_ascii=False)) for i in items)}))
     if args.upload:
-        client = tracing.client()
-        client.create_dataset(name=fixtures.DATASET, description='집필 v3 평가 고정 자료(로컬 전용 원문 포함, 저장소에 두지 않음)')
-        for item in items:
-            client.create_dataset_item(dataset_name=fixtures.DATASET, input=item['input'], id=item['id'])
-        client.flush()
+        upload(items)
     return 0
+
+
+def upload(items: list[dict]) -> None:
+    """고정 자료 항목을 Langfuse Dataset에 올린다(같은 id는 덮어쓴다). novelbrain_set.py도 쓴다."""
+    client = tracing.client()
+    client.create_dataset(name=fixtures.DATASET, description='집필 v3 평가 고정 자료(로컬 전용 원문 포함, 저장소에 두지 않음)')
+    for item in items:
+        client.create_dataset_item(dataset_name=fixtures.DATASET, input=item['input'], id=item['id'])
+    client.flush()
 
 
 if __name__ == '__main__':

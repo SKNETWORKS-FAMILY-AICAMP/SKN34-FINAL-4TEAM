@@ -30,3 +30,18 @@ def test_items_carry_a_fixed_id_per_file_part_and_load_rebuilds_the_files():
 
     assert loaded.json('frozen/pipeline.json') == [{'id': 'p1'}]
     assert loaded.episode(1) == ('1화 제목', '본문 첫 줄')
+
+
+def test_parts_left_over_from_a_bigger_earlier_upload_are_ignored():
+    big =[{'id': n, 'text': '가' * 200} for n in range(10)]
+    parts_before = fixtures.chunks(big, limit=900)
+    assert len(parts_before) > 1
+    stale = [{'input': {'key': 'novelbrain/qa.json', 'part': n, 'parts': len(parts_before), 'data': d}} for n, d in enumerate(parts_before)]
+    fresh = [{'input': {'key': 'novelbrain/qa.json', 'part': 0, 'parts': 1, 'data': [{'id': 'new'}]}}]   # 다시 올리면 조각 0만 덮어쓴다
+
+    def listed(dataset_name, page, limit, request_options):
+        return SimpleNamespace(data=[SimpleNamespace(input=i['input']) for i in fresh + stale[1:]], meta=SimpleNamespace(total_pages=1))
+    client = SimpleNamespace(api=SimpleNamespace(dataset_items=SimpleNamespace(list=listed)))
+
+    assert fixtures.load(client).json('novelbrain/qa.json') == [{'id': 'new'}]
+    assert {i['input']['parts'] for i in fixtures.items({'a.json': [1]})} == {1}
