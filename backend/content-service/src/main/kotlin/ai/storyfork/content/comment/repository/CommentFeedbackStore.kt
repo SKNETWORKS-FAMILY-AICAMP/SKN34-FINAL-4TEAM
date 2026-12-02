@@ -24,21 +24,34 @@ class CommentFeedbackStore(@Qualifier("contentDataSource") source: DataSource) {
         val token = UUID.randomUUID()
         return db.query("""
             WITH pick AS (
-                SELECT f.comment_id,c.body FROM episode_comment_feedback f JOIN episode_comment c ON c.id=f.comment_id
+                SELECT f.comment_id,c.body,f.due_at,
+                    f.failure IS NOT DISTINCT FROM 'RETRY_INDIVIDUALLY' AS isolated
+                FROM episode_comment_feedback f JOIN episode_comment c ON c.id=f.comment_id
                 WHERE f.status IN ('PENDING','RUNNING') AND f.due_at <= now() AND f.attempts<3
                 AND c.deleted_at IS NULL AND NOT c.hidden
                 AND f.body_sha256 = encode(sha256(convert_to(c.body,'UTF8')),'hex')
                 ORDER BY f.due_at,f.comment_id LIMIT ? FOR UPDATE OF f SKIP LOCKED
+            ), first_due AS (
+                SELECT comment_id,isolated FROM pick ORDER BY due_at,comment_id LIMIT 1
             )
             UPDATE episode_comment_feedback f SET status='RUNNING',claim_id=?,attempts=attempts+1,
-                due_at=now()+ (? * interval '1 second'),failure=NULL FROM pick WHERE f.comment_id=pick.comment_id
+                due_at=now()+ (? * interval '1 second'),failure=CASE WHEN pick.isolated THEN f.failure END
+            FROM pick,first_due WHERE f.comment_id=pick.comment_id
+              AND (pick.comment_id=first_due.comment_id OR (NOT pick.isolated AND NOT first_due.isolated))
             RETURNING f.comment_id,pick.body
         """.trimIndent(), { rs, _ -> ClaimedFeedback(rs.getString(1), rs.getString(2), token) }, limit, token, seconds)
     }
 
+    /** 묶음 검증 실패는 개별 시도에서 제외하고 같은 리스의 댓글만 단건으로 다시 예약한다. */
+    fun retryIndividually(job: ClaimedFeedback) {
+        db.update("""UPDATE episode_comment_feedback SET status='PENDING', attempts=attempts-1,
+            failure='RETRY_INDIVIDUALLY', due_at=now(), claim_id=NULL WHERE comment_id=? AND claim_id=?""",
+            job.id,job.token)
+    }
+
     fun complete(job: ClaimedFeedback, result: FeedbackPrediction) =
         db.update("""UPDATE episode_comment_feedback SET status='COMPLETED',feedback=?,probability=?,
-            model_version=?,threshold=?,primary_aspect=?,aspect_version=?,claim_id=NULL WHERE comment_id=? AND claim_id=?""",
+            model_version=?,threshold=?,primary_aspect=?,aspect_version=?,claim_id=NULL,failure=NULL WHERE comment_id=? AND claim_id=?""",
             result.isFeedback,result.feedbackProbability,result.modelVersion,result.threshold,result.primaryAspect,result.aspectVersion,job.id,job.token)
 
     fun fail(job: ClaimedFeedback, reason: String, retry: Boolean) =

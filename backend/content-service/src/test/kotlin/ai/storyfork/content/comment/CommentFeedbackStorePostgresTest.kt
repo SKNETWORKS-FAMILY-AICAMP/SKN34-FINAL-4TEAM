@@ -38,9 +38,22 @@ class CommentFeedbackStorePostgresTest {
             val migration = javaClass.getResource("/db/migration/work/V49__episode_comment_feedback.sql")!!.readText()
             db.execute(migration)
             db.execute(javaClass.getResource("/db/migration/work/V50__comment_primary_aspect.sql")!!.readText())
+            db.execute(javaClass.getResource("/db/migration/work/V51__archive_hidden_comment_feedback.sql")!!.readText())
             val store = CommentFeedbackStore(source)
             assertNull(store.claim(30))
             db.update("insert into episode_comment(id,body) values ('new','새 댓글')")
+            db.update("insert into episode_comment(id,body) values ('peer','같은 묶음')")
+            val mixed = store.claimBatch(60,8)
+            assertEquals(setOf("new", "peer"), mixed.map { it.id }.toSet())
+            mixed.forEach(store::retryIndividually)
+            val singles = List(2) { store.claimBatch(60,8).single() }
+            assertEquals(mixed.map { it.id }.toSet(), singles.map { it.id }.toSet())
+            for (single in singles) {
+                assertEquals(1, db.queryForObject("select attempts from episode_comment_feedback where comment_id=?", Int::class.java, single.id))
+                store.fail(single,"AI_INVALID_RESPONSE",false)
+            }
+            db.update("delete from episode_comment where id='peer'")
+            assertTrue(store.retryFailed("w",1,"new"))
             val abandoned = store.claim(60)!!
             assertNull(store.claim(60))
             db.update("update episode_comment_feedback set due_at=now()")
@@ -73,7 +86,27 @@ class CommentFeedbackStorePostgresTest {
             assertEquals("plot",store.counts("w",null).single().primaryAspect)
             db.update("update episode_comment set hidden=true where id='new'")
             assertNull(store.read("w",1,"new"))
+            assertTrue(store.counts("w",null).isEmpty())
+            fun archived() = db.queryForObject("""select count(*) from comment_feedback_version_history
+                where comment_id='new' and feedback and model_version='model' and threshold=0.50
+                and aspect_version='G2' and primary_aspect='plot'""",Int::class.java)
+            assertEquals(1,archived())
             db.update("update episode_comment set hidden=false where id='new'")
+            assertEquals("PENDING", store.read("w",1,"new")!!.status)
+            val again = store.claim(60)!!
+            assertEquals(0,store.complete(job,final))
+            assertEquals(1,store.complete(again,final))
+            db.update("update episode_comment set hidden=true where id='new'")
+            assertEquals(2,archived())
+            db.update("update episode_comment set hidden=false where id='new'")
+            assertEquals(1,store.complete(store.claim(60)!!,final))
+            db.update("update episode_comment set deleted_at=now() where id='new'")
+            assertNull(store.read("w",1,"new"))
+            assertTrue(store.counts("w",null).isEmpty())
+            assertEquals(2,archived()) // 숨김 해제 후 새 분석 행은 revision 1
+            db.update("delete from episode_comment where id='new'")
+            assertEquals(0,archived())
+            db.update("insert into episode_comment(id,body) values ('new','다시 등록')")
             val stale = store.claim(60)!!
             db.update("update episode_comment set deleted_at=now() where id='new'")
             assertEquals(0,store.complete(stale,result))
