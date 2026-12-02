@@ -31,6 +31,12 @@ const MEMBER_ONLY = {
   like: '댓글 좋아요는 로그인한 회원만 누를 수 있어요.',
 }
 
+/** 회차 끝의 포크 카드. 세계관 목록이 필요해 본문과 따로 읽는다. */
+export function useEpisodeForks(id: string, n: number, readingUseCase: ReadingUseCase = appContainer.resolve('readingUseCase')) {
+  const role = useAppSelector((s) => s.session.role)
+  return useAsyncData(() => readingUseCase.episodeForks(id, n, role), [readingUseCase, id, n])
+}
+
 /** 목업 reader(id,n)·bindReader: 회차 뷰어 U05·U08 */
 export function useReaderViewModel(id: string, n: number,
   readingUseCase: ReadingUseCase = appContainer.resolve('readingUseCase'),
@@ -47,7 +53,7 @@ export function useReaderViewModel(id: string, n: number,
     return false
   }
   const { data, isError, retry } = useAsyncData(async () => {
-    const r = await readingUseCase.openEpisode(id, n, role)
+    const r = await readingUseCase.episodeBody(id, n, role)
     if (!r || r === 'hidden') return r
     // 독서 기록 저장은 기다리지 않는다. 실패해도 읽기는 계속되지만, 저장된 것처럼 보이지 않게 알립니다.
     r.recording.catch(() => toast('이어 읽기 위치를 저장하지 못했어요 · 읽기는 계속할 수 있어요'))

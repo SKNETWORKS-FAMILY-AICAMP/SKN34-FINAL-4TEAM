@@ -16,14 +16,17 @@ export function useForkViewModel(id: string, queryAt: number, forkUseCase: ForkU
   const dispatch = useAppDispatch()
   const navigate = useNavigate()
   const [picked, setPicked] = useState<number | null>(null)
-  // 회차를 고르면 그 회차의 설정을 다시 읽지만 폼은 그대로 둡니다(포커스·입력 유지). 범위는 작품·기준 주소입니다.
-  const { data, isError, isRefreshing, retry } = useAsyncData(async () => {
-    const form = await forkUseCase.getForm(id,picked??queryAt)
-    // 서버가 고른 회차를 다른 회차로 바꿔 답했으면(허용 회차가 바뀜) 고른 값을 지워, 재조회 중에도 고른 값으로 깜빡이지 않고 서버가 정한 회차를 보입니다.
-    // 그 사이 다른 회차를 새로 골랐다면 그 선택은 지우지 않습니다.
-    if (form && picked !== null && form.basisEpisode !== picked) setPicked((current) => current === picked ? null : current)
-    return form
-  }, [forkUseCase, id, queryAt, role], [picked])
+  // 폼 틀은 작품 목록을 한 번만 읽는다. 회차를 고르면 그 회차의 설정 미리보기만 다시 읽는다.
+  const outline = useAsyncData(() => forkUseCase.forkOutline(id, queryAt), [forkUseCase, id, queryAt])
+  const allowed = outline.data?.forkList
+  useEffect(() => { if (picked != null && allowed && !allowed.includes(picked)) setPicked(null) }, [picked, allowed])
+  const at = picked ?? outline.data?.basisEpisode ?? 0
+  // 데모 작품은 목록의 작품으로 세고, 서버 작품은 회차가 바뀌면 이전 미리보기를 비운 뒤 그 회차만 다시 읽는다.
+  const preview = useAsyncData(async () => {
+    const form = outline.data
+    if (!form?.work.canonical || !at) return null
+    return forkUseCase.forkPreview(form.work, at)
+  }, [forkUseCase, outline.data, at])
   const [dir, setDir] = useState('')
   const [title, setTitle] = useState<string | null>(null)
   const [historyConsent, setHistoryConsent] = useState(false)
@@ -32,27 +35,28 @@ export function useForkViewModel(id: string, queryAt: number, forkUseCase: ForkU
   useEffect(() => () => { generation.current += 1 }, [])
   const [submitting,setSubmitting] = useState(false)
   const [error,setError] = useState('')
-  useScreenId(data ? 'U09' : null)
+  useScreenId(outline.data ? 'U09' : null)
 
-  const w = data?.work
+  const w = outline.data?.work
+  const shown = w?.canonical ? preview.data : w
   const shownTitle = title ?? (w ? `${w.title}: ` : '')
   // 서버 작품은 고른 회차의 설정을 읽는 동안 이전 회차의 개수를 새 회차 값처럼 보이지 않습니다.
-  const reading = isRefreshing && !!w?.canonical
-  const at = (isRefreshing ? picked : null) ?? data?.basisEpisode ?? 0
-  const preview = w?.wiki?.docs
+  const reading = !!w?.canonical && (preview.isLoading || preview.isRefreshing)
+  const previewFailed = !!w?.canonical && preview.isError && !preview.data
+  const counted = !reading && !previewFailed ? shown : null
   return {
-    form: data, isError, retry, submitting, error,
-    episodes: w ? w.eps.map((e, i) => ({ e, n: i + 1, ok: data.forkList.includes(i + 1) })).filter(({ e }) => visibleEpisode(w, e, role)) : [],
-    at, preview, reading,
+    form: outline.data, isError: outline.isError, retry: outline.retry, retryPreview: preview.retry, previewFailed, submitting, error,
+    episodes: w ? w.eps.map((e, i) => ({ e, n: i + 1, ok: outline.data!.forkList.includes(i + 1) })).filter(({ e }) => visibleEpisode(w, e, role)) : [],
+    at, preview: counted?.wiki?.docs, wiki: counted?.wiki, reading,
     pick: setPicked,
-    ruleCount: w && !reading ? w.rules.filter((r) => !(w.ruleFrom && w.ruleFrom[r] > at)).length : null,
-    castCount: w && !reading ? publicCast(w, at).length : null,
+    ruleCount: counted ? counted.rules.filter((r) => !(counted.ruleFrom && counted.ruleFrom[r] > at)).length : null,
+    castCount: counted ? publicCast(counted, at).length : null,
     dir, setDir,
     title: shownTitle,
     setTitle,
     historyConsent, setHistoryConsent,
     start: async () => {
-      if (busy.current || reading) return
+      if (busy.current || reading || previewFailed) return
       busy.current = true; setSubmitting(true); setError('')
       const request = generation.current
       try {

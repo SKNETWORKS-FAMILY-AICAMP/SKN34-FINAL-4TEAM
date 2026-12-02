@@ -4,7 +4,7 @@ import { createFixtureDb } from '../../data/mock/fixtureDb'
 import { InMemoryAdminRepository, InMemoryFeedbackRepository, InMemoryWorkRepository } from '../../data/mock/InMemoryRepositories'
 import { mockupNotificationRepository } from '../../data/mock/mockupRepositories'
 import { FeedbackUseCase } from '../usecases/FeedbackUseCase'
-import { InboxUseCase, inboxCls } from '../usecases/InboxUseCase'
+import { InboxUseCase, inboxView } from '../usecases/InboxUseCase'
 import { ShellUseCase } from '../usecases/ShellUseCase'
 
 /** 목업(메모리 저장소)의 내 포크: 원작 스냅샷 1화 + 직접 쓴 2화. 포크의 회차 번호는 스냅샷을 포함한 번호다(epsOf). */
@@ -28,7 +28,7 @@ describe('포크 소설 피드백함 회차 인덱스 (#22)', () => {
     await feedbackUseCase.sendFeedback(typo(id, 2, '제자가 않 된다고 답했다.'))
     const [item] = await feedback.listInbox()
     expect(item).toMatchObject({ n: 2, baseText: '제자가 않 된다고 답했다.', from: '않 된다', to: '안 된다', status: '작가 검토 대기' })
-    expect((await inboxUseCase.list(item.id)).current).toBe('제자가 않 된다고 답했다.')
+    expect(inboxView(await inboxUseCase.listItems(), await inboxUseCase.listWorks(), item.id).current).toBe('제자가 않 된다고 답했다.')
     expect(await inboxUseCase.act(item.id, 'approve')).toBe('수정안을 승인했어요. 발행은 별도로 확인해 주세요')
     expect(await inboxUseCase.act(item.id, 'publishRevision')).toBe('수정안을 발행했어요 (데모)')
     expect(await texts()).toEqual({ snap: '스승이 않 된다고 했다.', own: '제자가 안 된다고 답했다.' })
@@ -46,10 +46,6 @@ describe('포크 소설 피드백함 회차 인덱스 (#22)', () => {
 })
 
 describe('피드백함 상태 표시 (#32)', () => {
-  it('반영 실패는 완료(ok)가 아니라 진행·대기(wait) 표시다', () => {
-    expect(inboxCls('반영 실패')).toBe('wait')
-  })
-
   it('이미 발행 완료인 수정안을 다시 발행해도 완료 상태를 반영 실패로 덮어쓰지 않는다', async () => {
     const { id, feedback, texts, feedbackUseCase, inboxUseCase } = await myFork(false)
     await feedbackUseCase.sendFeedback(typo(id, 2, '제자가 않 된다고 답했다.'))
@@ -68,6 +64,8 @@ describe('피드백함 상태 표시 (#32)', () => {
     await inboxUseCase.act(item.id, 'approve')
     await inboxUseCase.act(item.id, 'publishRevision') // 원작 스냅샷 회차라 발행하지 못해 반영 실패가 된다
     expect((await feedback.listInbox())[0].status).toBe('반영 실패')
-    expect(await new ShellUseCase(mockupNotificationRepository, feedback).getBadges()).toEqual({ unread: 0, pending: 1 })
+    const shell = new ShellUseCase(mockupNotificationRepository, feedback)
+    expect(await shell.unreadCount()).toBe(0)
+    expect(await shell.pendingCount()).toBe(1)
   })
 })

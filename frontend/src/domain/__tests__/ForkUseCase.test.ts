@@ -14,13 +14,20 @@ const setup = () => {
   return { db, repo, useCase: new ForkUseCase(repo) }
 }
 const input = { dir: '성진이 털어놓았다면?', title: '구운몽: 연화봉', historyConsent: true }
+/** 예전 getForm: 틀을 읽고, 서버 작품이면 기준 회차 미리보기를 이어서 붙인다. */
+const opened = async (useCase: ForkUseCase, id: string, episode?: number) => {
+  const outline = await useCase.forkOutline(id, episode)
+  if (!outline) return null
+  const at = outline.basisEpisode
+  return { ...outline, work: outline.work.canonical && at ? await useCase.forkPreview(outline.work, at) : outline.work }
+}
 
 describe('ForkUseCase (목업 fork()·startFork·forked())', () => {
   it('허용 회차에서만 포크하고 비허용 작품·회차는 거부한다', async () => {
     const { useCase } = setup()
     expect(await useCase.startFork('guunmong', 1, input)).toEqual({ error: '현재 이 회차는 포크할 수 없어요' })
     expect(await useCase.startFork('hong', 1, input)).toEqual({ error: '현재 이 회차는 포크할 수 없어요' })
-    expect((await useCase.getForm('hong'))?.forkList).toEqual([])
+    expect((await opened(useCase, 'hong'))?.forkList).toEqual([])
   })
 
   it('방향·제목을 검증하고 한 원작에서 한 번만 포크한다', async () => {
@@ -29,15 +36,15 @@ describe('ForkUseCase (목업 fork()·startFork·forked())', () => {
     expect(await useCase.startFork('guunmong', 2, { ...input, title: '구운몽:' })).toEqual({ error: '제목을 적어 주세요' })
     const made = await useCase.startFork('guunmong', 2, input)
     expect(made).toMatchObject({ id: expect.stringMatching(/^fork/) })
-    expect((await useCase.getForm('guunmong'))?.existing?.title).toBe('구운몽: 연화봉')
+    expect((await opened(useCase, 'guunmong'))?.existing?.title).toBe('구운몽: 연화봉')
     expect(await useCase.startFork('guunmong', 3, input)).toEqual({ error: '현재 이 회차는 포크할 수 없어요' })
   })
 
   it('설정 이력이 없는 원작은 이력 안내 동의를 요구한다', async () => {
     const { useCase } = setup()
-    const form = await useCase.getForm('postman')
+    const form = await opened(useCase, 'postman')
     expect(form?.historyConsentNeeded).toBe(true)
-    expect((await useCase.getForm('guunmong'))?.historyConsentNeeded).toBe(false)
+    expect((await opened(useCase, 'guunmong'))?.historyConsentNeeded).toBe(false)
     expect(await useCase.startFork('postman', 1, { ...input, historyConsent: false })).toEqual({ error: '설정 이력 안내를 확인해 주세요' })
   })
 
@@ -95,7 +102,7 @@ describe('Fork 생성 미리보기: 원작에 연결된 세계관은 Fork가 이
     const asked: [string, number | undefined][] = []
     repo.readWorldCards = async (id, upto) => { asked.push([id, upto]); return served([card('c1', '리안', 'character'), card('c2', '카엘', 'character', 2), card('c3', '봉인 규칙', 'rule'), card('c4', '별빛 탑', 'location', 2), card('c5', '별빛 능력', 'ability')]) }
     repo.readWorld = async () => { throw new Error('연결된 세계관이 있으면 레거시 설정집은 읽지 않아야 해요') }
-    const form = await useCase.getForm('guunmong', 2)
+    const form = await opened(useCase, 'guunmong', 2)
     expect(asked).toEqual([['guunmong', 2]])
     expect(form?.basisEpisode).toBe(2)
     const work = form!.work
@@ -110,7 +117,7 @@ describe('Fork 생성 미리보기: 원작에 연결된 세계관은 Fork가 이
     const legacy: number[] = []
     repo.readWorldCards = async (id, upto) => { asked.push([id, upto]); return served([], 2, null) }
     repo.readWorld = async (w, n) => { legacy.push(n); return { ...w, rules: ['옛 규칙'] } }
-    expect((await useCase.getForm('guunmong', 2))?.work.rules).toEqual(['옛 규칙'])
+    expect((await opened(useCase, 'guunmong', 2))?.work.rules).toEqual(['옛 규칙'])
     expect(asked).toEqual([['guunmong', 2]])
     expect(legacy).toEqual([2])
   })
@@ -118,13 +125,29 @@ describe('Fork 생성 미리보기: 원작에 연결된 세계관은 Fork가 이
   it('서버가 다른 기준 회차의 카드를 주면 그 수를 보이지 않고 실패한다', async () => {
     const { repo, useCase } = canonical()
     repo.readWorldCards = async () => served([card('c1', '리안', 'character')], 3)
-    await expect(useCase.getForm('guunmong', 2)).rejects.toThrow('기준 회차')
+    await expect(opened(useCase, 'guunmong', 2)).rejects.toThrow('기준 회차')
   })
 
   it('카드를 읽지 못하면 레거시 설정집으로 대신하지 않고 실패를 그대로 알린다', async () => {
     const { repo, useCase } = canonical()
     repo.readWorldCards = async () => { throw new Error('offline') }
-    await expect(useCase.getForm('guunmong', 2)).rejects.toThrow('offline')
+    await expect(opened(useCase, 'guunmong', 2)).rejects.toThrow('offline')
+  })
+
+  it('폼 틀은 작품 목록 한 번으로 끝나고, 회차 미리보기는 목록을 다시 받지 않는다', async () => {
+    const { repo, useCase } = canonical()
+    let lists = 0
+    const listWorks = repo.listWorks.bind(repo)
+    repo.listWorks = async () => { lists += 1; return listWorks() }
+    repo.readWorldCards = async () => served([card('c1', '리안', 'character'), card('c3', '봉인 규칙', 'rule')])
+    const outline = await useCase.forkOutline('guunmong', 2)
+    expect(lists).toBe(1)
+    expect(outline?.basisEpisode).toBe(2)
+    expect(outline?.work.rules).not.toContain('봉인 규칙')
+    lists = 0
+    const preview = await useCase.forkPreview(outline!.work, 2)
+    expect(lists).toBe(0)
+    expect(preview.rules).toEqual(['봉인 규칙'])
   })
 
   it('카드 유형을 기존 위키 분류로 옮긴다: 인물→char, 장소→place, 조직→org, 사물→item, 사건→event, 규칙·능력·기타→world', () => {

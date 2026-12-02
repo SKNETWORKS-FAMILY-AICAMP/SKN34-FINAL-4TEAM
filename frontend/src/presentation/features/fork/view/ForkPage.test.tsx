@@ -47,17 +47,24 @@ const doc = (id: string, cat: string, t: string): Doc => ({ id, cat, t, body: ''
  */
 function serverFork(on: (at: number) => Promise<void> | void, options: { docs?: Doc[]; allowed?: number[]; allowForkPublication?: boolean } = {}) {
   const forks = appContainer.resolve('forkUseCase')
-  const getForm = forks.getForm.bind(forks)
-  vi.spyOn(forks, 'getForm').mockImplementation(async (id, at) => {
-    const form = await getForm(id, at)
+  const outline = forks.forkOutline.bind(forks)
+  const preview = forks.forkPreview.bind(forks)
+  vi.spyOn(forks, 'forkOutline').mockImplementation(async (id, at) => {
+    const form = await outline(id, at)
     if (form) {
       form.work.canonical = true
       form.work.allowForkPublication = options.allowForkPublication
-      form.work.wiki = { cats: structuredClone(WCATS), docs: options.docs ?? [doc('event', 'event', `${form.basisEpisode}화 사건`)] }
       if (options.allowed) form.forkList = options.allowed
     }
-    await on(at ?? 0)
     return form
+  })
+  vi.spyOn(forks, 'forkPreview').mockImplementation(async (work, at) => {
+    await on(at)
+    const next = await preview(work, at)
+    next.canonical = true
+    next.allowForkPublication = options.allowForkPublication
+    next.wiki = { cats: structuredClone(WCATS), docs: options.docs ?? [doc('event', 'event', `${at}화 사건`)] }
+    return next
   })
 }
 const epcButton = (name: RegExp) => within(document.getElementById('epc')!).getByRole('button', { name })
@@ -71,7 +78,7 @@ it.each([
   await screen.findByRole('heading', { name: '「구운몽」 포크' })
   screen.getByText(/선택한 2화까지의 원작 내용/)
   screen.getByText(new RegExp(notice))
-  expect(screen.getByRole<HTMLButtonElement>('button', { name: /포크 소설 시작하기/ }).disabled).toBe(false)
+  await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: /포크 소설 시작하기/ }).disabled).toBe(false))
   fireEvent.click(epcButton(/3화 끝에서/))
   await screen.findByText(/선택한 3화까지의 원작 내용/)
   await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: /포크 소설 시작하기/ }).disabled).toBe(false))
@@ -83,7 +90,7 @@ it('서버 작품은 선택한 회차의 설정을 읽는 동안 이전 회차�
   const held = new Promise<void>((resolve) => { release = resolve })
   serverFork((at) => at === 3 ? held : undefined)
   renderApp('/fork/guunmong', user())
-  await screen.findByRole('heading', { name: '「구운몽」 포크' })
+  await screen.findByText('사건 · 2화 사건')
   const counts = () => [document.getElementById('rulecount')!.textContent, document.getElementById('castcount')!.textContent]
   expect(counts().every((n) => /^\d+$/.test(n!))).toBe(true)
   expect(screen.getByText('사건 · 2화 사건')).toBeTruthy()
@@ -128,7 +135,7 @@ it('회차를 바꿔 설정을 다 읽으면 항상 마운트된 안내 영역�
   renderApp('/fork/guunmong', user())
   await screen.findByRole('heading', { name: '「구운몽」 포크' })
   const live = document.querySelector<HTMLElement>('.fork [aria-live="polite"]')!
-  expect(live.textContent).toContain('2화 끝에서 포크해요')
+  await waitFor(() => expect(live.textContent).toContain('2화 끝에서 포크해요'))
   fireEvent.click(epcButton(/3화 끝에서/))
   expect(live.textContent).toBe('선택한 회차의 공개 설정을 불러오고 있어요…')
   await act(async () => release())
@@ -157,11 +164,11 @@ it('선택한 회차의 설정을 읽지 못하면 이전 값을 두지 않고 �
   renderApp('/fork/guunmong', user())
   await screen.findByRole('heading', { name: '「구운몽」 포크' })
   fireEvent.click(epcButton(/3화 끝에서/))
-  await screen.findByText(/소설을 불러오지 못했어요/)
-  expect(document.getElementById('epc')).toBeNull()
+  await screen.findByRole('alert')
+  expect(document.getElementById('epc')).not.toBeNull()
   offline = false
   fireEvent.click(screen.getByRole('button', { name: '다시 불러오기' }))
-  await screen.findByRole('heading', { name: '「구운몽」 포크' })
+  await screen.findByText('사건 · 3화 사건')
   expect(epcButton(/3화 끝에서/).getAttribute('aria-pressed')).toBe('true')
 })
 

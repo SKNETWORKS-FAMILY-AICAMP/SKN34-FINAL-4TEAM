@@ -206,7 +206,8 @@ describe('회차 뷰어 (U05·U07·U08)', () => {
     expect(screen.getByRole('link', { name: '‹ 이전 화' }).hasAttribute('href')).toBe(false)
     fireEvent.click(screen.getByRole('link', { name: '다음 화 ›' }))
     await screen.findByRole('heading', { name: '돌다리 위의 팔선녀' })
-    screen.getByText('여기서 포크해 볼까요?')
+    // 포크 카드는 본문과 따로 읽으므로 제목보다 늦게 도착한다.
+    await screen.findByText('여기서 포크해 볼까요?')
   })
 
   it('문장을 골라 댓글을 남기면 인용과 함께 목록에 붙는다', async () => {

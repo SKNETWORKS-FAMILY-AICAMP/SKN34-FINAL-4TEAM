@@ -5,7 +5,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 
 import { ImportPage } from './ImportPage'
 
-const vm = vi.hoisted(() => ({
+const vm = vi.hoisted(() => ({ sample: { file: '춘향전_전문.txt', size: '286KB' },
   step: 5, done: true, running: false, picked: true, kind: '자체 창작', ok: true, world: 'w1',
   myWorlds: [{ id: 'w1', name: '내 세계' }],
   result: { cast: ['성춘향 · 주인공', '이몽룡 · 상대역'], world: ['규칙 밤에는 문이 닫힌다', '장소 광한루'], events: ['1 광한루에서 만남'] },

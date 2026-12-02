@@ -28,22 +28,26 @@ function setup(search?: Partial<WorkSearchRepository>, works = seedWorks(0), gen
   return { operations, useCase: new ReadingUseCase(workRepository, readingRepository, readingRecordRepository, repo, undefined, genreRepository) }
 }
 
-describe('ReadingUseCase.getHome 서버 랭킹', () => {
-  it('실시간 인기와 급상승을 서버 랭킹으로 채우고 나머지 섹션은 그대로 둔다', async () => {
+const lines = ['top10', 'rising', 'fork', 'fresh', 'weekly'] as const
+
+describe('홈 순위 줄', () => {
+  it('실시간 인기와 급상승을 서버 랭킹으로 채우고 원작 캐러셀은 목록으로 둔다', async () => {
     const top = [serverWork('t1'), serverWork('t2')]
-    const rising = [serverWork('r1')]
-    const rankings = vi.fn(async ({ kind }: WorkRankingQuery) => ranked(kind === 'view' ? top : kind === 'rising' ? rising : []))
-    const home = await setup({ rankings }).useCase.getHome(null, '추천')
-    expect(home.top10).toEqual(top)
-    expect(home.rising).toEqual(rising)
-    expect(home.rankingFailed).toBe(false)
-    expect(rankings.mock.calls.map(([query]) => query.kind).sort()).toEqual(['latest', 'popular', 'rising', 'updated', 'view'])
-    expect(home.originals.map((w) => w.id)).toEqual(['guunmong', 'starlight', 'postman', 'hong'])
+    const risingWorks = [serverWork('r1')]
+    const rankings = vi.fn(async ({ kind }: WorkRankingQuery) => ranked(kind === 'view' ? top : kind === 'rising' ? risingWorks : []))
+    const { useCase } = setup({ rankings })
+    const [top10, rising, catalog] = await Promise.all([useCase.homeLine('top10'), useCase.homeLine('rising'), useCase.homeCatalog()])
+    expect(top10.items).toEqual(top)
+    expect(rising.items).toEqual(risingWorks)
+    expect(top10.failed || rising.failed).toBe(false)
+    expect(rankings.mock.calls.map(([query]) => query.kind).sort()).toEqual(['rising', 'view'])
+    expect(catalog.originals.map((w) => w.id)).toEqual(['guunmong', 'starlight', 'postman', 'hong'])
   })
 
   it('홈의 다섯 줄을 계약의 기준·기간·범위로 서버에 묻는다', async () => {
     const rankings = vi.fn(async (_query: WorkRankingQuery) => ranked())
-    await setup({ rankings }).useCase.getHome(null, '추천')
+    const { useCase } = setup({ rankings })
+    for (const line of lines) await useCase.homeLine(line)
     const asked = rankings.mock.calls.map(([query]) => query)
     expect(asked).toHaveLength(5)
     expect(asked).toEqual(expect.arrayContaining([
@@ -55,77 +59,87 @@ describe('ReadingUseCase.getHome 서버 랭킹', () => {
   it('포크 소설 줄·방금 업데이트·이번 주 인기 무료 소설은 서버 결과를 쓰고 TOP10의 계산 시각을 알린다', async () => {
     const lists: Record<string, Work[]> = { view: [serverWork('v')], rising: [serverWork('r')], latest: [serverWork('f', { parent: 'v', forkAt: 1 })], updated: [serverWork('u')], popular: [serverWork('p')] }
     const rankings = vi.fn(async ({ kind }: WorkRankingQuery) => ranked(lists[kind], kind === 'view' ? at : new Date(0)))
-    const home = await setup({ rankings }).useCase.getHome(null, '추천')
-    expect([home.top10, home.rising, home.forkFeed, home.fresh, home.weekly].map((list) => list.map((w) => w.id))).toEqual([['v'], ['r'], ['f'], ['u'], ['p']])
-    expect(home.rankingComputedAt).toEqual(at)
-    expect(home.serverRanking).toBe(true)
+    const { useCase } = setup({ rankings })
+    const [top10, rising, fork, fresh, weekly] = await Promise.all(lines.map((line) => useCase.homeLine(line)))
+    expect([top10, rising, fork, fresh, weekly].map((line) => line.items.map((w) => w.id))).toEqual([['v'], ['r'], ['f'], ['u'], ['p']])
+    expect(top10.computedAt).toEqual(at)
+    expect(top10.server).toBe(true)
   })
 
   it('서버가 빈 랭킹을 주면 빈 목록 그대로 둔다(실패가 아니다)', async () => {
-    const home = await setup({ rankings: async () => ranked() }).useCase.getHome(null, '추천')
-    expect(home.top10).toEqual([])
-    expect(home.rising).toEqual([])
-    expect(home.rankingFailed).toBe(false)
-    // 메모리 목록으로 채우지 않는다.
-    expect([home.forkFeed, home.fresh, home.weekly]).toEqual([[], [], []])
-    expect([home.forkFeedFailed, home.freshFailed, home.weeklyFailed]).toEqual([false, false, false])
+    const { useCase } = setup({ rankings: async () => ranked() })
+    const [top10, rising, fork, fresh, weekly] = await Promise.all(lines.map((line) => useCase.homeLine(line)))
+    expect(top10.items).toEqual([])
+    expect(rising.items).toEqual([])
+    expect(top10.failed || rising.failed).toBe(false)
+    expect([fork, fresh, weekly].map((line) => line.items)).toEqual([[], [], []])
+    expect([fork, fresh, weekly].map((line) => line.failed)).toEqual([false, false, false])
   })
 
-  it('랭킹 조회가 실패하면 홈 전체를 막지 않고 rankingFailed로 알린다', async () => {
-    const home = await setup({ rankings: async () => { throw new Error('offline') } }).useCase.getHome(null, '추천')
-    expect(home.rankingFailed).toBe(true)
-    expect(home.top10).toEqual([])
-    expect(home.rising).toEqual([])
-    expect(home.originals).toHaveLength(4)
-    expect(home.rankingComputedAt).toBeNull()
-    expect([home.forkFeedFailed, home.freshFailed, home.weeklyFailed]).toEqual([true, true, true])
+  it('랭킹 조회가 실패하면 그 줄만 실패로 알리고 원작 캐러셀은 남긴다', async () => {
+    const { useCase } = setup({ rankings: async () => { throw new Error('offline') } })
+    const [top10, rising, fork, fresh, weekly] = await Promise.all(lines.map((line) => useCase.homeLine(line)))
+    const catalog = await useCase.homeCatalog()
+    expect(top10.failed).toBe(true)
+    expect(top10.items).toEqual([])
+    expect(rising.items).toEqual([])
+    expect(catalog.originals).toHaveLength(4)
+    expect(top10.computedAt).toBeNull()
+    expect([fork, fresh, weekly].map((line) => line.failed)).toEqual([true, true, true])
   })
 
-  it.each([['view', 'rankingFailed'], ['rising', 'rankingFailed'], ['latest', 'forkFeedFailed'], ['updated', 'freshFailed'], ['popular', 'weeklyFailed']] as const)(
-    '%s 한 줄만 실패하면 %s만 알리고 그 줄을 메모리로 채우지 않으며 나머지는 서버 결과를 쓴다', async (failing, flag) => {
+  it.each([['view', 'top10'], ['rising', 'rising'], ['latest', 'fork'], ['updated', 'fresh'], ['popular', 'weekly']] as const)(
+    '%s 한 줄만 실패하면 %s만 실패하고 그 줄을 메모리로 채우지 않으며 나머지는 서버 결과를 쓴다', async (failing, failedLine) => {
       const rankings = vi.fn(async ({ kind }: WorkRankingQuery) => { if (kind === failing) throw new Error('offline'); return ranked([serverWork(kind)]) })
-      const home = await setup({ rankings }).useCase.getHome(null, '추천')
-      const flags = { rankingFailed: home.rankingFailed, forkFeedFailed: home.forkFeedFailed, freshFailed: home.freshFailed, weeklyFailed: home.weeklyFailed }
-      expect(flags).toEqual({ rankingFailed: false, forkFeedFailed: false, freshFailed: false, weeklyFailed: false, [flag]: true })
-      const lines = { view: home.top10, rising: home.rising, latest: home.forkFeed, updated: home.fresh, popular: home.weekly }
-      expect(Object.entries(lines).map(([kind, list]) => [kind, list.map((w) => w.id)])).toEqual(
-        Object.keys(lines).map((kind) => [kind, kind === failing ? [] : [kind]]))
+      const { useCase } = setup({ rankings })
+      const kindOf = { top10: 'view', rising: 'rising', fork: 'latest', fresh: 'updated', weekly: 'popular' } as const
+      const got = Object.fromEntries(await Promise.all(lines.map(async (name) => [name, await useCase.homeLine(name)]))) as Record<(typeof lines)[number], Awaited<ReturnType<typeof useCase.homeLine>>>
+      expect(lines.map((name) => [name, got[name].failed, got[name].items.map((w) => w.id)])).toEqual(
+        lines.map((name) => [name, name === failedLine, name === failedLine ? [] : [kindOf[name]]]))
     })
 
-  it.each(['view', 'rising'] as const)('%s 줄이 실패하면 다른 줄이 성공해도 TOP10 머리의 계산 시각을 알리지 않는다(rankingFailed면 rankingComputedAt은 null)', async (failing) => {
+  it.each(['view', 'rising'] as const)('%s 줄이 실패하면 그 줄의 계산 시각은 없고 성공한 다른 줄의 시각은 남는다', async (failing) => {
     const rankings = vi.fn(async ({ kind }: WorkRankingQuery) => { if (kind === failing) throw new Error('offline'); return ranked([serverWork(kind)]) })
-    const home = await setup({ rankings }).useCase.getHome(null, '추천')
-    expect(home.rankingFailed).toBe(true)
-    expect(home.rankingComputedAt).toBeNull()
+    const { useCase } = setup({ rankings })
+    const failedLine = failing === 'view' ? 'top10' : 'rising'
+    const otherLine = failing === 'view' ? 'rising' : 'top10'
+    expect((await useCase.homeLine(failedLine)).computedAt).toBeNull()
+    expect((await useCase.homeLine(otherLine)).computedAt).not.toBeNull()
   })
 
   it('순위 섹션이 실제 순위인지(ranked) 알린다: 서버 랭킹(실패 포함)과 지표가 있는 목업은 true, 지표 없는 서버 작품의 메모리 목록은 false', async () => {
     const placeholder = seedWorks(0).map((w) => ({ ...w, canonical: true, statisticsSupported: false }))
-    expect((await setup({ rankings: async () => ranked([serverWork('t1', { statisticsSupported: false })]) }, placeholder).useCase.getHome(null, '추천')).ranked).toBe(true)
-    expect((await setup({ rankings: async () => { throw new Error('offline') } }, placeholder).useCase.getHome(null, '추천')).ranked).toBe(true)
-    expect((await setup().useCase.getHome(null, '추천')).ranked).toBe(true)
-    expect((await setup(undefined, placeholder).useCase.getHome(null, '추천')).ranked).toBe(false)
+    expect((await setup({ rankings: async () => ranked([serverWork('t1', { statisticsSupported: false })]) }, placeholder).useCase.homeLine('top10')).ranked).toBe(true)
+    expect((await setup({ rankings: async () => { throw new Error('offline') } }, placeholder).useCase.homeLine('top10')).ranked).toBe(true)
+    expect((await setup().useCase.homeLine('top10')).ranked).toBe(true)
+    expect((await setup(undefined, placeholder).useCase.homeLine('top10')).ranked).toBe(false)
   })
 
   it('저장소를 주입하지 않은 목업은 기존 메모리 순위를 유지한다', async () => {
-    const home = await setup().useCase.getHome(null, '추천')
-    expect(home.top10[0].id).toBe('guunmong')
-    expect(home.rising.map((w) => w.id)).toEqual(['guunmong', 'postman', 'hong', 'starlight'])
-    expect(home.rankingFailed).toBe(false)
+    const { useCase } = setup()
+    const [top10, rising] = await Promise.all([useCase.homeLine('top10'), useCase.homeLine('rising')])
+    expect(top10.items[0].id).toBe('guunmong')
+    expect(rising.items.map((w) => w.id)).toEqual(['guunmong', 'postman', 'hong', 'starlight'])
+    expect(top10.failed || rising.failed).toBe(false)
   })
 
   it('목업의 포크 소설 줄·방금 업데이트·원작 소개는 메모리 정렬이고 실패 플래그·계산 시각이 없다', async () => {
-    const home = await setup().useCase.getHome(null, '추천')
-    expect(home.forkFeed.map((w) => w.id)).toEqual(['gate', 'crown', 'postif', 'cloud', 'seal', 'pardon', 'reply'])
-    expect(home.fresh.map((w) => w.id)).toEqual(['gate', 'crown', 'postif', 'cloud', 'starlight'])
-    expect(home.weekly.map((w) => w.id)).toEqual(['guunmong', 'starlight', 'postman', 'hong'])
-    expect(home).toMatchObject({ forkFeedFailed: false, freshFailed: false, weeklyFailed: false, rankingComputedAt: null, serverRanking: false })
+    const { useCase } = setup()
+    const [fork, fresh, weekly] = await Promise.all([useCase.homeLine('fork'), useCase.homeLine('fresh'), useCase.homeLine('weekly')])
+    expect(fork.items.map((w) => w.id)).toEqual(['gate', 'crown', 'postif', 'cloud', 'seal', 'pardon', 'reply'])
+    expect(fresh.items.map((w) => w.id)).toEqual(['gate', 'crown', 'postif', 'cloud', 'starlight'])
+    expect(weekly.items.map((w) => w.id)).toEqual(['guunmong', 'starlight', 'postman', 'hong'])
+    expect([fork, fresh, weekly]).toMatchObject([
+      { failed: false, computedAt: null, server: false },
+      { failed: false, computedAt: null, server: false },
+      { failed: false, computedAt: null, server: false },
+    ])
   })
 
   it('무료 칩은 서버(canonical) 작품도 무료로 보이고, 목업은 free 태그 작품만 보인다', async () => {
     const works = seedWorks(0).map((w) => (['starlight', 'cloud'].includes(w.id) ? { ...w, canonical: true } : w))
-    expect((await setup(undefined, works).useCase.getHome(null, '🆓 무료')).filtered!.map((w) => w.id)).toEqual(['guunmong', 'starlight', 'hong', 'cloud'])
-    expect((await setup().useCase.getHome(null, '🆓 무료')).filtered!.map((w) => w.id)).toEqual(['guunmong', 'hong'])
+    expect((await setup(undefined, works).useCase.homeFilter('🆓 무료'))!.works.map((w) => w.id)).toEqual(['guunmong', 'starlight', 'hong', 'cloud'])
+    expect((await setup().useCase.homeFilter('🆓 무료'))!.works.map((w) => w.id)).toEqual(['guunmong', 'hong'])
   })
 })
 
@@ -175,28 +189,28 @@ describe('ReadingUseCase.rankWorks 랭킹 화면', () => {
   })
 })
 
-describe('ReadingUseCase.getHome 장르 칩·오늘의 발견', () => {
+describe('장르 칩·오늘의 발견', () => {
   it('장르 칩은 서버 검색을 장르 범위·좋아요순으로 불러 결과를 그대로 보여 준다', async () => {
     const found = [serverWork('g1'), serverWork('g2')]
     const search = vi.fn(async () => found)
-    const home = await setup({ search }).useCase.getHome(null, '✨ 판타지')
+    const filtered = await setup({ search }).useCase.homeFilter('✨ 판타지')
     expect(search).toHaveBeenCalledWith({ q: '판타지', f: 'genre', sort: 'like' })
-    expect(home.filtered).toEqual(found)
+    expect(filtered!.works).toEqual(found)
   })
 
   it('고전 칩도 서버 장르 검색(고전)으로 부른다', async () => {
     const search = vi.fn(async () => [])
-    await setup({ search }).useCase.getHome(null, '📜 고전')
+    await setup({ search }).useCase.homeFilter('📜 고전')
     expect(search).toHaveBeenCalledWith({ q: '고전', f: 'genre', sort: 'like' })
   })
 
   it('장르 검색이 실패하면 빈 결과로 숨기지 않고 던진다', async () => {
-    await expect(setup({ search: async () => { throw new Error('offline') } }).useCase.getHome(null, '🛰 SF')).rejects.toThrow('offline')
+    await expect(setup({ search: async () => { throw new Error('offline') } }).useCase.homeFilter('🛰 SF')).rejects.toThrow('offline')
   })
 
   it('추천 화면은 서버 검색을 부르지 않는다', async () => {
     const search = vi.fn(async () => [])
-    await setup({ search }).useCase.getHome(null, '추천')
+    expect(await setup({ search }).useCase.homeFilter('추천')).toBeNull()
     expect(search).not.toHaveBeenCalled()
   })
 
@@ -204,7 +218,7 @@ describe('ReadingUseCase.getHome 장르 칩·오늘의 발견', () => {
     const search = vi.fn(async () => [])
     const { operations, useCase } = setup({ search })
     await operations.update('genre-03', { featured: true, emoji: '⚔️' })
-    await useCase.getHome(null, '⚔️ 무협')
+    await useCase.homeFilter('⚔️ 무협')
     expect(search).toHaveBeenCalledWith({ q: '무협', f: 'genre', sort: 'like' })
   })
 
@@ -213,29 +227,28 @@ describe('ReadingUseCase.getHome 장르 칩·오늘의 발견', () => {
     const { operations, useCase } = setup({ search })
     await operations.update('genre-28', { featured: false })
     await operations.update('genre-14', { active: false })
-    expect((await useCase.getHome(null, '📜 고전')).filtered).toBeNull()
-    expect((await useCase.getHome(null, '🛰 SF')).filtered).toBeNull()
+    expect(await useCase.homeFilter('📜 고전')).toBeNull()
+    expect(await useCase.homeFilter('🛰 SF')).toBeNull()
     expect(search).not.toHaveBeenCalled()
   })
 
   it('목업의 장르 칩은 테마가 아니라 작품의 장르 이름이 든 공개 작품만 보인다', async () => {
     const works = seedWorks(0).map((w) => (w.id === 'hong' ? { ...w, genre: '사극' } : w.id === 'starlight' ? { ...w, genre: '판타지 · 고전' } : w))
-    const home = await setup(undefined, works).useCase.getHome(null, '📜 고전')
-    expect(home.filtered!.map((w) => w.id)).toEqual(['guunmong', 'starlight', 'gate', 'cloud', 'pardon'])
+    const filtered = await setup(undefined, works).useCase.homeFilter('📜 고전')
+    expect(filtered!.works.map((w) => w.id)).toEqual(['guunmong', 'starlight', 'gate', 'cloud', 'pardon'])
   })
 
   it('장르 목록을 읽지 못하면 장르 칩 조회를 빈 결과로 숨기지 않고 던진다', async () => {
     const genres: GenreRepository = { list: async () => { throw new Error('genres offline') } }
-    await expect(setup({ search: async () => [] }, seedWorks(0), genres).useCase.getHome(null, '✨ 판타지')).rejects.toThrow('genres offline')
+    await expect(setup({ search: async () => [] }, seedWorks(0), genres).useCase.homeFilter('✨ 판타지')).rejects.toThrow('genres offline')
     // 장르가 필요 없는 추천·무료 칩은 장르 목록을 읽지 않는다.
-    expect((await setup(undefined, seedWorks(0), genres).useCase.getHome(null, '🆓 무료')).filtered).not.toBeNull()
-    expect((await setup(undefined, seedWorks(0), genres).useCase.getHome(null, '추천')).filtered).toBeNull()
+    expect(await setup(undefined, seedWorks(0), genres).useCase.homeFilter('🆓 무료')).not.toBeNull()
+    expect(await setup(undefined, seedWorks(0), genres).useCase.homeFilter('추천')).toBeNull()
   })
 
   it('오늘의 발견은 서버 공개 목록(생성 최신순)을 뒤집은 오래된 순이다', async () => {
     const list = [serverWork('new', { statisticsSupported: false, upd: 0 }), serverWork('mid', { statisticsSupported: false, upd: 0 }), serverWork('old', { statisticsSupported: false, upd: 0 })]
-    const home = await setup({}, list).useCase.getHome(null, '추천')
-    expect(home.discover.map((w) => w.id)).toEqual(['old', 'mid', 'new'])
+    expect((await setup({}, list).useCase.homeCatalog()).discover.map((w) => w.id)).toEqual(['old', 'mid', 'new'])
   })
 })
 

@@ -7,6 +7,7 @@ import { Provider } from 'react-redux'
 import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import { appContainer } from '../../../../app/appContainer'
 import { createAppStore } from '../../../../app/store'
 import { useWorkViewModel } from './useWorkViewModel'
 
@@ -43,5 +44,18 @@ describe('useWorkViewModel · 회차 목록', () => {
     act(() => result.current.setSort('new'))
     expect(join.mock.contexts.filter((body) => bodies.has(body as string[]))).toEqual([])
     expect(result.current.episodes.map((x) => x.n)).toEqual([...result.current.episodes.map((x) => x.n)].sort((a, b) => b - a))
+  })
+
+  it('슬러그 주소의 읽은 회차는 본문을 받은 뒤 그 작품 id로 조회한다', async () => {
+    const useCase = appContainer.resolve('readingUseCase')
+    const body = useCase.workBody.bind(useCase)
+    vi.spyOn(useCase, 'workBody').mockImplementation(async (id, role) => {
+      const found = await body(id === 'old-slug' ? 'guunmong' : id, role)
+      return found && { ...found, work: { ...found.work, id: 'real-id' } }
+    })
+    const reads = vi.spyOn(useCase, 'workReads')
+    renderHook(() => useWorkViewModel('old-slug', useCase), { wrapper: wrap() })
+    await waitFor(() => expect(reads).toHaveBeenCalledWith('real-id', 'user'))
+    expect(reads).not.toHaveBeenCalledWith('old-slug', 'user')
   })
 })

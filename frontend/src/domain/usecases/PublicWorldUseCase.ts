@@ -35,14 +35,28 @@ export class PublicWorldUseCase {
    * 한 쪽이라도 실패하면 일부 결과로 숨기지 않고 던진다. `total`은 서버가 센 전체 수라 `items`보다 클 수 있다.
    */
   async list(query: { genre?: string } = {}, signal?: AbortSignal): Promise<PublicWorldPage> {
-    const [genres, first] = await Promise.all([this.genres.list(signal), this.repository.list({ ...query, page: 0, size: PUBLIC_WORLD_PAGE_SIZE }, signal)])
+    const [genres, page] = await Promise.all([this.genres.list(signal), this.listPages(query, () => {}, signal)])
+    return { ...page, items: page.items.map((w) => named(w, genres)) }
+  }
+
+  /**
+   * `list`와 같이 최근 공개 순으로 최대 `PUBLIC_WORLD_MAX_PAGES`쪽을 이어 붙이되, 쪽이 모일 때마다 `onPage`에 지금까지의 목록을 넘긴다.
+   * 장르 이름은 붙이지 않는다(화면이 공개 장르 목록으로 채운다). 첫 쪽이 실패하면 넘기지 않고 던지고, 다음 쪽이 실패하면 이미 넘긴 목록을 둔 채 던진다.
+   * 겹친 세계관은 처음 것만 남긴다. `total`은 첫 응답이 센 전체 수다.
+   */
+  async listPages(query: { genre?: string } = {}, onPage: (page: PublicWorldPage) => void, signal?: AbortSignal): Promise<PublicWorldPage> {
+    const first = await this.repository.list({ ...query, page: 0, size: PUBLIC_WORLD_PAGE_SIZE }, signal)
     const items = new Map(first.items.map((w) => [w.id, w]))
+    let acc: PublicWorldPage = { ...first, items: [...items.values()] }
+    onPage(acc)
     let last = first
     for (let page = 1; page < PUBLIC_WORLD_MAX_PAGES && items.size < first.total && last.items.length > 0; page++) {
       last = await this.repository.list({ ...query, page, size: first.size }, signal)
       for (const w of last.items) if (!items.has(w.id)) items.set(w.id, w)
+      acc = { ...first, items: [...items.values()] }
+      onPage(acc)
     }
-    return { ...first, items: [...items.values()].map((w) => named(w, genres)) }
+    return acc
   }
 
   /**

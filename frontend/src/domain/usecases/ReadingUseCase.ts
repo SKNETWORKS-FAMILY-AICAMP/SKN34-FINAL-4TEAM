@@ -11,6 +11,17 @@ import type { WorkRankingQuery, WorkSearchRepository } from '../repositories/Wor
 
 /** 서버 검색 목록이 한 번에 받는 개수(계약: size 20). 이만큼 받으면 다음 페이지가 있을 수 있다. */
 const SEARCH_PAGE_SIZE = 20
+const WORK_UUID = /^[0-9a-f]{8}-[0-9a-f-]{27}$/i
+
+/** 홈 순위 섹션이 서버에 묻는 한 줄. 화면은 줄을 따로 부른다. */
+const HOME_LINES = {
+  top10: { kind: 'view', period: 'day' },
+  rising: { kind: 'rising', period: 'day' },
+  fork: { kind: 'latest', type: 'fork' },
+  fresh: { kind: 'updated', limit: 5 },
+  weekly: { kind: 'popular', period: 'week', limit: 4 },
+} as const satisfies Record<string, WorkRankingQuery>
+export type HomeLineName = keyof typeof HOME_LINES
 
 /** 홈 칩 중 장르가 아니라 작품 조건으로 거르는 칩. 장르 칩은 공개 장르 목록(`homeChips`)이 정하고 그 장르 이름으로 거른다. */
 const CONDITION_CHIPS: Record<string, (w: Work, all: Work[]) => boolean> = {
@@ -56,72 +67,98 @@ export class ReadingUseCase {
     return role ? this.readingRecordRepository.list() : Promise.resolve([])
   }
 
-  /**
-   * 홈 다섯 줄(실시간 인기·급상승·포크 소설·방금 업데이트·이번 주 인기)을 서버 기간별 랭킹으로 묻습니다(기능표 45 계약).
-   * 한 줄의 실패는 빈 목록으로 숨기지 않고 그 줄의 failed로만 알려 홈 전체를 막지 않습니다.
-   */
-  private async serverHome() {
+  /** 홈 순위 한 줄. 서버 저장소가 있으면 그 랭킹만 묻고(작품 목록을 기다리지 않음), 없으면 작품 목록으로 그 줄만 만든다. 실패는 빈 목록으로 숨기지 않고 failed다. */
+  async homeLine(line: HomeLineName) {
     const repo = this.workSearchRepository
-    if (!repo) return null
-    const line = (query: WorkRankingQuery) => repo.rankings(query).then(
-      ({ items, computedAt }) => ({ items, computedAt, failed: false }),
-      () => ({ items: [] as Work[], computedAt: null, failed: true }),
-    )
-    const [top10, rising, forkFeed, fresh, weekly] = await Promise.all([
-      line({ kind: 'view', period: 'day' }), line({ kind: 'rising', period: 'day' }), line({ kind: 'latest', type: 'fork' }),
-      line({ kind: 'updated', limit: 5 }), line({ kind: 'popular', period: 'week', limit: 4 }),
-    ])
-    return { top10, rising, forkFeed, fresh, weekly }
+    if (repo) {
+      try {
+        const { items, computedAt } = await repo.rankings(HOME_LINES[line])
+        return { items, failed: false, computedAt, server: true, ranked: true, parents: {} as Record<string, string> }
+      } catch {
+        return { items: [] as Work[], failed: true, computedAt: null, server: true, ranked: true, parents: {} as Record<string, string> }
+      }
+    }
+    const works = await this.workRepository.listWorks()
+    const pub = works.filter(isPub)
+    const origs = originals(works).filter(isPub)
+    const items = {
+      top10: pub.slice().sort(sorter('pop')).slice(0, 10),
+      rising: origs.slice().sort(sorter('view')),
+      fork: pub.filter((w) => w.parent).sort(sorter('new')),
+      fresh: pub.slice().sort(sorter('new')).slice(0, 5),
+      weekly: origs.slice(0, 4),
+    }[line]
+    return { items, failed: false, computedAt: null, server: false, ranked: !pub.some((w) => w.statisticsSupported === false), parents: this.parentTitles(works) }
   }
 
-  /** 목업 home(): 칩이 '추천'이 아니면 filtered(U02)만 채웁니다. */
-  async getHome(role: Role, chip: string) {
-    const repo = this.workSearchRepository
-    const genre = await this.chipGenre(chip)
-    // 서버 저장소가 있으면 장르 칩은 Content 검색(장르 부분 일치·좋아요순)으로, 목업은 작품 장르에 그 이름이 든 공개 작품으로 채웁니다.
-    const [works, progress, server, records, genreWorks] = await Promise.all([this.workRepository.listWorks(), this.readingRepository.getProgress(), this.serverHome(), this.memberRecords(role), repo && genre ? repo.search({ q: genre.name, f: 'genre', sort: 'like' }) : null])
+  /** 홈에서 작품 목록이 필요한 구획(추천 캐러셀·오늘의 발견·빈 목록). 순위는 묻지 않는다. */
+  async homeCatalog() {
+    const works = await this.workRepository.listWorks()
     const pub = works.filter(isPub)
-    const filter: ((w: Work, all: Work[]) => boolean) | null = genre ? (w) => w.genre.includes(genre.name) : Object.hasOwn(CONDITION_CHIPS, chip) ? CONDITION_CHIPS[chip] : null
-    const origs = originals(works).filter(isPub)
+    const noStats = pub.some((w) => w.statisticsSupported === false)
+    return {
+      empty: works.length === 0,
+      originals: originals(works).filter(isPub),
+      discover: (noStats ? pub.slice() : pub.slice().sort(sorter('new'))).reverse(),
+      forkSources: this.forkSources(works),
+      ranked: !noStats,
+    }
+  }
+
+  /** 이어 읽기 한 건. 비회원은 기록을 묻지 않는다. 순위·세계관 목록은 기다리지 않는다. */
+  async homeContinue(role: Role) {
+    if (!role) return null
+    const [works, records] = await Promise.all([this.workRepository.listWorks(), this.memberRecords(role)])
+    return records.flatMap((r) => {
+      const w = works.find((x) => x.id === r.workId)
+      const e = w && isPub(w) && epsOf(w)[r.lastEpisode - 1]
+      return w && e && visibleEpisode(w, e, role) ? [{ work: w, episode: r.lastEpisode }] : []
+    })[0] ?? null
+  }
+
+  /** 홈 포크 링을 본 기록. 포크 구획만 기다린다. */
+  async homeSeen() {
+    return (await this.readingRepository.getProgress()).seen
+  }
+
+  /**
+   * 칩 필터 결과. 추천은 null(홈 구획을 보여 주고 검색·목록을 부르지 않음).
+   * 서버 장르 칩은 검색과, 카드의 포크 출처를 붙이는 작품 목록만 기다린다. 순위는 묻지 않는다.
+   */
+  async homeFilter(chip: string) {
+    const genre = await this.chipGenre(chip)
+    if (!genre && !Object.hasOwn(CONDITION_CHIPS, chip)) return null
+    const repo = this.workSearchRepository
+    if (repo && genre) {
+      const [found, works] = await Promise.all([repo.search({ q: genre.name, f: 'genre', sort: 'like' }), this.workRepository.listWorks()])
+      return { works: found, forkSources: this.forkSources(works) }
+    }
+    const works = await this.workRepository.listWorks()
+    const pub = works.filter(isPub)
+    const filter = genre ? (w: Work) => w.genre.includes(genre.name) : CONDITION_CHIPS[chip]
+    return { works: pub.filter((w) => filter(w, works)), forkSources: this.forkSources(works) }
+  }
+
+  /** 공개 작품의 포크 카드가 쓸 원작 제목·기준 회차. 원작이 공개 목록에 있고 기준 회차가 있을 때만. */
+  private forkSources(works: Work[]) {
+    const pub = works.filter(isPub)
     const forkSources: Record<string, { title: string; episode: number }> = {}
     // ponytail: 소수 작품의 메모리 데모용 중첩 순회; 서버 목록으로 확장할 때 저장소 조회로 대체합니다.
     for (const w of pub) {
       const parent = pub.find((p) => p.id === w.parent)
       if (parent && w.forkAt) forkSources[w.id] = { title: parent.title, episode: w.forkAt }
     }
-    // 서버 기록 중 가장 최근에 읽은 작품의, 지금도 볼 수 있는 이어 읽기 회차
-    const resume = records.flatMap((r) => {
-      const w = works.find((x) => x.id === r.workId)
-      const e = w && isPub(w) && epsOf(w)[r.lastEpisode - 1]
-      return w && e && visibleEpisode(w, e, role) ? [{ work: w, episode: r.lastEpisode }] : []
-    })[0]
-    // 실시간 인기·급상승은 한 화면 블록이라 둘 중 하나라도 실패하면 함께 실패로 알립니다.
-    const rankingFailed = !!server && (server.top10.failed || server.rising.failed)
-    return {
-      works,
-      forkSources,
-      seen: progress.seen,
-      filtered: genreWorks ?? (filter ? pub.filter((w) => filter(w, works)) : null),
-      originals: origs,
-      forkFeed: server ? server.forkFeed.items : pub.filter((w) => w.parent).sort(sorter('new')),
-      continueReading: resume ?? null,
-      top10: server ? server.top10.items : pub.slice().sort(sorter('pop')).slice(0, 10),
-      rising: server ? server.rising.items : origs.slice().sort(sorter('view')),
-      rankingFailed,
-      forkFeedFailed: !!server?.forkFeed.failed,
-      freshFailed: !!server?.fresh.failed,
-      weeklyFailed: !!server?.weekly.failed,
-      /** 서버가 실시간 인기를 계산한 시각(화면의 "HH:mm 기준"). 목업이거나 실시간 인기·급상승이 하나라도 실패하면 실패 안내 위에 남기지 않도록 null */
-      rankingComputedAt: rankingFailed ? null : server?.top10.computedAt ?? null,
-      /** 순위·업데이트·인기 줄을 서버 기간별 랭킹으로 채웠는가(목업은 메모리 데모) */
-      serverRanking: !!server,
-      /** 순위 섹션이 실제 순위인가: 서버 랭킹이거나 좋아요·조회 지표가 있는 목업. 지표 없는 서버 작품의 단순 목록이면 false입니다. */
-      ranked: !!server || !pub.some((w) => w.statisticsSupported === false),
-      fresh: server ? server.fresh.items : pub.slice().sort(sorter('new')).slice(0, 5),
-      /** 오늘의 발견: 랭킹·최신과 겹치지 않게 오래된 작품부터. 서버 작품은 갱신 시각이 없어 공개 목록(생성 최신순)을 뒤집습니다. */
-      discover: (pub.some((w) => w.statisticsSupported === false) ? pub.slice() : pub.slice().sort(sorter('new'))).reverse(),
-      weekly: server ? server.weekly.items : origs.slice(0, 4),
+    return forkSources
+  }
+
+  /** 순위 줄의 포크 카드가 원작 제목을 찾는 표. 서버 랭킹 작품은 parentTitle을 이미 갖고 있어 빈 표다. */
+  private parentTitles(works: Work[]) {
+    const titles: Record<string, string> = {}
+    for (const w of works) if (w.parent) {
+      const title = works.find((p) => p.id === w.parent)?.title
+      if (title) titles[w.id] = title
     }
+    return titles
   }
 
   markSeen(workId: string) {
@@ -165,11 +202,101 @@ export class ReadingUseCase {
   async ownerOf(id: string) { return (await this.workRepository.readWork?.(id))?.owner ?? null }
 
   private async load(id: string, role: Role = null) {
-    const [works, worlds, progress] = await Promise.all([this.workRepository.listWorks(), this.workRepository.listWorlds(), this.readingRepository.getProgress()])
-    // 운영자는 목록에 없는 남의 비공개 작품도 연다. 서버 작품 ID(UUID)일 때만 한 건을 더 읽는다.
+    const [found, worlds, progress] = await Promise.all([this.findWork(id, role), this.workRepository.listWorlds(), this.readingRepository.getProgress()])
+    return { ...found, worlds, progress }
+  }
+
+  /**
+   * 작품 한 건을 고른다. `fast`면 UUID이고 readPublicWork가 있을 때 공개 1건을 먼저 읽는다.
+   * 찾았고 그 작품이 내 것이 아니면 그 응답으로 본문을 그린다(목록은 포크·원작 구획이 따로 읽는다).
+   * 없거나(404) 내 작품이면 목록으로 간다. 소유 목록이 공개 응답을 덮으므로 내 작품의 mine·회차는 목록이 정본이다.
+   * 데모·슬러그는 1건을 부르지 않는다. 운영자만 목록에 없는 UUID를 readWork로 연다.
+   * fast가 아니면(묶음 getWork) 늘 목록 경로다.
+   */
+  private findWork(id: string, role: Role, fast: true): Promise<{ works: Work[] | null; w: Work | undefined }>
+  private findWork(id: string, role: Role, fast?: false): Promise<{ works: Work[]; w: Work | undefined }>
+  private async findWork(id: string, role: Role, fast = false): Promise<{ works: Work[] | null; w: Work | undefined }> {
+    if (fast && this.workRepository.readPublicWork && WORK_UUID.test(id)) {
+      const one = await this.workRepository.readPublicWork(id)
+      if (one && (role === null || !isMine(one))) return { works: null, w: one }
+    }
+    const works = await this.workRepository.listWorks()
     const listed = works.find((x) => x.id === id || x.slug === id)
-    const w = listed ?? (role === 'admin' && /^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(id) ? await this.workRepository.readWork?.(id) : undefined)
-    return { works, worlds, progress, w }
+    const w = listed ?? (role === 'admin' && WORK_UUID.test(id) ? await this.workRepository.readWork?.(id) : undefined)
+    return { works, w }
+  }
+
+  /** 작품 상세·위키의 본문. 공개 1건이 있으면 목록을 기다리지 않는다. 그때 forks는 null이고 목록 구획이 따로 채운다. */
+  async workBody(id: string, role: Role, upto?: number) {
+    const { works, w: loaded } = await this.findWork(id, role, true)
+    if (!canView(loaded, role)) return null
+    const last = epsOf(loaded).length
+    const n = upto && upto >= 1 ? Math.min(Math.floor(upto), last) : last
+    const parent = works?.find((x) => x.id === loaded.parent)
+    const sourceTitle = parent?.title.trim() || loaded.parentTitle?.trim()
+    let summary = loaded.summary?.trim() ? loaded.summary : null
+    if (summary === null && loaded.parent && sourceTitle && loaded.forkAt != null && Number.isInteger(loaded.forkAt) && loaded.forkAt > 0) {
+      summary = `원작 「${sourceTitle}」의 ${loaded.forkAt}화 이후, 다른 길로 간 포크 소설.`
+    }
+    const forks = works ? forksOf(works, loaded.id) : null
+    return { work: loaded, summary, upto: n, parent, visible: epsOf(loaded).map((e, i) => [e, i] as const).filter(([e]) => visibleEpisode(loaded, e, role)), forks, topForks: forks ? forks.slice().sort(sorter('pop')) : null }
+  }
+
+  /** 작품 상세의 포크 허용 회차. 세계관 목록이 필요해 본문과 따로 읽는다. */
+  async workForks(id: string, role: Role = null) {
+    const [{ w }, worlds] = await Promise.all([this.findWork(id, role, true), this.workRepository.listWorlds()])
+    if (!canView(w, role)) return null
+    return { forkList: forkList(w, worlds) }
+  }
+
+  /** 본문을 공개 1건으로 그린 뒤의 원작·포크 목록. 작품 목록만 읽는다. */
+  async workRelations(id: string) {
+    const works = await this.workRepository.listWorks()
+    const work = works.find((w) => w.id === id)
+    const forks = forksOf(works, id)
+    return { parent: works.find((x) => x.id === work?.parent), forks, topForks: forks.slice().sort(sorter('pop')) }
+  }
+
+  /** 읽은 회차. 비회원은 기록을 묻지 않는다. */
+  async workReads(id: string, role: Role) {
+    const record = (await this.memberRecords(role)).find((r) => r.workId === id)
+    return { last: record?.lastEpisode, read: record?.readEpisodes ?? [] }
+  }
+
+  /** 좋아요 상태. 본문과 따로 읽는다. */
+  async workLike(work: Pick<Work, 'id' | 'likes' | 'canonical'>, role: Role) {
+    const progress = await this.readingRepository.getProgress()
+    return this.likeStateOf(work, role, !!progress.liked[work.id])
+  }
+
+  /** 설정 위키 본문. 작품 한 건과 그 회차까지의 세계관만 읽고 진행·포크 목록은 기다리지 않는다. */
+  async wikiWork(id: string, role: Role, upto?: number) {
+    const body = await this.workBody(id, role, upto)
+    if (!body) return null
+    return { ...body, work: await this.workRepository.readWorld(body.work, body.upto) }
+  }
+
+  /** 회차 본문. 세계관 목록·설정집·포크 카드는 기다리지 않는다. */
+  async episodeBody(id: string, at: number, role: Role) {
+    const { w: loaded } = await this.findWork(id, role, true)
+    if (!canView(loaded, role)) return null
+    const eps = epsOf(loaded)
+    const n = loaded.canonical ? at : Math.max(1, Math.min(+at || 1, eps.length))
+    if (!eps[n - 1] || !visibleEpisode(loaded, eps[n - 1], role)) return 'hidden' as const
+    const ep = eps[n - 1]
+    const shown = eps.map((e, i) => [e, i + 1] as const).filter(([e]) => visibleEpisode(loaded, e, role)).map(([, i]) => i)
+    const recording = role && isPub(loaded) ? this.readingRecordRepository.record(loaded.id, n) : Promise.resolve()
+    recording.catch(() => {})
+    if (role && loaded.canonical && isPub(loaded) && n > (loaded.snap?.eps.length ?? 0)) this.workSearchRepository?.recordView(loaded.id, n).catch(() => {})
+    return { work: loaded, n, ep, ...readerBody(ep.p), previous: shown.filter((i) => i < n).at(-1) ?? null, next: shown.find((i) => i > n) ?? null, recording }
+  }
+
+  /** 회차 끝의 포크 카드. 세계관 목록이 필요해 본문과 따로 읽는다. */
+  async episodeForks(id: string, n: number, role: Role) {
+    const [{ works, w }, worlds] = await Promise.all([this.findWork(id, role, true), this.workRepository.listWorlds()])
+    if (!canView(w, role)) return null
+    const catalog = works ?? await this.workRepository.listWorks()
+    return { forks: w.parent ? [] : forksOf(catalog, w.id).filter((f) => f.forkAt === n), canFork: forkOK(w, n, worlds) }
   }
 
   /**

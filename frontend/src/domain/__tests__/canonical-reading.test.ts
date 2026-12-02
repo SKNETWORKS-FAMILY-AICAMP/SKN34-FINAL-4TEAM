@@ -16,8 +16,8 @@ describe('canonical reading, independent of sample slugs', () => {
     const db = createFixtureDb()
     const ids = new Map(db.works.map((w, i) => [w.id, `canonical-${i}`]))
     db.works = db.works.map(w => ({ ...w, id: ids.get(w.id)!, parent: w.parent ? ids.get(w.parent) : undefined }))
-    const result = await new ReadingUseCase(new InMemoryWorkRepository(db), new InMemoryReadingRepository(db), new InMemoryReadingRecordRepository(db)).getHome(null, '추천')
-    expect(result.weekly).toHaveLength(4)
+    const result = await new ReadingUseCase(new InMemoryWorkRepository(db), new InMemoryReadingRepository(db), new InMemoryReadingRecordRepository(db)).homeLine('weekly')
+    expect(result.items).toHaveLength(4)
   })
   it('never ranks canonical works by placeholder engagement or recency', async () => {
     const db=createFixtureDb()
@@ -27,9 +27,8 @@ describe('canonical reading, independent of sample slugs', () => {
     expect((await uc.findWorks({sort:'latest'})).list.map(w=>w.id)).toEqual(expected)
     expect((await uc.findWorks({sort:'view'})).list.map(w=>w.id)).toEqual(expected)
     expect((await uc.findWorks({sort:'like'})).list.map(w=>w.id)).toEqual(expected)
-    const home=await uc.getHome(null,'추천')
-    expect(home.top10.map(w=>w.id)).toEqual(expected.slice(0,10))
-    expect(home.fresh.map(w=>w.id)).toEqual(expected.slice(0,5))
+    expect((await uc.homeLine('top10')).items.map(w=>w.id)).toEqual(expected.slice(0,10))
+    expect((await uc.homeLine('fresh')).items.map(w=>w.id)).toEqual(expected.slice(0,5))
     const tagged=await uc.getTag('꿈')
     expect(tagged.list.map(({w})=>w.title)).toEqual(tagged.list.map(({w})=>w.title).sort((a,b)=>a.localeCompare(b,'ko')))
   })
@@ -40,9 +39,10 @@ describe('canonical reading, independent of sample slugs', () => {
     const repo=new InMemoryWorkRepository(db)
     const calls:number[]=[]
     repo.readWorld=async(w,n)=>{calls.push(n);return {...w,rules:[`epoch ${n}`]}}
-    const form=await new ForkUseCase(repo).getForm('legacy-link',2)
-    expect(form?.work.id).toBe('canonical-original')
-    expect(form?.work.rules).toEqual(['epoch 2'])
+    const uc=new ForkUseCase(repo)
+    const outline=await uc.forkOutline('legacy-link',2)
+    expect(outline?.work.id).toBe('canonical-original')
+    expect((await uc.forkPreview(outline!.work,outline!.basisEpisode)).rules).toEqual(['epoch 2'])
     expect(calls).toEqual([2])
   })
   it('uses verified owner membership, never a display author nickname', () => {

@@ -1,5 +1,7 @@
+import type { ReviewItem } from '../entities/feedback'
 import { AVATAR_COLORS, epsOf, forkLabel, forksOf, isMine, isPub, nid, original, type StoryEvent, type Work } from '../entities/work'
 import { publicWorldRules, worldVersion, type World, type WorldVersion } from '../entities/world'
+import type { ReadingRecord } from '../repositories/ReadingRecordRepository'
 import type { FeedbackRepository } from '../repositories/FeedbackRepository'
 import type { ReadingRecordRepository } from '../repositories/ReadingRecordRepository'
 import { AGGREGATE_WRITE_UNSUPPORTED, FEEDBACK_UNAVAILABLE, type WorkRepository } from '../repositories/WorkRepository'
@@ -15,13 +17,8 @@ export const NOVEL_TAG_GROUPS: Record<string, string[]> = {
   '시대·장르': ['역사','대체역사','동양풍','서양풍','시대극','무협','선협','SF','우주','스페이스오페라','퓨전','고전','라이트노벨','청춘','청소년'],
 }
 
-/** 목업 IMPORT: 가상 추출 결과 */
-export const IMPORT = {
-  file: '춘향전_전문.txt', size: '286KB',
-  cast: ['성춘향 · 퇴기 월매의 딸', '이몽룡 · 남원 부사의 아들', '변학도 · 새로 온 남원 부사', '월매 · 춘향의 어머니', '방자 · 몽룡의 몸종'],
-  world: ['배경: 조선 숙종 대', '장소: 남원 광한루 · 오작교 · 한양', '규칙: 신분이 다른 혼인은 공식 인정되지 않는다', '규칙: 수청을 거부하면 처벌받는다'],
-  events: ['1화 단옷날 광한루의 만남', '2화 백년가약과 이별', '3화 변학도의 수청 요구', '4화 암행어사 출두'],
-}
+/** 원고 가져오기 데모의 예시 소설과 가상 추출 결과(데이터는 `data/mock/importSample`) */
+export type ImportSample = { file: string; size: string; cast: string[]; world: string[]; events: string[] }
 
 export type NewWorkInput = {
   worldIds: string[]; schedule: string[]; tags: string[]; title: string; summary: string; localRules: string
@@ -39,6 +36,19 @@ export const parseImportEvent = (e: string) => {
 
 const lines = (s: string) => [...new Set(s.split('\n').map((x) => x.trim()).filter(Boolean))]
 const mineOnly = (worlds: World[], id: string) => worlds.find((w) => w.id === id && !w.owner)
+const recentOf = (works: Work[], records: ReadingRecord[]) => {
+  const byId = (id: string) => works.find((w) => w.id === id)
+  return records.flatMap((r) => {
+    const work = byId(r.workId), tot = work ? epsOf(work).length : 0
+    return work && tot > 0 ? [{ work, n: Math.min(r.lastEpisode, tot), tot }] : []
+  })
+}
+const likedOf = (works: Work[], interestIds: string[]) => {
+  const byId = (id: string) => works.find((w) => w.id === id)
+  return interestIds.map(byId).filter((w): w is Work => !!w)
+}
+const appealsOf = (works: Work[], queue: ReviewItem[]) =>
+  queue.flatMap((q) => { const w = works.find((x) => x.id === q.w); return w && !w.canonical && isMine(w) && q.status === '비공개 조치' ? [{ ...q, title: w.title }] : [] })
 
 /** 목업 lib()·write()·newWork()·worldManager·importer(): 내 서재와 창작 시작 */
 export class LibraryUseCase {
@@ -47,7 +57,11 @@ export class LibraryUseCase {
   private readonly feedbackRepository: FeedbackRepository
   private readonly interestRepository: WorkInterestRepository
   private readonly readingRecordRepository: ReadingRecordRepository
-  constructor(workRepository: WorkRepository, worldRepository: WorldRepository, feedbackRepository: FeedbackRepository, interestRepository: WorkInterestRepository, readingRecordRepository: ReadingRecordRepository) {
+  /** 원고 가져오기 데모의 예시(실제 파일 전송·AI 처리 없음). 주입하지 않으면 빈 예시다. */
+  readonly importSample: ImportSample
+
+  constructor(workRepository: WorkRepository, worldRepository: WorldRepository, feedbackRepository: FeedbackRepository, interestRepository: WorkInterestRepository, readingRecordRepository: ReadingRecordRepository, importSample: ImportSample = { file: '', size: '', cast: [], world: [], events: [] }) {
+    this.importSample = importSample
     this.workRepository = workRepository
     this.worldRepository = worldRepository
     this.feedbackRepository = feedbackRepository
@@ -55,17 +69,16 @@ export class LibraryUseCase {
     this.readingRecordRepository = readingRecordRepository
   }
 
-  /** U11 읽는 중: 서버 독서 기록의 이어 읽기와 관심 소설(관심 등록한 작품만, 최근 등록순. 좋아요 표시와는 별개). 둘 중 하나라도 읽지 못하면 빈 목록으로 숨기지 않고 던집니다. */
-  async getRead() {
-    const [works, records, interestIds] = await Promise.all([this.workRepository.listWorks(), this.readingRecordRepository.list(), this.interestRepository.list()])
-    const byId = (id: string) => works.find((w) => w.id === id)
-    return {
-      recent: records.flatMap((r) => {
-        const work = byId(r.workId), tot = work ? epsOf(work).length : 0
-        return work && tot > 0 ? [{ work, n: Math.min(r.lastEpisode, tot), tot }] : []
-      }),
-      liked: interestIds.map(byId).filter((w): w is Work => !!w),
-    }
+  /** 이어 읽기 구획. 작품 목록과 독서 기록만 읽고, 관심 목록이 늦거나 실패해도 이 호출은 기다리지 않습니다. */
+  async getContinueReading() {
+    const [works, records] = await Promise.all([this.workRepository.listWorks(), this.readingRecordRepository.list()])
+    return recentOf(works, records)
+  }
+
+  /** 관심 소설 구획. 작품 목록과 관심 등록만 읽습니다. */
+  async getLikedWorks() {
+    const [works, interestIds] = await Promise.all([this.workRepository.listWorks(), this.interestRepository.list()])
+    return likedOf(works, interestIds)
   }
 
   /** U11 읽는 중: 한 작품의 이어 읽기 기록(위치·읽은 회차)을 서버에서 지웁니다. 지우지 못하면 던집니다. */
@@ -82,12 +95,20 @@ export class LibraryUseCase {
     return (await this.feedbackRepository.listInbox()).filter((i) => ['작가 검토 대기', '수정 진행 중', '발행 대기'].includes(i.status)).length
   }
 
-  /** U12 내가 쓰는 소설 */
-  async getWrite() {
-    const [works, worlds, pending, queue] = await Promise.all([this.workRepository.listWorks(), this.worldRepository.list(), this.pending(), this.feedbackRepository.listReview()])
-    // 정본 작품은 서버 저장 목록과 정본 집필 경로에서 별도로 제공한다.
-    const appeals = queue.flatMap((q) => { const w = works.find((x) => x.id === q.w); return w && !w.canonical && isMine(w) && q.status === '비공개 조치' ? [{ ...q, title: w.title }] : [] })
-    const mine = await Promise.all(works.filter(w=>!w.canonical && isMine(w)).map(async (work) => ({
+  /** 비공개 조치 재검토 구획. 작품 목록과 검토 큐만 읽습니다. */
+  async getAppeals() {
+    const [works, queue] = await Promise.all([this.workRepository.listWorks(), this.feedbackRepository.listReview()])
+    return appealsOf(works, queue)
+  }
+
+  /** 데모 집필 작품 구획. 작품 목록·세계관·초안만 읽고, 대기 수와 검토 큐는 읽지 않습니다. */
+  async getDemoWorks() {
+    const [works, worlds] = await Promise.all([this.workRepository.listWorks(), this.worldRepository.list()])
+    return this.demoOf(works, worlds)
+  }
+
+  private demoOf(works: Work[], worlds: World[]) {
+    return Promise.all(works.filter(w => !w.canonical && isMine(w)).map(async (work) => ({
       work,
       parent: works.find((w) => w.id === work.parent),
       writingNext: !!(await this.workRepository.getDraft(work.id))?.paras.length,
@@ -95,7 +116,6 @@ export class LibraryUseCase {
       forkLabel: forkLabel(work, worlds),
       forkCount: forksOf(works, work.id).length,
     })))
-    return { mine, pending, appeals }
   }
 
   /** 목업 data-appeal-form: 비공개 조치된 내 작품의 권리 신고 소명 */

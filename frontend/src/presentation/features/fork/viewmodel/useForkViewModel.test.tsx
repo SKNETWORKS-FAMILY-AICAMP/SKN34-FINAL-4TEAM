@@ -6,6 +6,7 @@ import { Provider } from 'react-redux'
 import { MemoryRouter } from 'react-router'
 import { afterEach, expect, it, vi } from 'vitest'
 import { createAppStore } from '../../../../app/store'
+import { sessionActions } from '../../../shared/session/sessionSlice'
 import { createFixtureDb } from '../../../../data/mock/fixtureDb'
 import { InMemoryWorkRepository } from '../../../../data/mock/InMemoryRepositories'
 import { ForkUseCase } from '../../../../domain/usecases/ForkUseCase'
@@ -49,18 +50,36 @@ it('keeps input, reports a real failure and releases duplicate-submit protection
   expect(send).toHaveBeenCalledTimes(2)
   expect(result.current.error).toBe('서버 거부')
 })
-it('clears the picked episode when the server answers with another one so later reads follow the server',async()=>{
+it('keeps the form and only reloads the episode preview when a different episode is picked',async()=>{
   const uc=new ForkUseCase(new InMemoryWorkRepository(createFixtureDb()))
-  const real=uc.getForm.bind(uc)
-  // 서버가 3화를 허용하지 않아 2화로 바꿔 답하는 상황
-  const getForm=vi.spyOn(uc,'getForm').mockImplementation((id,at)=>real(id,at===3?2:at))
+  const outline=vi.spyOn(uc,'forkOutline')
+  const preview=vi.spyOn(uc,'forkPreview')
   const store=createAppStore({role:'user'})
   const wrapper=({children}:{children:ReactNode})=><Provider store={store}><MemoryRouter>{children}</MemoryRouter></Provider>
   const {result}=renderHook(()=>useForkViewModel('guunmong',2,uc),{wrapper})
   await waitFor(()=>expect(result.current.at).toBe(2))
+  const listed=outline.mock.calls.length
   act(()=>{result.current.pick(3)})
-  await waitFor(()=>expect(getForm).toHaveBeenCalledWith('guunmong',3))
-  // 고른 값이 지워져 이후 조회는 고른 3화가 아니라 처음 주소의 회차를 따른다(재조회 중 3화로 깜빡이지 않는다).
-  await waitFor(()=>expect(getForm).toHaveBeenLastCalledWith('guunmong',2))
-  expect(result.current.at).toBe(2)
+  await waitFor(()=>expect(result.current.at).toBe(3))
+  expect(outline).toHaveBeenCalledTimes(listed)
+  expect(preview).not.toHaveBeenCalled()
+})
+it('재조회 때 고른 회차가 허용 목록에 없으면 기준 회차로 돌아간다', async () => {
+  const uc = new ForkUseCase(new InMemoryWorkRepository(createFixtureDb()))
+  const outline = uc.forkOutline.bind(uc)
+  let allowed = [2, 3, 4]
+  vi.spyOn(uc, 'forkOutline').mockImplementation(async (id, at) => {
+    const form = await outline(id, at)
+    if (form) form.forkList = allowed
+    return form
+  })
+  const store = createAppStore({ role: 'user' })
+  const wrapper = ({ children }: { children: ReactNode }) => <Provider store={store}><MemoryRouter>{children}</MemoryRouter></Provider>
+  const { result } = renderHook(() => useForkViewModel('guunmong', 2, uc), { wrapper })
+  await waitFor(() => expect(result.current.at).toBe(2))
+  act(() => { result.current.pick(4) })
+  expect(result.current.at).toBe(4)
+  allowed = [2, 3]
+  act(() => { store.dispatch(sessionActions.dataChanged()) })
+  await waitFor(() => expect(result.current.at).toBe(2))
 })

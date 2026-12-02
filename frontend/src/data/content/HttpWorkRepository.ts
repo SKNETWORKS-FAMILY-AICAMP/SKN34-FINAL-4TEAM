@@ -1,7 +1,7 @@
 import type { Draft } from '../../domain/entities/draft'
 import { epsOf, type Work } from '../../domain/entities/work'
 import { AGGREGATE_WRITE_UNSUPPORTED, type WorkRepository } from '../../domain/repositories/WorkRepository'
-import { getAccessToken, authVersion, assertAuthVersion } from '../api/auth'
+import { getAccessToken, authVersion, assertAuthVersion, authenticatedUserId } from '../api/auth'
 import { HttpEpisodeRepository } from './HttpEpisodeRepository'
 import { mapReadingWork, withReadingWorld } from './readingWork'
 
@@ -16,12 +16,21 @@ const FORK_DELETED = '이 원작에서 만든 포크를 삭제한 적이 있어 
 export class HttpWorkRepository implements WorkRepository {
   private readonly api: HttpEpisodeRepository
   private readonly authenticated: () => boolean
+  /** 같은 로그인에서 아직 끝나지 않은 목록 요청. 결과는 저장하지 않는다. */
+  private worksRequest: { version: number; task: Promise<Work[]> } | null = null
   constructor(api = new HttpEpisodeRepository(), authenticated = () => !!getAccessToken()) {
     this.api = api
     this.authenticated = authenticated
   }
-  async listWorks(): Promise<Work[]> {
+  listWorks(): Promise<Work[]> {
     const version = authVersion()
+    const current = this.worksRequest
+    if (current?.version === version) return current.task
+    const task = this.loadWorks(version).finally(() => { if (this.worksRequest?.task === task) this.worksRequest = null })
+    this.worksRequest = { version, task }
+    return task
+  }
+  private async loadWorks(version: number): Promise<Work[]> {
     const [publicRows, owned] = await Promise.all([this.api.readingList(false), this.authenticated() ? this.api.readingList(true) : Promise.resolve([])])
     assertAuthVersion(version)
     const records = new Map(publicRows.map(row => [row.id, mapReadingWork(row)]))
@@ -29,6 +38,10 @@ export class HttpWorkRepository implements WorkRepository {
     return [...records.values()]
   }
   async readWork(id: string) { return mapReadingWork(await this.api.readingOne(id)) }
+  async readPublicWork(id: string, signal?: AbortSignal) {
+    const row = await this.api.readingPublic(id, signal)
+    return row ? mapReadingWork(row, authenticatedUserId() === row.ownerId) : undefined
+  }
   async listWorlds() { return [] }
   async readWorld(work: Work, episode: number) {
     if (work.private || episode < 1 || epsOf(work)[episode-1]?.hidden) return work
