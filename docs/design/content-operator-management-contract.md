@@ -6,7 +6,7 @@
 
 - 운영자는 모든 작품을 **열람만** 하고 내용은 고치지 못한다(`operatorReading()`). 아래 제한·카테고리는 그 규칙과 별개인 운영 조치다.
 - 내부 API는 `/internal/v1/**`의 운영 서비스 토큰 체인만 지나고 공개 proxy에 등록하지 않는다. 목록 응답은 `{items}` 래퍼 없는 맨 배열이다.
-- 마이그레이션은 Content `episode/V46`과 WorldStudio `V17`(세계관 제한)·`V18`(카드 카테고리)·`V19`(제한 알림 대기 표)다.
+- 마이그레이션: Content `episode/V46`, WorldStudio `V17`(세계관 제한)·`V18`(카드 카테고리).
 
 ## 회차 제한
 
@@ -93,7 +93,7 @@ AI가 아는 카드 유형은 기본 8종뿐이라 Content가 보낼 때 그 밖
 
 ## 한계
 
-- 회차·세계관 제한·해제도 작가(작품·세계관 소유자)에게 알린다(#941 완료 조건). 회차는 작품 제한과 같은 `content.operator.work-restricted`·`work-unrestricted`에 회차 번호를 싣고, 세계관은 `content.operator.world-restricted`·`world-unrestricted`다. 세계관 상태와 알림 대기 행은 같은 트랜잭션에서 저장한다. Content outbox 이관 실패 시 다음 주기에 같은 사건 ID로 재시도한다(#980). [알림 계약](mcp-change-notice-contract.md#운영자-조치-알림)
+- 회차·세계관 제한·해제도 작가(작품·세계관 소유자)에게 알린다(#941 완료 조건). 회차는 작품 제한과 같은 `content.operator.work-restricted`·`work-unrestricted`에 회차 번호를 싣고, 세계관은 `content.operator.world-restricted`·`world-unrestricted`다. 세계관 제한 변경과 알림 사건은 같은 Content 트랜잭션에 기록하고, 사건 저장이 실패하면 제한도 롤백한다(#980). [알림 계약](mcp-change-notice-contract.md#운영자-조치-알림)
 - 회차 제한 알림은 원작 작품 소유자에게만 간다. 그 회차를 물려받은 Fork 작품의 작가에게는 알리지 않는다(상속 회차도 독자에게 숨지만 알림은 범위 밖).
 - MCP에서 `other`로 받은 카드를 AI가 다시 저장하면 그 카드의 유형이 `other`로 저장된다(AI 결과는 기본 8종 그대로 저장한다는 결정). 작가가 고른 추가 카테고리를 지키려면 AI가 고친 카드만 보내게 하는 기존 규칙(`replace=false`)이 필요하다.
 - 기준 회차는 제한이 아닌 발행 회차 중 가장 큰 번호다. 가운데 회차만 제한이면 기준은 그대로라 그 회차에서 처음 공개되는 카드도 기준 안에 있으면 보인다.

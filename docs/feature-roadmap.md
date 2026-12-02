@@ -554,7 +554,7 @@
 <table>
 <thead><tr><th>서비스</th><th>서브시스템</th><th>중간 기능</th><th>세부 기능</th><th>개발 완료</th><th>관련 이슈</th></tr></thead>
 <tbody>
-<tr><td rowspan="155">운영 관리 서비스</td><td>실행 기반</td><td>89 독립 앱 실행</td><td>운영 서비스 독립 Spring Boot 실행 기반(loopback 8082 유지)</td><td>✅ <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/164">PR #164</a></td><td>—</td></tr>
+<tr><td rowspan="156">운영 관리 서비스</td><td>실행 기반</td><td>89 독립 앱 실행</td><td>운영 서비스 독립 Spring Boot 실행 기반(loopback 8082 유지)</td><td>✅ <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/164">PR #164</a></td><td>—</td></tr>
 <tr><td rowspan="6">운영 API 공통 기반</td><td rowspan="6">91 서비스 자격·저장 격리</td><td>전용 X-Operations-Service-Token으로 서비스 호출 인증(사람의 관리자 권한 아님)</td><td>✅ <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/164">PR #164</a></td><td rowspan="6">—</td></tr>
 <tr><td>미설정·공백·잘못된 서비스 자격의 보호 접근 거절</td><td>✅ <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/164">PR #164</a></td></tr>
 <tr><td>독립 operations schema·전용 Flyway 이력과 JPA validate 저장</td><td>✅ <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/164">PR #164</a></td></tr>
@@ -638,7 +638,7 @@
 <tr><td>회원 가입 오래된순 정렬</td><td>✅</td></tr>
 <tr><td>회원 이용 제한</td><td>✅</td></tr>
 <tr><td>회원 이용 제한 해제</td><td>✅</td></tr>
-<tr><td rowspan="25">콘텐츠 운영 관리</td><td rowspan="7">74 운영 작품 조회</td><td>운영 작품 목록·작성자·권리·공개 상태 조회</td><td>✅</td><td rowspan="7"><a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/226">PR #226</a></td></tr>
+<tr><td rowspan="26">콘텐츠 운영 관리</td><td rowspan="7">74 운영 작품 조회</td><td>운영 작품 목록·작성자·권리·공개 상태 조회</td><td>✅</td><td rowspan="7"><a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/226">PR #226</a></td></tr>
 <tr><td>운영 작품 원작·Fork 필터</td><td>✅</td></tr>
 <tr><td>운영 작품명·작성자·권리 유형 검색</td><td>✅</td></tr>
 <tr><td>운영 작품 제목순 정렬</td><td>✅</td></tr>
@@ -657,7 +657,7 @@
 <tr><td>작품·세계관·검색 장르 선택지를 장르 목록에서 읽기(세계관 장르 합침)</td><td>✅</td></tr>
 <tr><td rowspan="3">94 운영 세계관 조회·제한</td><td>운영 세계관 목록(소유자·공개 상태·연결 작품·제한 상태) 조회</td><td>❌</td><td rowspan="3"><a href="design/operations-work-contract.md#콘텐츠-운영-관리-확장-회차세계관카드-카테고리-2026-11-23">계약</a> · <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/issues/980">#980</a></td></tr>
 <tr><td>운영 세계관 제한·해제 <small>(공개 세계관 목록·상세·카드 검색·이미지·가져오기만 404, 연결된 소설 위키·Fork 이어받기는 유지)</small></td><td>❌</td></tr>
-<tr><td>세계관 제한·해제 알림 재전달 <small>(상태 변경과 함께 기록하고 이관 장애 뒤 같은 사건 ID로 재시도)</small></td><td>❌</td></tr>
+<tr><td>세계관 제한·해제 알림 원자 기록 <small>(제한 변경과 같은 Content 트랜잭션에 알림 사건 기록, 저장 실패 시 제한도 롤백)</small></td><td>✅</td></tr>
 <tr><td rowspan="6">95 세계관 카드 카테고리 관리</td><td>카드 카테고리 목록·사용 수 조회(숨김 포함)</td><td>❌</td><td rowspan="6"><a href="design/operations-work-contract.md#콘텐츠-운영-관리-확장-회차세계관카드-카테고리-2026-11-23">계약</a></td></tr>
 <tr><td>카드 카테고리 추가</td><td>❌</td></tr>
 <tr><td>카드 카테고리 이름·아이콘 변경</td><td>❌</td></tr>

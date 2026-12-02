@@ -10,16 +10,13 @@ import ai.storyfork.content.world.service.dto.OperationsWorldResponse
 import ai.storyfork.content.world.studio.entity.StudioWorld
 import ai.storyfork.content.world.studio.entity.WorldDraft
 import ai.storyfork.content.world.studio.entity.WorldRevision
-import ai.storyfork.content.world.studio.entity.WorldRestrictionNotice
 import ai.storyfork.content.world.studio.repository.StudioWorldRepository
 import ai.storyfork.content.world.studio.repository.WorldDraftRepository
 import ai.storyfork.content.world.studio.repository.WorldRevisionRepository
-import ai.storyfork.content.world.studio.repository.WorldRestrictionNoticeOutbox
-import java.nio.file.Files
-import java.nio.file.Path
 import jakarta.persistence.EntityManager
 import jakarta.persistence.LockModeType
-import jakarta.persistence.TypedQuery
+import java.nio.file.Files
+import java.nio.file.Path
 import java.time.Instant
 import java.util.UUID
 import org.junit.jupiter.api.Assertions.*
@@ -27,7 +24,6 @@ import org.junit.jupiter.api.Test
 import org.mockito.ArgumentMatchers.any
 import org.mockito.Mockito.*
 import org.springframework.core.annotation.AnnotatedElementUtils
-import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.data.jpa.repository.Query
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.SimpleTransactionStatus
@@ -43,15 +39,31 @@ class WorldRestrictionTest {
     private val revisions = mock(WorldRevisionRepository::class.java)
     private val drafts = mock(WorldDraftRepository::class.java)
     private val links = mock(WorkWorldService::class.java)
-    private val manager = mock(PlatformTransactionManager::class.java).also {
+    private val content = mock(EntityManager::class.java)
+    private val outbox = mock(ContentEventOutboxRepository::class.java)
+    private val studioManager = transactionManager()
+    private val contentManager = transactionManager()
+    private val service = InternalWorldStudioService(worlds, revisions, drafts, links, content, outbox, studioManager, contentManager)
+    private val t0 = Instant.parse("2026-11-01T00:00:00Z")
+
+    private fun transactionManager() = mock(PlatformTransactionManager::class.java).also {
         `when`(it.getTransaction(any())).thenAnswer { SimpleTransactionStatus() }
     }
-    private val outbox = mock(WorldRestrictionNoticeOutbox::class.java)
-    private val service = InternalWorldStudioService(worlds, revisions, drafts, links, outbox, manager)
-    private val t0 = Instant.parse("2026-11-01T00:00:00Z")
 
     private fun world(visibility: String = "public", genre: String? = "genre-01", saved: UUID? = null, at: Instant = t0, restricted: Boolean = false) =
         StudioWorld(UUID.randomUUID(), UUID.randomUUID(), saved, createdAt = at, visibility = visibility, genre = genre, restricted = restricted)
+
+    private fun live(row: StudioWorld, draft: String = "세계", saved: String? = null) {
+        `when`(content.find(StudioWorld::class.java, row.id, LockModeType.PESSIMISTIC_WRITE)).thenReturn(row)
+        val revisionId = row.currentRevisionId
+        if (revisionId != null) {
+            `when`(content.find(WorldRevision::class.java, revisionId)).thenReturn(WorldRevision(revisionId, row.id, 1, saved ?: draft, "설명", sealed = true))
+        } else {
+            `when`(content.find(WorldDraft::class.java, row.id)).thenReturn(WorldDraft(row.id, draft))
+        }
+        `when`(links.linkedWorkIds(listOf(row.id))).thenReturn(emptyMap())
+    }
+
     private fun failure(block: () -> Unit) = assertThrows(ContentFailure::class.java, block)
 
     @Test fun `the operator list shows every live world newest first with the saved name, else the draft name, and the linked work`() {
@@ -68,39 +80,42 @@ class WorldRestrictionTest {
             OperationsWorldResponse(draftOnly.id, draftOnly.ownerSubject, "초안 이름 B", "private", false, false, null, null, t0),
         ), service.list())
         verify(links, times(1)).linkedWorkIds(listOf(saved.id, draftOnly.id))
+        verifyNoInteractions(content, outbox)
     }
 
     @Test fun `restrict and unrestrict flip the flag on the locked live world and answer with the list element`() {
         val row = world()
-        `when`(worlds.lockLive(row.id)).thenReturn(row)
-        `when`(drafts.findAllById(listOf(row.id))).thenReturn(listOf(WorldDraft(row.id, "세계")))
+        live(row)
         `when`(links.linkedWorkIds(listOf(row.id))).thenReturn(mapOf(row.id to "work-1"))
 
         assertEquals(OperationsWorldResponse(row.id, row.ownerSubject, "세계", "public", false, true, "genre-01", "work-1", t0), service.restrict(row.id, true))
         assertTrue(row.restricted)
-        assertTrue(service.restrict(row.id, true).restricted) // 멱등
+        assertTrue(service.restrict(row.id, true).restricted)
         assertFalse(service.restrict(row.id, false).restricted)
         assertFalse(row.restricted)
+        verify(content, times(3)).find(StudioWorld::class.java, row.id, LockModeType.PESSIMISTIC_WRITE)
     }
 
     @Test fun `a missing or deleted world is 404 because the live lookup skips deleted worlds`() {
         val id = UUID.randomUUID()
-        `when`(worlds.lockLive(id)).thenReturn(null)
+        val deleted = world().also { it.deletedAt = t0 }
+        `when`(content.find(StudioWorld::class.java, deleted.id, LockModeType.PESSIMISTIC_WRITE)).thenReturn(deleted)
 
         assertEquals(404, failure { service.restrict(id, true) }.status)
+        assertEquals(404, failure { service.restrict(deleted.id, true) }.status)
         verifyNoInteractions(links, outbox)
     }
 
-    private fun saved() = mockingDetails(outbox).invocations.filter { it.method.name == "enqueue" }.map { it.arguments[0] as ContentEventOutboxEntity }
+    private fun saved() = mockingDetails(outbox).invocations.filter { it.method.name == "save" }.map { it.arguments[0] as ContentEventOutboxEntity }
 
-    @Test fun `restrict and unrestrict record one operator event for the world owner only when the flag really changes`() {
-        val row = world()
-        `when`(worlds.lockLive(row.id)).thenReturn(row)
-        `when`(drafts.findAllById(listOf(row.id))).thenReturn(listOf(WorldDraft(row.id, "용의 땅")))
+    @Test fun `restrict and unrestrict record world-restricted and world-unrestricted events`() {
+        val revisionId = UUID.randomUUID()
+        val row = world(saved = revisionId)
+        live(row, draft = "초안 이름", saved = "용의 땅")
 
-        service.restrict(row.id, false) // 이미 해제 상태
+        service.restrict(row.id, false)
         service.restrict(row.id, true)
-        service.restrict(row.id, true) // 멱등 재요청
+        service.restrict(row.id, true)
         service.restrict(row.id, false)
 
         val events = saved()
@@ -112,55 +127,48 @@ class WorldRestrictionTest {
         assertEquals(listOf(null, null), events.map { it.detailEpisode })
     }
 
-    @Test fun `the durable event is enqueued before the restriction commits`() {
-        val row = world()
-        `when`(worlds.lockLive(row.id)).thenReturn(row)
-        `when`(drafts.findAllById(listOf(row.id))).thenReturn(listOf(WorldDraft(row.id, "용의 땅")))
+    @Test fun `an unchanged flag does not write an outbox event`() {
+        val row = world(restricted = true)
+        live(row, draft = "용의 땅")
+
         assertTrue(service.restrict(row.id, true).restricted)
-        val event = saved().single()
-        inOrder(manager, outbox, links).apply {
-            verify(outbox).enqueue(event)
-            verify(manager).commit(any())
-            verify(links).linkedWorkIds(listOf(row.id))
-        }
+
+        verify(outbox, never()).save(any(ContentEventOutboxEntity::class.java) ?: ContentEventOutboxEntity())
     }
 
-    @Test fun `the next relay cycle tries the same event id after a database failure`() {
-        val content = mock(EntityManager::class.java)
-        val destination = mock(ContentEventOutboxRepository::class.java)
-        val notice = WorldRestrictionNotice(UUID.randomUUID(), "content.operator.world-restricted", "owner-1", "world-1", t0, "용의 땅")
-        @Suppress("UNCHECKED_CAST")
-        val query = mock(TypedQuery::class.java) as TypedQuery<WorldRestrictionNotice>
-        `when`(content.createQuery(anyString(), eq(WorldRestrictionNotice::class.java))).thenReturn(query)
-        `when`(query.setLockMode(LockModeType.PESSIMISTIC_WRITE)).thenReturn(query)
-        `when`(query.setMaxResults(100)).thenReturn(query)
-        `when`(query.resultList).thenReturn(listOf(notice))
-        `when`(destination.findAllById(listOf(notice.id))).thenReturn(emptyList())
-        `when`(destination.saveAll(anyList<ContentEventOutboxEntity>()))
-            .thenThrow(DataIntegrityViolationException("outbox unavailable")).thenReturn(emptyList())
-        val relay = WorldRestrictionNoticeOutbox(content, destination)
-
-        assertThrows(DataIntegrityViolationException::class.java) { relay.relayPending() }
-        verify(content, never()).remove(notice)
-        relay.relayPending()
-
-        val events = mockingDetails(destination).invocations.filter { it.method.name == "saveAll" }
-            .map { (it.arguments.single() as List<*>).single() as ContentEventOutboxEntity }
-        assertEquals(listOf(notice.id, notice.id), events.map { it.id })
-        assertEquals(listOf("용의 땅", "용의 땅"), events.map { it.detailTitle })
-        verify(content).remove(notice)
-    }
-
-    @Test fun `the event is recorded even when the linked-work lookup fails after the commit, so a retry cannot lose it`() {
+    @Test fun `a failed outbox save throws and is not swallowed`() {
         val row = world()
-        `when`(worlds.lockLive(row.id)).thenReturn(row)
-        `when`(drafts.findAllById(listOf(row.id))).thenReturn(listOf(WorldDraft(row.id, "용의 땅")))
+        live(row, draft = "용의 땅")
+        `when`(outbox.save(any(ContentEventOutboxEntity::class.java) ?: ContentEventOutboxEntity())).thenThrow(IllegalStateException("outbox down"))
+
+        val failure = assertThrows(IllegalStateException::class.java) { service.restrict(row.id, true) }
+        assertEquals("outbox down", failure.message)
+    }
+
+    @Test fun `a blank name is stored as a null detail title`() {
+        val row = world()
+        live(row, draft = "  ")
+
+        service.restrict(row.id, true)
+
+        assertNull(saved().single().detailTitle)
+    }
+
+    @Test fun `the event is recorded inside the content transaction before the linked-work lookup`() {
+        val row = world()
+        live(row, draft = "용의 땅")
         `when`(links.linkedWorkIds(listOf(row.id))).thenThrow(IllegalStateException("content db down"))
 
         assertThrows(IllegalStateException::class.java) { service.restrict(row.id, true) }
 
         assertTrue(row.restricted)
         assertEquals(listOf("content.operator.world-restricted"), saved().map { it.type })
+        inOrder(outbox, contentManager, links).apply {
+            verify(outbox).save(any(ContentEventOutboxEntity::class.java) ?: ContentEventOutboxEntity())
+            verify(contentManager).commit(any())
+            verify(links).linkedWorkIds(listOf(row.id))
+        }
+        verifyNoInteractions(studioManager)
     }
 
     @Test fun `the public list queries leave out restricted worlds and the live lookup leaves out deleted ones`() {
@@ -191,7 +199,6 @@ class WorldRestrictionTest {
     @Test fun `V17 adds the flag and the entity maps it`() {
         val v17 = Files.readString(Path.of("src/main/resources/db/migration/worldstudio/V17__world_restriction.sql"))
         assertTrue(v17.contains("ALTER TABLE worldstudio.world ADD COLUMN restricted boolean NOT NULL DEFAULT false;"))
-        // 칼럼 이름은 속성 이름과 같아 @Column(name)을 따로 쓰지 않는다.
         assertTrue(StudioWorld::class.java.declaredFields.any { it.name == "restricted" })
     }
 }

@@ -1,17 +1,28 @@
 package ai.storyfork.content.world;
 
 import ai.storyfork.content._common.config.ContentPersistenceConfig;
-import ai.storyfork.content.world.WorldStudioConfig;
-import ai.storyfork.content.world.studio.repository.WorldRestrictionNoticeOutbox;
+import ai.storyfork.content.interest.repository.ContentEventOutboxRepository;
+import ai.storyfork.content.work.service.WorkWorldService;
+import ai.storyfork.content.world.service.InternalWorldStudioService;
+import ai.storyfork.content.world.studio.repository.StudioWorldRepository;
+import ai.storyfork.content.world.studio.repository.WorldDraftRepository;
+import ai.storyfork.content.world.studio.repository.WorldRevisionRepository;
+import jakarta.persistence.EntityManager;
 import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.util.Map;
+import java.util.UUID;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.mockito.Mockito;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
+import org.springframework.core.env.MapPropertySource;
+import org.springframework.transaction.PlatformTransactionManager;
 import javax.sql.DataSource;
-import java.sql.Connection;
-import java.util.Map;
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.anyList;
 
 @EnabledIfEnvironmentVariable(named="TEST_WORLDSTUDIO_DISPOSABLE", matches="true")
 class WorldStudioMigrationPostgresTest {
@@ -66,38 +77,57 @@ class WorldStudioMigrationPostgresTest {
         }
     }
 
-    @Test void aFailedNoticeTransferLeavesTheSameEventPendingForTheNextCycle() throws Exception {
+    @Test void restrictionAndOutboxCommitOrRollBackTogether() throws Exception {
         try (var db = new WorldStudioPostgresFixture("coexist"); var conn = db.connect();
              var context = new AnnotationConfigApplicationContext()) {
             var dataSource = new org.springframework.jdbc.datasource.DriverManagerDataSource(
                 db.url, System.getenv("TEST_WORLDSTUDIO_DATABASE_USER"), System.getenv("TEST_WORLDSTUDIO_DATABASE_PASSWORD"));
+            context.getEnvironment().getPropertySources().addFirst(new MapPropertySource("test",
+                java.util.Map.of("app.worldstudio.sample-world-link-enabled", "false")));
             context.registerBean("contentDataSource", DataSource.class, () -> dataSource);
-            context.register(WorldStudioConfig.class, ContentPersistenceConfig.class, WorldRestrictionNoticeOutbox.class);
+            context.registerBean(tools.jackson.databind.json.JsonMapper.class, () -> tools.jackson.databind.json.JsonMapper.builder().build());
+            context.register(WorldStudioConfig.class, ContentPersistenceConfig.class);
             context.refresh();
-            var relay = context.getBean(WorldRestrictionNoticeOutbox.class);
-            var eventId = java.util.UUID.randomUUID().toString();
-            WorldStudioPostgresFixture.sql(conn, """
-                INSERT INTO worldstudio.world_restriction_notice (id, type, recipient_id, target_id, occurred_at, detail_title)
-                VALUES ('%s', 'content.operator.world-restricted', 'owner-1', 'world-1', now(), '세계관')
-                """.formatted(eventId));
-
-            // 사건 이동이 커밋할 때 실패하면 같은 트랜잭션의 대기 행 삭제도 롤백된다.
+            var links = Mockito.mock(WorkWorldService.class);
+            Mockito.when(links.linkedWorkIds(anyList())).thenReturn(java.util.Map.of());
+            var service = new InternalWorldStudioService(
+                context.getBean(StudioWorldRepository.class), context.getBean(WorldRevisionRepository.class), context.getBean(WorldDraftRepository.class),
+                links, context.getBean("contentEntityManager", EntityManager.class), context.getBean(ContentEventOutboxRepository.class),
+                context.getBean("worldStudioTransactionManager", PlatformTransactionManager.class),
+                context.getBean("contentTransactionManager", PlatformTransactionManager.class));
+            var worldId = UUID.randomUUID();
+            var revisionId = UUID.randomUUID();
+            WorldStudioPostgresFixture.sql(conn, "INSERT INTO worldstudio.world (id, owner_subject) VALUES ('%s', '%s')".formatted(worldId, UUID.randomUUID()));
+            WorldStudioPostgresFixture.sql(conn, "INSERT INTO worldstudio.world_revision (id, world_id, revision_no, name) VALUES ('%s', '%s', 1, '확정 이름')".formatted(revisionId, worldId));
+            WorldStudioPostgresFixture.sql(conn, "UPDATE worldstudio.world SET current_revision_id = '%s' WHERE id = '%s'".formatted(revisionId, worldId));
+            WorldStudioPostgresFixture.sql(conn, "INSERT INTO worldstudio.world_draft (world_id, name) VALUES ('%s', '초안 이름')".formatted(worldId));
             WorldStudioPostgresFixture.sql(conn, """
                 ALTER TABLE public.content_event_outbox ADD CONSTRAINT blocked_test_notice
                 CHECK (type <> 'content.operator.world-restricted')
                 """);
-            assertThrows(org.springframework.dao.DataIntegrityViolationException.class, relay::relayPending);
-            assertEquals(java.util.List.of(eventId), WorldStudioPostgresFixture.rows(conn,
-                "SELECT id::text FROM worldstudio.world_restriction_notice"));
+
+            var failure = assertThrows(RuntimeException.class, () -> service.restrict(worldId, true));
+            assertTrue(checkViolation(failure), failure.toString());
+            assertEquals(java.util.List.of("false"), WorldStudioPostgresFixture.rows(conn,
+                "SELECT restricted::text FROM worldstudio.world WHERE id = '%s'".formatted(worldId)));
+            assertEquals(java.util.List.of(), WorldStudioPostgresFixture.rows(conn,
+                "SELECT id::text FROM public.content_event_outbox WHERE target_id = '%s'".formatted(worldId)));
 
             WorldStudioPostgresFixture.sql(conn, "ALTER TABLE public.content_event_outbox DROP CONSTRAINT blocked_test_notice");
-            relay.relayPending();
-            relay.relayPending();
-            assertEquals(java.util.List.of(eventId + ":world:세계관"), WorldStudioPostgresFixture.rows(conn,
-                "SELECT id::text || ':' || target_type || ':' || detail_title FROM public.content_event_outbox"));
-            assertEquals(java.util.List.of(), WorldStudioPostgresFixture.rows(conn,
-                "SELECT id::text FROM worldstudio.world_restriction_notice"));
+            assertEquals("확정 이름", service.restrict(worldId, true).getName());
+            assertEquals(java.util.List.of("true:content.operator.world-restricted:확정 이름"), WorldStudioPostgresFixture.rows(conn, """
+                SELECT w.restricted::text || ':' || o.type || ':' || o.detail_title
+                FROM worldstudio.world w JOIN public.content_event_outbox o ON o.target_id = w.id::text
+                WHERE w.id = '%s'
+                """.formatted(worldId)));
         }
+    }
+
+    private static boolean checkViolation(Throwable failure) {
+        for (var cursor = failure; cursor != null; cursor = cursor.getCause()) {
+            if (cursor instanceof SQLException sql && "23514".equals(sql.getSQLState())) return true;
+        }
+        return false;
     }
 
     @Test void knownLegacyHistoryBlocksBeforeCreatingStudioSchema() throws Exception {
