@@ -1,6 +1,6 @@
 import { z } from 'zod'
 
-import type { AppNotification, NotificationPage } from '../../domain/entities/notification'
+import type { AppNotification, NoticeGroup, NotificationPage } from '../../domain/entities/notification'
 import type { NotificationPrefs, NotificationRepository, PushDevice } from '../../domain/repositories/NotificationRepository'
 import { authVersion, protectedRequest, sessions } from './auth'
 import { csrf } from './csrf'
@@ -9,6 +9,10 @@ const kind = z.enum(['reading', 'creation', 'result', 'credit', 'rights-security
 const notice = z.object({
   id: z.string().min(1), kind, summary: z.string(), targetType: z.string().nullable(), targetId: z.string().nullable(),
   createdAt: z.string().datetime({ offset: true }), read: z.boolean(),
+})
+const groupSchema = z.object({
+  kind, targetType: z.string(), targetId: z.string(), count: z.number().int().nonnegative(), unreadCount: z.number().int().nonnegative(),
+  latestAt: z.string().datetime({ offset: true }), latestSummary: z.string(),
 })
 const pageSchema = z.object({ items: z.array(notice), nextCursor: z.string().nullable() })
 const prefsSchema = z.object({ items: z.array(z.object({ kind: z.string(), enabled: z.boolean(), mutable: z.boolean() })) })
@@ -37,6 +41,17 @@ export class HttpNotificationRepository implements NotificationRepository {
     if (cursor) query.set('cursor', cursor)
     const page = pageSchema.parse(await (await this.request(`${base}?${query}`, { signal })).json())
     return page
+  }
+
+  /** 묶음은 서버가 최근 도착순으로 최대 50개까지 줍니다(페이지 넘김 없음). */
+  async groups(signal?: AbortSignal): Promise<NoticeGroup[]> {
+    return z.object({ items: z.array(groupSchema) }).parse(await (await this.request(`${base}/groups?limit=50`, { signal })).json()).items
+  }
+
+  /** 한 묶음의 알림은 최신순 20건까지입니다(서버도 페이지 넘김이 없습니다). */
+  async groupItems(group: Pick<NoticeGroup, 'kind' | 'targetType' | 'targetId'>, signal?: AbortSignal): Promise<AppNotification[]> {
+    const query = new URLSearchParams({ kind: group.kind, targetType: group.targetType, targetId: group.targetId, limit: '20' })
+    return pageSchema.parse(await (await this.request(`${base}/groups/items?${query}`, { signal })).json()).items
   }
 
   async unreadCount(signal?: AbortSignal) {

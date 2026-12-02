@@ -15,6 +15,20 @@ export type AppNotification = {
   read: boolean
 }
 
+/** 같은 종류·대상으로 묶인 알림 한 묶음(Core `GET /api/v1/me/notifications/groups`). 대상이 없는 알림은 묶이지 않아 여기에 없습니다. */
+export type NoticeGroup = {
+  kind: NoticeKind
+  targetType: string
+  targetId: string
+  count: number
+  unreadCount: number
+  /** ISO 8601. 묶음에서 가장 최근에 도착한 알림의 시각입니다. */
+  latestAt: string
+  latestSummary: string
+}
+
+export const noticeGroupKey = (g: Pick<NoticeGroup, 'kind' | 'targetType' | 'targetId'>) => `${g.kind}|${g.targetType}|${g.targetId}`
+
 export type NotificationPage = { items: AppNotification[]; nextCursor: string | null }
 
 const LABELS: Record<NoticeKind, string> = { reading: '읽기', creation: '작가 소식', result: '처리 결과', credit: '크레딧', 'rights-security': '권리·보안', 'ai-tool': 'AI·외부 도구 변경' }
