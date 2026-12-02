@@ -1,11 +1,14 @@
 package ai.storyfork.content.world;
 
 import ai.storyfork.content._common.config.ContentPersistenceConfig;
+import ai.storyfork.content.world.WorldStudioConfig;
 import ai.storyfork.content.world.studio.repository.WorldRestrictionNoticeOutbox;
 import java.nio.file.Path;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
+import javax.sql.DataSource;
 import java.sql.Connection;
 import java.util.Map;
 import static org.junit.jupiter.api.Assertions.*;
@@ -64,24 +67,30 @@ class WorldStudioMigrationPostgresTest {
     }
 
     @Test void aFailedNoticeTransferLeavesTheSameEventPendingForTheNextCycle() throws Exception {
-        try (var db = new WorldStudioPostgresFixture("restriction_notice"); var conn = db.connect()) {
+        try (var db = new WorldStudioPostgresFixture("coexist"); var conn = db.connect();
+             var context = new AnnotationConfigApplicationContext()) {
             var dataSource = new org.springframework.jdbc.datasource.DriverManagerDataSource(
                 db.url, System.getenv("TEST_WORLDSTUDIO_DATABASE_USER"), System.getenv("TEST_WORLDSTUDIO_DATABASE_PASSWORD"));
-            db.studio().migrate();
-            var relay = new WorldRestrictionNoticeOutbox(dataSource);
+            context.registerBean("contentDataSource", DataSource.class, () -> dataSource);
+            context.register(WorldStudioConfig.class, ContentPersistenceConfig.class, WorldRestrictionNoticeOutbox.class);
+            context.refresh();
+            var relay = context.getBean(WorldRestrictionNoticeOutbox.class);
             var eventId = java.util.UUID.randomUUID().toString();
             WorldStudioPostgresFixture.sql(conn, """
                 INSERT INTO worldstudio.world_restriction_notice (id, type, recipient_id, target_id, occurred_at, detail_title)
                 VALUES ('%s', 'content.operator.world-restricted', 'owner-1', 'world-1', now(), '세계관')
                 """.formatted(eventId));
 
-            // Content outbox가 준비되지 않아 INSERT가 실패하면 같은 SQL의 대기 행 삭제도 롤백된다.
-            assertThrows(org.springframework.dao.DataAccessException.class, relay::relayPending);
+            // 사건 이동이 커밋할 때 실패하면 같은 트랜잭션의 대기 행 삭제도 롤백된다.
+            WorldStudioPostgresFixture.sql(conn, """
+                ALTER TABLE public.content_event_outbox ADD CONSTRAINT blocked_test_notice
+                CHECK (type <> 'content.operator.world-restricted')
+                """);
+            assertThrows(org.springframework.dao.DataIntegrityViolationException.class, relay::relayPending);
             assertEquals(java.util.List.of(eventId), WorldStudioPostgresFixture.rows(conn,
                 "SELECT id::text FROM worldstudio.world_restriction_notice"));
 
-            Flyway.configure().dataSource(dataSource).locations(ContentPersistenceConfig.Companion.getMIGRATION_LOCATIONS())
-                .table("content_schema_history").baselineOnMigrate(true).baselineVersion("0").load().migrate();
+            WorldStudioPostgresFixture.sql(conn, "ALTER TABLE public.content_event_outbox DROP CONSTRAINT blocked_test_notice");
             relay.relayPending();
             relay.relayPending();
             assertEquals(java.util.List.of(eventId + ":world:세계관"), WorldStudioPostgresFixture.rows(conn,

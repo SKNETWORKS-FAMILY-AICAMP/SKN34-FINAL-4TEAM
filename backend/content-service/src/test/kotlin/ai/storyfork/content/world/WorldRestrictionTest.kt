@@ -2,6 +2,7 @@ package ai.storyfork.content.world
 
 import ai.storyfork.content._common.exception.ContentFailure
 import ai.storyfork.content.interest.entity.ContentEventOutboxEntity
+import ai.storyfork.content.interest.repository.ContentEventOutboxRepository
 import ai.storyfork.content.work.service.WorkWorldService
 import ai.storyfork.content.world.controller.InternalWorldStudioController
 import ai.storyfork.content.world.service.InternalWorldStudioService
@@ -9,24 +10,24 @@ import ai.storyfork.content.world.service.dto.OperationsWorldResponse
 import ai.storyfork.content.world.studio.entity.StudioWorld
 import ai.storyfork.content.world.studio.entity.WorldDraft
 import ai.storyfork.content.world.studio.entity.WorldRevision
+import ai.storyfork.content.world.studio.entity.WorldRestrictionNotice
 import ai.storyfork.content.world.studio.repository.StudioWorldRepository
 import ai.storyfork.content.world.studio.repository.WorldDraftRepository
 import ai.storyfork.content.world.studio.repository.WorldRevisionRepository
 import ai.storyfork.content.world.studio.repository.WorldRestrictionNoticeOutbox
 import java.nio.file.Files
 import java.nio.file.Path
-import java.sql.Connection
-import java.sql.SQLTransientConnectionException
-import java.sql.Statement
+import jakarta.persistence.EntityManager
+import jakarta.persistence.LockModeType
+import jakarta.persistence.TypedQuery
 import java.time.Instant
 import java.util.UUID
-import javax.sql.DataSource
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 import org.mockito.ArgumentMatchers.any
 import org.mockito.Mockito.*
 import org.springframework.core.annotation.AnnotatedElementUtils
-import org.springframework.dao.DataAccessException
+import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.data.jpa.repository.Query
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.SimpleTransactionStatus
@@ -124,22 +125,30 @@ class WorldRestrictionTest {
         }
     }
 
-    @Test fun `the next relay cycle executes the same atomic transfer after a database failure`() {
-        val dataSource = mock(DataSource::class.java)
-        val connection = mock(Connection::class.java)
-        val statement = mock(Statement::class.java)
-        `when`(dataSource.connection).thenReturn(connection)
-        `when`(connection.createStatement()).thenReturn(statement)
-        `when`(statement.executeUpdate(anyString())).thenThrow(SQLTransientConnectionException("unavailable", "08006")).thenReturn(1)
-        val relay = WorldRestrictionNoticeOutbox(dataSource)
+    @Test fun `the next relay cycle tries the same event id after a database failure`() {
+        val content = mock(EntityManager::class.java)
+        val destination = mock(ContentEventOutboxRepository::class.java)
+        val notice = WorldRestrictionNotice(UUID.randomUUID(), "content.operator.world-restricted", "owner-1", "world-1", t0, "용의 땅")
+        @Suppress("UNCHECKED_CAST")
+        val query = mock(TypedQuery::class.java) as TypedQuery<WorldRestrictionNotice>
+        `when`(content.createQuery(anyString(), eq(WorldRestrictionNotice::class.java))).thenReturn(query)
+        `when`(query.setLockMode(LockModeType.PESSIMISTIC_WRITE)).thenReturn(query)
+        `when`(query.setMaxResults(100)).thenReturn(query)
+        `when`(query.resultList).thenReturn(listOf(notice))
+        `when`(destination.findAllById(listOf(notice.id))).thenReturn(emptyList())
+        `when`(destination.saveAll(anyList<ContentEventOutboxEntity>()))
+            .thenThrow(DataIntegrityViolationException("outbox unavailable")).thenReturn(emptyList())
+        val relay = WorldRestrictionNoticeOutbox(content, destination)
 
-        assertThrows(DataAccessException::class.java) { relay.relayPending() }
+        assertThrows(DataIntegrityViolationException::class.java) { relay.relayPending() }
+        verify(content, never()).remove(notice)
         relay.relayPending()
 
-        val sql = mockingDetails(statement).invocations.filter { it.method.name == "executeUpdate" }.map { it.arguments[0] as String }
-        assertEquals(2, sql.size)
-        assertEquals(sql[0], sql[1])
-        assertTrue(sql[1].contains("ON CONFLICT (id) DO NOTHING"))
+        val events = mockingDetails(destination).invocations.filter { it.method.name == "saveAll" }
+            .map { (it.arguments.single() as List<*>).single() as ContentEventOutboxEntity }
+        assertEquals(listOf(notice.id, notice.id), events.map { it.id })
+        assertEquals(listOf("용의 땅", "용의 땅"), events.map { it.detailTitle })
+        verify(content).remove(notice)
     }
 
     @Test fun `the event is recorded even when the linked-work lookup fails after the commit, so a retry cannot lose it`() {
