@@ -648,3 +648,46 @@ uv run --with matplotlib python eval/novelbrain/hp_search/hs_charts.py
 ```
 
 입력 심볼릭 링크·로컬 게이트웨이와 150문항 부록 집계가 필요하다. `LANGFUSE_*`와 `OPENAI_BASE_URL`은 평가 프로세스에서 제거한다.
+
+## 인물 답변 정확도
+
+같은 고품질 세계관과 500문항으로 검색 순위가 실제 인물 답변에 이어지는지 별도로 평가한다. 본인 IDENTITY·SOUL·GOAL·기준 회차까지의 기억을 항상 먼저 넣고, 회상 상위 8개 중 중복 ref를 빼고 뒤에 붙인다. `none`은 본인 문서만, `none_empty`는 문맥 없음이다. 장면이 없는 Q&A이므로 시뮬레이션의 장면 관계 줄은 넣지 않는다. 현재 구성은 운영 `recall(stage=3)`과 기존 E5 발췌 근사를 사용한다. `link_bm25`는 1-hop·BM25·인물 필터이며, `a1-b0`와 `a1-recency05`는 본인 문서를 BM25 후보에서 먼저 제외한다.
+
+A1의 최종 개발 지표와 답변 평가 모두 본인 문서를 후보 색인에서 먼저 제외한다. 이전의 본인 문서 포함 순위에 근거한 A1 수치는 최종 후보 점수가 아니다.
+
+질문과 역할 지시문은 한국어 번역·기존 `ko_system_prompt`, 채점은 원본 영어 TimeChara 기준과 공개 템플릿이다. 생성은 ocx `gpt-6-luna`, 채점은 `gpt-6.2-sol`. future·past-only는 시간 0/1, absence·presence는 공간과 시간의 곱으로 채점하고 공간이 0이면 시간을 다시 묻지 않는다. 유형별 Wilson 95%, 공개 유형 비율 가중 평균과 단순 평균을 함께 낸다. 실패는 0점으로 바꾸지 않는다. 개발에서 고른 A1은 시험 250문항이 주 비교이며 사전 고정 구성은 전체 500문항도 함께 본다.
+
+`link_bm25+guard`에는 다음 문장만 추가한다. “질문의 사건이 회상 근거와 기준 시점까지 직접 겪은 일 어디에도 없다면 아직 겪지 않았거나 모른다고 답하고, 회상 근거에 있는 사건은 그대로 기억해 답하라.” `link_bm25+verdict`는 필터 전 카드·관계 색인의 질문 상위 3개와 기준 시점의 명시된 참여·부재 관계에서 내용 없는 판정 한 줄을 만든다. 참여·목격 기록의 부정만으로 부재를 단정하지 않는다. 검토 후 이 규칙을 보완해도 고정 입력 원본 500/500과 goldv2 14/14의 판정은 바뀌지 않았다. `oracle`은 아는 유형에 허용된 엄격 정답 최대 8개를 추가하고 모르는 유형에는 링크 문맥의 판정된 사건 근거를 제거하는 반사실 비교다. 본인 문서는 유지하므로 엄밀한 이론상 상한은 아니다. `link_bm25_nofilter`는 사용자 요청으로 추가한 필터 제거 대조군이다.
+
+검색 근거 적중과 답변 정확도는 본인 문서 포함 전체와 본인 문서를 제외한 추가 검색분을 나누어 교차한다. 적중은 문서 ref 기준이므로 원고 문서가 정답이어도 256자 발췌창에 실제 근거 문장이 포함되었는지는 보장하지 않는다. 미래·타인 기억·모르는 사건 노출은 모델 호출 없이 ref와 정답표로 계산한다. 풀링에는 A1의 추가 판정 558회를 합치고, goldv2에서 사건이 바뀐 문항의 기존 추가 판정은 사용하지 않으며 풀링이 미준비인 51문항은 풀링 분모에서 제외한다. 새 구성의 상위 문서 중 여전히 미판정인 항목을 별도로 세며, 노출은 하한으로 해석한다. 시험 문항은 개발 사건과 겹치는 91문항/나머지 159문항과 합본 사건 포함/제외로 나누고, 효과 차이에는 사건 묶음 짝 부트스트랩 95% 구간과 부호 검정을 쓴다. 문항별 부호 검정은 문항 독립을 가정하므로 사건 단위 부호 뒤집기 p도 함께 계산한다. A1 대 current를 제외한 비교는 탐색이며 사건 묶음 p에 Holm 보정값을 병기한다. sol·luna 이중 채점 100문항과 동일 입력을 별도 캐시로 다시 생성한 A/A도 보고한다.
+
+보정 정답표 goldv2는 시점이 바뀐 문항의 문맥·답변을 다시 계산하고 원본과 병기한다. 합본의 해상도 밖 문항은 포함·제외를 함께 보고, 원본 TimeChara 채점 라벨이 합본 해상도와 정확히 맞지 않을 수 있음을 밝힌다. 정답표·답변·채점은 모델 판정이며 사람 검수는 하지 않았다. 모델이 원작을 이미 알고 있을 가능성이 있어 미공개 창작물에 그대로 일반화할 수 없다. 본인 문서에 회차 메타데이터 없이 섞인 미래 사실은 노출 지표로 검출할 수 없다. 원문·질문·모델 응답과 문항별 문맥은 git 무시 `.data/hp-answer-eval/`에만 둔다.
+
+원본 기준 시험 250문항의 단순 정확도는 none 118/250(47.2%), current 126/250(50.4%), link_bm25 127/249(51.0%), link_bm25+guard 137/248(55.2%), oracle 128/250(51.2%)이다. 가중 평균은 각각 48.2%, 51.9%, 53.4%, 58.3%, 53.5%다. link와 current는 공동 채점 249문항에서 link만 정답 35, current만 정답 34로 문항별 부호 p=1이다. guard와 link는 공동 247문항에서 각각 39 대 29, 사건 묶음 p=0.281, Holm 보정 p=1이다. 관측된 차이만으로 개선을 확정할 수 없다. future는 none 41/62, current 44/62, link 43/62, guard 47/61로, 이 세계관에서 별도의 고정된 상한을 가정하지 않는다.
+
+A1 주 후보 b=0의 시험 단순 정확도는 129/247(52.2%), 가중 평균은 54.7%다. current와 공동 채점한 247문항에서 후보만 정답 42, current만 정답 37이고 차이는 2.0%p, 사건 묶음 95% 구간은 -5.5%p~8.8%p, 사건 묶음 p=0.645다. recency 후보는 121/242(50.0%), b=0+guard는 124/246(50.4%), b=0+verdict는 128/244(52.5%)다. 해당 시험 구성의 채점 실패는 각각 3, 8, 4, 6건이다. 이 수치는 채점 성공 문항에 한정되며 실패가 무작위라고 가정할 근거는 없다.
+
+goldv2 시험의 단순 정확도는 current 124/250(49.6%), link 128/249(51.4%), A1 주 후보 126/247(51.0%)이다. 해상도 밖 시험 5문항을 제외하면 각각 123/245(50.2%), 123/244(50.4%), 124/242(51.2%)다. 인물 필터를 제거한 link 대조군의 실제 문맥은 500문항 모두 필터 적용군과 같았다.
+
+원본 시험에서 모든 주 구성이 채점됐지만 모두 틀린 문항은 29개다. 자동 진단은 채점 의심 15개(예: id 221), 근거가 있는데 오답 11개(id 128), 직접 근거 없음 3개(id 579)로 분류했다. 이 교집합에 future 유형은 없으므로 미래 전제 수용 사례는 확인되지 않았고, 이는 개별 구성의 future 오답이 없다는 뜻은 아니다. 원인 분류는 동일 계열 모델의 추정이므로 사람 검수가 필요하다.
+
+시험의 아는 유형에서 link의 엄격 근거 적중·정답 교차표는 적중·정답 34, 적중·오답 54, 미적중·정답 18, 미적중·오답 19다. 본인 문서를 포함한 ref 수준 집계이며 정답표가 없는 사건도 전체 표에 포함한다. 같은 입력의 독립 재생성은 500/500건에서 문자열이 달랐지만 시험 공동 채점에서는 각 회차만 정답인 경우가 31 대 31이었다. 동일 답변을 채점한 sol·luna의 100문항 일치율은 76%, Cohen κ는 0.517이다.
+
+전체 구성·유형별 Wilson 구간, 실패 수, 사건 묶음 비교, 노출과 교차표는 [원본 집계](../../backend/ai-service/eval/novelbrain/results/hp-answer-eval.json)와 [goldv2 집계](../../backend/ai-service/eval/novelbrain/results/hp-answer-eval-goldv2.json)에 수록한다.
+
+재실행에는 기존 `hp_search-500` 입력·벡터와 `hp_search-500-goldv2`, A1의 `hp_search-500-judged-extra/gold-extra.jsonl`, TimeChara 원본 및 ocx 게이트웨이가 필요하다. 본 평가 디렉터리의 `.data`에 각 입력을 읽기 전용으로 연결한 뒤 `backend/ai-service`에서 실행한다. 실행별 프롬프트 입력 해시 캐시와 실패 기록을 유지하며, goldv2와 A1 입력 해시가 바뀌면 이전 결과를 재사용하지 않는다.
+
+```bash
+export HP_SEARCH_DATASET=500 OPENBLAS_NUM_THREADS=1
+for phase in generate judge; do
+  uv run --locked --extra dev --extra manuscript python eval/novelbrain/hp_search/ha_run.py --phase "$phase" --workers 8
+  uv run --locked --extra dev --extra manuscript python eval/novelbrain/hp_search/ha_special.py --phase "$phase" --workers 8
+  uv run --locked --extra dev --extra manuscript python eval/novelbrain/hp_search/ha_extend.py --phase "$phase" --workers 8
+  uv run --locked --extra dev --extra manuscript python eval/novelbrain/hp_search/ha_v2.py --phase "$phase" --workers 8
+done
+uv run --locked --extra dev --extra manuscript python eval/novelbrain/hp_search/ha_special.py --phase double-judge --workers 8
+for gold in original v2; do
+  uv run --locked --extra dev --extra manuscript python eval/novelbrain/hp_search/ha_diagnose.py --gold-version "$gold" --workers 8
+done
+uv run --locked --extra dev --extra manuscript python eval/novelbrain/hp_search/ha_report.py --report /tmp/character-answer-report.md
+```
