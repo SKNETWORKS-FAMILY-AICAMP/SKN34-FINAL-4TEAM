@@ -68,8 +68,10 @@ class NoticeEventTypeTest {
 
     @Test
     fun `lookup is exact and unknown codes are null`() {
-        assertEquals(NoticeEventType.WORLD_CHANGED, NoticeEventType.fromCode("content.world.changed"))
-        assertNull(NoticeEventType.fromCode("CONTENT.WORLD.CHANGED"))
+        assertEquals(NoticeEventType.EPISODE_PUBLISHED, NoticeEventType.fromCode("content.episode.published"))
+        // 세계관 변경 → Fork 독자 알림은 DEC-34로 범위 제외라 사건 종류가 없다(#941).
+        assertNull(NoticeEventType.fromCode("content.world.changed"))
+        assertNull(NoticeEventType.fromCode("CONTENT.EPISODE.PUBLISHED"))
         assertNull(NoticeEventType.fromCode(""))
     }
 }
