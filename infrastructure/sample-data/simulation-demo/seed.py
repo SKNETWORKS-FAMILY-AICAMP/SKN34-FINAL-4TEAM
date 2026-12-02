@@ -136,14 +136,46 @@ def _differs(wanted, found, fields):
     return found is None or any(wanted[field] != found.get(field) for field in fields)
 
 
-def _publish_episodes(call, work, base, log):
-    """`episodes/NN.md`(첫 줄 제목, 빈 줄, 본문)를 차례로 저장 버전으로 저장하고 발행한다. 이미 같은 글이 발행돼 있으면 건너뛴다."""
+def _check_existing(draft, world, cards, relations, episode):
+    if (draft["name"], draft["description"]) != (world["world"]["name"], world["world"]["description"]):
+        raise SeedError("기존 세계관 이름이나 설명이 달라 덮어쓰지 않아요.")
+    have_cards = {c["id"]: c for c in draft["cards"]}
+    have_relations = {r["id"]: r for r in draft["relationships"]}
+    for card in cards:
+        found = have_cards.get(card["id"])
+        if (found is not None and _differs(card, found, CARD_FIELDS)) or (found is None and draft.get("currentRevisionId")):
+            raise SeedError("기존 세계관 카드가 달라 덮어쓰지 않아요.")
+    for relation in relations:
+        found = have_relations.get(relation["id"])
+        if found is None and draft.get("currentRevisionId"):
+            raise SeedError(f"{episode}화의 기존 관계가 달라 덮어쓰지 않아요.")
+        if found is not None and _differs(relation, found, RELATION_FIELDS):
+            start = draft.get("relationshipEpisodes", {}).get(relation["id"])
+            previous = next((r for r in relations_at(world, start) if r["id"] == relation["id"]), None) if isinstance(start, int) else None
+            if draft.get("currentRevisionId") or not isinstance(start, int) or start >= episode or previous is None or _differs(previous, found, RELATION_FIELDS):
+                raise SeedError(f"{episode}화의 기존 관계가 달라 덮어쓰지 않아요.")
+
+
+def _publish_episodes(call, work, base, log, fresh):
+    """같은 발행 원고는 건너뛰고 기존 원고와 다르면 덮어쓰지 않는다."""
     have = {e["number"]: e for e in _ok(call("GET", f"/api/v1/works/{work}/episodes"), "회차 목록")}
+    planned = []
     for path in sorted((base / "episodes").glob("*.md")):
         number = int(path.stem)
         title, _, body = path.read_text(encoding="utf-8").partition("\n")
         title, body = title.strip(), body.strip()
+        planned.append((number, title, body))
+        episode = have.get(number)
+        if episode:
+            published = next((v for v in episode["versions"] if v["id"] == episode["publishedVersionId"]), None)
+            if published and (published["title"], published["body"]) != (title, body):
+                raise SeedError(f"{number}화의 기존 발행 원고가 달라 덮어쓰지 않아요.")
+            if not published and (not fresh or episode["draft"]["revision"] != 0 or episode["draft"]["body"]):
+                raise SeedError(f"{number}화에 기존 미발행 원고가 있어 덮어쓰지 않아요. 소유자가 원고와 발행 여부를 직접 확인해 주세요.")
+    for number, title, body in planned:
         episode = have.get(number) or _ok(call("POST", f"/api/v1/works/{work}/episodes", {"title": title}), f"{number}화 만들기")
+        if episode.get("number") != number:
+            raise SeedError(f"{number}화 생성 중 회차 목록이 바뀌었어요. 소유자가 회차를 확인해 주세요.")
         published = next((v for v in episode["versions"] if v["id"] == episode["publishedVersionId"]), None)
         if published and (published["title"], published["body"]) == (title, body):
             continue
@@ -172,34 +204,46 @@ def _ensure_work(call, spec, base, log, wid):
         if source is None:
             raise SeedError(f"원작 「{source_title}」이(가) 아직 없어요. 먼저 {fork['sourceDir']}의 원작 데이터셋을 적재하세요.")
         mine = next((w for w in works if (w.get("source") or {}).get("workId") == source["id"] and w["title"] == spec["title"]
-                     and w["source"].get("episode") == fork["episode"]), None) or _ok(
-            call("POST", f"/api/v1/works/{source['id']}/forks", {"episode": fork["episode"], "title": spec["title"],
-                                                                "summary": spec.get("summary", ""), "direction": fork.get("direction", "")}), "Fork 생성")
+                     and w["source"].get("episode") == fork["episode"]), None)
+        fresh = mine is None
+        if fresh:
+            mine = _ok(call("POST", f"/api/v1/works/{source['id']}/forks", {"episode": fork["episode"], "title": spec["title"],
+                       "summary": spec.get("summary", ""), "direction": fork.get("direction", "")}), "Fork 생성")
     else:
-        mine = next((w for w in works if w["title"] == spec["title"] and not w.get("source")), None) or _ok(
-            call("POST", "/api/v1/works", {"title": spec["title"], "summary": spec.get("summary", ""), "creationType": spec["creationType"],
-                                           "genres": spec["genres"], "hashtags": spec.get("hashtags", []), "rightsConfirmed": True}), "작품 생성")
+        mine = next((w for w in works if w["title"] == spec["title"] and not w.get("source")), None)
+        fresh = mine is None
+        if fresh:
+            mine = _ok(call("POST", "/api/v1/works", {"title": spec["title"], "summary": spec.get("summary", ""), "creationType": spec["creationType"],
+                       "genres": spec["genres"], "hashtags": spec.get("hashtags", []), "rightsConfirmed": True}), "작품 생성")
     _check_link(mine, wid)  # 어긋나면 실패해도 공개 원고가 바뀌지 않게 발행보다 먼저 본다
-    _publish_episodes(call, mine["id"], base, log)
-    if spec.get("allowFork"):  # Fork를 만들려면 원작이 분기를 허용해야 한다
-        row = _ok(call("GET", f"/api/v1/works/{mine['id']}"), "작품 조회")
-        if not (row["allowFork"] and row["allowForkPublication"]):
-            _ok(call("PUT", f"/api/v1/works/{mine['id']}/policy",
-                     {"revision": row["revision"], "allowFork": True, "allowForkPublication": True}), "분기 허용")
-            log("분기를 허용했어요")
-    return mine["id"]
+    if not fresh and spec.get("allowFork") and not (mine["allowFork"] and mine["allowForkPublication"]):
+        raise SeedError("기존 작품의 분기 허용 설정을 바꾸지 않아요. 소유자가 작품과 세계관 연결을 직접 확인해 주세요.")
+    _publish_episodes(call, mine["id"], base, log, fresh)
+    return mine["id"], fresh
 
 
-def _confirm(call, wid, cards, log):
+def _allow_fork(call, work, log):
+    """Fork를 만들려면 원작이 분기를 허용해야 한다. 분기를 허용한 원작은 세계관이 연결돼 있어야 하므로(2026-11-27) 연결 뒤에 부른다."""
+    row = _ok(call("GET", f"/api/v1/works/{work}"), "작품 조회")
+    if not (row["allowFork"] and row["allowForkPublication"]):
+        _ok(call("PUT", f"/api/v1/works/{work}/policy",
+                 {"revision": row["revision"], "allowFork": True, "allowForkPublication": True}), "분기 허용")
+        log("분기를 허용했어요")
+
+
+def _confirm(call, wid, cards, expected_revision, log):
     """모든 회차를 저장한 초안을 확정 버전으로 남긴다. 독자 설정 위키(`revealFromEpisode` 기준)와 공개 세계관은 확정 버전의 카드만 읽으므로(DEC-46) 이 단계가 없으면 연결해도 위키가 빈다.
-    현재 확정 버전이 시연 카드와 같은 값이면 건너뛰어 다시 실행해도 버전이 늘지 않고, 카드가 바뀌었으면 새 버전을 남긴다. 검사로 거절되면 `_ok`가 서버의 이유를 담아 멈춘다."""
+    현재 확정 버전이 시연 카드와 같은 값이면 건너뛰고, 다르거나 검증한 초안이 바뀌었으면 멈춘다. 검사로 거절되면 `_ok`가 서버의 이유를 담아 멈춘다."""
     draft = _ok(call("GET", f"/api/v1/world-studios/{wid}"), "초안 조회")
+    if draft["draftRevision"] != expected_revision:
+        raise SeedError("검증한 뒤 세계관 초안이 변경돼 확정을 중단해요.")
     if draft.get("currentRevisionId"):
         current = _ok(call("GET", f"/api/v1/world-studios/{wid}/revisions/{draft['currentRevisionId']}"), "확정 버전 조회")
         sealed = {c["card"]["id"]: c["card"] for c in current["cards"]}
         if not any(_differs(card, sealed.get(card["id"]), CARD_FIELDS) for card in cards):
             log("확정 버전: 이미 같은 카드로 남아 있어요")
             return
+        raise SeedError("기존 확정 버전의 카드가 달라 덮어쓰지 않아요.")
     revision = draft["draftRevision"]  # 같은 초안 revision이면 같은 key라, 결과를 못 받고 다시 보내도 서버가 같은 요청으로 알아본다.
     _ok(call("POST", f"/api/v1/world-studios/{wid}/revisions", {"expectedDraftRevision": revision, "key": f"simulation-demo-confirm-{revision}"}), "확정 버전 남기기")
     log("확정 버전을 남겼어요")
@@ -210,8 +254,10 @@ def _ensure_world_genre(call, wid, genre, log):
     draft = _ok(call("GET", f"/api/v1/world-studios/{wid}"), "세계관 공개 설정 조회")
     if draft.get("genre") == genre:
         return
+    if draft.get("genre") is not None:
+        raise SeedError("기존 세계관의 장르가 달라 덮어쓰지 않아요.")
     _ok(call("PUT", f"/api/v1/world-studios/{wid}/publication",
-             {"visibility": draft["visibility"], "genre": genre}), "세계관 장르 설정")
+             {"visibility": draft["visibility"], "genre": genre, "onlyIfUnset": True}), "세계관 장르 설정")
     log(f"세계관 장르: {genre}")
 
 
@@ -251,21 +297,32 @@ def seed(call, world, owner=None, log=lambda *_: None, base=HERE):
     name, description, genre = world["world"]["name"], world["world"]["description"], world["world"]["genre"]
     if "id" in spec:  # 이미 있는 샘플 작품에 연결한다
         work = spec["id"]
+        fresh = False
         row = _ok(call("GET", f"/api/v1/works/{work}"), "작품 조회")
         if owner and row.get("ownerId") != owner:
             raise SeedError(f"이 계정은 {spec['slug']} 작품의 소유자가 아니에요. 개발 작가({EMAIL})로 실행하세요.")
     else:
-        work = _ensure_work(call, spec, base, log, wid)
+        work, fresh = _ensure_work(call, spec, base, log, wid)
         row = _ok(call("GET", f"/api/v1/works/{work}"), "작품 조회")
     _check_link(row, wid)
     linked = row.get("worldStudioId")
-    _ok(call("POST", "/api/v1/world-studios", {"id": wid, "name": name, "description": description}), "세계관 생성")
-    _ensure_world_genre(call, wid, genre, log)
+    existing = call("GET", f"/api/v1/world-studios/{wid}")
+    if existing[0] == 404:
+        _ok(call("POST", "/api/v1/world-studios", {"id": wid, "name": name, "description": description}), "세계관 생성")
+    else:
+        _ok(existing, "세계관 조회")
     scope = scope_of(world)
     card_keys = {card["key"] for card in world["cards"]}
     cards = [card_payload(card, scope, card_keys) for card in world["cards"]]
+    # 모든 회차를 먼저 확인해 뒤 회차의 기존 편집을 발견하기 전에 앞 회차를 바꾸지 않는다.
     for episode in episodes(world):
         draft = _ok(call("GET", f"/api/v1/world-studios/{wid}?episode={episode}"), f"{episode}화 시점 조회")
+        _check_existing(draft, world, cards, relations_at(world, episode), episode)
+    _ensure_world_genre(call, wid, genre, log)
+    for episode in episodes(world):
+        draft = _ok(call("GET", f"/api/v1/world-studios/{wid}?episode={episode}"), f"{episode}화 시점 조회")
+        _check_existing(draft, world, cards, relations_at(world, episode), episode)
+        checked_revision = draft["draftRevision"]
         have_cards = {c["id"]: c for c in draft["cards"]}
         have_relations = {r["id"]: r for r in draft["relationships"]}
         new_cards = [c for c in cards if _differs(c, have_cards.get(c["id"]), CARD_FIELDS)]
@@ -277,12 +334,15 @@ def seed(call, world, owner=None, log=lambda *_: None, base=HERE):
                 "cards": new_cards, "relationships": new_relations, "replace": False, "episode": episode}
         # 결과를 못 받았을 때 같은 입력으로 다시 보내면 서버가 같은 요청으로 알아보도록, 키는 입력에서 정한다.
         digest = hashlib.sha256(json.dumps(body, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()[:16]
-        _ok(call("PUT", f"/api/v1/world-studios/{wid}/draft", {**body, "key": f"simulation-demo-{episode}-{digest}"}), f"{episode}화 저장")
+        saved = _ok(call("PUT", f"/api/v1/world-studios/{wid}/draft", {**body, "key": f"simulation-demo-{episode}-{digest}"}), f"{episode}화 저장")
+        checked_revision = saved["draftRevision"]
         log(f"{episode}화: 카드 {len(new_cards)}개·관계 {len(new_relations)}개 저장")
-    _confirm(call, wid, cards, log)
+    _confirm(call, wid, cards, checked_revision, log)
     if linked != wid:
-        _ok(call("PUT", f"/api/v1/works/{work}/world-studio", {"worldId": wid}), "작품 연결")
+        _ok(call("PUT", f"/api/v1/works/{work}/world-studio", {"worldId": wid, "onlyIfUnlinked": True}), "작품 연결")
         log("작품에 연결했어요")
+    if spec.get("allowFork") and fresh:
+        _allow_fork(call, work, log)
     if (base / "plans.json").exists():
         _seed_plans(call, work, json.loads((base / "plans.json").read_text(encoding="utf-8")), scope, log)
     counts = {ep: len(_ok(call("GET", f"/api/v1/world-studios/{wid}?episode={ep}"), f"{ep}화 시점 확인")["relationships"])
