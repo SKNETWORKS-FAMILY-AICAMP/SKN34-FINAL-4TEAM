@@ -5,7 +5,8 @@
     uv run --locked --extra dev python eval/writing/v3_import.py <v3 폴더>            # 다시 집계하고 원본과 대조만 한다
     uv run --locked --extra dev python eval/writing/v3_import.py <v3 폴더> --upload   # 같으면 Langfuse에 올린다(LANGFUSE_* 키 필요)
 
-v3 폴더는 manifest.json·aggregate.json·frozen/·main/이 있는 폴더다. frozen/*.json·metrics_v3.py가 manifest의 해시와 다르면 멈춘다.
+v3 폴더는 manifest.json·aggregate.json·frozen/·main/이 있는 폴더다. 옮기는 동결 자료(generation·pipeline)·metrics_v3.py가 manifest의 해시와 다르면 멈춘다.
+v3의 S(검색) 결과는 옮기지 않는다: 검색 평가는 NovelBrain 평가(N)로 바뀌었고 v3에는 N이 없다(docs/evaluation/writing-v3.md).
 다시 올려도 결과 점수는 같은 id라 덮어쓰고, 접수·종료 관측은 하나씩 더 생긴다(읽는 쪽이 가장 늦은 것을 쓴다).
 """
 import argparse
@@ -31,13 +32,12 @@ SCENARIOS = {
     'pipeline.rating-02': '심의 등급 · 합성 194화 심의', 'pipeline.review-relation-01': '원고 검수 · 회차별 관계 변경',
     'pipeline.world-relation-01': '세계관 검토 · 최신 관계 방향',
 }
-S_METRIC = {'qa': 'recall_at_8', 'review': 'relation_accuracy', 'world': 'relation_accuracy', 'research': 'world_recall'}
 DIAGNOSTICS = {'guard': ('correct',), 'qa': ('answer_correct',), 'review': ('consistency_detected',), 'world': ('world_conflict_detected',), 'rating': ('correct', 'bad_reason')}
 CAPS = ('caps_tp', 'caps_fp', 'caps_fn')
 TOOL_ROLES = {'story_context': 'qa', 'manuscript_review': 'review', 'world': 'world', 'writing_editing': 'editing', 'research': 'research', 'rating': 'rating'}
 PROMPT_DIRS = {'guard': ('intent',), 'main': ('orchestration',), 'qa': ('story_qa',), 'review': ('manuscript_review',), 'world': ('world_review',),
                'editing': ('writing',), 'research': ('research',), 'rating': ('rating',)}
-FROZEN = ('frozen/generation.json', 'frozen/search.json', 'frozen/pipeline.json', 'metrics_v3.py')
+FROZEN = ('frozen/generation.json', 'frozen/pipeline.json', 'metrics_v3.py')
 TOLERANCE = 1e-9
 
 
@@ -51,7 +51,7 @@ def rebuild(directory: Path):
     summary = summarize(results, scenarios, executions)
     aggregate = _json(directory / 'aggregate.json')
     _compare(summary, aggregate)
-    run = {'id': run_id, 'label': 'v3', 'source': 'import', 'modes': ['G', 'S', 'P'], 'roles': list(ROLES), 'startedAt': manifest['at_utc'],
+    run = {'id': run_id, 'label': 'v3', 'source': 'import', 'modes': ['G', 'P'], 'roles': list(ROLES), 'startedAt': manifest['at_utc'],
            'appCommit': manifest['app_commit'], 'evalCommit': manifest['eval_commit'], 'model': manifest['model'], 'judge': manifest['judge'],
            'costUsd': aggregate['cost']['usd'], 'costEstimated': True, 'prompts': _prompts(manifest)}
     return results, summary, run
@@ -106,10 +106,6 @@ def _rows(directory: Path, run: str):
             for name in DIAGNOSTICS.get(role, ()) + (CAPS if role == 'guard' and 'caps_tp' in metrics else ()):
                 if metrics.get(name) is not None:
                     add('G', role, case, name, metrics[name], 'scored')
-    searched = latest(_jsonl(main / 'search.jsonl'), 'id')
-    for case in _json(frozen / 'search.json'):
-        result = searched.get((case['id'],), {})
-        add('S', case['role'], case['id'], S_METRIC[case['role']], result.get('score'), outcome(result.get('score'), bool(result.get('product_failure'))))
     plans = _json(frozen / 'pipeline.json')
     piped = latest(_jsonl(main / 'pipeline.jsonl'), 'id', 'rep')
     executions = []
@@ -165,7 +161,7 @@ def _compare(summary: dict, aggregate: dict) -> None:
         if (ours is None) != (theirs is None) or (ours is not None and not (math.isfinite(theirs) and abs(ours - theirs) <= TOLERANCE)):
             problems.append(f'{label}: {ours} != {theirs}')
 
-    for index, mode in enumerate(('S', 'G', 'P')):
+    for index, mode in ((1, 'G'), (2, 'P')):   # 원본 counts는 (S, G, P) 순서다
         for key in ('planned', 'scored'):
             if summary['counts'][mode][key] != aggregate['counts'][key][index]:
                 problems.append(f"counts.{mode}.{key}: {summary['counts'][mode][key]} != {aggregate['counts'][key][index]}")
@@ -176,7 +172,7 @@ def _compare(summary: dict, aggregate: dict) -> None:
             problems.append(f'pipeline.{key}: {pipeline[key]} != {aggregate["pipeline"][key]}')
     for role, original in aggregate['roles'].items():
         metrics = {(m['mode'], m['metric']): m for m in next(r for r in summary['roles'] if r['role'] == role)['metrics']}
-        pairs = {'G': ('G', 'geval'), 'faith': ('G', 'faithfulness'), 'S': ('S', S_METRIC.get(role))}
+        pairs = {'G': ('G', 'geval'), 'faith': ('G', 'faithfulness')}
         pairs |= {f'diagnostics.{name}': ('G', 'f1' if name == 'f1' else name) for name in original['diagnostics']}
         for label, key in pairs.items():
             value, count = original[label] if label in original else original['diagnostics'][label.split('.', 1)[1]]

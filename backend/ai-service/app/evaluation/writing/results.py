@@ -1,6 +1,6 @@
 """집필 v3 평가 결과 계약과 집계(#1028, docs/evaluation/writing-v3.md).
 
-결과 한 줄 = 지표 하나: run·mode(G|S|P)·role·case·rep·metric 키와 value·status. 생산자는 계획한 지표마다 한 줄을 낸다(실패해도 상태로).
+결과 한 줄 = 지표 하나: run·mode(G|N|P)·role·case·rep·metric 키와 value·status. N은 NovelBrain(문맥 선택) 평가다(검색 S를 대체). 생산자는 계획한 지표마다 한 줄을 낸다(실패해도 상태로).
 - scored: 채점된 값(0~1, 기능 선택 TP·FP·FN 개수만 0 이상 정수).
 - product_failure: 필수 제품 실패. 0점으로 평균에 넣는다.
 - unscored: 채점 장애. 분모(계획)에는 있고 평균에는 없다. P의 필수 지표면 총점을 보류한다.
@@ -14,7 +14,7 @@ import pandera.pandas as pa
 from app.evaluation.writing.metrics import pipeline_total
 
 ROLES = ('guard', 'main', 'qa', 'review', 'world', 'editing', 'research', 'rating')
-MODES = ('G', 'S', 'P')
+MODES = ('G', 'N', 'P')
 STATUSES = ('scored', 'product_failure', 'unscored', 'not_applicable')
 KEY = ['run', 'mode', 'role', 'case', 'rep', 'metric']
 COUNTS = ('caps_tp', 'caps_fp', 'caps_fn')  # Guard 기능 선택 개수: 합산해 F1을 만든다(사례별 F1 평균이 아니다)
@@ -58,7 +58,7 @@ def frame(rows) -> pd.DataFrame:
 
 def summarize(results: pd.DataFrame, scenarios: list[dict] | None = None, executions: list[dict] | None = None) -> dict:
     """화면·운영이 그대로 옮길 요약. scenarios(P 시나리오 {case, label, role, expected})·executions(P 반복 {case, rep, passed, traceId, observed})는 P가 있을 때만 준다."""
-    counts = {mode: _case_counts(results[results['mode'] == mode]) for mode in ('G', 'S')}
+    counts = {mode: _case_counts(results[results['mode'] == mode]) for mode in ('G', 'N')}
     summary = {'counts': counts, 'roles': [{'role': role, 'metrics': _metrics(results[results['role'] == role])} for role in ROLES]}
     p = results[results['mode'] == 'P']
     if scenarios is not None:
