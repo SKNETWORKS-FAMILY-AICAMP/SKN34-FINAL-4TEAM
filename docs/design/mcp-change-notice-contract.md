@@ -45,7 +45,7 @@ AI 에이전트(집필 AI 채팅 밖의 외부 MCP 클라이언트 포함)가 Co
 - 문구 예시는 `detail`이 있을 때다(#941). 회차 단위 제한·댓글은 `detail.episodeNumber`, 작품 전체 제한은 회차 없이 "운영자가 「작품명」을 제한했어요"다. 사유는 있을 때만 붙인다(결정 2026-11-26: 운영자가 바로 제한하는 API에는 사유 입력이 없고, 신고 처리로 제한한 경우에만 신고 사유가 있다). `detail`이 없으면 이전 고정 문구다.
 
 - Content 내부 API(`InternalWorkService.restrict`, `InternalEpisodeService.restrict`(회차 제한, #941), `InternalCommentService.hide`·`restore`)가 **상태가 실제로 바뀔 때만**(멱등 재요청은 제외) 같은 트랜잭션에서 `content_event_outbox`에 쓴다. `detail`은 작품 제목(`title`)과, 회차 제한·댓글이면 회차 번호(`episodeNumber`)다.
-- 세계관 제한·해제(`InternalWorldStudioService.restrict`, #941)는 WorldStudio 트랜잭션이 커밋된 뒤 실제로 바뀐 경우만 세계관 소유자에게 쓴다(outbox는 Content DB라 같은 트랜잭션에 넣을 수 없다). `detail.title`은 운영 목록과 같은 세계관 이름이다. 기록이 실패해도 제한 요청은 성공으로 두고 로그만 남긴다.
+- 세계관 제한·해제(`InternalWorldStudioService.restrict`, #941·#980)는 상태가 실제로 바뀔 때 같은 WorldStudio 트랜잭션에서 세계관 소유자 알림을 `worldstudio.world_restriction_notice`에 기록한다. `detail.title`은 운영 목록과 같은 세계관 이름이다. 주기 작업이 대기 행을 같은 `eventId`로 `content_event_outbox`에 옮긴다. 이관과 대기 행 삭제는 한 SQL 문장이며, 실패하면 대기 행이 남아 다음 주기에 다시 시도한다. 발행 재시도는 같은 `eventId`를 사용하고 Core는 이를 중복 제거한다.
 - 사유(`detail.reason`)는 아직 싣지 않는다: 운영자 직접 제한 API에는 사유 입력이 없고, 신고 처리 제한의 신고 사유를 Content로 넘기는 일은 #941 후속이다.
 - 운영자 알림은 묶지 않고(결정 5는 `ai-tool`만) 화면 자동 새로고침도 하지 않는다. 알림을 누르면 기존처럼 `/work/{id}`로, 세계관 제한·해제 알림은 `/worldstudio/{id}`로 간다.
 
@@ -79,7 +79,7 @@ AI 에이전트(집필 AI 채팅 밖의 외부 MCP 클라이언트 포함)가 Co
 
 ## ponytail 한계
 
-- 사건은 업무 트랜잭션 뒤 별도 저장이라 그 사이 장애가 나면 변경은 됐는데 알림이 빠질 수 있다. 업그레이드는 각 Service 트랜잭션 안에서 Outbox를 쓰는 것이다.
+- 일반 MCP 변경 사건은 도구 성공 뒤 별도 저장하므로 그 사이 장애가 나면 알림이 빠질 수 있다. 운영자 세계관 제한·해제는 위의 대기 행으로 재전달한다.
 - 묶은 사건은 `eventId`를 남기지 않으므로, 이미 읽은 뒤 같은 사건이 브로커에서 다시 오면 새 알림이 하나 더 생길 수 있다.
 - 화면은 신호마다 최근 알림 한 쪽(20개)만 본다. 그 사이 다른 알림이 20개 넘게 쌓이면 새로고침을 놓칠 수 있다.
 - 묶음 요약은 마지막 대상과 묶인 수("외 n건")만 보인다. 묶인 사건 각각의 대상은 남기지 않는다(#941). `detail` 없는 사건이 마지막이면 "외 n건"이 실제보다 적다(발행자가 모두 `detail`을 보내면 생기지 않는다).

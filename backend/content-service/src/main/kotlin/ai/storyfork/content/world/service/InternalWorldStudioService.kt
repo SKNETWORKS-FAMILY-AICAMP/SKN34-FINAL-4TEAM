@@ -2,15 +2,14 @@ package ai.storyfork.content.world.service
 
 import ai.storyfork.content._common.exception.ContentFailure
 import ai.storyfork.content.interest.entity.ContentEventOutboxEntity
-import ai.storyfork.content.interest.repository.ContentEventOutboxRepository
 import ai.storyfork.content.work.service.WorkWorldService
 import ai.storyfork.content.world.service.dto.OperationsWorldResponse
 import ai.storyfork.content.world.studio.entity.StudioWorld
 import ai.storyfork.content.world.studio.repository.StudioWorldRepository
 import ai.storyfork.content.world.studio.repository.WorldDraftRepository
 import ai.storyfork.content.world.studio.repository.WorldRevisionRepository
+import ai.storyfork.content.world.studio.repository.WorldRestrictionNoticeOutbox
 import java.util.UUID
-import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.stereotype.Service
 import org.springframework.transaction.PlatformTransactionManager
@@ -27,36 +26,30 @@ private const val WORLD_UNRESTRICTED = "content.operator.world-unrestricted"
 class InternalWorldStudioService(
     private val worlds: StudioWorldRepository, private val revisions: WorldRevisionRepository, private val drafts: WorldDraftRepository,
     private val links: WorkWorldService,
-    private val outbox: ContentEventOutboxRepository,
+    private val outbox: WorldRestrictionNoticeOutbox,
     @Qualifier("worldStudioTransactionManager") manager: PlatformTransactionManager,
 ) {
     private val transaction = TransactionTemplate(manager)
-    private val log = LoggerFactory.getLogger(InternalWorldStudioService::class.java)
 
     /** 지우지 않은 전체 세계관(최신순)이다. 이름은 확정 버전·초안을 각각 쿼리 한 번으로 읽고 연결 작품도 한 번에 조회한다. */
     fun list(): List<OperationsWorldResponse> = withLinks(transaction.execute { views(worlds.listForOperations()) }!!)
 
     /**
      * 제한 플래그를 바꾼다(멱등). 없거나 지운 세계관은 404다.
-     * 플래그가 실제로 바뀌었으면 그 커밋 뒤 세계관 소유자에게 보낼 운영자 조치 알림 사건을 outbox에 쓴다(#941). outbox는 Content DB라 WorldStudio 트랜잭션에 넣을 수 없다.
-     * 제한은 이미 반영됐으므로 기록이 실패해도 요청을 실패시키지 않고 로그만 남긴다.
-     * ponytail: 커밋과 기록 사이에 장애가 나면 제한은 됐는데 알림이 빠진다(McpChangeNotice와 같은 한계). 막으려면 WorldStudio 쪽 outbox가 필요하다.
+     * 플래그가 바뀌는 트랜잭션에 알림 의도를 함께 남긴다. Content outbox 이관은 별도 주기에 재시도한다(#980).
      */
     fun restrict(worldId: UUID, restricted: Boolean): OperationsWorldResponse {
-        var changed = false
         val view = transaction.execute {
             val world = worlds.lockLive(worldId) ?: throw ContentFailure(404, "세계관을 찾을 수 없어요.")
-            changed = world.restricted != restricted
+            val changed = world.restricted != restricted
             world.restricted = restricted
-            views(listOf(world))
-        }!!.single()
-        // 알림 기록은 연결 작품 조회(withLinks)보다 먼저 한다. 조회가 실패해 요청이 500이 되어도 제한은 이미 반영돼, 재시도는 changed=false라 알림이 영영 빠진다.
-        if (changed) try {
-            outbox.save(ContentEventOutboxEntity(UUID.randomUUID(), if (restricted) WORLD_RESTRICTED else WORLD_UNRESTRICTED, view.ownerId.toString(), "world",
-                worldId.toString(), detailTitle = view.name.ifBlank { null }))
-        } catch (e: Exception) {
-            log.error("세계관 제한 알림 기록 실패(제한은 이미 반영됨): world={} cause={}", worldId, e.javaClass.name)
-        }
+            val response = views(listOf(world)).single()
+            if (changed) {
+                outbox.enqueue(ContentEventOutboxEntity(UUID.randomUUID(), if (restricted) WORLD_RESTRICTED else WORLD_UNRESTRICTED,
+                    response.ownerId.toString(), "world", worldId.toString(), detailTitle = response.name.ifBlank { null }))
+            }
+            response
+        }!!
         return withLinks(listOf(view)).single()
     }
 

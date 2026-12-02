@@ -1,6 +1,7 @@
 package ai.storyfork.content.world;
 
 import ai.storyfork.content._common.config.ContentPersistenceConfig;
+import ai.storyfork.content.world.studio.repository.WorldRestrictionNoticeOutbox;
 import java.nio.file.Path;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
@@ -24,13 +25,13 @@ class WorldStudioMigrationPostgresTest {
                 });
                 assertEquals("28P01", failure.getSQLState());
             }
-            assertEquals(17, db.studio().migrate().migrationsExecuted);
+            assertEquals(18, db.studio().migrate().migrationsExecuted);
             assertEquals(0, db.studio().migrate().migrationsExecuted);
             db.studio().validate();
             try (var c = db.connect()) {
-                assertEquals("26", WorldStudioPostgresFixture.rows(c,
+                assertEquals("27", WorldStudioPostgresFixture.rows(c,
                     "SELECT count(*) FROM pg_tables WHERE schemaname='worldstudio' AND tablename <> 'world_studio_schema_history'").getFirst());
-                assertEquals(java.util.List.of("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "14", "15", "16", "17", "18"), WorldStudioPostgresFixture.rows(c,
+                assertEquals(java.util.List.of("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "14", "15", "16", "17", "18", "19"), WorldStudioPostgresFixture.rows(c,
                     "SELECT version FROM worldstudio.world_studio_schema_history WHERE success AND type='SQL' ORDER BY installed_rank"));
                 assertEquals("0", WorldStudioPostgresFixture.rows(c,
                     "SELECT count(*) FROM pg_tables WHERE schemaname='public'").getFirst());
@@ -52,13 +53,41 @@ class WorldStudioMigrationPostgresTest {
             content.migrate();
             try (var c = db.connect()) {
                 var before = publicRows(c);
-                assertEquals(17, db.studio().migrate().migrationsExecuted);
+                assertEquals(18, db.studio().migrate().migrationsExecuted);
                 assertEquals(0, db.studio().migrate().migrationsExecuted);
                 assertEquals(before, publicRows(c));
             }
             auth.validate(); content.validate();
             assertEquals(0, auth.migrate().migrationsExecuted);
             assertEquals(0, content.migrate().migrationsExecuted);
+        }
+    }
+
+    @Test void aFailedNoticeTransferLeavesTheSameEventPendingForTheNextCycle() throws Exception {
+        try (var db = new WorldStudioPostgresFixture("restriction_notice"); var conn = db.connect()) {
+            var dataSource = new org.springframework.jdbc.datasource.DriverManagerDataSource(
+                db.url, System.getenv("TEST_WORLDSTUDIO_DATABASE_USER"), System.getenv("TEST_WORLDSTUDIO_DATABASE_PASSWORD"));
+            db.studio().migrate();
+            var relay = new WorldRestrictionNoticeOutbox(dataSource);
+            var eventId = java.util.UUID.randomUUID().toString();
+            WorldStudioPostgresFixture.sql(conn, """
+                INSERT INTO worldstudio.world_restriction_notice (id, type, recipient_id, target_id, occurred_at, detail_title)
+                VALUES ('%s', 'content.operator.world-restricted', 'owner-1', 'world-1', now(), '세계관')
+                """.formatted(eventId));
+
+            // Content outbox가 준비되지 않아 INSERT가 실패하면 같은 SQL의 대기 행 삭제도 롤백된다.
+            assertThrows(org.springframework.dao.DataAccessException.class, relay::relayPending);
+            assertEquals(java.util.List.of(eventId), WorldStudioPostgresFixture.rows(conn,
+                "SELECT id::text FROM worldstudio.world_restriction_notice"));
+
+            Flyway.configure().dataSource(dataSource).locations(ContentPersistenceConfig.Companion.getMIGRATION_LOCATIONS())
+                .table("content_schema_history").baselineOnMigrate(true).baselineVersion("0").load().migrate();
+            relay.relayPending();
+            relay.relayPending();
+            assertEquals(java.util.List.of(eventId + ":world:세계관"), WorldStudioPostgresFixture.rows(conn,
+                "SELECT id::text || ':' || target_type || ':' || detail_title FROM public.content_event_outbox"));
+            assertEquals(java.util.List.of(), WorldStudioPostgresFixture.rows(conn,
+                "SELECT id::text FROM worldstudio.world_restriction_notice"));
         }
     }
 
