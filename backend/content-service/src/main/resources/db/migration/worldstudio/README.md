@@ -28,7 +28,9 @@
 
 > **V18(세계관 카드 카테고리, 2026-11-23):** `card_category`(`code` PK·`name` UNIQUE·`icon`·`active`·`position`)를 추가하고 기본 8종(`character`·`location`·`organization`·`ability`·`object`·`rule`·`event`·`other`)을 시드하며, 카드 표 둘(`setting_card_draft`·`setting_card_version`)의 `card_type` CHECK(`*_card_type_check`)를 지운다. 코드가 있는지·활성인지는 별도 이력이라 FK 없이 서비스가 확인한다(DEC-56 장르와 같은 방식). 기존 카드 행·SQL 이력·체크섬은 바꾸지 않는다. 적용 개수는 V1~V12·V14~V18의 17건이고 표는 26개다. [운영 콘텐츠 관리 계약](../../../../../../../../docs/design/content-operator-management-contract.md#세계관-카드-카테고리).
 
-> **V19(세계관 제한 알림 재전달, #980):** `world_restriction_notice`에 제한·해제와 같은 트랜잭션으로 알림 의도를 저장한다. 주기 작업이 같은 사건 ID로 Content outbox에 옮긴다. 적용 개수는 V1~V12·V14~V19의 18건이고 표는 27개다.
+> **V19(샘플 자동 연결 완료, #1077):** `sample_seed_completion`에 세계관별 완료 표식을 저장한다. 적용 개수는 18건이고 표는 27개다.
+
+> **V20(세계관 제한 알림 재전달, #980):** `world_restriction_notice`에 제한·해제와 같은 트랜잭션으로 알림 의도를 저장한다. 주기 작업이 같은 사건 ID로 Content outbox에 옮긴다. 적용 개수는 V1~V12·V14~V20의 19건이고 표는 28개다.
 
 ## 실행 계약
 

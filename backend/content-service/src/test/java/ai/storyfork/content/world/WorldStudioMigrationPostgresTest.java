@@ -8,6 +8,7 @@ import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
+import tools.jackson.databind.json.JsonMapper;
 import javax.sql.DataSource;
 import java.sql.Connection;
 import java.util.Map;
@@ -28,13 +29,13 @@ class WorldStudioMigrationPostgresTest {
                 });
                 assertEquals("28P01", failure.getSQLState());
             }
-            assertEquals(18, db.studio().migrate().migrationsExecuted);
+            assertEquals(19, db.studio().migrate().migrationsExecuted);
             assertEquals(0, db.studio().migrate().migrationsExecuted);
             db.studio().validate();
             try (var c = db.connect()) {
-                assertEquals("27", WorldStudioPostgresFixture.rows(c,
+                assertEquals("28", WorldStudioPostgresFixture.rows(c,
                     "SELECT count(*) FROM pg_tables WHERE schemaname='worldstudio' AND tablename <> 'world_studio_schema_history'").getFirst());
-                assertEquals(java.util.List.of("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "14", "15", "16", "17", "18", "19"), WorldStudioPostgresFixture.rows(c,
+                assertEquals(java.util.List.of("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "14", "15", "16", "17", "18", "19", "20"), WorldStudioPostgresFixture.rows(c,
                     "SELECT version FROM worldstudio.world_studio_schema_history WHERE success AND type='SQL' ORDER BY installed_rank"));
                 assertEquals("0", WorldStudioPostgresFixture.rows(c,
                     "SELECT count(*) FROM pg_tables WHERE schemaname='public'").getFirst());
@@ -56,7 +57,7 @@ class WorldStudioMigrationPostgresTest {
             content.migrate();
             try (var c = db.connect()) {
                 var before = publicRows(c);
-                assertEquals(18, db.studio().migrate().migrationsExecuted);
+                assertEquals(19, db.studio().migrate().migrationsExecuted);
                 assertEquals(0, db.studio().migrate().migrationsExecuted);
                 assertEquals(before, publicRows(c));
             }
@@ -72,6 +73,7 @@ class WorldStudioMigrationPostgresTest {
             var dataSource = new org.springframework.jdbc.datasource.DriverManagerDataSource(
                 db.url, System.getenv("TEST_WORLDSTUDIO_DATABASE_USER"), System.getenv("TEST_WORLDSTUDIO_DATABASE_PASSWORD"));
             context.registerBean("contentDataSource", DataSource.class, () -> dataSource);
+            context.registerBean(JsonMapper.class, () -> JsonMapper.builder().build());
             context.register(WorldStudioConfig.class, ContentPersistenceConfig.class, WorldRestrictionNoticeOutbox.class);
             context.refresh();
             var relay = context.getBean(WorldRestrictionNoticeOutbox.class);
