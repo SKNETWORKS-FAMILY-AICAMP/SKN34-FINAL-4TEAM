@@ -69,7 +69,7 @@ describe('독자 피드백함 (U20)', () => {
   })
 
   it('데모 피드백을 불러오지 못하면 끝나지 않는 로딩 대신 알리고 다시 불러올 수 있으며, 그동안에도 수정 제안 영역은 가리지 않는다', async () => {
-    const list = vi.spyOn(appContainer.resolve('inboxUseCase'), 'list').mockRejectedValue(new Error('down'))
+    const list = vi.spyOn(appContainer.resolve('inboxUseCase'), 'listItems').mockRejectedValue(new Error('down'))
     render(<Provider store={createAppStore({ role: 'user' })}><MemoryRouter initialEntries={['/inbox']}><InboxPage /></MemoryRouter></Provider>)
     const failed = await screen.findByText('독자 피드백을 불러오지 못했어요. 연결 상태를 확인한 뒤 다시 시도해 주세요.')
     expect(failed.closest('[role=alert]')).not.toBeNull()
@@ -102,18 +102,20 @@ describe('독자 피드백함 (U20)', () => {
     await feedback().addInbox({ id: 'next', rid: 'r-next', w: 'starlight', n: 1, pi: 0, type: '질문', who: '독자', text: '제보 next', baseText: '', status: '작가 검토 대기', ai: { cls: '제안', why: '안내', ev: '문장' } })
     await open('typed')
     fireEvent.change(await screen.findByLabelText('작가 답변'), { target: { value: '이전 항목에 쓴 답' } })
-    // 다음 조회를 붙잡아 두어, 고른 주소는 바뀌었지만 화면에는 이전 항목이 남아 있는 순간을 만든다.
-    const inbox = appContainer.resolve('inboxUseCase')
-    const list = inbox.list.bind(inbox)
-    let release!: () => void
-    const gate = new Promise<void>((resolve) => { release = resolve })
-    vi.spyOn(inbox, 'list').mockImplementation(async (selected) => { await gate; return list(selected) })
+    // 고른 항목은 받은 목록 안의 선택이라 다시 조회하지 않는다. 주소가 바뀌면 이전 항목에 쓴 답은 바로 비운다.
     const next = screen.getByRole('link', { name: /제보 next/ })
     fireEvent.click(next)
     expect(screen.getByLabelText<HTMLTextAreaElement>('작가 답변').value).toBe('')
-    await act(async () => { release() })
     await waitFor(() => expect(next.getAttribute('aria-current')).toBe('true'))
     expect(screen.getByLabelText<HTMLTextAreaElement>('작가 답변').value).toBe('')
+  })
+
+  it('작품 목록이 늦어도 수신 항목과 독자 제보 구획은 보인다', async () => {
+    vi.spyOn(appContainer.resolve('workRepository'), 'listWorks').mockReturnValue(new Promise(() => {}))
+    await open('slow-works')
+    expect(await screen.findByRole('link', { name: /제보 slow-works/ })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: /독자 제보/ })).toBeTruthy()
+    expect(screen.getByRole('status').textContent).toMatch(/작품 제목/)
   })
 
   it('데모 피드백 패널의 제목은 굵은 글씨가 아니라 제목 요소다', async () => {

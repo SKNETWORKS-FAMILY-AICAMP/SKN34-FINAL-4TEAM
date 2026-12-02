@@ -248,6 +248,12 @@ it('저장된 검토가 아직 없으면(404 → null) 결과도 오류도 없�
   expect(result.current).toMatchObject({ result: null, findings: [], error: '', loadError: '', lock: '' })
 })
 
+it('주소의 세계관 id만 있으면 저장본보다 먼저 그 id로 마지막 검토를 읽는다', async () => {
+  const { latest } = setup({ id: 'w9', saved: null, editing: null })
+  await waitFor(() => expect(latest).toHaveBeenCalledOnce())
+  expect(latest).toHaveBeenCalledWith('w9', expect.any(AbortSignal))
+})
+
 it('데모(UseCase 없음)와 세계관을 읽기 전(saved 없음)에는 읽지 않고, 읽은 뒤에는 한 번만 읽는다(같은 세계관의 새 저장본으로 다시 읽지 않는다)', async () => {
   const demo = setup({ useCase: null })
   await act(async () => {})

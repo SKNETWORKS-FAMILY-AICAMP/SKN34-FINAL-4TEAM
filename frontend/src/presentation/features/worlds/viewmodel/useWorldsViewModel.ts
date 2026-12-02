@@ -3,7 +3,8 @@ import { useLocation, useNavigate, useSearchParams } from 'react-router'
 
 import { appContainer } from '../../../../app/appContainer'
 import { useAppDispatch, useAppSelector } from '../../../../app/store'
-import { isOwnedPublicWorld, type PublicWorld } from '../../../../domain/entities/publicWorld'
+import { genreNameOf } from '../../../../domain/entities/genre'
+import { isOwnedPublicWorld, type PublicWorld, type PublicWorldPage } from '../../../../domain/entities/publicWorld'
 import type { GenreUseCase } from '../../../../domain/usecases/GenreUseCase'
 import type { PublicWorldUseCase } from '../../../../domain/usecases/PublicWorldUseCase'
 import { sessionActions } from '../../../shared/session/sessionSlice'
@@ -28,42 +29,71 @@ function useOwnWorld(world: PublicWorld | undefined) {
   return isOwnedPublicWorld(world, enabled && !isError ? data : undefined)
 }
 
+/** 목록을 쪽마다 받아 첫 쪽이 오는 즉시 보여주고, 다음 쪽 실패는 이미 보인 목록을 남긴 채 `moreError`로 알린다. */
+function usePublicWorldPages(useCase: PublicWorldUseCase, genre: string | undefined, enabled: boolean) {
+  const scope = enabled ? genre ?? '' : '\0'
+  const [shown, setShown] = useState<{ scope: string; page: PublicWorldPage }>()
+  const page = shown?.scope === scope ? shown.page : undefined
+  const result = useAsyncData(async (signal) => {
+    if (!enabled) return undefined
+    return useCase.listPages(genre === undefined ? {} : { genre }, (next) => {
+      if (!signal.aborted) setShown({ scope, page: next })
+    }, signal)
+  }, [useCase, genre ?? '', enabled])
+  return {
+    page,
+    isLoading: enabled && !page && result.isLoading,
+    isError: enabled && result.isError && !page,
+    moreError: enabled && result.isError && !!page,
+    retry: result.retry,
+  }
+}
+
 /**
  * 공개 세계관 대시보드의 장르 칩과 그에 맞는 지도·순위·목록. 이 화면에서만 쓰므로 Redux 없이 로컬 상태로 둔다.
  * 지도·'실시간 인기'는 장르와 상관없이 늘 최근 공개 순 전체 목록(`overview`)에서 만들고, 장르 칩은 지도를 흐리게만 한다(`lit`, 추천이면 undefined).
- * 칩은 추천 + 세계관이 있는 공개 장르이고(장르 목록은 `useGenres`), 칩의 장르 쿼리(`genre`, 장르 코드)로 다시 읽는 것은 '모아 보기' 목록 하나뿐이다(추천 칩은 전체 목록을 그대로 쓴다). 지도의 장르 노드를 누르면 그 장르 칩이 골라진다.
+ * 목록은 `listPages`로 쪽마다 받아 첫 쪽이 오면 바로 그린다. 장르 이름은 `useGenres`가 도착하면 채운다.
+ * 칩은 추천 + 세계관이 있는 공개 장르이고, 칩의 장르 쿼리(`genre`, 장르 코드)로 다시 읽는 것은 '모아 보기' 목록 하나뿐이다(추천 칩은 전체 목록을 그대로 쓴다). 지도의 장르 노드를 누르면 그 장르 칩이 골라진다.
  * 장르 목록을 읽지 못하면 칩 줄에 실패와 다시 불러오기를 알린다(`genresFailed`).
- * 요청 취소·늦은 응답 무시·실패 재시도는 `useAsyncData`가 맡는다. 첫 조회가 끝나기 전·실패했을 때는 `world`가 없고(`isLoading`·`isError`), 전체가 0개면 `empty`다.
+ * 요청 취소·늦은 응답 무시·실패 재시도는 `useAsyncData`가 맡는다. 첫 쪽이 오기 전·첫 쪽이 실패했을 때는 목록이 없고(`isLoading`·`isError`), 전체가 0개면 `empty`다.
+ * 다음 쪽이 실패하면 보인 목록은 남고 `moreError`다.
  */
 export function useWorldsViewModel(useCase: PublicWorldUseCase = appContainer.resolve('publicWorldUseCase'), genreUseCase: GenreUseCase = appContainer.resolve('genreUseCase')) {
   const navigate = useNavigate()
   const [chip, setChip] = useState(ALL_CHIP)
   const genres = useGenres(genreUseCase)
   const genre = genreCode(genres.data ?? [], chip)
-  const overview = useAsyncData((signal) => useCase.list({}, signal), [useCase])
-  const filtered = useAsyncData((signal) => (genre ? useCase.list({ genre }, signal) : Promise.resolve(undefined)), [useCase, genre])
-  const all = overview.data
+  const overview = usePublicWorldPages(useCase, undefined, true)
+  const filtered = usePublicWorldPages(useCase, genre, genre !== undefined)
+  const named = (page: PublicWorldPage | undefined) => {
+    const names = genres.data
+    return page && names ? { ...page, items: page.items.map((w) => ({ ...w, genreName: genreNameOf(names, w.genre) })) } : page
+  }
+  const all = useMemo(() => named(overview.page), [overview.page, genres.data])
+  const listing = useMemo(() => named(genre ? filtered.page : overview.page), [genre, filtered.page, overview.page, genres.data])
   const chips = useMemo(() => worldChips(genres.data ?? [], all?.items ?? []), [genres.data, all])
   // 지도 그래프는 ForceGraph가 좌표를 붙이고 링크를 바꾸므로 응답마다 새로 만들고 그 안에서는 그대로 쓴다.
   const atlas = useMemo(() => (all ? buildWorldAtlas(all.items) : undefined), [all])
   const lit = useMemo(() => (atlas ? highlightIds(atlas, chip) : undefined), [atlas, chip])
   const rank = useMemo(() => (all ? liveRank(all.items) : undefined), [all])
   const grid = genre ? filtered : overview
-  const listing = genre ? filtered.data : all
   return {
     chips, chip, selectChip: setChip,
     genresFailed: genres.isError && !genres.data, retryGenres: genres.retry,
     filtered: genre !== undefined,
     heading: chips.find((c) => c.genre === chip)?.label ?? chip,
-    /** 첫 조회 전체 상태: 불러오는 중 / 실패(다시 시도) / 공개 세계관이 하나도 없음 */
-    isLoading: overview.isLoading, isError: overview.isError && !all, retry: overview.retry,
+    /** 첫 쪽 전 상태: 불러오는 중 / 첫 쪽 실패(다시 시도) / 공개 세계관이 하나도 없음. 다음 쪽 실패는 `moreError`(목록은 남긴다). */
+    isLoading: overview.isLoading, isError: overview.isError, moreError: overview.moreError, retry: overview.retry,
     empty: all?.total === 0,
     /** 메모리 데모 응답이면 true: 화면이 "데모" 안내를 보인다. */
     demo: all?.demo === true,
     atlas, lit, total: all?.total ?? 0,
     liveRank: rank?.worlds ?? [], rankBasis: rank?.basis,
-    /** 모아 보기 목록과 그 조회 상태. 장르 칩이면 그 장르 쿼리 결과, 추천이면 전체 목록이다. */
-    list: { worlds: listing?.items ?? [], total: listing?.total ?? 0, isLoading: grid.isLoading, isError: grid.isError && !listing, retry: grid.retry },
+    /** 모아 보기 목록과 그 조회 상태. 장르 칩이면 그 장르 쿼리 결과, 추천이면 전체 목록이다. 추천의 다음 쪽 실패는 화면 위 `moreError` 하나다. */
+    list: {
+      worlds: listing?.items ?? [], total: listing?.total ?? 0,
+      isLoading: grid.isLoading, isError: grid.isError, moreError: genre ? filtered.moreError : false, retry: grid.retry,
+    },
     /** 장르 노드는 그 장르 칩 선택으로(칩이 없는 '미지정'은 무시), 세계관 노드는 그 세계관 상세로, 카드 노드는 그 카드의 페이지로 */
     openAtlasNode: (node: AtlasNode) => {
       if (node.kind === 'genre') {

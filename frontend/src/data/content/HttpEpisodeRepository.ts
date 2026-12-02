@@ -98,7 +98,7 @@ export class HttpEpisodeRepository implements EpisodeRepository, WorkSearchRepos
   private readonly fetcher?: typeof fetch
   constructor(fetcher?: typeof fetch) { this.fetcher = fetcher }
   /** anonymous면 Bearer 없이 보낸다. 기본은 공개 목록·세계관 같은 /public/works 읽기이고, 회차 댓글은 로그인 상태면 Bearer로 읽어 mine·liked를 받는다. timeoutMs는 서버가 AI를 기다리는 요청만 기본 80초보다 늘린다. */
-  async request<T>(path: string, schema: z.ZodType<T>, method = 'GET', body?: unknown, signal?: AbortSignal, anonymous = path.startsWith('/public/works') && method === 'GET', timeoutMs = 80000): Promise<T> {
+  async request<T>(path: string, schema: z.ZodType<T>, method = 'GET', body?: unknown, signal?: AbortSignal, anonymous = path.startsWith('/public/works') && method === 'GET', timeoutMs = 80000, accept404 = false): Promise<T> {
     const fetcher = this.fetcher ?? fetch
     const version = authVersion()
     const requestSignal = signal ? AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]) : AbortSignal.timeout(timeoutMs)
@@ -119,6 +119,7 @@ export class HttpEpisodeRepository implements EpisodeRepository, WorkSearchRepos
       const error = z.object({detail:z.string()}).safeParse(value)
       // 서버 오류 code(예: SERIAL_RUNNING)는 호출 측이 고정 문구를 고를 수 있게 Error.cause에 싣는다. 문구는 그대로다.
       const code = z.object({code:z.string()}).safeParse(value)
+      if (accept404 && response.status === 404) return undefined as T
       throw new Error(error.success ? error.data.detail : '요청을 처리하지 못했어요. 입력과 서버 상태를 확인해 주세요.', code.success ? {cause:code.data.code} : undefined)
     }
     if(method==='DELETE' && response.status!==204) throw new Error('삭제 완료 응답을 확인할 수 없어요. 다시 불러와 상태를 확인해 주세요.')
@@ -160,6 +161,10 @@ export class HttpEpisodeRepository implements EpisodeRepository, WorkSearchRepos
   readingList(owned = false, signal?: AbortSignal) { return this.request(owned ? '/works' : '/public/works',z.array(readingWork),'GET',undefined,signal) }
   /** 소유자 API의 작품 하나(운영자는 남의 작품도 열람). */
   readingOne(id:string,signal?:AbortSignal) { return this.request(`/works/${encodeURIComponent(id)}`,readingWork,'GET',undefined,signal) }
+  /** 공개 작품 하나. 없거나 비공개(404)면 undefined, 그 밖 실패는 던진다. */
+  readingPublic(id: string, signal?: AbortSignal) {
+    return this.request(`/public/works/${encodeURIComponent(id)}`, readingWork, 'GET', undefined, signal, true, 80000, true)
+  }
   readingWorld(id:string,episode:number,signal?:AbortSignal) { return this.request(`/public/works/${encodeURIComponent(id)}/world?episode=${episode}`,readingWorld,'GET',undefined,signal) }
   /** 작품에 연결된 세계관의 독자 공개 카드. 누구나 읽는 공개 GET이라 Bearer 없이 보내고, `upto`를 생략하면 서버가 발행된 최대 회차를 기준으로 삼는다. */
   readingWorldCards(id: string, upto?: number, signal?: AbortSignal) {

@@ -88,6 +88,55 @@ describe('공개 세계관 목록', () => {
   })
 })
 
+describe('공개 세계관 목록을 쪽마다 받기', () => {
+  const hang = () => new Promise<never>(() => {})
+
+  it('첫 쪽을 장르 목록을 기다리지 않고 넘기고, 다음 쪽은 이어 붙이며 겹친 세계관은 처음 것만 남긴다', async () => {
+    const genres = { list: vi.fn(hang) }
+    let releaseNext!: (page: PublicWorldPage) => void
+    const first: PublicWorldPage = { items: [summary(0), summary(1)], page: 0, size: 2, total: 3 }
+    const second: PublicWorldPage = { items: [summary(1), summary(2)], page: 1, size: 2, total: 3 }
+    const repo = {
+      list: vi.fn(({ page }: PublicWorldQuery) => (page === 0 ? Promise.resolve(first) : new Promise<PublicWorldPage>((resolve) => { releaseNext = resolve }))),
+      get: vi.fn(), searchCards: vi.fn(),
+    } satisfies PublicWorldRepository
+    const seen: PublicWorldPage[] = []
+    const pending = new PublicWorldUseCase(repo, genres).listPages({}, (page) => seen.push(page))
+    await vi.waitFor(() => expect(seen).toHaveLength(1))
+    expect(genres.list).not.toHaveBeenCalled()
+    expect(seen[0].items.map((w) => w.id)).toEqual(['w0', 'w1'])
+    expect(seen[0].total).toBe(3)
+    releaseNext(second)
+    await pending
+    expect(seen[1].items.map((w) => w.id)).toEqual(['w0', 'w1', 'w2'])
+    expect(repo.list).toHaveBeenCalledTimes(2)
+  })
+
+  it('다음 쪽이 실패하면 이미 넘긴 목록 뒤에 던지고, 첫 쪽 실패는 넘기지 않는다', async () => {
+    const repo = server(30)
+    repo.list.mockImplementationOnce(async (q) => ({ items: [summary(0)], page: q.page, size: PUBLIC_WORLD_PAGE_SIZE, total: 30 })).mockRejectedValueOnce(new Error('offline'))
+    const seen: string[][] = []
+    await expect(new PublicWorldUseCase(repo, genres()).listPages({}, (page) => seen.push(page.items.map((w) => w.id)))).rejects.toThrow('offline')
+    expect(seen).toEqual([['w0']])
+    repo.list.mockRejectedValueOnce(new Error('offline'))
+    const none: string[][] = []
+    await expect(new PublicWorldUseCase(repo, genres()).listPages({}, (page) => none.push(page.items.map((w) => w.id)))).rejects.toThrow('offline')
+    expect(none).toEqual([])
+  })
+
+  it(`최대 ${PUBLIC_WORLD_MAX_PAGES}쪽까지만 요청하고 취소 신호를 넘긴다`, async () => {
+    const signal = new AbortController().signal
+    const repo = server(PUBLIC_WORLD_PAGE_SIZE * PUBLIC_WORLD_MAX_PAGES + 7)
+    const seen: number[] = []
+    const page = await new PublicWorldUseCase(repo, genres()).listPages({}, (next) => seen.push(next.items.length), signal)
+    expect(repo.list).toHaveBeenCalledTimes(PUBLIC_WORLD_MAX_PAGES)
+    expect(repo.list.mock.calls.map(([, s]) => s)).toEqual(Array(PUBLIC_WORLD_MAX_PAGES).fill(signal))
+    expect(seen).toEqual([1, 2, 3, 4].map((n) => n * PUBLIC_WORLD_PAGE_SIZE))
+    expect(page.items).toHaveLength(PUBLIC_WORLD_PAGE_SIZE * PUBLIC_WORLD_MAX_PAGES)
+    expect(page.total).toBe(PUBLIC_WORLD_PAGE_SIZE * PUBLIC_WORLD_MAX_PAGES + 7)
+  })
+})
+
 describe('공개 세계관 상세', () => {
   it('저장소 결과를 그대로 돌려주고 비공개·없는 세계관(undefined)도 그대로 알린다', async () => {
     const world = { id: 'w1' } as PublicWorld

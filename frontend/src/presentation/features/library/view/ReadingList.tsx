@@ -5,7 +5,7 @@ import { Go } from '../../../shared/Go'
 import { paginate } from '../../../shared/paginate'
 import { Pager } from '../../../shared/Pager'
 
-type Recent = Awaited<ReturnType<LibraryUseCase['getRead']>>['recent']
+type Recent = Awaited<ReturnType<LibraryUseCase['getContinueReading']>>
 
 /** 이어 읽기 목록을 10개씩 나눠 보인다. 서재 탭을 옮기면 이 목록이 다시 만들어져 1쪽으로 돌아간다. 기록이 없으면 관심 소설과 같은 빈 안내 한 줄을 둔다. */
 export function ReadingList({ recent, removing, onRemove }: { recent: Recent; removing: string | null; onRemove: (workId: string) => void }) {

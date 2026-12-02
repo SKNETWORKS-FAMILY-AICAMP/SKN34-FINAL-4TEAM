@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
 
-import { type InboxAct, inboxCls } from '../../../../domain/usecases/InboxUseCase'
+import type { InboxAct } from '../../../../domain/usecases/InboxUseCase'
+import { inboxCls } from './inboxCls'
 import { Go } from '../../../shared/Go'
 import { BackChev } from '../../../shared/icons'
 import { Footer, Gnb } from '../../../shared/shell/Gnb'
@@ -62,8 +63,10 @@ function DemoFeedback({ vm, data, sel }: { vm: Vm; data: NonNullable<Vm['data']>
   const from = it.from ?? '', at = cur.indexOf(from)
   const [head, tail] = at < 0 ? [cur, ''] : [cur.slice(0, at), cur.slice(at + from.length)]
   return (
-    <section className="sec" aria-label="데모 작품 피드백">
+    <section className="sec" aria-label="데모 작품 피드백" aria-busy={vm.titlesLoading}>
       <div className="sec-h"><h2>데모 작품 피드백 · 서버에 저장되지 않아요</h2></div>
+      {vm.titlesLoading && <p className="muted" role="status">작품 제목을 불러오고 있어요.</p>}
+      {vm.titlesFailed && <div role="alert"><p>작품 제목을 불러오지 못했어요. 연결 상태를 확인한 뒤 다시 시도해 주세요.</p><button type="button" className="btn sm" onClick={vm.retryTitles}>작품 제목 다시 불러오기</button></div>}
       <div className="inbox">
         <div>{items.map((x) => (
           <Go key={x.id} to={`/inbox?i=${x.id}`} className={`ibx ${x.id === it.id ? 'on' : ''}`} aria-current={x.id === it.id ? 'true' : undefined}><div className="top"><b>{x.title} {x.n}화 · {x.type}</b><span className={`chip ${inboxCls(x.status)}`}>{x.status}</span></div><p>{x.text}</p><span className="small muted">{x.who}</span></Go>

@@ -33,6 +33,20 @@ it.each([false,true])('waits for session restoration before loading world list a
  if(denied){expect(result.current.error).toContain('서버 로그인이 필요합니다.');expect(result.current.editing).toBeNull()}
  else {expect(result.current.editing?.id).toBe(world.id);expect(result.current.error).toBe('')}
 })
+it('opens the world when it arrives without waiting for the my-worlds list, and a list failure leaves the world open', async () => {
+ const repository: WorldStudioRepository = new InMemoryWorldStudioRepository(), useCase = new WorldStudioUseCase(repository)
+ const world = await useCase.create('세계', '')
+ let rejectList!: (error: Error) => void
+ vi.spyOn(repository, 'listStudio').mockReturnValue(new Promise((_resolve, reject) => { rejectList = reject }))
+ const wrapper = ({ children }: { children: ReactNode }) => <MemoryRouter initialEntries={['/worldstudio/' + world.id]}><Routes><Route path="/worldstudio/:worldId" element={children} /></Routes></MemoryRouter>
+ const { result } = renderHook(() => useWorldStudioViewModel(useCase), { wrapper })
+ await waitFor(() => expect(result.current.editing?.id).toBe(world.id))
+ expect(result.current.busy).toBe(false)
+ expect(result.current.error).toBe('')
+ await act(async () => { rejectList(new Error('목록 실패')) })
+ expect(result.current.editing?.id).toBe(world.id)
+ expect(result.current.error).toBe('')
+})
 it('cancels an outstanding save on leaving without installing its late result',async()=>{
  const repository:WorldStudioRepository=new InMemoryWorldStudioRepository(),useCase=new WorldStudioUseCase(repository)
  const world=await useCase.create('세계','')

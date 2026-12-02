@@ -54,6 +54,21 @@ const LOADING = /^(공개 )?세계관( 목록)?을 불러오고 있어요\.$/
 const renderAt = async (path: string) => {
   mount(path)
   await waitFor(() => expect(screen.queryByText(LOADING)).toBeNull())
+  if (path !== '/worlds') return
+  // 첫 쪽 뒤에 다음 쪽이 이어 붙으므로, 모아 보기 링크 수가 한 번 더 같아질 때까지 기다린다.
+  let last = -1
+  await waitFor(() => {
+    if (screen.queryByText(/아직 공개된 세계관이 없어요/)) return
+    const n = document.querySelectorAll('#main .grid6 a').length
+    const same = n === last
+    last = n
+    expect(same).toBe(true)
+  })
+}
+/** `listPages` 대역: 받은 목록을 한 쪽으로 넘긴다. */
+const feed = (page: PublicWorldPage) => async (_query: { genre?: string } | undefined, onPage: (page: PublicWorldPage) => void) => {
+  onPage(page)
+  return page
 }
 const demo = (id: string) => DEMO_WORLDS.find((w) => w.id === id)!
 const name = (id: string) => demo(id).name
@@ -489,7 +504,7 @@ const serverWorld = (extra: Partial<PublicWorld> = {}): PublicWorld => ({
   relationshipStatus: 'current', ...extra,
 })
 it('목록에서 관계 수를 확인할 수 없으면 0개로 표시하지 않는다', async () => {
-  vi.spyOn(useCase(), 'list').mockResolvedValue(serverPage([server('a', { relationshipCount: null })]))
+  vi.spyOn(useCase(), 'listPages').mockImplementation(feed(serverPage([server('a', { relationshipCount: null })])))
   await renderAt('/worlds')
   const grid = within(screen.getByRole('heading', { name: '세계관 모아 보기' }).closest('section')!)
   expect(grid.getByText('관계 수 확인 불가')).toBeTruthy()
@@ -645,7 +660,7 @@ const deferred = <T,>() => {
 const coverSrc = (root: ParentNode = document) => Array.from(root.querySelectorAll('.cov img'), (img) => img.getAttribute('src'))
 
 it('hasCover인 서버 세계관은 목록 카드가 공개 cover 주소의 이미지를 쓰고 없는 세계관은 기본 표지를 쓴다', async () => {
-  vi.spyOn(useCase(), 'list').mockResolvedValue(serverPage([server('a', { hasCover: true }), server('b')]))
+  vi.spyOn(useCase(), 'listPages').mockImplementation(feed(serverPage([server('a', { hasCover: true }), server('b')])))
   await renderAt('/worlds')
   await screen.findByText('지도 캔버스')
   expect(new Set(coverSrc())).toEqual(new Set(['/api/v1/public/world-studios/a/cover', '/default-work-cover.svg']))
@@ -678,7 +693,7 @@ it('설명을 쓰지 않은 세계관의 개요는 빈 문단 대신 설명이 �
 
 it('목록을 읽는 동안 불러오는 중 안내만 보이고(칩은 늘 보인다) 끝나면 지도·순위·모아 보기를 보인다', async () => {
   const wait = deferred<PublicWorldPage>()
-  vi.spyOn(useCase(), 'list').mockReturnValue(wait.promise)
+  vi.spyOn(useCase(), 'listPages').mockImplementation((_query, onPage) => wait.promise.then((page) => { onPage(page); return page }))
   mount('/worlds')
   screen.getByText('공개 세계관을 불러오고 있어요.')
   expect(screen.queryByText('지도 캔버스')).toBeNull()
@@ -688,20 +703,43 @@ it('목록을 읽는 동안 불러오는 중 안내만 보이고(칩은 늘 보�
   expect(screen.queryByText(LOADING)).toBeNull()
 })
 
+it('첫 쪽이 오면 바로 그리고 다음 쪽은 이어 붙이며, 다음 쪽이 실패하면 보인 목록을 지우지 않고 알린다', async () => {
+  const list = vi.spyOn(useCase(), 'listPages').mockImplementation(async (_query, onPage) => {
+    onPage(serverPage([server('a')], 3))
+    throw new Error('offline')
+  })
+  mount('/worlds')
+  await screen.findByText('지도 캔버스')
+  screen.getByText('최근 공개 1개 · 전체 3개')
+  const alert = await screen.findByRole('alert')
+  expect(alert.textContent).toContain('공개 세계관을 불러오지 못했어요.')
+  expect(screen.getAllByRole('link', { name: /a 세계/ }).length).toBeGreaterThan(0)
+  list.mockImplementation(async (_query, onPage) => {
+    onPage(serverPage([server('a')], 3))
+    const page = serverPage([server('a'), server('b'), server('c')], 3)
+    onPage(page)
+    return page
+  })
+  fireEvent.click(within(alert).getByRole('button', { name: '다시 시도' }))
+  await waitFor(() => expect(screen.getAllByRole('link', { name: /c 세계/ }).length).toBeGreaterThan(1))
+  expect(screen.queryByRole('alert')).toBeNull()
+  within(screen.getByRole('heading', { name: '세계관 모아 보기' }).closest('section')!).getByText('3개')
+})
+
 it('목록 조회가 실패하면 빈 목록으로 숨기지 않고 실패 안내와 다시 시도를 보이며 누르면 다시 읽는다', async () => {
-  const list = vi.spyOn(useCase(), 'list').mockRejectedValue(new Error('offline'))
+  const list = vi.spyOn(useCase(), 'listPages').mockRejectedValue(new Error('offline'))
   mount('/worlds')
   expect((await screen.findByRole('alert')).textContent).toContain('공개 세계관을 불러오지 못했어요.')
   expect(screen.queryByText('지도 캔버스')).toBeNull()
   expect(screen.queryByText(/아직 공개된 세계관이 없어요/)).toBeNull()
-  list.mockResolvedValue(serverPage([server('a')]))
+  list.mockImplementation(feed(serverPage([server('a')])))
   fireEvent.click(screen.getByRole('button', { name: '다시 시도' }))
   await screen.findByText('지도 캔버스')
   expect(screen.queryByRole('alert')).toBeNull()
 })
 
 it('공개된 세계관이 하나도 없으면 서재에서 공개하라는 안내와 /lib?tab=worlds 링크를 보인다', async () => {
-  vi.spyOn(useCase(), 'list').mockResolvedValue(serverPage([]))
+  vi.spyOn(useCase(), 'listPages').mockImplementation(feed(serverPage([])))
   await renderAt('/worlds')
   screen.getByText('아직 공개된 세계관이 없어요 · 내 서재에서 세계관을 공개해 보세요')
   expect(screen.getByRole('link', { name: '내 서재의 세계관으로 가기' }).getAttribute('href')).toBe('/lib?tab=worlds')
@@ -714,7 +752,7 @@ it('서버 목록은 데모 안내·범례(장르 색·카드 유형·연결 선
     server('old', { publishedAt: '2026-11-01T00:00:00Z', cardCount: 2 }), server('new', { publishedAt: '2026-11-09T00:00:00Z', cardCount: 9, genre: 'genre-14', genreName: 'SF' }),
     server('mid', { publishedAt: '2026-11-05T00:00:00Z', genre: null, genreName: null }),
   ]
-  vi.spyOn(useCase(), 'list').mockResolvedValue(serverPage(items))
+  vi.spyOn(useCase(), 'listPages').mockImplementation(feed(serverPage(items)))
   await renderAt('/worlds')
   await screen.findByText('지도 캔버스')
   expect(screen.queryByText(/데모/)).toBeNull()
@@ -735,13 +773,17 @@ it('서버 목록은 데모 안내·범례(장르 색·카드 유형·연결 선
 })
 
 it('장르 칩을 고르면 그 장르 코드로 모아 보기를 다시 읽고 지도·순위는 그대로이며 추천 칩은 장르 없이 읽는다', async () => {
-  const list = vi.spyOn(useCase(), 'list').mockImplementation(async ({ genre } = {}) => serverPage(genre ? [server('only-sf', { genre })] : [server('a'), server('b', { genre: 'genre-14', genreName: 'SF' })]))
+  const list = vi.spyOn(useCase(), 'listPages').mockImplementation(async (query, onPage) => {
+    const page = serverPage(query?.genre ? [server('only-sf', { genre: query.genre })] : [server('a'), server('b', { genre: 'genre-14', genreName: 'SF' })])
+    onPage(page)
+    return page
+  })
   await renderAt('/worlds')
   await screen.findByText('지도 캔버스')
   expect(list.mock.calls.map(([query]) => query)).toEqual([{}])
   fireEvent.click(await screen.findByRole('button', { name: '🛰 SF' }))
   await screen.findByRole('link', { name: /only-sf 세계/ })
-  expect(list).toHaveBeenLastCalledWith({ genre: 'genre-14' }, expect.any(AbortSignal))
+  expect(list).toHaveBeenLastCalledWith({ genre: 'genre-14' }, expect.any(Function), expect.any(AbortSignal))
   expect(within(screen.getByRole('heading', { name: '🛰 SF' }).closest('section')!).getAllByRole('link')).toHaveLength(1)
   expect(canvas.props!.atlas.stats.worlds).toBe(2) // 지도는 장르 칩과 상관없이 전체 목록이다
   expect(screen.queryByRole('heading', { name: '새로 공개된 세계관' })).toBeNull()
@@ -751,9 +793,11 @@ it('장르 칩을 고르면 그 장르 코드로 모아 보기를 다시 읽고 
 })
 
 it('장르 목록 조회가 실패하면 모아 보기 안에서만 실패를 알리고 지도·순위는 그대로이며 다시 시도하면 읽는다', async () => {
-  const list = vi.spyOn(useCase(), 'list').mockImplementation(async ({ genre } = {}) => {
-    if (genre) throw new Error('offline')
-    return serverPage([server('a'), server('b', { genre: 'genre-14', genreName: 'SF' })]) // 칩은 세계관이 있는 장르만 보인다
+  const list = vi.spyOn(useCase(), 'listPages').mockImplementation(async (query, onPage) => {
+    if (query?.genre) throw new Error('offline')
+    const page = serverPage([server('a'), server('b', { genre: 'genre-14', genreName: 'SF' })]) // 칩은 세계관이 있는 장르만 보인다
+    onPage(page)
+    return page
   })
   await renderAt('/worlds')
   fireEvent.click(await screen.findByRole('button', { name: '🛰 SF' }))
@@ -762,14 +806,14 @@ it('장르 목록 조회가 실패하면 모아 보기 안에서만 실패를 �
   expect(alert.closest('section')?.querySelector('h2')?.textContent).toBe('🛰 SF')
   screen.getByText('지도 캔버스')
   screen.getByRole('complementary', { name: '실시간 인기 세계관' })
-  list.mockImplementation(async ({ genre } = {}) => serverPage([server('sf-world', { genre })]))
+  list.mockImplementation(async (query, onPage) => feed(serverPage([server('sf-world', { genre: query?.genre })]))(query, onPage))
   fireEvent.click(within(alert).getByRole('button', { name: '다시 시도' }))
   await screen.findByRole('link', { name: /sf-world 세계/ })
   expect(screen.queryByRole('alert')).toBeNull()
 })
 
 it('전체 수가 불러온 수보다 크면 최근 공개 순 앞쪽만 보인다고 지도 통계와 모아 보기 머리에 알린다', async () => {
-  vi.spyOn(useCase(), 'list').mockResolvedValue(serverPage([server('a'), server('b')], 40))
+  vi.spyOn(useCase(), 'listPages').mockImplementation(feed(serverPage([server('a'), server('b')], 40)))
   await renderAt('/worlds')
   await screen.findByText('지도 캔버스')
   screen.getByText('공개 세계관 40개 중 최근 2개 · 설정 카드 6개')
@@ -919,7 +963,7 @@ const address = () => screen.getByRole('status', { name: '주소' }).textContent
 const described = (el: Element) => document.getElementById(el.getAttribute('aria-describedby') ?? '')?.textContent
 
 it('서버 목록은 설정 가져오기를 각 세계관 상세에서 할 수 있다고 안내하고 비로그인에게는 로그인이 필요하다고 알린다', async () => {
-  vi.spyOn(useCase(), 'list').mockResolvedValue(serverPage([server('a')]))
+  vi.spyOn(useCase(), 'listPages').mockImplementation(feed(serverPage([server('a')])))
   await renderAt('/worlds')
   screen.getByText('로그인하면 각 세계관 상세에서 공개 설정을 내 세계관으로 가져올 수 있어요')
   cleanup()
@@ -933,7 +977,7 @@ it('메모리 데모 목록과 공개된 세계관이 없는 목록에는 설정
   await screen.findByText('지도 캔버스')
   expect(screen.queryByText(/설정 가져오기|가져올 수 있어요/)).toBeNull()
   cleanup()
-  vi.spyOn(useCase(), 'list').mockResolvedValue(serverPage([]))
+  vi.spyOn(useCase(), 'listPages').mockImplementation(feed(serverPage([])))
   await renderAt('/worlds')
   expect(screen.queryByText(/설정 가져오기|가져올 수 있어요/)).toBeNull()
 })

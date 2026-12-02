@@ -21,11 +21,17 @@ export function useWorkViewModel(id: string, readingUseCase: ReadingUseCase = ap
   const epSort = useAppSelector((s) => s.ui.epSort)
   const dispatch = useAppDispatch()
   const navigate = useNavigate()
-  const { data, isError, retry } = useAsyncData(() => readingUseCase.getWork(id, role), [readingUseCase, id, role])
+  const { data, isError, retry } = useAsyncData(() => readingUseCase.workBody(id, role), [readingUseCase, id])
+  const workId = data?.work.id
+  const likeState = useAsyncData(() => (data?.work ? readingUseCase.workLike(data.work, role) : Promise.resolve(null)), [readingUseCase, data?.work.id, data?.work.likes, data?.work.canonical])
+  // 주소가 슬러그여도 본문의 작품 id로 읽은 회차를 찾는다. 본문 전에는 묻지 않는다.
+  const readsState = useAsyncData(() => (workId ? readingUseCase.workReads(workId, role) : Promise.resolve(undefined)), [readingUseCase, workId])
+  const forkState = useAsyncData(() => readingUseCase.workForks(id, role), [readingUseCase, id])
+  const needsCatalog = data?.forks === null
+  const relations = useAsyncData(() => (needsCatalog && workId ? readingUseCase.workRelations(workId) : Promise.resolve(null)), [readingUseCase, needsCatalog, workId])
   const [query, setQuery] = useState('')
   const [reporting, setReporting] = useState(false)
   // 관심 작품(기능 21-B)은 좋아요와 별개다. 비회원은 서버를 부르지 않고(버튼은 로그인 링크), 회원은 서버의 관심 목록으로 상태를 안다.
-  const workId = data?.work.id
   const interest = useAsyncData(() => (role && workId ? interestUseCase.isInterested(workId) : Promise.resolve(false)), [interestUseCase, workId])
   const [interestPending, setInterestPending] = useState(false)
   // 회차별 누적 조회 수는 공개 상세 응답에만 있어 따로 읽습니다. 읽지 못하면 0회로 채우지 않고 수를 감춥니다.
@@ -53,8 +59,12 @@ export function useWorkViewModel(id: string, readingUseCase: ReadingUseCase = ap
   const episodes = ordered.map(({ e, n, chars, text }) => ({ e, n, chars, views: views.data && n > inherited ? (views.data[n] ?? 0) : e.views, match: !v || text.includes(v) }))
 
   return {
-    /** undefined: 불러오는 중, null: 없거나 볼 수 없는 작품 */
+    /** undefined: 불러오는 중, null: 없거나 볼 수 없는 작품. 좋아요·읽은 회차·포크 허용은 본문과 따로 온다. */
     detail: data, isError, retry,
+    relations: relations.data, relationsFailed: needsCatalog && relations.isError && !relations.data, retryRelations: relations.retry,
+    like: likeState.data, likePending: liking || likeState.isLoading, likeFailed: likeState.isError && !likeState.data, retryLike: likeState.retry,
+    reads: readsState.data, readsFailed: readsState.isError && !readsState.data, retryReads: readsState.retry,
+    forkGate: forkState.data, forkGateFailed: forkState.isError && !forkState.data, retryForks: forkState.retry,
     episodes,
     noMatch: episodes.length > 0 && !episodes.some((x) => x.match),
     query,
@@ -82,14 +92,14 @@ export function useWorkViewModel(id: string, readingUseCase: ReadingUseCase = ap
     },
     /** 비회원이 관심 등록을 누르면 로그인 후 이 작품으로 돌아오도록 안내를 남깁니다. 이동은 로그인 링크가 맡습니다. */
     requireLogin: () => { dispatch(sessionActions.requireLogin({ next: `/work/${id}`, msg: '관심 소설은 로그인한 뒤 담을 수 있어요.', role: 'user' })) },
-    likePending: liking,
     /**
      * 서버 작품은 회원의 좋아요를 Content에 보내고 결과를 다시 조회해 보입니다(낙관적 갱신 없음). 비로그인은 로그인 안내 후 이 작품으로
      * 돌아오게 하고, 실패는 안내 문구로 알립니다. 데모 작품은 기존처럼 이 창의 메모리 관심 소설에 담습니다.
      */
     toggleLike: async () => {
-      if (!data || liking) return
-      const { work, liked } = data
+      if (!data || !likeState.data || liking) return
+      const { work } = data
+      const { liked } = likeState.data
       if (work.canonical && !role) { goLogin('좋아요는 로그인한 회원만 누를 수 있어요.'); return }
       setLiking(true)
       try {

@@ -64,7 +64,7 @@
   `readWorld`가 채운 `Work.wiki`(서버가 기준 회차까지 공개한 설정만 준다)를 읽기 전용 패널로 보여 주고, 비어 있으면 "공개된 설정이 없어요"를 보인다. 새 API·서버 변경은 없다.
   이후 DEC-46으로, 작품에 연결된 세계관이 있으면 U45는 `GET /api/v1/public/works/{id}/world-cards?upto=`가 주는 그 세계관의 독자 공개 카드로 채우고(연결이 없으면 위 경로 그대로) 관계를 불러오지 못했으면(`relationshipStatus: unavailable`) 따로 알린다([공개 세계관 계약](public-world-contract.md)의 독자 설정 위키 절).
 - 21-A: `toggleLike`·작품 상세 `liked`·좋아요 수를 서버로. `ReadingProgress.liked` 필드는 서재가 아직 쓰므로 21-A는 지우지 않는다.
-- 21-B: 작품 화면 관심 등록 버튼(로그인 회원만 활성, 비회원은 로그인 안내), `LibraryUseCase.getRead().liked`와 계정 `관심 소설`(`/me/liked`, U32, `AccountUseCase.liked()`)을 같은 관심 목록 기준으로 바꾼다. 21-B가 서재·계정에서 `progress.liked` 사용을 없앤다.
+- 21-B: 작품 화면 관심 등록 버튼(로그인 회원만 활성, 비회원은 로그인 안내), `LibraryUseCase.getLikedWorks()`와 계정 `관심 소설`(`/me/liked`, U32, `AccountUseCase.liked()`)을 같은 관심 목록 기준으로 바꾼다. 21-B가 서재·계정에서 `progress.liked` 사용을 없앤다.
 - 21-C: `ReadingUseCase`의 `last`·`read`(홈 이어 읽기, 작품 읽음 표시, 회차 열기 기록)와 서재 `recent`를 서버 기록으로. 서재 읽는 중 목록에 기록 삭제 버튼. `seen`은 메모리 그대로 둔다.
 - 각 PR은 새 기능 전용 Repository interface·Http 구현 파일을 만들고, 공유 파일(`ReadingUseCase`·`LibraryUseCase`·`registerAppServices`·`WorkPage`)은 자기 기능 부분만 바꾼다.
   나중에 병합되는 PR이 인접 줄 충돌을 양쪽 의도를 보존해 푼다.

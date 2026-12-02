@@ -425,10 +425,10 @@ describe('실제 작품 제보 화면 (기능 23)', () => {
       await appContainer.resolve('feedbackRepository').addInbox({ id: 'demo-1', rid: 'r-demo', w: 'starlight', n: 1, pi: 0, type: '질문', who: '독자', text: '데모 제보', baseText: '', status: '작가 검토 대기', ai: { cls: '제안', why: '안내', ev: '문장' } })
       // 데모 목록 조회만 붙잡아 두고, 그동안 실제 제보 목록이 먼저 그려져 답변을 쓰는 상황을 만든다.
       const inboxUseCase = appContainer.resolve('inboxUseCase')
-      const original = inboxUseCase.list.bind(inboxUseCase)
+      const original = inboxUseCase.listItems.bind(inboxUseCase)
       let release!: () => void
       const gate = new Promise<void>((resolve) => { release = resolve })
-      vi.spyOn(inboxUseCase, 'list').mockImplementation(async (selected) => { await gate; return original(selected) })
+      vi.spyOn(inboxUseCase, 'listItems').mockImplementation(async () => { await gate; return original() })
       try {
         render(<Provider store={user()}><MemoryRouter initialEntries={['/inbox']}><InboxPage /></MemoryRouter></Provider>)
         await screen.findByRole('heading', { name: '독자 제보 2' })

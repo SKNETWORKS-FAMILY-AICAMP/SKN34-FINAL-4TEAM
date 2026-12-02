@@ -16,7 +16,7 @@ import { HomePage } from './HomePage'
 beforeEach(() => { stubWorkSearch() })
 afterEach(() => { cleanup(); vi.restoreAllMocks() })
 
-const renderHome = () => render(<Provider store={createAppStore()}><MemoryRouter useTransitions={false}><HomePage /></MemoryRouter></Provider>)
+const renderHome = (chip = '추천') => render(<Provider store={createAppStore({}, { chip })}><MemoryRouter useTransitions={false}><HomePage /></MemoryRouter></Provider>)
 
 it('본문 랜드마크 하나 안에서 기존 #home 구성을 유지한다', async () => {
   renderHome()
@@ -116,8 +116,8 @@ it.each([
 
 it('목업(서버 순위 없음)은 기존 원작 소개 문구를 유지하고 계산 시각을 보이지 않는다', async () => {
   const useCase = appContainer.resolve('readingUseCase')
-  const original = useCase.getHome.bind(useCase)
-  vi.spyOn(useCase, 'getHome').mockImplementation(async (role, chip) => ({ ...(await original(role, chip)), serverRanking: false, rankingComputedAt: null }))
+  const original = useCase.homeLine.bind(useCase)
+  vi.spyOn(useCase, 'homeLine').mockImplementation(async (line) => ({ ...(await original(line)), server: false, computedAt: null }))
   renderHome()
   await screen.findByRole('heading', { name: '원작부터 읽어 보세요' })
   // 목업의 fresh는 서버의 업데이트 순위가 아니라 최신 순이므로 weekly처럼 서버 랭킹일 때만 '방금 업데이트'라 부른다.
@@ -127,14 +127,15 @@ it('목업(서버 순위 없음)은 기존 원작 소개 문구를 유지하고 
   expect(screen.queryByText(/\d{2}:\d{2} 기준/)).toBeNull()
 })
 
-it('급상승 줄만 실패해도 실패 안내 위에 TOP10의 계산 시각을 남기지 않는다', async () => {
+it('급상승 줄만 실패해도 TOP10의 계산 시각은 그 줄에 남는다', async () => {
   const rankings = vi.spyOn(appContainer.resolve('workSearchRepository'), 'rankings')
   const stub = rankings.getMockImplementation()!
   rankings.mockImplementation(async (query, signal) => { if (query.kind === 'rising') throw new Error('offline'); return stub(query, signal) })
   renderHome()
   const top = await screen.findByLabelText('실시간 인기 TOP10')
-  within(top).getByText('순위를 불러오지 못했어요.')
-  expect(within(top).queryByText(/\d{2}:\d{2} 기준/)).toBeNull()
+  within(top).getByText('14:07 기준')
+  expect(within(top).queryByText('순위를 불러오지 못했어요.')).toBeNull()
+  expect(screen.getAllByText('순위를 불러오지 못했어요.')).toHaveLength(1)
 })
 
 it('순위 조회가 실패한 자리마다 다시 불러오기가 있고 누르면 그 자리를 서버 값으로 채운다', async () => {
@@ -150,8 +151,9 @@ it('순위 조회가 실패한 자리마다 다시 불러오기가 있고 누르
   rankings.mockImplementation(stub)
   fireEvent.click(within(top).getByRole('button', { name: '다시 불러오기' }))
   await waitFor(() => expect(within(top).getAllByRole('listitem')).toHaveLength(10))
-  expect(screen.queryByText(/불러오지 못했어요/)).toBeNull()
-  expect(screen.queryByRole('button', { name: '다시 불러오기' })).toBeNull()
+  // 다시 불러오기는 누른 줄만 채운다. 나머지 실패 안내는 그 자리에 남는다.
+  expect(screen.getAllByText(/불러오지 못했어요/)).toHaveLength(4)
+  expect(screen.getAllByRole('button', { name: '다시 불러오기' })).toHaveLength(4)
 })
 
 it('필터 칩 묶음은 이름이 있는 그룹이다', async () => {
@@ -163,15 +165,13 @@ it('필터 칩 묶음은 이름이 있는 그룹이다', async () => {
 
 it('발견 선반은 소개와 분기 방향이 없으면 작품 제목을 h3로 한 번만 표시한다', async () => {
   const useCase = appContainer.resolve('readingUseCase')
-  const original = useCase.getHome.bind(useCase)
+  const original = useCase.homeCatalog.bind(useCase)
   const discover = [
     { ...server('plain', '바다: 첫 항해'), parent: undefined, hook: '', dir: '' },
     { ...server('hooked', '별의 지도'), parent: undefined, hook: '별을 따라가는 모험', dir: undefined },
     { ...server('forked', '원작: 포크 소설'), parent: 'plain', hook: '', dir: '북쪽으로 향했다' },
   ]
-  vi.spyOn(useCase, 'getHome').mockImplementation(async (role, chip) => ({
-    ...(await original(role, chip)), discover,
-  }))
+  vi.spyOn(useCase, 'homeCatalog').mockImplementation(async () => ({ ...(await original()), discover }))
 
   renderHome()
   const shelf = within((await screen.findByRole('heading', { name: '오늘, 스토리포크의 발견' })).closest('section')!)
@@ -201,13 +201,29 @@ it.each([[true, 'instant'], [false, 'smooth']] as const)('발견 선반 화살�
 
 it('순위가 아닌 서버 작품 목록(지표 없음)은 기존 중립 제목과 회차만 보이고 지어낸 업데이트 시각을 쓰지 않는다', async () => {
   const useCase = appContainer.resolve('readingUseCase')
-  const original = useCase.getHome.bind(useCase)
-  vi.spyOn(useCase, 'getHome').mockImplementation(async (role, chip) => ({
-    ...(await original(role, chip)), ranked: false, serverRanking: false, rankingComputedAt: null, fresh: [server('c1', '목록 작품', 720)],
-  }))
+  const original = useCase.homeLine.bind(useCase)
+  vi.spyOn(useCase, 'homeLine').mockImplementation(async (line) => {
+    const result = await original(line)
+    return line === 'fresh'
+      ? { ...result, server: false, ranked: false, computedAt: null, items: [server('c1', '목록 작품', 720)] }
+      : { ...result, server: false, ranked: false, computedAt: null }
+  })
   renderHome()
   const list = (await screen.findByRole('heading', { name: '함께 읽을 소설' })).parentElement!
   within(list).getByText('4화')
   expect(within(list).queryByText(/전/)).toBeNull()
   expect(screen.queryByRole('heading', { name: '방금 업데이트' })).toBeNull()
+})
+
+it('칩 결과를 못 읽으면 로딩 문구 대신 실패를 보이고, 결과가 없으면 추천 화면을 보인다', async () => {
+  const filter = vi.spyOn(appContainer.resolve('readingUseCase'), 'homeFilter')
+  filter.mockRejectedValue(new Error('offline'))
+  renderHome('🆓 무료')
+  expect(await screen.findByText('소설을 불러오지 못했어요.')).toBeTruthy()
+  expect(screen.queryByText('소설을 찾고 있어요…')).toBeNull()
+  cleanup()
+  filter.mockResolvedValue(null)
+  renderHome('🆓 무료')
+  expect(await screen.findByRole('heading', { name: '다르게 이어진 포크 소설' })).toBeTruthy()
+  expect(screen.queryByText('소설을 찾고 있어요…')).toBeNull()
 })

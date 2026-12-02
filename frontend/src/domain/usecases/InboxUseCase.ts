@@ -1,11 +1,18 @@
-import { epsOf, isMine } from '../entities/work'
+import type { InboxItem } from '../entities/feedback'
+import { epsOf, isMine, type Work } from '../entities/work'
 import type { FeedbackRepository } from '../repositories/FeedbackRepository'
 import { FEEDBACK_UNAVAILABLE, type WorkRepository } from '../repositories/WorkRepository'
 
+/** 수신 항목에 작품 제목·현재 문단을 붙입니다. 작품 목록이 아직 없으면 제목은 비고 항목은 그대로 둡니다. */
+export function inboxView(items: InboxItem[], works: Work[], sel: string | null) {
+  const titled = items.map((x) => ({ ...x, title: works.find((w) => w.id === x.w)?.title ?? '' }))
+  const it = titled.find((x) => x.id === sel) ?? titled[0]
+  const w = it && works.find((x) => x.id === it.w)
+  return { items: titled, it, current: it?.from && w ? epsOf(w)[it.n - 1]?.p[it.pi] ?? '' : '' }
+}
+
 export type InboxAct = 'approve' | 'reject' | 'resolve' | 'publishRevision'
 
-/** 목업 inbox() cls(): 진행 중(wait)·거절(빈 값)·완료(ok) 표시 */
-export const inboxCls = (s: string) => ['필터 대기', '접수됨', '분석 중', '작가 검토 대기', '수정 진행 중', '발행 대기', '보류', '처리 실패', '발행 실패', '반영 실패'].includes(s) ? 'wait' : s === '거절됨' || s === '철회됨' ? '' : 'ok'
 
 /** 목업 inbox()·act==='approve'|'reject'|'resolve'|'publishRevision': U20 독자 피드백함. 원문은 작가가 승인·발행해야만 바뀝니다. */
 export class InboxUseCase {
@@ -16,15 +23,11 @@ export class InboxUseCase {
     this.feedbackRepository = feedbackRepository
   }
 
-  async list(sel: string | null) {
-    const [works, inbox] = await Promise.all([this.workRepository.listWorks(), this.feedbackRepository.listInbox()])
-    const it = inbox.find((x) => x.id === sel) ?? inbox[0]
-    const w = it && works.find((x) => x.id === it.w)
-    return {
-      items: inbox.map((x) => ({ ...x, title: works.find((w2) => w2.id === x.w)?.title ?? '' })),
-      it, current: it?.from && w ? epsOf(w)[it.n - 1]?.p[it.pi] ?? '' : '',
-    }
-  }
+  /** 수신함 구획. 작품 목록을 기다리지 않습니다. */
+  listItems() { return this.feedbackRepository.listInbox() }
+
+  /** 수신함 구획 안의 작품 제목·문단. 수신함 조회를 기다리지 않습니다. */
+  listWorks() { return this.workRepository.listWorks() }
 
   /** 처리 결과 안내 문구를 돌려줍니다. 내 작품이 아니거나 승인되지 않은 수정안을 발행하려 하면 null */
   async act(id: string, act: InboxAct, answer = ''): Promise<string | null> {
