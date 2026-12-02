@@ -64,7 +64,7 @@ AI 출력 근거는 `sourceId/start/end/quote/quoteHash` 형식이다. Content�
 `relation` 유형에만 관계 payload를 허용한다. `structural/emotional`, `directed/symmetric`, `asserted/denied`와 서로 다른 활성 양 끝 ID를 요구한다.
 관계 설명은 후보 text, 관계 제목/명칭은 relation.label로 기존 RelationshipPayload에 매핑한다.
 방향 관계는 `target은 source의 label`로 읽는다. 대칭 관계는 한 번만 제안하며 부정 여부는 polarity로 보존한다.
-사실·사건의 부분 인용은 같은 문장의 계획·추측 표현까지 검사한다. 인용이 문장 종결 부호를 포함하면 다음 문장의 표현은 검사 범위에서 제외한다.
+사실·사건의 부분 인용은 같은 문장의 계획·추측 표현까지 검사한다. 인용이 문장 종결 부호를 포함하면 다음 문장의 표현은 검사 범위에서 제외한다(종결 부호 뒤에 닫는 따옴표가 이어지면 같은 문장으로 본다).
 계획·목표·추측은 event/fact/현재 관계로 자동 변환하지 않는다. 정확한 의미 분류는 모델 품질+작가 검토 대상이며 JSON Schema만으로 자연어 진실성을 증명하지 않는다.
 
 | provenance | 유효 근거 | 보존 방식 |

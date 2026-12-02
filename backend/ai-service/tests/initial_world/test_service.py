@@ -119,6 +119,7 @@ def test_utf16_emoji_crlf_and_ambiguous_quote(monkeypatch, data):
 @pytest.mark.parametrize('text,quote,accepted', [
     ('탑을 닫았다. 내일 열 계획이다. 비어 있을 것 같다.', '탑을 닫았다.', True),
     ('탑을 닫았다! 비어 있을 것 같다.', '탑을 닫았다! ', True),
+    ('“탑을 닫았다!”라는 추측이 돌았다.', '탑을 닫았다!', False),
     ('열 계획이다. 탑을 닫았다.', '탑을 닫았다', True),
     ('탑을 닫고 다시 열 계획이다.', '탑을 닫고', False),
     ('추측으로는 탑을 닫았다.', '탑을 닫았다.', False),
