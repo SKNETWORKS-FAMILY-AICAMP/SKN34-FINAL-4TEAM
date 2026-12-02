@@ -97,10 +97,14 @@ class WorldStudioMigrationPostgresTest {
                 context.getBean("contentTransactionManager", PlatformTransactionManager.class));
             var worldId = UUID.randomUUID();
             var revisionId = UUID.randomUUID();
+            conn.setAutoCommit(false);
             WorldStudioPostgresFixture.sql(conn, "INSERT INTO worldstudio.world (id, owner_subject) VALUES ('%s', '%s')".formatted(worldId, UUID.randomUUID()));
             WorldStudioPostgresFixture.sql(conn, "INSERT INTO worldstudio.world_revision (id, world_id, revision_no, name) VALUES ('%s', '%s', 1, '확정 이름')".formatted(revisionId, worldId));
+            WorldStudioPostgresFixture.sql(conn, "UPDATE worldstudio.world_revision SET sealed = true WHERE id = '%s'".formatted(revisionId));
             WorldStudioPostgresFixture.sql(conn, "UPDATE worldstudio.world SET current_revision_id = '%s' WHERE id = '%s'".formatted(revisionId, worldId));
             WorldStudioPostgresFixture.sql(conn, "INSERT INTO worldstudio.world_draft (world_id, name) VALUES ('%s', '초안 이름')".formatted(worldId));
+            conn.commit();
+            conn.setAutoCommit(true);
             WorldStudioPostgresFixture.sql(conn, """
                 ALTER TABLE public.content_event_outbox ADD CONSTRAINT blocked_test_notice
                 CHECK (type <> 'content.operator.world-restricted')
