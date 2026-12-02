@@ -211,7 +211,7 @@ class PipelineServiceTest {
             "writing" to setOf("step.writing_editing", "writing.plan", "writing.plan_pick", "writing.plan_revise", "writing.generation"),
             "manuscript_review" to setOf("step.manuscript_review", "manuscript_review.generation"),
             "world" to setOf("step.world", "world_review", "world_review.generation", "world_review.enrich", "world_review.enrich.generation", "world_review.impact", "world_review.impact.generation"),
-            "research" to setOf("step.research", "research.generation", "research.platform_pick", "research.platform_refer"),
+            "research" to setOf("step.research", "research.generation", "research.platform_keywords", "research.platform_refer"),
             "rating" to setOf("step.rating", "rating.generation"),
             "character_simulation" to setOf("step.character_simulation", "step.character_simulation.plan", "simulation.plan", "simulation.act", "simulation.narrate", "simulation.check", "simulation.director", "simulation.turn"),
             "novelbrain" to setOf("novelbrain.recall"),

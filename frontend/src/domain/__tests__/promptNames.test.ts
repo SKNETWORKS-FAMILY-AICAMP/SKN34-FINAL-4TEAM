@@ -10,6 +10,7 @@ describe('프롬프트 한국어 표시 이름(#857)', () => {
     expect(promptLabel('character_simulation.act')).toBe('인물 시뮬레이션 · 인물 대사(act)')
     expect(promptLabel('character_simulation.narrate')).toBe('인물 시뮬레이션 · 나레이션·독백(narrate)')
     expect(promptLabel('story_context.answer')).toBe('Q&A · 작품 질문 답변(answer)')
+    expect(promptLabel('research.platform_keywords')).toBe('Research · 카드 검색어 만들기(platform_keywords)')
     expect(['qa-answer', 'future.prompt', 'constructor', 'toString', ''].map(promptLabel)).toEqual(['qa-answer', 'future.prompt', 'constructor', 'toString', ''])
   })
 

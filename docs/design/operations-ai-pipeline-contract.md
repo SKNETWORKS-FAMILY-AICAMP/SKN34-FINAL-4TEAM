@@ -24,7 +24,7 @@ LLM Ops `프롬프트·평가` 쪽(`/admin?tab=llm&view=prompts`, sub 없음 = �
 | `qa` 작품 질문 | `step.story_context`, `story_context.qa`, `qa.generation`, `retrieval`, `retrieval.embedding`·`.elasticsearch`·`.postgres_verify`, `evidence_check` | main |
 | `manuscript_review` 원고 검수 | `step.manuscript_review`, `manuscript_review.generation` | main |
 | `rating` 심의 등급 | `step.rating`, `rating.generation` | main |
-| `research` 고증 조사 | `step.research`, `research.generation`·`.platform_pick`·`.platform_refer` | main |
+| `research` 고증 조사 | `step.research`, `research.generation`·`.platform_keywords`·`.platform_refer` | main |
 | `writing` 기획·집필·수정 | `step.writing_editing`, `writing.plan`·`.plan_pick`·`.plan_revise`·`.generation` | apply, main |
 | `world` 세계관 | `step.world`, `world_review`, `world_review.generation`, `world_review.enrich`(`.generation`), `world_review.impact`(`.generation`) | apply, main |
 | `character_simulation` 인물 시뮬레이션 | `step.character_simulation`, `step.character_simulation.plan`, `simulation.plan`·`.act`·`.narrate`·`.check`·`.director`·`.turn` | apply, novelbrain, main |
@@ -91,7 +91,7 @@ Guard의 거절은 level이 아니라 `decision_guard` 출력 `allowed=false`(le
 | `simulation` 인물 시뮬레이션 | `character_simulation` | 계획(LLM `character_simulation.plan`, [시뮬레이션] 버튼 시작이면 없음) → **한 턴마다** 연출 결정(LLM `.direct`, Decisions API) → NovelBrain 기억 회상(서버 노드 `novelbrain`) → 턴 쓰기(LLM `.act` 인물 대사 / `.narrate` 나레이션·독백·마무리) → 검사(서버 규칙 + LLM `.check`) → 위반이면 그 턴만 최대 2회 다시 쓰고 통과하면 다음 턴(연출 결정) → 장면이 끝나면 작가 승인·초안 반영 | `orchestration/tools.py` `ask_character_simulation`, `simulation/scene_agent.py`·`director.py`·`tools.py`·`service.py`·`agent.py` |
 | `preprocessing` 원고 전처리 | `manuscript_extraction` | 접수·회차 읽기(Content claim) → 회차별 추출(LLM `manuscript_extraction.extract`, 회차 4개씩 병렬) → 정체 정리(LLM `.resolve`, 작품당 1회) → 정리(코드, LLM 아님) → 적재(Content) | `preprocessing/worker.py`, `manuscript_extraction/service.py`·`agent.py`, [원고 전처리 계약](manuscript-preprocessing-contract.md) |
 | `review` 원고 검수 | `manuscript_review` | 초안 읽기 → Mechanical 검수(LLM `manuscript_review.mechanical`) ‖ 설정 읽기 → Semantic 검수(LLM `.semantic`)(`both`면 병렬, 하나만 고르면 그 검수만) → 지적 검증·위치 찾기(코드) | `manuscript_review/service.py`·`agent.py` |
-| `research` 고증 조사 | `research` | 조사 종류 고르기(task) → 웹 조사(LLM `web_research.search`) / 공개 세계관 목록 읽기 → 세계관 고르기(LLM `research.pick`) → 상세 읽기 → 참고 카드 고르기(LLM `research.refer`) | `orchestration/tools.py` `ask_research`, `research/service.py`·`agent.py` |
+| `research` 고증 조사 | `research` | 조사 종류 고르기(task) → 웹 조사(LLM `web_research.search`) / 검색어 만들기(LLM `research.platform_keywords`) → 공개 카드 검색 → 일치 카드 읽기 → 참고 카드 고르기(LLM `research.refer`) | `orchestration/tools.py` `ask_research`, `research/service.py`·`agent.py` |
 | `writing` 기획·집필·수정 | `writing` | 작업 종류 고르기(task) → 전개 기획(LLM `writing_editing.plan`) → 원고 쓰기(LLM `.draft`, 바로 집필) / 선택 구간 수정(LLM `.patch`) / 고칠 계획 고르기(LLM `.plan_pick`) → 계획 수정안(LLM `.plan_revise`) | `orchestration/tools.py` `ask_writing`·`_revise_plan`, `writing/agent.py` |
 
 넣지 않은 것(단일 LLM 호출이거나 호출이 서로 이어지지 않음): Decision Guard·메인(프롬프트 하나), 작품 질문(검색 뒤 LLM 1회), 심의 등급(1회), 세계관(검토·보강·영향 분석은 서로 독립인 호출 1회씩), 단독 `proposals`·`work_tags`·`writing_editing`(1회), **초기 세계관 분석**(`initial_world`: 저장된 세계관 초안 → AI 후보 → 작가 검토의 별개 기능이고 LLM 1회라 원고 전처리 흐름이 아니다). AI 자율 연재(`serial.*`, 여러 단계)는 서버 파이프라인 노드가 없어 이번에 넣지 않았다(요청하면 같은 방식으로 더한다). 인물 시뮬레이션에 '장면 요약' 같은 요약 호출은 코드에 없다.
@@ -118,7 +118,7 @@ Guard의 거절은 level이 아니라 `decision_guard` 출력 `allowed=false`(le
 | 인물 시뮬레이션 | `character_simulation` 한 노드가 `simulation.plan`·`.director`·`.act`·`.narrate`·`.check`·`.turn`을 함께 센다 | **관측 이름이 이미 갈려 있어** 노드 정의(`PipelineNodes.kt`)에 이름만 더하면 된다(plan·director·act·narrate·check). 기억 회상은 이미 `novelbrain` 노드 |
 | 원고 전처리 | `manuscript_extraction` 한 노드. 추출과 정체 정리가 **같은 관측 이름 `manuscript_extraction.generation`** 이다 | `promptName`(`manuscript_extraction.extract`·`.resolve`)으로 나누거나 AI가 이름을 나눠야 한다 |
 | 원고 검수 | `manuscript_review`. 두 검수가 같은 이름 `manuscript_review.generation` | `promptName`(`manuscript_review.mechanical`·`.semantic`)으로 나눈다 |
-| 고증 조사 | `research`. 웹 `research.generation`, 공개 세계관 `research.platform_pick`·`.platform_refer` | 이름이 이미 갈려 있어 노드만 더하면 된다 |
+| 고증 조사 | `research`. 웹 `research.generation`, 공개 세계관 `research.platform_keywords`·`.platform_refer` | 이름이 이미 갈려 있어 노드만 더하면 된다 |
 | 기획·집필·수정 | `writing`. `writing.plan`·`.plan_pick`·`.plan_revise`는 이름이 갈려 있고 원고·부분 수정은 같은 이름 `writing.generation` | 앞 셋은 노드만, 원고·부분 수정은 `promptName`(`writing_editing.draft`·`.patch`)으로 나눈다 |
 
 LLM이 아닌 단계(접수·정리·적재·읽기·검증·승인 반영 등)는 Langfuse에 LLM 호출 observation이 없으므로 서버 노드를 요청하지 않는다(필요하면 AI가 단계 span을 남겨야 한다).

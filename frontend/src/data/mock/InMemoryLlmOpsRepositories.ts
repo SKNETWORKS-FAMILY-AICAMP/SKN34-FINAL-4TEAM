@@ -76,7 +76,7 @@ const PIPELINE: PipelineNode[] = [
   flowNode('qa', '작품 질문', ['main'], 30, 1, 3100, ['story_context.answer']),
   flowNode('manuscript_review', '원고 검수', ['main'], 9, 0, 7700, ['manuscript_review.mechanical', 'manuscript_review.semantic']),
   flowNode('rating', '심의 등급', ['main'], 3, 0, 2800, ['rating.assess']),
-  flowNode('research', '고증 조사', ['main'], 4, 0, 6100, ['research.pick', 'research.refer', 'web_research.search']),
+  flowNode('research', '고증 조사', ['main'], 4, 0, 6100, ['research.platform_keywords', 'research.refer', 'web_research.search']),
   flowNode('writing', '기획·집필·수정', ['apply', 'main'], 14, 0, 9800, ['writing_editing.plan', 'writing_editing.plan_pick', 'writing_editing.plan_revise']),
   flowNode('world', '세계관', ['apply', 'main'], 6, 0, 4200, ['world_review.check', 'world_review.enrich', 'world_review.impact']),
   flowNode('character_simulation', '인물 시뮬레이션', ['apply', 'novelbrain', 'main'], 2, 0, 12000, [
