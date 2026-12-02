@@ -36,6 +36,24 @@ def test_korean_gold_turns_paragraph_ids_into_spans_and_card_ids_into_titles():
     assert novelbrain_set._ko_gold({'work': '샘플', 'kind': 'future', 'banned': ['1.3.0']}, material) == []
 
 
+def test_search_sends_only_the_first_500_characters_like_production_retrieval():
+    seen = []
+
+    class Encoder:
+        def encode(self, texts):
+            seen.extend(texts)
+            return [[1.0, 0.0] for _ in texts]
+    index = novelbrain_set.Index(Encoder(), {1: '본문'})
+    index.search('가' * 800, published=1)
+
+    assert seen[-1] == 'query: ' + '가' * 500
+
+
+def test_contradiction_gold_names_whole_card_titles_only():
+    titles = {'딱총나무 지팡이', '지팡이', '해리 포터'}
+    assert novelbrain_set.named_cards('딱총나무 지팡이 카드와 「해리 포터」 카드에 따르면', titles) == ['딱총나무 지팡이', '해리 포터']
+
+
 def test_search_keeps_the_eight_closest_chunks_published_by_the_basis_episode():
     class Encoder:   # 점수가 글자 수로 정해지는 가짜 인코더
         def encode(self, texts):

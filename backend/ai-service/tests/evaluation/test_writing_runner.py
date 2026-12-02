@@ -25,7 +25,7 @@ def calls(monkeypatch):
 def test_a_role_run_does_generation_then_novelbrain_for_that_role_only_without_a_writer_session(calls):
     results, scenarios, executions = runner.run({'id': 'r1', 'modes': ['G', 'N'], 'roles': ['qa']})
 
-    assert calls == [('G', 'qa'), ('N', 'qa')]   # N은 고정 자료만 쓰고 작가 계정으로 작품을 만들지 않는다
+    assert calls == [('N', 'qa'), ('G', 'qa')]   # 공짜인 N을 먼저: N 자료가 없어 실패해도 유료 G를 쓰기 전에 끝난다. 작가 계정도 열지 않는다
     assert len(results) == 2 and scenarios is None and executions is None
 
 

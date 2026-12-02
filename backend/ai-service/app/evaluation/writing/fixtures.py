@@ -1,7 +1,8 @@
 """집필 v3 고정 자료(#1029): 동결 문항·해리 포터 세계관과 회차·공개 세계관 스냅샷. 저작권 자료라 저장소에 두지 않고 self-host Langfuse Dataset `writing.v3.fixtures`에만 둔다.
 
 파일 하나를 JSON 조각(항목 하나 = 약 LIMIT 글자)으로 나눠 올리고(eval/writing/v3_seed.py), 실행 때 한 번 읽어 원래 값으로 합친다.
-항목 input = {key: 파일 경로, part: 순번, data: 조각}이고 id는 (key, part)에서 정해 다시 올리면 같은 항목을 덮어쓴다.
+항목 input = {key: 파일 경로, part: 순번, parts: 조각 수, data: 조각}이고 id는 (key, part)에서 정해 다시 올리면 같은 항목을 덮어쓴다.
+다시 올린 파일의 조각이 줄면 남은 옛 조각은 조각 0의 parts로 거른다(parts가 없는 옛 항목은 모두 합친다).
 """
 import json
 from uuid import NAMESPACE_URL, uuid5
@@ -59,8 +60,12 @@ def merge(parts: list):
 
 def items(files: dict) -> list[dict]:
     """업로드할 Langfuse 항목들: {id, input}."""
-    return [{'id': uuid5(NAMESPACE_URL, f'storyfork:writing-v3:{key}#{part}').hex, 'input': {'key': key, 'part': part, 'data': data}}
-            for key, value in files.items() for part, data in enumerate(chunks(value))]
+    out = []
+    for key, value in files.items():
+        parts = chunks(value)
+        out += [{'id': uuid5(NAMESPACE_URL, f'storyfork:writing-v3:{key}#{part}').hex, 'input': {'key': key, 'part': part, 'parts': len(parts), 'data': data}}
+                for part, data in enumerate(parts)]
+    return out
 
 
 class Fixtures:
@@ -82,13 +87,17 @@ class Fixtures:
 def load(client) -> Fixtures:
     """Langfuse에서 고정 자료를 모두 읽어 파일로 합친다(없으면 Langfuse가 404를 올린다: 업로드 명령을 먼저 돌려야 한다).
     약 1,500만 자라 다른 평가와 겹치면 SDK 기본 제한 시간(5초)을 넘겨 쪽마다 넉넉히 기다린다(E2E에서 확인)."""
-    grouped: dict[str, dict[int, object]] = {}
+    grouped: dict[str, dict[int, dict]] = {}
     page = 1
     while True:
         batch = client.api.dataset_items.list(dataset_name=DATASET, page=page, limit=PAGE, request_options={'timeout_in_seconds': READ_TIMEOUT})
         for item in batch.data:
-            grouped.setdefault(item.input['key'], {})[item.input['part']] = item.input['data']
+            grouped.setdefault(item.input['key'], {})[item.input['part']] = item.input
         if page >= batch.meta.total_pages:
             break
         page += 1
-    return Fixtures({key: merge([parts[n] for n in sorted(parts)]) for key, parts in grouped.items()})
+    files = {}
+    for key, parts in grouped.items():
+        count = parts.get(0, {}).get('parts', len(parts))
+        files[key] = merge([parts[n]['data'] for n in sorted(parts) if n < count])
+    return Fixtures(files)
