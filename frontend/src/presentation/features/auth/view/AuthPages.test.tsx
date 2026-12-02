@@ -141,6 +141,16 @@ describe('로그인 실패와 요청 중 (L01)', () => {
     expect(within(nav).getByRole('link', { name: '이메일 인증·확인 메일 재발송' }).getAttribute('href')).toBe('/auth/resend-verification')
     expect(screen.queryByText('이메일 인증을 아직 마치지 않았나요?')).toBeNull()
   })
+
+  it('회원가입은 로그인 아래 보조 버튼으로 따로 두고, 도움 링크 묶음은 계정 찾기 링크 세 개만 목록으로 둔다', () => {
+    vi.stubGlobal('fetch', respond(401))
+    renderApp('/login')
+    const signup = screen.getByRole('link', { name: '회원가입' })
+    expect(signup.className).toContain('btn')
+    const nav = screen.getByRole('navigation', { name: '로그인 도움' })
+    expect(nav.contains(signup)).toBe(false)
+    expect(within(nav).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['비밀번호 찾기', '이메일 인증·확인 메일 재발송', '로그인 문의'])
+  })
 })
 
 describe('복구·재발송 요청 중', () => {

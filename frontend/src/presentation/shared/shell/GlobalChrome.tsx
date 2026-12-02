@@ -61,30 +61,39 @@ function Toast() {
   const [action, setAction] = useState<{ label: string; run: () => void | Promise<void> } | null>(null)
   const [shown, setShown] = useState(0)
   const node = useRef<HTMLDivElement>(null)
+  // 사라질 타이머와 그 길이. 동작(되돌리기)이 붙은 알림은 마우스를 올리거나 초점이 들어가면 멈추고, 벗어나면 처음 길이로 다시 잰다.
+  const timer = useRef(0)
+  const wait = useRef(0)
+  const hide = () => { setMessage(null); setAction(null) }
+  const arm = () => { clearTimeout(timer.current); timer.current = window.setTimeout(hide, wait.current) }
+  const pause = () => clearTimeout(timer.current)
   useEffect(() => {
-    let t = 0
     const show = (e: Event) => {
       // `events.toast`의 options가 있으면 `{ message, action }`이 오고, 없으면 지금처럼 문자열이다.
       const detail = (e as CustomEvent<string | { message: string; action?: { label: string; run: () => void | Promise<void> } }>).detail
       const text = typeof detail === 'string' ? detail : detail.message
-      setAction(typeof detail === 'string' ? null : detail.action ?? null)
-      clearTimeout(t)
+      const next = typeof detail === 'string' ? null : detail.action ?? null
+      clearTimeout(timer.current)
       const put = () => {
         setMessage(text)
+        setAction(next)
         setShown((n) => n + 1)
-        t = window.setTimeout(() => { setMessage(null); setAction(null) }, toastDuration(text))
+        // 누를 동작이 있으면 읽고 누를 시간을 6초 이상 준다.
+        wait.current = next ? Math.max(6000, toastDuration(text)) : toastDuration(text)
+        timer.current = window.setTimeout(hide, wait.current)
       }
       // 같은 글이 다시 오면 글자가 바뀌지 않아 다시 읽히지 않으므로 한 번 비운 뒤 다시 넣는다.
-      if (node.current?.textContent !== text) return put()
+      if (node.current?.firstChild?.textContent !== text) return put()
       setMessage(null)
-      t = window.setTimeout(put, 50)
+      timer.current = window.setTimeout(put, 50)
     }
     window.addEventListener('sf-toast', show)
-    return () => { window.removeEventListener('sf-toast', show); clearTimeout(t) }
+    return () => { window.removeEventListener('sf-toast', show); clearTimeout(timer.current) }
   }, [])
   // 노드를 다시 만들지 않으므로, 이미 떠 있는 알림의 글자가 바뀔 때는 등장 애니메이션만 다시 돌려 바뀐 것을 눈으로도 알린다.
   useEffect(() => { node.current?.getAnimations?.().forEach((animation) => { animation.cancel(); animation.play() }) }, [shown])
-  return <div id="toast" ref={node} role="status" hidden={message === null}>{message}{action && <button type="button" tabIndex={-1} onClick={() => { void action.run(); setMessage(null); setAction(null) }}>{action.label}</button>}</div>
+  const hold = action ? { onMouseEnter: pause, onMouseLeave: arm, onFocus: pause, onBlur: arm } : {}
+  return <div id="toast" ref={node} role="status" hidden={message === null} {...hold}>{message}{action && <button type="button" onClick={() => { clearTimeout(timer.current); void action.run(); hide() }}>{action.label}</button>}</div>
 }
 
 function TopButton() {

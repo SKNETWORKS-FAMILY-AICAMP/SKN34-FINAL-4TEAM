@@ -25,6 +25,12 @@ export function LoginPage() {
       <PasswordInput label="비밀번호" className="inp" name="password" autoComplete="current-password" required readOnly={vm.pending} {...invalid} />
       <button className="btn pri" type="submit" disabled={vm.pending}>{vm.pending ? '로그인 중…' : '로그인'}</button>
     </form>
-    <nav className="lg-links" aria-label="로그인 도움"><Link to="/me/signup">회원가입</Link><Link to="/auth/forgot-password">비밀번호 찾기</Link><Link to="/me/inquiry">로그인 문의</Link><Link to="/auth/resend-verification">이메일 인증·확인 메일 재발송</Link></nav>
+    {/* 채운 로그인 / 테두리 회원가입으로 주·보조 동작을 나누고, 계정 찾기 링크는 점으로 나눈 작은 목록으로 둔다. */}
+    <Link to="/me/signup" className="btn lg-signup">회원가입</Link>
+    <nav className="lg-links" aria-label="로그인 도움"><ul>
+      <li><Link to="/auth/forgot-password">비밀번호 찾기</Link></li>
+      <li><Link to="/auth/resend-verification">이메일 인증·확인 메일 재발송</Link></li>
+      <li><Link to="/me/inquiry">로그인 문의</Link></li>
+    </ul></nav>
   </AuthLayout>
 }
