@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { appContainer } from '../../../../app/appContainer'
-import type { Draft, EpisodeOrderScope, WritingEpisode, PublicationEvent } from '../../../../domain/entities/content'
+import { EPISODE_NOT_LOADED, episodeBodyReady, type Draft, type EpisodeOrderScope, type WritingEpisode, type PublicationEvent } from '../../../../domain/entities/content'
 import type { EpisodeUseCase } from '../../../../domain/usecases/EpisodeUseCase'
 import type {MediaUseCase} from '../../../../domain/usecases/MediaUseCase'
 import {imageMarker} from '../../../../domain/entities/media'
@@ -8,7 +8,7 @@ import {pickEpisode} from './pickEpisode'
 import {SessionExpired} from '../../../../domain/repositories/ProfileRepository'
 import {shouldAutoSave} from '../../../../domain/entities/draftAutosave'
 
-type WritingApi = Pick<EpisodeUseCase,'writingList'|'createEpisode'|'writeEpisode'|'restoreEpisode'|'publishEpisode'|'orderScope'|'deleteDraft'|'deleteEpisode'|'setPublicationVisibility'|'history'>
+type WritingApi = Pick<EpisodeUseCase,'writingList'|'createEpisode'|'writeEpisode'|'restoreEpisode'|'publishEpisode'|'orderScope'|'deleteDraft'|'deleteEpisode'|'setPublicationVisibility'|'history'> & Partial<Pick<EpisodeUseCase,'writingEpisode'>>
 type OrderLookup = { status: 'loading' } | { status: 'failed'; message: string } | { status: 'ready'; scope: EpisodeOrderScope }
 // 서버가 거절하는 조건 중 화면이 이미 아는 값(발행본·저장 버전·마지막 회차)만 미리 알린다. 이미지·설정 범위·AI·Fork 참조는 서버가 판단하고 409로 안내한다.
 function deleteBlocker(active:WritingEpisode|null,episodes:WritingEpisode[]) {
@@ -18,6 +18,12 @@ function deleteBlocker(active:WritingEpisode|null,episodes:WritingEpisode[]) {
   const last=Math.max(...episodes.map(e=>e.number))
   return [kept&&`${kept}이 있는 회차는 삭제할 수 없어요.`,active.number<last&&`마지막 회차(${last}화)만 삭제할 수 있어요.`].filter(Boolean).join(' ')
 }
+function readFull(api: WritingApi, id: string, row: WritingEpisode, signal: AbortSignal) {
+  if (episodeBodyReady(row)) return Promise.resolve(row)
+  // 메서드를 떼어 부르면 클래스 UseCase의 this가 없어진다: api에서 바로 부른다.
+  if (!api.writingEpisode) return Promise.reject(new Error(EPISODE_NOT_LOADED))
+  return api.writingEpisode(id, row.number, signal).then(loaded => { if (!episodeBodyReady(loaded)) throw new Error(EPISODE_NOT_LOADED); return loaded })
+}
 /** initialEpisode(주소의 ?ep=n)는 처음 목록을 읽을 때 열 회차다. 없는 번호면 목록에서 직접 고르게 한다. */
 export function useWritingViewModel(id:string, api:WritingApi=appContainer.resolve('episodeUseCase'), media:Pick<MediaUseCase,'upload'>=appContainer.resolve('mediaUseCase'), initialEpisode?:number, confirmPlanLeave?:()=>boolean) {
   const [episodes,setEpisodes]=useState<WritingEpisode[]>([])
@@ -26,6 +32,7 @@ export function useWritingViewModel(id:string, api:WritingApi=appContainer.resol
   const [busy,setBusy]=useState(false)
   const [editingLocked,setEditingLocked]=useState(false)
   const [ready,setReady]=useState(false)
+  const [opening,setOpening]=useState<number|null>(null)
   const [error,setError]=useState('')
   const [expired,setExpired]=useState(false)
   const [failedDraft,setFailedDraft]=useState<Draft|null>(null)
@@ -44,6 +51,7 @@ export function useWritingViewModel(id:string, api:WritingApi=appContainer.resol
   const resetHistory=()=>{historyRequest.current?.abort();setPublicationHistory(null)}
   // ?ep=n은 처음 읽은 목록에만 쓴다. 쓰고 나면 비워 다른 작품·다시 읽기가 옛 번호를 따르지 않게 한다.
   const entry=useRef(initialEpisode)
+  const openingRequest=useRef<AbortController|null>(null)
   const current=useRef(draft)
   const aiReload=useRef<AbortController|null>(null)
   // 서버에 가 있는 요청은 사용자가 누른 것이든 자동 저장이든 하나뿐이다.
@@ -57,15 +65,27 @@ export function useWritingViewModel(id:string, api:WritingApi=appContainer.resol
   latest.current={active,dirty}
   const put=(d:Draft)=>{current.current=d;setDraft(d)}
   const resetOrder=()=>{orderRequest.current?.abort();orderRequest.current=null;setOrderLookup(null)}
-  const install=(e:WritingEpisode)=>{aiReload.current?.abort();resetOrder();setActive(e);put(e.draft);setNotice('');setError('');setSaveError('');setFailedDraft(null);setExpired(false)}
+  const install=(e:WritingEpisode)=>{
+    if(!episodeBodyReady(e)){setError(EPISODE_NOT_LOADED);return}
+    aiReload.current?.abort();resetOrder();setActive(e);put(e.draft);setNotice('');setError('');setSaveError('');setFailedDraft(null);setExpired(false)
+  }
+  const loadBody=(row:WritingEpisode,signal:AbortSignal)=>readFull(api,id,row,signal)
   useEffect(()=>{
     const controller=new AbortController()
-    api.writingList(id,controller.signal).then(rows=>{
+    api.writingList(id,controller.signal,'summary').then(async rows=>{
       if(controller.signal.aborted)return
       const wanted=entry.current;const first=pickEpisode(rows,wanted);entry.current=undefined
-      setEpisodes(rows);if(first)install(first);else if(wanted!==undefined&&rows.length)setError('요청한 회차가 없어요. 회차 목록에서 선택해 주세요.');setReady(true)
+      setEpisodes(rows)
+      if(!first){if(wanted!==undefined&&rows.length)setError('요청한 회차가 없어요. 회차 목록에서 선택해 주세요.');setReady(true);return}
+      try {
+        const loaded=await readFull(api,id,first,controller.signal)
+        if(controller.signal.aborted)return
+        if(loaded!==first)setEpisodes(list=>list.map(row=>row.number===loaded.number?loaded:row))
+        install(loaded)
+      } catch(e:unknown) {if(!controller.signal.aborted)fail(e,'회차 본문을 불러오지 못했어요.')}
+      finally {if(!controller.signal.aborted)setReady(true)}
     }).catch((e:unknown)=>{if(!controller.signal.aborted){fail(e,'회차를 불러오지 못했어요.');setReady(true)}})
-    return ()=>{controller.abort();aiReload.current?.abort();pending.current?.abort();waiting.current?.abort();historyRequest.current?.abort();orderRequest.current?.abort();orderRequest.current=null}
+    return ()=>{controller.abort();openingRequest.current?.abort();aiReload.current?.abort();pending.current?.abort();waiting.current?.abort();historyRequest.current?.abort();orderRequest.current?.abort();orderRequest.current=null}
   },[id,api])
   useEffect(()=>{
     const leave=(e:BeforeUnloadEvent)=>{if(dirty||busy)e.preventDefault()}
@@ -74,7 +94,7 @@ export function useWritingViewModel(id:string, api:WritingApi=appContainer.resol
   },[dirty,busy])
   // 사용자가 누른 요청: 화면을 진행 중으로 잠근다. 자동 저장이 서버에 가 있으면 끝나기를 기다렸다가 실행한다(누른 요청을 버리지 않고, 옛 revision으로 보내 충돌하지도 않는다).
   const run=async(action:(signal:AbortSignal)=>Promise<void>,lockEditing=true)=>{
-    if(waiting.current||(pending.current&&!autosave.current))return false
+    if(openingRequest.current||waiting.current||(pending.current&&!autosave.current))return false
     const controller=new AbortController();setBusy(true);setError('');setExpired(false);setNotice('')
     setEditingLocked(lockEditing)
     if(autosave.current){waiting.current=controller;await autosave.current;waiting.current=null;if(controller.signal.aborted)return false}
@@ -84,9 +104,10 @@ export function useWritingViewModel(id:string, api:WritingApi=appContainer.resol
     catch(e){if(!controller.signal.aborted){setFailedDraft(current.current);fail(e,'저장에 실패했어요. 입력은 화면에 남아 있어요.')}return false}
     finally {if(pending.current===controller){pending.current=null;if(!controller.signal.aborted){setBusy(false);setEditingLocked(false)}}}
   }
-  const merge=(e:WritingEpisode)=>{setEpisodes(rows=>[...rows.filter(x=>x.number!==e.number),e].sort((a,b)=>a.number-b.number));setActive(e)}
+  const merge=(e:WritingEpisode)=>{if(!episodeBodyReady(e))throw new Error(EPISODE_NOT_LOADED);setEpisodes(rows=>[...rows.filter(x=>x.number!==e.number),e].sort((a,b)=>a.number-b.number));setActive(e)}
   const write=async(version:boolean,signal:AbortSignal)=>{
     if(!active||active.inherited)return
+    if(!episodeBodyReady(active))throw new Error(EPISODE_NOT_LOADED)
     const sent=current.current
     setSaving(true);setSaveError('')
     try {
@@ -106,11 +127,11 @@ export function useWritingViewModel(id:string, api:WritingApi=appContainer.resol
   }
   const save=()=>run(signal=>write(true,signal))
   // 발행과 체크포인트 되돌리기는 같은 회차 발행 요청이다. 완료 안내만 다르고, 성공 표시는 실제 응답을 받은 뒤에만 한다.
-  const publishVersion=(versionId:string,rights:boolean,done:string)=>run(async signal=>{if(!active)return;const e=await api.publishEpisode(id,active.number,current.current.revision,versionId,rights,signal);if(!signal.aborted){resetHistory();merge(e);put({...current.current,revision:e.draft.revision});setNotice(done)}})
+  const publishVersion=(versionId:string,rights:boolean,done:string)=>run(async signal=>{if(!active)return;if(!episodeBodyReady(active))throw new Error(EPISODE_NOT_LOADED);const e=await api.publishEpisode(id,active.number,current.current.revision,versionId,rights,signal);if(!signal.aborted){resetHistory();merge(e);put({...current.current,revision:e.draft.revision});setNotice(done)}})
   // 실패한 입력만 멈춘다. 새 입력·명시적 재시도는 공용 오류와 관계없이 초안 저장을 다시 예약한다.
   // 서버에 가 있는 동안 다시 예약된 자동 저장은 건너뛰고, 응답으로 active가 바뀌면 아래 효과가 남은 입력을 다시 예약한다.
   const autoSave=()=>{
-    if(pending.current||waiting.current)return
+    if(openingRequest.current||pending.current||waiting.current)return
     const sent=current.current
     const controller=new AbortController();pending.current=controller;setError('')
     const saving=write(false,controller.signal)
@@ -146,11 +167,14 @@ export function useWritingViewModel(id:string, api:WritingApi=appContainer.resol
       setNotice(whole?'회차를 삭제했어요.':'작업 초안을 삭제했어요. 새로 입력하면 새 초안으로 저장돼요.')
       // The deletion is committed: never retain a dirty buffer that could auto-save it back.
       setActive(null);put({title:'',body:'',revision:0});setEpisodes([]);setSaveError('');setFailedDraft(null)
-      const rows=await api.writingList(id,signal)
+      const rows=await api.writingList(id,signal,'summary')
       if(signal.aborted)return
-      setEpisodes(rows)
       const next=rows.find(e=>e.number===active.number)??rows[0]
-      if(next){setActive(next);put(next.draft)}
+      if(!next){setEpisodes(rows);return}
+      const loaded=await loadBody(next,signal)
+      if(signal.aborted)return
+      setEpisodes(rows.map(row=>row.number===loaded.number?loaded:row))
+      setActive(loaded);put(loaded.draft)
     })
     return removed
   }
@@ -166,7 +190,15 @@ export function useWritingViewModel(id:string, api:WritingApi=appContainer.resol
   }
   // 서버 값으로 목록과 활성 회차를 다시 읽는다. 저장하지 않은 입력은 확인 없이 버리므로, 확인이 필요한 메뉴(reload)는 mayLeave 뒤에 부르고
   // 다른 곳(MCP)에서 바뀐 알림(useMcpChangeWatch)은 입력이 없을 때 자동으로, 있으면 배너를 사용자가 누른 뒤에 부른다. 읽었으면 true다.
-  const refresh=()=>run(async signal=>{const rows=await api.writingList(id,signal);if(!signal.aborted){setEpisodes(rows);const e=rows.find(x=>x.number===active?.number)??rows[0];if(e)install(e);else {resetOrder();setActive(null);put({title:'',body:'',revision:0})}setReady(true)}})
+  const refresh=()=>run(async signal=>{
+    const rows=await api.writingList(id,signal,'summary')
+    if(signal.aborted)return
+    const target=rows.find(x=>x.number===active?.number)??rows[0]
+    if(!target){setEpisodes(rows);resetOrder();setActive(null);put({title:'',body:'',revision:0});setReady(true);return}
+    const loaded=await loadBody(target,signal)
+    if(signal.aborted)return
+    setEpisodes(rows.map(row=>row.number===loaded.number?loaded:row));install(loaded);setReady(true)
+  })
   return {publicationHistory,changeVisibility,
     orderLookup,
     historyLoading,historyError,
@@ -188,12 +220,14 @@ export function useWritingViewModel(id:string, api:WritingApi=appContainer.resol
       const controller=new AbortController();aiReload.current=controller
       const before=current.current
       try{
-        const rows=await api.writingList(id,controller.signal)
+        const rows=await api.writingList(id,controller.signal,'summary')
         if(controller.signal.aborted)return
         const next=rows.find(e=>e.number===number)
         setEpisodes(previous=>rows.map(row=>{
           const saved=previous.find(episode=>episode.number===row.number)
-          return saved&&saved.draft.revision>row.draft.revision?saved:row
+          if(saved&&saved.draft.revision>row.draft.revision)return saved
+          if(!episodeBodyReady(row)&&saved&&episodeBodyReady(saved)&&saved.draft.revision===row.draft.revision)return {...row,draft:saved.draft,versions:saved.versions}
+          return row
         }))
         if(latest.current.active?.number!==number)return
         // 재조회 중 편집·저장·회차 이동이 있으면 그 화면 상태가 우선이다.
@@ -201,11 +235,16 @@ export function useWritingViewModel(id:string, api:WritingApi=appContainer.resol
           setNotice('AI가 이 회차 초안을 바꿨어요. 작성 중인 변경을 복사해 둔 뒤 회차를 다시 열어 주세요.')
           return
         }
-        if(next&&!pending.current&&!waiting.current)install(next)
+        if(next&&!pending.current&&!waiting.current){
+          const loaded=await loadBody(next,controller.signal)
+          if(controller.signal.aborted||latest.current.active?.number!==number||latest.current.dirty||current.current!==before)return
+          setEpisodes(list=>list.map(row=>row.number===loaded.number?loaded:row))
+          install(loaded)
+        }
       }catch(e){if(!controller.signal.aborted)fail(e,'AI가 반영한 초안을 다시 불러오지 못했어요.')}
       finally{if(aiReload.current===controller)aiReload.current=null}
     },
-    episodes,active,draft,busy,editingLocked,ready,error,expired,notice,dirty,saving,saveError,mayLeave,deleteBlocker:deleteBlocker(active,episodes),
+    episodes,active,draft,busy,editingLocked,ready,opening,error,expired,notice,dirty,saving,saveError,mayLeave,deleteBlocker:deleteBlocker(active,episodes),
     clearNotice:()=>setNotice(''),
     // 회차 목록의 항목별 메뉴가 선택하지 않은 회차의 삭제 가능 여부도 같은 규칙으로 알린다.
     deleteBlockerOf:(e:WritingEpisode)=>deleteBlocker(e,episodes),
@@ -214,6 +253,7 @@ export function useWritingViewModel(id:string, api:WritingApi=appContainer.resol
     // 저장하지 않은 입력이 있으면 덮어쓰기 전에 확인을 받고, 취소하거나 없는 버전이면 아무것도 바꾸지 않는다. 편집이 잠긴 회차인지는 부르는 화면이 정한다(제목·본문 readOnly와 같다).
     // ponytail: 이미 자동 저장된 초안은 묻지 않고 덮어쓴다(버전으로 남기지 않았다면 되돌릴 수 없다). 초안이 어떤 저장 버전과도 다를 때 묻는 규칙은 정책이 정해지면 더한다.
     loadVersion:(versionId:string)=>{
+      if(!episodeBodyReady(active)){setError(EPISODE_NOT_LOADED);return}
       const at=active?.versions.findIndex(v=>v.id===versionId)??-1
       const version=active?.versions[at]
       if(!version)return
@@ -239,7 +279,34 @@ export function useWritingViewModel(id:string, api:WritingApi=appContainer.resol
         if(orderRequest.current===controller)orderRequest.current=null
       }
     },
-    select:(e:WritingEpisode)=>{if(!mayLeave())return false;install(e);return true},
+    select:async (e:WritingEpisode)=>{
+      if(!mayLeave())return false
+      if(episodeBodyReady(e)){
+        openingRequest.current?.abort()
+        openingRequest.current=null
+        setOpening(null)
+        setEditingLocked(false)
+        install(e)
+        return true
+      }
+      openingRequest.current?.abort()
+      const controller=new AbortController();openingRequest.current=controller
+      const snapshot=current.current
+      setOpening(e.number);setEditingLocked(true);setError('')
+      try{
+        const loaded=await loadBody(e,controller.signal)
+        if(controller.signal.aborted)return false
+        setEpisodes(rows=>rows.map(row=>row.number===loaded.number?loaded:row))
+        if(current.current!==snapshot||pending.current||waiting.current)return false
+        install(loaded)
+        return true
+      }catch(err:unknown){
+        if(!controller.signal.aborted)fail(err,'회차 본문을 불러오지 못했어요.')
+        return false
+      }finally{
+        if(openingRequest.current===controller){openingRequest.current=null;setOpening(null);setEditingLocked(false)}
+      }
+    },
     addImage:(file:File,start:number,end:number)=>run(async signal=>{
       if(!active||active.inherited)throw new Error('편집 가능한 내 회차를 선택해 주세요.')
       const sent=current.current
@@ -255,7 +322,7 @@ export function useWritingViewModel(id:string, api:WritingApi=appContainer.resol
     create:(title:string)=>{if(!mayLeave())return Promise.resolve(false);return run(async signal=>{const e=await api.createEpisode(id,title,signal);if(!signal.aborted){merge(e);install(e);setNotice('비공개 회차를 만들었어요.')}})},
     refresh,
     reload:()=>mayLeave()?refresh():Promise.resolve(false),
-    restore:(versionId:string)=>{if(!mayLeave())return Promise.resolve(false);return run(async signal=>{if(!active)return;const e=await api.restoreEpisode(id,active.number,current.current.revision,versionId,signal);if(!signal.aborted){merge(e);install(e);setNotice('선택한 원고를 새 버전으로 복원했어요. 발행본은 그대로예요.')}})},
+    restore:(versionId:string)=>{if(!mayLeave())return Promise.resolve(false);return run(async signal=>{if(!active)return;if(!episodeBodyReady(active))throw new Error(EPISODE_NOT_LOADED);const e=await api.restoreEpisode(id,active.number,current.current.revision,versionId,signal);if(!signal.aborted){merge(e);install(e);setNotice('선택한 원고를 새 버전으로 복원했어요. 발행본은 그대로예요.')}})},
     publish:(versionId:string,rights:boolean)=>publishVersion(versionId,rights,'선택한 저장 버전을 공개했어요.'),
     revertCheckpoint:(versionId:string,rights:boolean)=>publishVersion(versionId,rights,'선택한 체크포인트로 되돌렸어요. 작업 초안과 체크포인트 이력은 그대로예요.'),
   }

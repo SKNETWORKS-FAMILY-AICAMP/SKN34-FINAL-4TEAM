@@ -1,0 +1,92 @@
+{
+  "budgets": {
+    "3000": {
+      "fallback": {
+        "avg_chars": 2389,
+        "fallback_notice": 51,
+        "future_leak": 0.0,
+        "known_recall": 0.875,
+        "max_chars": 3136,
+        "over_budget": 0,
+        "setting_recall": 1.0
+      },
+      "search": {
+        "avg_chars": 2486,
+        "fallback_notice": 0,
+        "future_leak": 0.0,
+        "known_recall": 0.9583333333333334,
+        "max_chars": 3245,
+        "over_budget": 0,
+        "setting_recall": 1.0
+      },
+      "word": {
+        "avg_chars": 2389,
+        "fallback_notice": 0,
+        "future_leak": 0.0,
+        "known_recall": 0.875,
+        "max_chars": 3136,
+        "over_budget": 0,
+        "setting_recall": 1.0
+      }
+    },
+    "6000": {
+      "fallback": {
+        "avg_chars": 2611,
+        "fallback_notice": 51,
+        "future_leak": 0.0,
+        "known_recall": 1.0,
+        "max_chars": 4234,
+        "over_budget": 0,
+        "setting_recall": 1.0
+      },
+      "search": {
+        "avg_chars": 2693,
+        "fallback_notice": 0,
+        "future_leak": 0.0,
+        "known_recall": 1.0,
+        "max_chars": 4280,
+        "over_budget": 0,
+        "setting_recall": 1.0
+      },
+      "word": {
+        "avg_chars": 2611,
+        "fallback_notice": 0,
+        "future_leak": 0.0,
+        "known_recall": 1.0,
+        "max_chars": 4234,
+        "over_budget": 0,
+        "setting_recall": 1.0
+      }
+    },
+    "60000": {
+      "fallback": {
+        "avg_chars": 2611,
+        "fallback_notice": 51,
+        "future_leak": 0.0,
+        "known_recall": 1.0,
+        "max_chars": 4234,
+        "over_budget": 0,
+        "setting_recall": 1.0
+      },
+      "search": {
+        "avg_chars": 2693,
+        "fallback_notice": 0,
+        "future_leak": 0.0,
+        "known_recall": 1.0,
+        "max_chars": 4280,
+        "over_budget": 0,
+        "setting_recall": 1.0
+      },
+      "word": {
+        "avg_chars": 2611,
+        "fallback_notice": 0,
+        "future_leak": 0.0,
+        "known_recall": 1.0,
+        "max_chars": 4234,
+        "over_budget": 0,
+        "setting_recall": 1.0
+      }
+    }
+  },
+  "n": 62
+}

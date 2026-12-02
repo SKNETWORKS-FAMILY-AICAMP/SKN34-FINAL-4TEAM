@@ -15,10 +15,10 @@ const card = (section: 'people' | 'places', title: string) => { const setting = 
  * 편집기가 쓰는 만큼만 갖춘 ViewModel 대역이다. 소설을 연결한 세계관(linked)은 관계 행마다 N화부터를 받고(relationFrom, DEC-54 2단계),
  * 「동일 인물」을 끝낼 회차(identityEpisode)는 정한 관계 기준 회차(없으면 null)다. 연결하지 않았으면 칸이 없고 1이다.
  */
-const open = (settings: StudioSetting[], episode: number | null, linked = true) => {
+const open = (settings: StudioSetting[], episode: number | null, linked = true, largeWorld = false) => {
   const applied: RelationInput[][] = []
   const studio = {
-    episode, identityEpisode: episode ?? (linked ? null : 1), relationFrom: linked, linkedWorkId: linked ? 'work-1' : null, editing: { settings }, error: '', setRelationDirty: vi.fn(), confirmRelationDiscard: () => true,
+    episode, identityEpisode: episode ?? (linked ? null : 1), relationFrom: linked, linkedWorkId: linked ? 'work-1' : null, largeWorld, editing: { settings }, error: '', setRelationDirty: vi.fn(), confirmRelationDiscard: () => true,
     applyRelations: (changes: RelationInput[]) => { applied.push(changes); return true },
   }
   const [source, target] = settings
@@ -193,5 +193,12 @@ describe('관계 행의 N화부터 입력 (DEC-54 2단계)', () => {
     fireEvent.change(screen.getByRole('textbox', { name: '실제 관계 1' }), { target: { value: '오랜 친구' } })
     typeFrom('실제 관계 1 시작 회차 화부터', '9')
     expect(screen.queryByText(/이미 .*화부터 기록돼 있어/)).toBeNull()
+  })
+
+  it('대규모 세계관에서는 새 관계를 쓰지 못하게 막고 안내한다', () => {
+    open(pair(), null, true, true)
+    expect(screen.queryByRole('textbox', { name: '실제 관계 1' })).toBeNull()
+    expect(screen.queryByRole('button', { name: /추가$/ })).toBeNull()
+    expect(screen.getByRole('status').textContent).toContain('대규모 세계관에서는 아직 지원하지 않아요')
   })
 })

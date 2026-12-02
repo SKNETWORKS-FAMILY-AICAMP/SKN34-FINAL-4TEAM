@@ -144,7 +144,8 @@
 
 /* 데스크톱: 머리줄이 줄바꿈돼도 어긋나지 않게 세 열이 각자 스크롤하는 앱형 구조. 원고 열은 본문이 높이를 채우고 하단 바는 아래에 붙는다. */
 @media (min-width: 901px) {
-  .writing-studio { height: 100vh; }
+  /* 화면 높이 고정 틀이라 안쪽 absolute(.sr-only·편집기 팝업)가 빠져나와도 창이 스크롤되지 않게 자른다. clip은 스크롤 상자를 만들지 않아 sticky 상단 바(.sbar)와 fixed 팝업은 그대로다. */
+  .writing-studio { height: 100vh; overflow: clip; }
   .writing-studio .studio-workspace .writing-grid { grid-template-rows: minmax(0, 1fr); }
   /* 레일은 두 영역(회차 목록·버전 그래프)이 분할선으로 높이를 나눠 각자 스크롤한다. */
   .writing-rail { overflow: hidden; }

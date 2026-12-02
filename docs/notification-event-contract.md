@@ -102,6 +102,8 @@ Core가 켜질 때 교환기·큐·DLQ를 선언한다. 발행 쪽이 먼저 선
   같은 사건이 두 번 나가도 위 `eventId` 규칙으로 알림은 한 건만 생긴다. 1차는 Core 한 대 기준이다.
   Core 사건은 `core.` 접두사를 쓴다(`core.credit.expiring`, `core.member.withdrawal-requested`). 정기 작업처럼 같은 사건을 여러 번 만들 수 있으면 `enqueueOnce`로 사건 id를 직접 정해 한 번만 기록한다.
 - Content는 `content_event_outbox`(`id`=`eventId`)에 쓰고(문구 재료 `detail`은 V48 `detail_title`·`detail_episode`·`detail_subject`·`detail_reason`, 값이 하나라도 있을 때만 메시지에 싣는다, #941), 단일 인스턴스의 스케줄 발행기가 5초마다 `published_at`이 빈 행을 오래된 순으로 `storyfork.events`(routing key=`type`)에 보낸다. 보낸 행만 `published_at`을 채우고, 실패하면 그 주기를 멈춰 다음 주기에 같은 `eventId`로 다시 보낸다. Content는 교환기·큐를 선언하지 않는다. 교환기·큐·바인딩은 Core가 처음 연결할 때 선언하므로, Core가 한 번도 연결하지 않은 브로커로 보낸 사건은 어디에도 보관되지 않는다(발행기는 보낸 것으로 기록한다).
+- 세계관 공개 제한·해제는 기존 운영 API로 상태를 바꾸고, 상태가 실제로 바뀔 때 같은 Content 트랜잭션에서 소유자에게 보낼 사건을 `content_event_outbox`에 기록한다. 사건 저장이 실패하면 제한도 롤백된다. 대기 표와 재전달은 없다. [Core outbox PR #224](https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/224) · [Content 발행기 PR #236](https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/236) · [#980](https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/issues/980)
+- 세계관 제한·해제 알림은 Core의 처리 결과 분류에 저장되고 `/worldstudio/{id}`로 이동한다. [운영 제한 PR #719](https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/719) · [Core 알림 문구 PR #966](https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/966) · [세계관 제한 알림 PR #969](https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/969)
 
 ## 모바일 알림 (#943)
 

@@ -34,10 +34,10 @@ export function CharacterDocs({ docs, children, inputsLocked = false }: { docs: 
   const list = useRef<HTMLElement>(null)
   const more = useRef<HTMLDetailsElement>(null)
   const startHint = useId()
-  const [removed, setRemoved] = useState(0)
+  const [focusDocument, setFocusDocument] = useState(0)
   useEffect(() => {
-    if (removed) list.current?.querySelector<HTMLElement>('[aria-current]')?.focus()
-  }, [removed])
+    if (focusDocument) list.current?.querySelector<HTMLElement>('[aria-current]')?.focus()
+  }, [focusDocument])
   useEffect(() => {
     const away = (e: Event) => { if (more.current?.open && !more.current.contains(e.target as Node)) more.current.open = false }
     document.addEventListener('pointerdown', away)
@@ -61,6 +61,11 @@ export function CharacterDocs({ docs, children, inputsLocked = false }: { docs: 
     e.preventDefault()
     docs.addEpisode(Number(episode))
     setEpisode('')
+  }
+  const settleMemory = (review: Parameters<typeof docs.settleMemory>[0], apply: boolean) => {
+    if (!docs.settleMemory(review, apply)) return
+    setMemory(true)
+    setFocusDocument((n) => n + 1)
   }
   return (
     <section className="world-docs" aria-label="인물 문서">
@@ -110,12 +115,30 @@ export function CharacterDocs({ docs, children, inputsLocked = false }: { docs: 
           </div>
         )}
       </nav>
+      {docs.memoryReviews.length > 0 && (
+        <section className="world-notice world-memory-reviews" aria-label="새 발행본 기억 확인">
+          <p><strong>새 발행본 기억 확인 필요</strong> · {docs.memoryReviews.length}건</p>
+          {docs.memoryReviews.map((review) => (
+            <details key={`${review.episode}:${review.versionId}`}>
+              <summary>{review.episode}화 기억 비교</summary>
+              <div className="world-memory-compare">
+                <div><strong>현재 기억</strong><p className="world-prose">{review.current || '기억이 비어 있어요.'}</p></div>
+                <div><strong>새 발행본의 제안</strong><p className="world-prose">{review.text}</p></div>
+              </div>
+              <div className="world-memory-actions">
+                <button type="button" className="btn sm" disabled={inputsLocked} onClick={() => settleMemory(review, false)}>기존 기억 유지</button>
+                <button type="button" className="btn pri sm" disabled={inputsLocked} onClick={() => settleMemory(review, true)}>새 기억을 초안에 반영</button>
+              </div>
+            </details>
+          ))}
+        </section>
+      )}
       <p className="small muted world-doc-guide"><strong>{docs.name}</strong> · {docs.doc === 'identity' ? '공개' : '작가만'} — {typeof docs.doc !== 'number' ? GUIDES[docs.doc] : docs.doc === 0 ? `${START_NOTE}.` : `${docs.doc}화에서 겪은 일과 알게 된 사실.`}</p>
       {docs.fill && <fieldset className="world-fields" disabled={inputsLocked}><DocFill fill={docs.fill} /></fieldset>}
       {children}
       {typeof docs.doc === 'number' && (
         <div className="world-doc-tools">
-          <button type="button" className="btn sm world-danger" disabled={inputsLocked} onClick={() => { if (docs.removeEpisode()) setRemoved((n) => n + 1) }}>회차 기억 삭제</button>
+          <button type="button" className="btn sm world-danger" disabled={inputsLocked} onClick={() => { if (docs.removeEpisode()) setFocusDocument((n) => n + 1) }}>회차 기억 삭제</button>
         </div>
       )}
     </section>

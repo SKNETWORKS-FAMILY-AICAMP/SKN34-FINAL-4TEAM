@@ -1,7 +1,7 @@
 import { cloneElement, isValidElement, useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode, type Ref } from 'react'
 
 import {
-  beatLabel, checkKindLabel, checkSummary, evidenceLabel, monologueOwner, samePersonChosen, SIM_BEATS_MAX, SIM_CHARACTERS_MAX, SIM_PREMISE_MAX,
+  beatLabel, checkKindLabel, checkSummary, evidenceLabel, monologueOwner, samePersonChosen, searchCharacters, SIM_BEATS_MAX, SIM_CHARACTERS_MAX, SIM_PREMISE_MAX,
   type CharacterSimulation, type SimulationStart, type SimulationTurn,
 } from '../../../domain/entities/characterSimulation'
 import { SCENE_NOTE_MAX, SCENE_TEXT_MAX } from '../../../domain/entities/writingChat'
@@ -11,6 +11,9 @@ import { useLinkedWorld, useSimulationSetupViewModel } from './useSimulationSetu
 import type { StageViewModel } from './useSimulationStageViewModel'
 import './chat.css'
 import './stage.css'
+
+/** 인물 게시판 한 쪽의 줄 수. */
+const PEOPLE_PAGE = 5
 
 /**
  * 시작 양식(버튼 진입): 모드를 고르고 IF는 전제, 흐름은 이 회차의 장면 계획(없으면 직접 입력)을 비트로 정하며 참여 인물을 1~6명 고른다.
@@ -52,6 +55,13 @@ function StartFields({ stage, data, planEpisode, plotLink, startBlocker = '' }: 
   // 필수 인물 문서가 빈 인물은 잠겨 있어 고른 값에 들어가지 않는다(문서를 비우는 쪽으로 양식이 다시 읽혀도 서버가 거절할 값을 보내지 않는다, #357).
   const people = data.characters.filter((character) => chosen[mode].includes(character.id) && !character.missing.length)
   const ids = people.map((character) => character.id)
+  // 인물 게시판: 검색 버튼(또는 Enter)을 눌러야 거르고, 거르면 첫 쪽으로 간다.
+  const [query, setQuery] = useState('')
+  const [applied, setApplied] = useState('')
+  const [page, setPage] = useState(0)
+  const found = searchCharacters(data.characters, applied)
+  const pages = Math.ceil(found.length / PEOPLE_PAGE)
+  const search = () => { setApplied(query); setPage(0) }
   const fromPlan = mode === 'flow' && data.beats.length > 0 && !edited
   const start: SimulationStart = mode === 'if'
     ? { mode: 'if', premise, characterIds: ids }
@@ -100,16 +110,35 @@ function StartFields({ stage, data, planEpisode, plotLink, startBlocker = '' }: 
     <fieldset className="stage-fieldset">
       <legend>참여 인물 (1~{SIM_CHARACTERS_MAX}명)</legend>
       {data.characters.length
-        ? <ul className="stage-people">{data.characters.map((character) => {
-          const same = samePersonChosen(data.characters, ids, character)
-          return <li key={character.id}>
-            <label><input type="checkbox" checked={ids.includes(character.id)} disabled={!!character.missing.length || (!ids.includes(character.id) && ids.length >= SIM_CHARACTERS_MAX) || same}
-              onChange={() => toggle(character.id)} />{character.name}
-              {character.missing.length
-                ? <small className="chat-note"> 비어 있는 문서: {character.missing.join(', ')} · 세계관 관리 화면에서 채워 주세요</small>
-                : same && <small className="chat-note"> 같은 인물을 이미 골랐어요</small>}</label>
-          </li>
-        })}</ul>
+        ? <>
+          <div className="stage-people-search" role="search">
+            <input type="search" aria-label="인물 검색" value={query} placeholder="이름·별칭으로 인물 검색"
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); search() } }} />
+            <button type="button" className="btn sm" onClick={search}>검색</button>
+          </div>
+          {people.length > 0 && <p className="chat-note">고른 인물: {people.map((character) => character.name).join(', ')}</p>}
+          {/* 게시판처럼 한 줄에 한 명, 관계가 많은 순(주인공이 위). 한 쪽에 PEOPLE_PAGE명. */}
+          {found.length
+            ? <ul className="stage-people">{found.slice(page * PEOPLE_PAGE, (page + 1) * PEOPLE_PAGE).map((character) => {
+              const same = samePersonChosen(data.characters, ids, character)
+              return <li key={character.id}>
+                <label><input type="checkbox" checked={ids.includes(character.id)} disabled={!!character.missing.length || (!ids.includes(character.id) && ids.length >= SIM_CHARACTERS_MAX) || same}
+                  onChange={() => toggle(character.id)} />{character.name}
+                  {character.missing.length
+                    ? <small className="chat-note"> 비어 있는 문서: {character.missing.join(', ')} · 세계관 관리 화면에서 채워 주세요</small>
+                    : same && <small className="chat-note"> 같은 인물을 이미 골랐어요</small>}</label>
+                {character.links !== undefined && <small className="stage-person-meta">관계 {character.links}개</small>}
+                <small className="stage-person-meta">모델 · 테라</small>
+              </li>
+            })}</ul>
+            : <p className="chat-note">검색 결과가 없어요.</p>}
+          {pages > 1 && <div className="stage-people-pager">
+            <button type="button" className="btn sm" disabled={page === 0} onClick={() => setPage(page - 1)}>이전</button>
+            <span>{page + 1}/{pages}쪽 · {found.length}명</span>
+            <button type="button" className="btn sm" disabled={page >= pages - 1} onClick={() => setPage(page + 1)}>다음</button>
+          </div>}
+        </>
         : data.linked
           ? <p className="chat-note">이 작품에 연결된 세계관에 인물 카드가 없어요. 세계관에 인물을 먼저 만들어 주세요.</p>
           : data.inheritedUpto !== null
@@ -237,10 +266,11 @@ function Scene({ stage, sim, workId, episode, plotLink }: { stage: StageViewMode
   const script = useRef<HTMLDivElement>(null)
   const pinned = useRef(true)
   // 새 줄이 붙으면, 맨 아래에서 읽던 대본만 따라 내려간다(위로 올려 읽는 중이면 그대로 둔다).
+  const draftKey = stage.drafts.map((item) => `${item.index}\0${item.prose}\0${item.statusText}`).join('\n')
   useEffect(() => {
     const el = script.current
     if (el && pinned.current) el.scrollTop = el.scrollHeight
-  }, [stage.rows.length])
+  }, [stage.rows.length, draftKey])
   const lockId = `${id}-lock`
   const holdId = `${id}-hold`
   // 열려 있는 줄 수정 입력 수. 고치는 줄의 새 글은 아직 서버 장면에 없어, 그 상태로 반영하면 화면과 다른 옛 장면이 붙는다.
@@ -259,7 +289,18 @@ function Scene({ stage, sim, workId, episode, plotLink }: { stage: StageViewMode
             ? <li key={`pov-${i}`} className="stage-pov">{row.text}</li>
             : <Turn key={`turn-${row.turn.index}`} turn={row.turn} stage={stage} workId={workId} episode={episode} lockId={lockId} track={track} />)}
       </ol>
-      {!stage.rows.length && <p className="chat-note">아직 만들어진 장면이 없어요.</p>}
+      {!!stage.drafts.length && <ol className="stage-drafts" aria-label="쓰는 중인 초안" aria-live="off" aria-busy="true">
+        {stage.drafts.map((item) => {
+          const narration = item.kind === 'narration'
+          const monologue = item.kind === 'monologue'
+          return <li key={item.index} className={`stage-draft${narration ? ' stage-narration' : monologue ? ' stage-monologue' : ''}`} data-kind={item.kind}>
+            <p className="stage-who">{narration ? <span className="sr-only">{item.speaker}</span> : <>{item.speaker}{monologue && <span className="stage-tag">속마음</span>}</>}</p>
+            <div className="stage-bubble"><ManuscriptBody workId={workId} number={episode} body={item.prose} /></div>
+            <p className="stage-draft-status">{item.statusText}</p>
+          </li>
+        })}
+      </ol>}
+      {!stage.rows.length && !stage.drafts.length && <p className="chat-note">아직 만들어진 장면이 없어요.</p>}
     </div>
     {stage.stopText && <p className="stage-reason"><b>{sim.status === 'stopped' ? '멈춘 이유' : '실패 이유'}</b> {stage.stopText}</p>}
     {stage.rejection && <BeatRejection characterId={stage.rejection.characterId} workId={workId} plotLink={plotLink} />}

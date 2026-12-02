@@ -8,7 +8,7 @@ export interface EpisodeRepository {
   orderScope(id:string,number:number,signal?:AbortSignal):Promise<import('../entities/content').EpisodeOrderScope>
   deleteDraft(id:string,number:number,revision:number,signal?:AbortSignal):Promise<void>
   deleteEpisode(id:string,number:number,revision:number,signal?:AbortSignal):Promise<void>
-  writingList(id:string,signal?:AbortSignal):Promise<WritingEpisode[]>
+  writingList(id:string,signal?:AbortSignal,view?:'summary'):Promise<WritingEpisode[]>
   writingEpisode(id:string,number:number,signal?:AbortSignal):Promise<WritingEpisode>
   createEpisode(id:string,title:string,signal?:AbortSignal):Promise<WritingEpisode>
   writeEpisode(id:string,number:number,draft:Draft,version:boolean,signal?:AbortSignal):Promise<WritingEpisode>
@@ -19,6 +19,8 @@ export interface EpisodeRepository {
   cancelPublicationSchedule(id: string, number: number, target: PublicationScheduleRevision, signal?: AbortSignal): Promise<void>
   publicList(signal?: AbortSignal): Promise<Work[]>
   list(signal?: AbortSignal): Promise<Work[]>
+  /** 소유 작품 하나. `summary`면 회차 본문이 비고 `episodesLite`가 true다. */
+  read(id: string, signal?: AbortSignal, view?: 'summary'): Promise<Work>
   storageUsage(signal?: AbortSignal): Promise<StorageUsage>
   create(title: string, summary: string, signal?: AbortSignal, registration?: WorkRegistration): Promise<Work>
   updateWork(id: string, title: string, summary: string, revision: number, signal?: AbortSignal, taxonomy?: WorkTaxonomy): Promise<Work>

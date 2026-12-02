@@ -46,6 +46,16 @@ describe('canonical WorkRepository', () => {
     api.readingList.mockRejectedValueOnce(new Error('offline'))
     await expect(repository.listWorks()).rejects.toThrow('offline')
   })
+  it('summary 초안은 빈 본문 대신 그 회차만 읽어 문단을 만든다', async () => {
+    const lite = { number: 2, lite: true, hasDraft: true, inherited: false, draft: { title: '둘', body: '', revision: 3, authorNote: '' } }
+    const full = { ...lite, lite: undefined, draft: { title: '둘', body: '가\n\n나', revision: 3, authorNote: '' } }
+    const api = { writingList: vi.fn(async () => [lite]), writingEpisode: vi.fn(async () => full) }
+    const repository = new HttpWorkRepository(api as unknown as HttpEpisodeRepository, () => false)
+    const draft = await repository.getDraft('work-uuid')
+    expect(api.writingList).toHaveBeenCalledWith('work-uuid', undefined, 'summary')
+    expect(api.writingEpisode).toHaveBeenCalledWith('work-uuid', 2)
+    expect(draft?.paras).toEqual(['가', '나'])
+  })
   it('reads one work by id (운영자가 남의 비공개 작품을 열 때) without marking it mine', async () => {
     const { api, repository } = setup([], [], true)
     const work = await repository.readWork('private-uuid')

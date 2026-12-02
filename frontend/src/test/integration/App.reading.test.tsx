@@ -392,7 +392,8 @@ describe('공개 설정 읽기 패널 (기능 20)', () => {
     within(toc).getByRole('link', { name: /^\d+\.\d+\. 성진$/ })
     for (const name of ['성진', '연화봉', '돌다리']) within(panel).getByRole('heading', { name: new RegExp(`^\\d+\\.\\d+\\. ${name}$`) })
     within(panel).getByRole('heading', { name: /^\d+\.\d+\. 스승의 벌/ })
-    expect(panel.querySelector('input, textarea, select, button, [contenteditable]')).toBeNull()
+    within(panel).getByRole('searchbox', { name: '설정 검색' })
+    expect(panel.querySelector('input:not([type=search]), textarea, select, button, [contenteditable]')).toBeNull()
   })
 
   it('회차 화면의 설정 링크는 그 회차까지 공개된 설정만 설정 위키로 보여 주고 그 회차로 돌아간다', async () => {

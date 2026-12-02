@@ -168,3 +168,23 @@ def test_a_judge_model_is_sent_keyed_in_the_cache_and_written_to_the_ledger(tmp_
     assert sol.is_cached('지시', '입력', schema=Out) and not luna.is_cached('지시', '입력', schema=Out)
     assert luna.ask('judge', '지시', '입력', schema=Out).answer == 'ok' and inner.calls[1][1]['model'] == via.MODEL and len(inner.calls) == 2
     assert [(r['model'], r['via'], r['usd']) for r in CostLog(tmp_path / 'cost.jsonl').rows()] == [('gpt-6.2-sol', 'ocx', 0.0), (via.MODEL, 'ocx', 0.0)]
+
+
+def test_an_ocx_record_with_a_model_rate_still_costs_nothing_and_names_the_model(tmp_path):
+    free = via.OcxCostLog(tmp_path / 'cost.jsonl')
+    assert free.record('act', 1000, 100, rate=(1.0, 0.05, 5.0), model='gpt-6.1-terra') == 0.0   # 단가를 줘도 구독 경로라 금액 0(서비스 기본 act 모델 terra를 게이트웨이로 보낼 때 장부가 넘기는 인자)
+    free.record('narrate', 10, 1)
+    rows = free.rows()
+    assert [(r['model'], r['usd'], r['via']) for r in rows] == [('gpt-6.1-terra', 0.0, 'ocx'), (via.MODEL, 0.0, 'ocx')]
+
+
+def test_the_ocx_chat_sends_only_the_models_the_run_asked_to_keep_as_they_are(monkeypatch):
+    monkeypatch.setenv('OPENAI_API_KEY', 'sk-real')
+    monkeypatch.setenv('OPENAI_BASE_URL', 'https://api.openai.com/v1')
+    monkeypatch.setattr(agent, 'ChatOpenAI', agent.ChatOpenAI)
+    monkeypatch.setattr(via, 'KEEP', set())
+    made = fake_chat(monkeypatch, lambda messages: 'ok')
+    via.use_ocx(keep=('gpt-6.1-terra',))
+    via.chat(model='gpt-6.1-terra')
+    via.chat(model='gpt-6.2-sol')
+    assert [m['model'] for m in made] == ['gpt-6.1-terra', via.MODEL]   # 지킨 모델(act의 terra)만 그대로, 나머지는 예전처럼 게이트웨이 기본 모델로

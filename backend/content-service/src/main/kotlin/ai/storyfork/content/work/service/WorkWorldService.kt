@@ -15,6 +15,7 @@ import ai.storyfork.content.world.domain.forkWorldCopy
 import ai.storyfork.content.world.domain.legacyWorldCopy
 import ai.storyfork.content.world.domain.readerUpto
 import ai.storyfork.content.world.service.PublicWorldService
+import ai.storyfork.content.world.service.SampleWorldLinker
 import ai.storyfork.content.world.service.WorldService
 import ai.storyfork.content.world.service.WorldStudioService
 import ai.storyfork.content.world.service.dto.CreateWorldRequest
@@ -40,7 +41,8 @@ import org.springframework.transaction.support.TransactionTemplate
 class WorkWorldService(
     private val access: WorkAccessService, private val works: WorkRepository, private val publication: PublicationService,
     private val studios: StudioWorldRepository, private val publicWorlds: PublicWorldService, private val references: ForkWorldReferenceRepository,
-    private val worldStudio: WorldStudioService, private val legacyWorlds: WorldService, @Qualifier("contentTransactions") private val transaction: TransactionTemplate,
+    private val worldStudio: WorldStudioService, private val legacyWorlds: WorldService, private val sampleLinker: SampleWorldLinker,
+    @Qualifier("contentTransactions") private val transaction: TransactionTemplate,
 ) {
     private val log = org.slf4j.LoggerFactory.getLogger(javaClass)
     private val studioErrors = WorldStudioExceptionHandler()
@@ -51,19 +53,30 @@ class WorkWorldService(
      * 같은 세계관을 다시 연결해도 결과가 같고 작품 revision은 올리지 않는다.
      */
     fun link(workId: String, owner: String, worldId: UUID?): WorkWorldLinkResponse {
+        updateLink(workId, owner, worldId, onlyIfUnlinked = false)
+        return WorkWorldLinkResponse(workId, worldId)
+    }
+
+    /** 시더가 확인한 뒤 다른 요청이 연결한 세계관은 덮어쓰지 않는다. */
+    internal fun linkIfUnlinked(workId: String, owner: String, worldId: UUID): Boolean =
+        updateLink(workId, owner, worldId, onlyIfUnlinked = true)
+
+    private fun updateLink(workId: String, owner: String, worldId: UUID?, onlyIfUnlinked: Boolean): Boolean {
         if (worldId != null && studios.findById(worldId).orElse(null)?.takeIf { it.deletedAt == null }?.ownerSubject?.toString() != owner) throw ContentFailure(404, "세계관을 찾을 수 없어요.")
         try {
-            transaction.executeWithoutResult {
+            return checkNotNull(transaction.execute {
                 access.own(workId, owner)
                 val row = works.findById(workId).orElseThrow()
+                if (onlyIfUnlinked && row.worldStudioId != null) return@execute false
+                listOfNotNull(row.worldStudioId, worldId).distinct().sorted().forEach(sampleLinker::rememberManualChoice)
                 row.worldStudioId = worldId
                 works.saveAndFlush(row)
-            }
+                true
+            })
         } catch (_: DataIntegrityViolationException) {
             // 이 트랜잭션이 쓰는 값은 world_studio_id 하나라, 제약 위반은 그 세계관을 다른 작품이 쥐고 있다는 뜻이다.
             throw ContentFailure(409, "이미 다른 소설에 연결된 세계관이에요.", "WORLD_ALREADY_LINKED")
         }
-        return WorkWorldLinkResponse(workId, worldId)
     }
 
     /** 요청자 [owner]의 작품 [workId]에 연결된 세계관 id다. 연결이 없으면 null, 작품이 없거나 남의 것이면 404다. */

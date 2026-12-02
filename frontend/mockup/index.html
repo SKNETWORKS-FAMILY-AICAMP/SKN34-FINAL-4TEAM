@@ -31,7 +31,7 @@ Error generating stack: `+e.message+`
             })));
           }
         }
-        
+
         if (${r}.value === undefined) {
           if (${s} in input) {
             newResult[${s}] = undefined;
@@ -39,7 +39,7 @@ Error generating stack: `+e.message+`
         } else {
           newResult[${s}] = ${r}.value;
         }
-        
+
       `):l?n.write(`
         if (${r}.issues.length) {
           payload.issues = payload.issues.concat(${r}.issues.map(iss => ({
@@ -47,7 +47,7 @@ Error generating stack: `+e.message+`
             path: iss.path ? [${s}, ...iss.path] : [${s}]
           })));
         }
-        
+
         if (${r}.value === undefined) {
           if (${s} in input) {
             newResult[${s}] = undefined;
@@ -55,7 +55,7 @@ Error generating stack: `+e.message+`
         } else {
           newResult[${s}] = ${r}.value;
         }
-        
+
       `):n.write(`
         const ${r}_present = ${s} in input;
         if (${r}.issues.length) {

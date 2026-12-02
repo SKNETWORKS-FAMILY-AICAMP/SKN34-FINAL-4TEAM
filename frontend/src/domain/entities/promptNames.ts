@@ -13,7 +13,7 @@ export const PROMPT_NAMES = new Map<string, string>([
   ['writing_editing.plan_revise', 'Writing · 계획 수정(plan_revise)'],
   ['writing_editing.draft', 'Writing · 회차 원고 쓰기(draft)'],
   ['writing_editing.patch', 'Writing · 선택 문장 고치기(patch)'],
-  ['manuscript_review.mechanical', 'Manuscript Review · 수치·표기·맞춤법 검수(mechanical)'],
+  ['manuscript_review.mechanical', 'Manuscript Review · 수치·표기·일관성 검수(mechanical)'],
   ['manuscript_review.semantic', 'Manuscript Review · 설정 충돌·인과 검수(semantic)'],
   ['world_review.check', 'World · 설정집 오류 검토(check)'],
   ['world_review.enrich', 'World · 설정집 보강(enrich)'],

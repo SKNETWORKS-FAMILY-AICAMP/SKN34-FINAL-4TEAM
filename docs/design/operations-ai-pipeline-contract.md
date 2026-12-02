@@ -21,7 +21,7 @@ LLM Ops `프롬프트·평가` 쪽(`/admin?tab=llm&view=prompts`, sub 없음 = �
 | `request` 집필 AI 요청 = 요청 전체(루트) | 요청 루트 `orchestration` | guard |
 | `guard` Decision Guard | `decision_guard`, `decision_guard.generation` | main (거절이면 끝) |
 | `main` 메인 에이전트 | `main_agent`, `main_agent.blocked` | 업무 Agent 7개(읽기·검토 4 → 작성 3), mcp |
-| `qa` 작품 질문 | `step.story_context`, `story_context.qa`, `qa.generation`, `retrieval`, `retrieval.embedding`·`.elasticsearch`·`.postgres_verify`, `world_read`, `evidence_check` | main |
+| `qa` 작품 질문 | `step.story_context`, `story_context.qa`, `qa.generation`, `retrieval`, `retrieval.embedding`·`.elasticsearch`·`.postgres_verify`, `evidence_check` | main |
 | `manuscript_review` 원고 검수 | `step.manuscript_review`, `manuscript_review.generation` | main |
 | `rating` 심의 등급 | `step.rating`, `rating.generation` | main |
 | `research` 고증 조사 | `step.research`, `research.generation`·`.platform_pick`·`.platform_refer` | main |

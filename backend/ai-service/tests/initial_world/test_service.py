@@ -116,6 +116,65 @@ def test_utf16_emoji_crlf_and_ambiguous_quote(monkeypatch, data):
         service.extract(Input.model_validate(data['input']))
 
 
+@pytest.mark.parametrize('text,quote,accepted', [
+    ('탑을 닫았다. 내일 열 계획이다. 비어 있을 것 같다.', '탑을 닫았다.', True),
+    ('탑을 닫았다! 비어 있을 것 같다.', '탑을 닫았다! ', True),
+    ('“탑을 닫았다!”라는 추측이 돌았다.', '탑을 닫았다!', False),
+    ('열 계획이다. 탑을 닫았다.', '탑을 닫았다', True),
+    ('탑을 닫고 다시 열 계획이다.', '탑을 닫고', False),
+    ('추측으로는 탑을 닫았다.', '탑을 닫았다.', False),
+    ('탑을 닫았다. 다시 열 계획이다.', '닫았다. 다시 열', False),
+])
+def test_event_checks_only_intersecting_sentences(data, text, quote, accepted):
+    source = data['input']['sources'][0]
+    source['text'] = text
+    refresh(data['input'])
+    candidate = proposed(data)['candidates'][0]
+    candidate.update(type='event', evidence=[{'sourceId': source['sourceId'], 'quote': quote}])
+    request = Input.model_validate(data['input'])
+    output = ProposedOutput(candidates=[candidate], schemaVersion='initial-world.v1', diagnostics=[])
+    if accepted:
+        assert service.checked_output(request, output).candidates[0].evidence[0].quote == quote
+    else:
+        with pytest.raises(ExtractionFailure) as exc:
+            service.checked_output(request, output)
+        assert str(exc.value) == 'UNCERTAIN_AS_ASSERTED'
+
+
+def test_seed_sent_to_provider_defines_relation_roles(monkeypatch, data):
+    calls = provider(monkeypatch, json.dumps(proposed(data), ensure_ascii=False))
+    service.extract(Input.model_validate(data['input']))
+    instruction = calls[1]['instructions']
+    for clause in ('target은 source의 label', '명사', 'symmetric', 'denied'):
+        assert clause in instruction
+
+
+@pytest.mark.parametrize('quote,source_index,target_index,label,direction,polarity', [
+    ('A는 B의 스승이다.', 1, 0, '스승', 'directed', 'asserted'),
+    ('A는 B의 제자이다.', 1, 0, '제자', 'directed', 'asserted'),
+    ('B의 스승은 A이다.', 1, 0, '스승', 'directed', 'asserted'),
+    ('A와 B는 친구이다.', 0, 1, '친구', 'symmetric', 'asserted'),
+    ('B는 A의 보호자가 아니다.', 0, 1, '보호자', 'directed', 'denied'),
+])
+def test_checked_relation_preserves_proposed_roles(data, quote, source_index, target_index,
+                                                  label, direction, polarity):
+    source = data['input']['sources'][0]
+    source['text'] = quote
+    entities = data['input']['entities'][:2]
+    for entity, name in zip(entities, ('A', 'B')):
+        entity['name'] = name
+    refresh(data['input'])
+    candidate = proposed(data)['candidates'][1]
+    relation = dict(candidate['relation'], sourceCardId=entities[source_index]['cardId'],
+                    targetCardId=entities[target_index]['cardId'], label=label,
+                    direction=direction, polarity=polarity)
+    candidate.update(text=quote, relation=relation, polarity=polarity,
+                     evidence=[{'sourceId': source['sourceId'], 'quote': quote}])
+    output = ProposedOutput(candidates=[candidate], schemaVersion='initial-world.v1', diagnostics=[])
+    result = service.checked_output(Input.model_validate(data['input']), output)
+    assert result.candidates[0].relation.model_dump(mode='json') == relation
+
+
 @pytest.mark.parametrize('alias', [False, True])
 def test_colliding_name_or_alias_cannot_choose_an_identity(monkeypatch, data, alias):
     first, second = data['input']['entities'][:2]

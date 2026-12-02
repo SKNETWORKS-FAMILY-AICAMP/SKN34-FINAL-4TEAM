@@ -5,6 +5,9 @@ import ai.storyfork.content.world.relationship.RelationEdge
 import ai.storyfork.content.world.relationship.edgesAfterSave
 import ai.storyfork.content.world.relationship.episodeEdges
 import ai.storyfork.content.world.relationship.relationHistory
+import ai.storyfork.content.world.domain.summaryView
+import ai.storyfork.content.world.relationship.RelationEnd
+import ai.storyfork.content.world.relationship.pickRelationIds
 import ai.storyfork.content.world.relationship.relationsAsOf
 import ai.storyfork.content.world.relationship.saveEpisode
 import java.util.UUID
@@ -156,5 +159,39 @@ class RelationshipEpisodesTest {
         // 같은 관계·같은 회차의 연결이 둘인 손상된 그래프(2화 a→c, a→b)에서도 회차마다 뒤의 연결만 남긴 뒤 구간을 잡는다: 1화 a→b부터 이어진다.
         val edges=listOf(edge(friend,1,"p1"),edge(friend,2,"stale",a,c),edge(friend,2,"p2"),edge(friend,3,"p3"))
         assertEquals(listOf("p1","p2","p3"),relationHistory(edges,null)[friend]!!.map { it.payload })
+    }
+    @Test fun `a view other than summary is rejected and a blank view is the full draft`() {
+        assertFalse(summaryView(null));assertFalse(summaryView(""));assertTrue(summaryView("summary"))
+        assertThrows(IllegalArgumentException::class.java) { summaryView("cards") }
+    }
+    @Test fun `truncation keeps one relation on every card even when a higher degree edge would fill the cap`() {
+        val leaf=UUID(0,1);val hub=UUID(0,2);val other=UUID(0,3)
+        val cover=UUID(0,10);val hubEdge=UUID(0,11);val extra=UUID(0,12)
+        val rows=listOf(RelationEnd(cover,leaf,hub),RelationEnd(hubEdge,hub,other),RelationEnd(extra,hub,other))
+        val degrees=mapOf(leaf to 1,hub to 100,other to 100)
+        val (ids,truncated)=pickRelationIds(rows,degrees,2)
+        assertTrue(truncated);assertEquals(2,ids.size)
+        assertEquals(setOf(leaf,hub,other),rows.filter { it.id in ids }.flatMap { listOf(it.source,it.target) }.toSet())
+        assertTrue(cover in ids);assertFalse(extra in ids) // degree 합이 더 큰 extra보다 외톨이가 될 카드의 관계를 남긴다
+    }
+    @Test fun `remaining slots keep the higher degree sum before a smaller id`() {
+        val a=UUID(0,1);val b=UUID(0,2);val h1=UUID(0,3);val h2=UUID(0,4)
+        val low1=UUID(0,1);val low2=UUID(0,2);val low3=UUID(0,3);val hubLo=UUID(0,8);val hubHi=UUID(0,9)
+        val rows=listOf(RelationEnd(low1,a,b),RelationEnd(low2,a,b),RelationEnd(low3,a,b),RelationEnd(hubLo,h1,h2),RelationEnd(hubHi,h1,h2))
+        val (ids,truncated)=pickRelationIds(rows,mapOf(a to 2,b to 2,h1 to 50,h2 to 50),3)
+        assertTrue(truncated);assertEquals(listOf(low1,hubLo,hubHi),ids)
+    }
+    @Test fun `five thousand relations stay whole and one more is cut with every card still linked`() {
+        val x=UUID(0,1);val y=UUID(0,2)
+        val few=(1..3).map { RelationEnd(UUID(0,it.toLong()),x,y) }
+        val (all,open)=pickRelationIds(few,mapOf(x to 3,y to 3))
+        assertFalse(open);assertEquals(few.map { it.id }.sortedBy { it.toString() },all)
+        val exact=(1..5000).map { RelationEnd(UUID(0,it.toLong()),x,y) }
+        val (full,exactCut)=pickRelationIds(exact,mapOf(x to 5000,y to 5000))
+        assertFalse(exactCut);assertEquals(5000,full.size)
+        val many=(1..5001).map { RelationEnd(UUID(0,it.toLong()),x,y) }
+        val (page,truncated)=pickRelationIds(many,mapOf(x to 5001,y to 5001))
+        assertTrue(truncated);assertEquals(5000,page.size)
+        assertEquals(setOf(x,y),many.filter { it.id in page }.flatMap { listOf(it.source,it.target) }.toSet())
     }
 }

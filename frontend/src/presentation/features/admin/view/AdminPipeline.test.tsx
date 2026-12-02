@@ -206,7 +206,7 @@ it('프롬프트 연결이 없는 노드의 기록 머리글은 프롬프트 없
   qa.getByText(/프롬프트 Q&A · 작품 질문 답변\(answer\)/)
   await pick('원고 검수')
   const review = within(await panel('원고 검수'))
-  review.getByText(/프롬프트 Manuscript Review · 수치·표기·맞춤법 검수\(mechanical\) \/ Manuscript Review · 설정 충돌·인과 검수\(semantic\)/)
+  review.getByText(/프롬프트 Manuscript Review · 수치·표기·일관성 검수\(mechanical\) \/ Manuscript Review · 설정 충돌·인과 검수\(semantic\)/)
 })
 
 it('기록 표의 프롬프트 칸은 한국어 이름(작은 코드)과 버전이고, 기록 줄 메뉴의 프롬프트 보기도 한국어 이름을 쓴다(#857)', async () => {

@@ -1,6 +1,7 @@
 import { useId, useState } from 'react'
 import type { CardType } from '../../../../domain/entities/studioCards'
 import { RANGES, type GraphSettings } from '../viewmodel/graphForces'
+import { CARD_LIMITS, type CardLimit } from '../viewmodel/topRelationCards'
 import { KIND_LIMIT, kindRows } from '../viewmodel/relationView'
 
 /**
@@ -65,7 +66,7 @@ function KindFilter({ filters }: { filters: Filters }) {
  * 값은 화면 상태일 뿐이다(필터·배치는 편집기가 이 기기에 기억한다). 힘 슬라이더를 움직이면 캔버스가 시뮬레이션을 다시 데운다. 열린 동안에도 초점은 톱니에 두고(비모달), Esc는 닫는다.
  * 외톨이는 노드가 60개 이하면 기본으로 보이고(`showOrphans`가 지금 보이는지), 관계가 하나도 없는 세계(`noLinks`)는 빈 화면이 되지 않게 늘 보이고 그 체크박스는 잠긴다. 위성 노드 접기는 노드가 60개 이하(`foldable`이 아님)면 적용되지 않는다고 알린다.
  */
-export function GraphSettingsPanel({ id, settings, onChange, filters, showOrphans, noLinks, foldable, onFit, onRelayout, onExpandAll, onClose }: { id: string; settings: GraphSettings; onChange: Change; filters: Filters; showOrphans: boolean; noLinks: boolean; foldable: boolean; onFit: () => void; onRelayout: () => void; onExpandAll: () => void; onClose: () => void }) {
+export function GraphSettingsPanel({ id, settings, onChange, filters, showOrphans, noLinks, foldable, cardLimit, onFit, onRelayout, onExpandAll, onClose }: { id: string; settings: GraphSettings; onChange: Change; filters: Filters; showOrphans: boolean; noLinks: boolean; foldable: boolean; cardLimit?: { value: CardLimit; onChange: (value: CardLimit) => void }; onFit: () => void; onRelayout: () => void; onExpandAll: () => void; onClose: () => void }) {
   const list = useId()
   return (
     <div id={id} className="relationship-settings" role="group" aria-label="그래프 설정" onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose() } }}>
@@ -80,6 +81,16 @@ export function GraphSettingsPanel({ id, settings, onChange, filters, showOrphan
           <input type="search" role="combobox" list={list} className="inp" autoComplete="off" value={filters.typed} placeholder="설정 이름으로 찾기" onChange={(e) => filters.onTyped(e.target.value)} />
         </label>
         <datalist id={list}>{filters.choices.map((choice) => <option key={choice.id} value={choice.name} />)}</datalist>
+        {cardLimit && (
+          <fieldset>
+            <legend>표시할 카드</legend>
+            <select aria-label="표시할 카드" value={cardLimit.value} onChange={(e) => cardLimit.onChange(e.target.value as CardLimit)}>
+              {CARD_LIMITS.map((limit) => <option key={limit} value={limit}>상위 {limit}</option>)}
+              <option value="all">전체</option>
+            </select>
+            {cardLimit.value !== 'all' && <p className="small muted">관계 많은 순 상위 {cardLimit.value}장만 보여요 · 설정집에는 전체가 있어요</p>}
+          </fieldset>
+        )}
         {filters.types.length > 0 && (
           <fieldset>
             <legend>유형</legend>

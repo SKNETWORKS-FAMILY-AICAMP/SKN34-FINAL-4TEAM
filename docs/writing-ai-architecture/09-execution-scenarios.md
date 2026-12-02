@@ -9,7 +9,7 @@
 | 사용자 요청 | 실행 | 확인할 사항 | MVP 범위 |
 |---|---|---|---|
 | “4화까지 나온 길드 규칙을 알려줘.” | Q&A | 독자라면 열람 시점까지 공개된 발행 원고·설정만 쓴다. | MVP |
-| “선택한 문장의 맞춤법만 검사해줘.” | Manuscript Review | Mechanical만 수행한다. 지금 Manuscript Review는 반영 회차 초안 전체를 검수하며 선택 구간 검수는 미구현이다. | MVP |
+| “선택한 문장의 이름 표기가 앞과 같은지 검사해줘.” | Manuscript Review | Mechanical만 수행한다. 지금 Manuscript Review는 반영 회차 초안 전체를 검수하며 선택 구간 검수는 미구현이다. 맞춤법은 검수하지 않고 집필실 본문 밑줄이 보여 준다(#1020). | MVP |
 | “이 장면의 인물 동기가 앞선 회차와 모순인지 검토해줘.” | Manuscript Review | Semantic의 비교 기준과 누락을 표시한다. | MVP |
 | “이 콘티로 11화 초안 후보를 써줘.” | Writing | Content가 확인한 콘티·대상으로 새 Text를 만든다. | MVP |
 | “선택한 대사의 말투만 바꿔줘.” | Editing | 기준 초안과 선택 구간에서 Patch를 만든다. | MVP |

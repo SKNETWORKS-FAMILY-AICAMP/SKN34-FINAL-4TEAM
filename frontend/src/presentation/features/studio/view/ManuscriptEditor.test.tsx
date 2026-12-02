@@ -135,6 +135,8 @@ it('원고를 문단과 이미지 블록으로 그리고 접근성 이름 원고
   expect(box.getAttribute('aria-multiline')).toBe('true')
   expect(box.getAttribute('contenteditable')).toBe('true')
   expect(box.getAttribute('aria-readonly')).toBe('false')
+  // 문서 도구처럼 브라우저 맞춤법 검사의 빨간 밑줄을 켠다(#1021). 언어는 문서의 lang="ko"를 따른다.
+  expect(box.getAttribute('spellcheck')).toBe('true')
   expect(lines()).toEqual(['앞 문단', '', `(이미지 ${IMAGE})`, '뒤 문단'])
   // 이미지로 보여도 저장 글은 표식 글자 그대로다.
   expect(toast().getMarkdown()).toBe(body)

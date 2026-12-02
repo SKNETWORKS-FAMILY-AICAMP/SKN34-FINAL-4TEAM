@@ -19,16 +19,16 @@ export function useWorldChatPage(vm: VM, doc: CharacterDocKey = 'identity') {
   return {
     getPage: (): ChatPage => {
       const setting = settings.find((s) => s.item.id === vm.selected)
-      const card = setting?.item
-      const stored = !!card && !!vm.saved?.settings.some((s) => s.item.id === card.id)
+      const card = setting?.lite ? undefined : setting?.item
+      const stored = !!card && !!vm.saved?.settings.some((s) => s.item.id === card.id && !s.lite)
       const name = doc === 'identity' ? '' : characterDocName(doc)
       return chatPage({
         path: pathname + search, kind: 'world', worldId: vm.reviewWorldId || undefined, cardId: stored ? card.id : undefined,
         view: new URLSearchParams(search).get('view') ?? undefined,
-        unsaved: setting && vm.dirty ? { title: [setting.item.title, name].filter(Boolean).join(' · '), body: characterDocText(setting, doc) } : undefined,
+        unsaved: setting && !setting.lite && vm.dirty ? { title: [setting.item.title, name].filter(Boolean).join(' · '), body: characterDocText(setting, doc) } : undefined,
       })
     },
-    cardOf: (id: string) => { const item = settings.find((s) => s.item.id === id)?.item; return item && { title: item.title, body: item.text } },
+    cardOf: (id: string) => { const row = settings.find((s) => s.item.id === id); return row && !row.lite ? { title: row.item.title, body: row.item.text } : undefined },
     unsaved: vm.dirty || vm.relationDirty,
     worldDraft: vm.saved && { id: vm.saved.id, revision: vm.saved.version } || undefined,
   }

@@ -111,7 +111,9 @@ class WorkService(
     private fun publicWorks(counts: Map<String,WorkViews>,only: Collection<String>? = null): List<WorkResponse> =
         views((if(only==null) works.findAll() else works.findAllById(only)).sortedByDescending {it.createdAt}.map {access.get(it.id)}.filter {it.publiclyVisible()},true)
             .map {it.copy(views=counts[it.id]?.recent ?: 0)}
-    fun read(id: String,owner: String): WorkResponse = views(listOf(access.own(id,owner))).single()
+    fun read(id: String, owner: String): WorkResponse = read(id, owner, false)
+    fun read(id: String, owner: String, summary: Boolean): WorkResponse =
+        views(listOf(access.own(id, owner))).single().opened(summary)
     /** 공개 상세다. [member]가 있으면(Bearer가 온 요청) 그 회원의 좋아요 여부(liked)를 채우고 익명은 false다. */
     fun publicRead(id: String,member: String? = null): WorkResponse =
         views(listOf(access.published(id)),true).single().copy(likes=likeService.counts(listOf(id))[id] ?: 0,liked=member!=null && likeService.liked(id,member),episodeViews=viewService.episodeCounts(id))

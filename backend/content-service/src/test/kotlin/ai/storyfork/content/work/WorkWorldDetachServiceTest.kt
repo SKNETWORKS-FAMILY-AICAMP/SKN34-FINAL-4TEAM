@@ -88,7 +88,7 @@ class WorkWorldDetachServiceTest {
     private val references = mock(ForkWorldReferenceRepository::class.java)
     private val publicWorlds = mock(PublicWorldService::class.java)
     private val legacyWorlds = mock(WorldService::class.java)
-    private val service = WorkWorldService(access, works, mock(PublicationService::class.java), mock(StudioWorldRepository::class.java), publicWorlds, references, worldStudio, legacyWorlds, TransactionTemplate(manager))
+    private val service = WorkWorldService(access, works, mock(PublicationService::class.java), mock(StudioWorldRepository::class.java), publicWorlds, references, worldStudio, legacyWorlds, mock(ai.storyfork.content.world.service.SampleWorldLinker::class.java), TransactionTemplate(manager))
 
     private val fork = WorkEntity(id = "fork", ownerId = ownerId, title = "분기", revision = 1)
     private val original = WorkEntity(id = "original", ownerId = UUID.randomUUID().toString(), title = "원작", revision = 1).also { it.worldStudioId = sourceWorld }
