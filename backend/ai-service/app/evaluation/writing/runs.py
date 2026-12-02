@@ -9,7 +9,7 @@ import secrets
 from datetime import datetime, timedelta, timezone
 
 from app import tracing
-from app.evaluation.writing import runner, store
+from app.evaluation.writing import novelbrain, runner, store
 from app.evaluation.writing.models import (Status, WritingEvaluationRequest, WritingRun, WritingRunAccepted, WritingRunDetail,
                                            WritingRuns)
 from app.evaluation.writing.results import ROLES, summarize
@@ -22,7 +22,6 @@ RUNNING_LIMIT = timedelta(hours=6)  # P 33회와 반복별 격리 작품 시드�
 NO_WORKER = '평가 워커가 응답하지 않아 끝내지 못했어요.'
 NOT_QUEUED = '평가를 큐에 올리지 못했어요.'
 RUN_FAILED = '평가를 끝내지 못했어요.'
-SEARCH_ROLES = ('qa', 'review', 'world', 'research')  # S(검색) 평가가 있는 역할
 # 역할이 쓰는 프롬프트(app/prompts.py SEEDS). 실행 때 production 버전을 실행 기록에 남긴다.
 ROLE_PROMPTS = {
     'guard': ('decision_guard.judge',), 'main': ('orchestration.main',), 'qa': ('story_context.answer',),
@@ -44,7 +43,7 @@ def start(request: WritingEvaluationRequest, now: datetime | None = None) -> Wri
     now = now or datetime.now(timezone.utc)
     client = _client()
     roles = [request.role] if request.role else list(ROLES)
-    modes = ['P'] if request.role is None else ['G', 'S'] if request.role in SEARCH_ROLES else ['G']
+    modes = ['P'] if request.role is None else ['G', 'N'] if request.role in novelbrain.ROLES else ['G']
     if any(run.status in ('queued', 'running') and run.source == 'run' and run.roles == roles and run.modes == modes for run in list_runs(now).items):
         raise WritingEvaluationFailure(409, '같은 평가가 이미 대기 중이거나 실행 중이에요.')
     run_id = f"writing-{request.role or 'pipeline'}-{now.strftime('%Y%m%dT%H%M%SZ')}-{secrets.token_hex(3)}"
@@ -86,7 +85,7 @@ def get_run(run_id: str, now: datetime | None = None) -> WritingRunDetail:
     finished = [o for o in seen if o.name == store.FINISHED]
     view = _view(accepted[0], [o for o in seen if o.name == store.STARTED], finished, now)
     summary = (max(finished, key=lambda o: o.start_time).output or {}).get('summary') if finished else None
-    return WritingRunDetail(**view.model_dump(), summary=summary)
+    return WritingRunDetail(**view.model_dump(), summary=_without_search(summary))
 
 
 def run_job(run: dict) -> None:
@@ -105,6 +104,7 @@ def run_job(run: dict) -> None:
 
 def _view(accepted, started: list, finished: list, now: datetime) -> WritingRun:
     run = dict(accepted.input or {})
+    run['modes'] = [m for m in run.get('modes', []) if m != 'S']   # 2026-12-02 전 기록의 옛 검색(S)은 N으로 바뀌어 계약에 없다
     status: Status
     error = None
     finished_at = None
@@ -118,6 +118,14 @@ def _view(accepted, started: list, finished: list, now: datetime) -> WritingRun:
     if status == 'failed' and not finished:
         error = NO_WORKER
     return WritingRun(**{**run, 'status': status, 'error': error, 'finishedAt': finished_at})
+
+
+def _without_search(summary: dict | None) -> dict | None:
+    """2026-12-02 전 요약에 남은 옛 검색(S) 집계를 뺀다(S는 NovelBrain N으로 바뀌어 계약에 없다)."""
+    if not summary:
+        return summary
+    return {**summary, 'counts': {k: v for k, v in summary.get('counts', {}).items() if k != 'S'},
+            'roles': [{**r, 'metrics': [m for m in r.get('metrics', []) if m.get('mode') != 'S']} for r in summary.get('roles', [])]}
 
 
 def _latest_per_trace(observations: list) -> list:

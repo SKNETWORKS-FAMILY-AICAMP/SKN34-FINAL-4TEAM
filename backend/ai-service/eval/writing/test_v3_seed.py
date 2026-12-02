@@ -31,10 +31,10 @@ def folders(tmp_path):
 def test_collect_gathers_every_file_the_runner_reads(folders):
     files = v3_seed.collect(*folders)
 
-    assert set(files) == {'frozen/generation.json', 'frozen/search.json', 'frozen/pipeline.json', 'frozen/relations.json', 'platform-cards.json',
-                          'main/questions-frozen.json', 'timechara-basis.json', 'hp/world.json', 'hp/episodes/001.md',
-                          'chara-sources/c01/work.json', 'chara-sources/c05/work.json', 'datasets/research-public-worlds.json'}
-    assert files['timechara-basis.json'] == {'TC-1': 7} and files['hp/episodes/001.md'] == '1화\n본문'
+    assert set(files) == {'frozen/generation.json', 'frozen/pipeline.json', 'frozen/relations.json', 'platform-cards.json',
+                          'hp/world.json', 'hp/episodes/001.md',
+                          'chara-sources/c01/work.json', 'chara-sources/c05/work.json', 'datasets/research-public-worlds.json'}   # 옛 S 전용 자료는 올리지 않는다
+    assert files['hp/episodes/001.md'] == '1화\n본문'
 
 
 def test_upload_creates_the_dataset_and_one_item_per_part(folders, monkeypatch):

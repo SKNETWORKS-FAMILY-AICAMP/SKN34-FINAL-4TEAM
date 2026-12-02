@@ -1,9 +1,9 @@
-"""집필 v3 평가 실행기(app/evaluation/writing/runner.py, #1029): 모드·역할에 따라 G·S·P를 고르고 결과를 계약으로 검증한다."""
+"""집필 v3 평가 실행기(app/evaluation/writing/runner.py, #1029): 모드·역할에 따라 G·N·P를 고르고 결과를 계약으로 검증한다."""
 from types import SimpleNamespace
 
 import pytest
 
-from app.evaluation.writing import fixtures, generation, pipeline, runner, search
+from app.evaluation.writing import fixtures, generation, novelbrain, pipeline, runner
 
 
 def row(mode, role, metric='geval'):
@@ -17,15 +17,15 @@ def calls(monkeypatch):
     monkeypatch.setattr(runner.tracing, 'client', lambda: None)
     monkeypatch.setattr(runner, 'Session', lambda: seen.append('session') or 'session')
     monkeypatch.setattr(generation, 'run', lambda run_id, role, fx: seen.append(('G', role)) or [row('G', role)])
-    monkeypatch.setattr(search, 'run', lambda run_id, role, fx, session: seen.append(('S', role, session)) or [row('S', role, 'recall_at_8')])
+    monkeypatch.setattr(novelbrain, 'run', lambda run_id, role, fx: seen.append(('N', role)) or [row('N', role, 'evidence_recall')])
     monkeypatch.setattr(pipeline, 'run', lambda run_id, fx, session: seen.append(('P', session)) or ([row('P', 'guard')], [{'case': 'c1'}], [{'case': 'c1', 'rep': 0}]))
     return seen
 
 
-def test_a_role_run_does_generation_then_search_for_that_role_only(calls):
-    results, scenarios, executions = runner.run({'id': 'r1', 'modes': ['G', 'S'], 'roles': ['qa']})
+def test_a_role_run_does_generation_then_novelbrain_for_that_role_only_without_a_writer_session(calls):
+    results, scenarios, executions = runner.run({'id': 'r1', 'modes': ['G', 'N'], 'roles': ['qa']})
 
-    assert calls == ['session', ('G', 'qa'), ('S', 'qa', 'session')]
+    assert calls == [('G', 'qa'), ('N', 'qa')]   # N은 고정 자료만 쓰고 작가 계정으로 작품을 만들지 않는다
     assert len(results) == 2 and scenarios is None and executions is None
 
 

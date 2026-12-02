@@ -1,7 +1,6 @@
-"""집필 v3 P·S 실행(app/evaluation/writing/pipeline.py·search.py, #1029): 모델·Content 없이 확인할 수 있는 규칙."""
-from app.evaluation.writing import pipeline, search
+"""집필 v3 P 실행(app/evaluation/writing/pipeline.py, #1029): 모델·Content 없이 확인할 수 있는 규칙."""
+from app.evaluation.writing import pipeline
 from app.evaluation.writing.fixtures import Fixtures
-from app.evaluation.writing.metrics import utf16
 from app.evaluation.writing.results import frame
 
 QA = {'id': 'pipeline.qa-01', 'family': 'qa', 'role': 'qa', 'episode': 17, 'tools': ['story_context'], 'first_status': 'completed',
@@ -52,42 +51,6 @@ def test_rating_contract_needs_an_allowed_verdict_for_the_scenario_episode():
     assert pipeline.contract_ok(case, result, {'pass': 1}, {'main': {'trajectory': 1}})
     result['output']['turns'][0]['steps'][0]['result']['episodes'][0]['verdict'] = 'adult'
     assert not pipeline.contract_ok(case, result, {'pass': 1}, {'main': {'trajectory': 1}})
-
-
-def test_search_finds_retrieved_quotes_in_the_fixed_episode_and_scores_recall(monkeypatch):
-    body = '앞 문장. 해리는 헤드위그를 받았다. 뒤 문장.'
-    fx = Fixtures({'hp/episodes/003.md': '3화\n' + body})
-    start = body.index('헤드위그')
-    case = {'id': 'qa.single-001', 'role': 'qa', 'family': 'single', 'basis': 3, 'gold': [{'episode': 3, 'start': start, 'end': start + 4}]}
-
-    class Session:
-        def call(self, method, path, body=None):
-            return [{'number': 3, 'publishedVersionId': 'v3'}] if path.endswith('/episodes') else {'threadId': 't1'}
-    monkeypatch.setattr(search, '_retrieved', lambda thread: [{'id': 'e1', 'episode': 3, 'kind': 'manuscript', 'quote': '해리는 헤드위그를'}])
-
-    assert search._qa(Session(), case, '질문', {'hp': {'work': 'w1'}}, fx) == {'score': 1.0}
-    monkeypatch.setattr(search, '_retrieved', lambda thread: [{'id': 'e2', 'episode': 3, 'kind': 'manuscript', 'quote': '앞 문장.'}])
-    assert search._qa(Session(), case, '질문', {'hp': {'work': 'w1'}}, fx) == {'score': 0.0}
-    monkeypatch.setattr(search, '_retrieved', lambda thread: None)
-    assert search._qa(Session(), case, '질문', {'hp': {'work': 'w1'}}, fx) == {'score': None}
-    assert utf16(body, start) == start
-
-
-def test_a_failed_trace_lookup_is_an_error_not_an_empty_search_and_text_output_is_parsed(monkeypatch):
-    from types import SimpleNamespace as N
-    monkeypatch.setattr(search.tracing, 'enabled', lambda: True)
-    monkeypatch.setattr(search.time, 'sleep', lambda s: None)
-
-    def broken(**query):
-        raise ConnectionError('langfuse down')
-    monkeypatch.setattr(search.tracing, 'client', lambda: N(api=N(observations=N(get_many=broken))))
-    import pytest
-    with pytest.raises(RuntimeError):
-        search._retrieved('t1')
-
-    page = N(data=[N(start_time=1, output='[{"id": "e1", "episode": 3, "quote": "인용"}]')])
-    monkeypatch.setattr(search.tracing, 'client', lambda: N(api=N(observations=N(get_many=lambda **query: page))))
-    assert search._retrieved('t1') == [{'id': 'e1', 'episode': 3, 'quote': '인용'}]
 
 
 def test_seed_publishes_the_base_episodes_before_saving_scenario_drafts_on_them(monkeypatch):

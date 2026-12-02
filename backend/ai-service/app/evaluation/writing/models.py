@@ -8,7 +8,7 @@ Status = Literal['queued', 'running', 'completed', 'failed']
 
 
 class WritingEvaluationRequest(BaseModel):
-    """role이 없으면 전체 파이프라인(P), 있으면 그 역할의 G·S(S가 있는 역할만) 실행이다."""
+    """role이 없으면 전체 파이프라인(P), 있으면 그 역할의 G·N(NovelBrain을 쓰는 qa·editing·review·world만 N) 실행이다."""
     role: Role | None = None
 
 
@@ -17,7 +17,7 @@ class WritingRunAccepted(BaseModel):
 
 
 class Metric(BaseModel):
-    mode: Literal['G', 'S']
+    mode: Literal['G', 'N']
     metric: str
     mean: float | None
     scored: int
@@ -79,7 +79,7 @@ class Pipeline(BaseModel):
 
 
 class Summary(BaseModel):
-    counts: dict[Literal['G', 'S', 'P'], Count]
+    counts: dict[Literal['G', 'N', 'P'], Count]
     roles: list[RoleSummary]
     pipeline: Pipeline | None = None
 
@@ -96,7 +96,7 @@ class WritingRun(BaseModel):
     id: str
     label: str
     source: Literal['import', 'run']
-    modes: list[Literal['G', 'S', 'P']]
+    modes: list[Literal['G', 'N', 'P']]
     roles: list[Role]
     startedAt: str
     status: Status

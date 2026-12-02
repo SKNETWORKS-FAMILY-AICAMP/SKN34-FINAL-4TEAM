@@ -18,7 +18,7 @@ services:
       PROMPT_OPTIMIZER_BASE_URL: ${PROMPT_OPTIMIZER_BASE_URL:-}
       PROMPT_OPTIMIZER_API_KEY: ${PROMPT_OPTIMIZER_API_KEY:-}
       PROMPT_OPTIMIZER_MODEL: ${PROMPT_OPTIMIZER_MODEL:-}
-      # 집필 v3 평가(#1029)의 S·P가 격리 작품을 만들 작가 계정과 공개 진입점(CSRF 쿠키 때문에 nginx 한 출처). 비밀번호가 비면 S·P 실행이 실패로 끝난다(G는 상관없다).
+      # 집필 v3 평가(#1029)의 P가 격리 작품을 만들 작가 계정과 공개 진입점(CSRF 쿠키 때문에 nginx 한 출처). 비밀번호가 비면 P 실행이 실패로 끝난다(G·N은 상관없다).
       WRITING_EVAL_BASE_URL: ${WRITING_EVAL_BASE_URL:-http://web}
       WRITING_EVAL_EMAIL: ${WRITING_EVAL_EMAIL:-writer@example.test}
       WRITING_EVAL_PASSWORD: ${WRITING_EVAL_PASSWORD:-}

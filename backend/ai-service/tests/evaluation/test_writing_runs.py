@@ -20,7 +20,7 @@ def obs(name, run_id, at, **io):
 
 
 def accepted(run_id, at, role=None, **extra):
-    modes = ['P'] if role is None else ['G', 'S']
+    modes = ['P'] if role is None else ['G', 'N']
     return obs(store.ACCEPTED, run_id, at, input={'id': run_id, 'label': 'v3', 'source': 'run', 'modes': modes,
                                                    'roles': list(runs.ROLES) if role is None else [role], 'startedAt': at.isoformat(), **extra})
 
@@ -66,6 +66,19 @@ def test_detail_carries_the_summary_and_an_unknown_run_is_404(seen):
     assert error.value.status == 404
 
 
+def test_records_from_before_novelbrain_drop_the_old_search_mode_instead_of_failing(seen):
+    summary = {'counts': {'G': {'planned': 1, 'scored': 1}, 'S': {'planned': 1, 'scored': 1}},
+               'roles': [{'role': 'qa', 'metrics': [{'mode': 'S', 'metric': 'recall_at_8', 'mean': 0.5, 'scored': 1, 'planned': 1, 'productFailures': 0,
+                                                     'unscored': 0, 'notApplicable': 0}]}]}
+    old = accepted('old', NOW - timedelta(days=3), role='qa')
+    old.input['modes'] = ['G', 'S']
+    seen += [old, obs(store.FINISHED, 'old', NOW - timedelta(days=2), output={'status': 'completed', 'summary': summary, 'error': None})]
+
+    assert runs.list_runs(NOW).items[0].modes == ['G']
+    detail = runs.get_run('old', NOW)
+    assert detail.modes == ['G'] and set(detail.summary.counts) == {'G'} and detail.summary.roles[0].metrics == []
+
+
 def test_start_records_the_run_then_queues_it(seen, monkeypatch):
     events = []
     monkeypatch.setattr(runs, '_prompts', lambda client, roles: {})
@@ -76,11 +89,11 @@ def test_start_records_the_run_then_queues_it(seen, monkeypatch):
 
     (kind, run), (queued, run_id) = events
     assert (kind, queued, run_id) == ('accepted', 'queued', accepted_run.runId)
-    assert run['modes'] == ['G', 'S'] and run['roles'] == ['qa'] and run['source'] == 'run' and run['startedAt'] == NOW.isoformat()
+    assert run['modes'] == ['G', 'N'] and run['roles'] == ['qa'] and run['source'] == 'run' and run['startedAt'] == NOW.isoformat()
     assert accepted_run.runId.startswith('writing-qa-')
 
 
-def test_roles_without_search_run_generation_only_and_the_pipeline_runs_every_role(seen, monkeypatch):
+def test_roles_without_novelbrain_run_generation_only_and_the_pipeline_runs_every_role(seen, monkeypatch):
     sent = []
     monkeypatch.setattr(runs, '_prompts', lambda client, roles: {})
     monkeypatch.setattr(store, 'accepted', lambda client, run: sent.append(run))
@@ -88,8 +101,11 @@ def test_roles_without_search_run_generation_only_and_the_pipeline_runs_every_ro
 
     runs.start(WritingEvaluationRequest(role='guard'), NOW)
     runs.start(WritingEvaluationRequest(), NOW)
+    runs.start(WritingEvaluationRequest(role='research'), NOW)   # 고증 조사는 NovelBrain을 쓰지 않는다(옛 S도 없앴다)
+    runs.start(WritingEvaluationRequest(role='editing'), NOW)
 
     assert sent[0]['modes'] == ['G'] and sent[1]['modes'] == ['P'] and sent[1]['roles'] == list(runs.ROLES)
+    assert sent[2]['modes'] == ['G'] and sent[3]['modes'] == ['G', 'N']
 
 
 def test_start_refuses_while_the_same_target_is_queued_or_running(seen, monkeypatch):
