@@ -14,7 +14,7 @@ beforeEach(async () => {
 })
 afterEach(() => vi.unstubAllGlobals())
 
-const run = { id: 'writing-v3-20261127', label: 'v3', source: 'import', modes: ['G', 'S', 'P'], roles: ['guard', 'qa'], startedAt: '2026-11-27T06:21:25.911364+00:00',
+const run = { id: 'writing-v3-20261127', label: 'v3', source: 'import', modes: ['G', 'P'], roles: ['guard', 'qa'], startedAt: '2026-11-27T06:21:25.911364+00:00',
   status: 'completed', finishedAt: null, error: null, model: 'gpt-6-luna', judge: 'gpt-6-luna', appCommit: 'c925', costUsd: 1.5665, costEstimated: true,
   prompts: { qa: { source: 'code', versions: {}, commit: 'c925', files: { 'app/story_qa/prompt.py': 'aa' } } } }
 const metric = { mode: 'G', metric: 'geval', mean: 0.98, scored: 150, planned: 150, productFailures: 0, unscored: 0, notApplicable: 0 }
@@ -38,6 +38,9 @@ describe('HttpWritingEvaluationRepository', () => {
   it('끝나지 않은 실행은 요약 없이 오고 모르는 상태는 형식 오류다', async () => {
     expect((await new HttpWritingEvaluationRepository(ok({ ...run, status: 'running', summary: null })).run('r')).summary).toBeNull()
     await expect(new HttpWritingEvaluationRepository(ok({ items: [{ ...run, status: 'paused' }] })).runs()).rejects.toThrow(OperationsError)
+    await expect(new HttpWritingEvaluationRepository(ok({ items: [{ ...run, modes: ['G', 'S'] }] })).runs()).rejects.toThrow(OperationsError)   // 검색(S)은 NovelBrain(N)으로 바뀌었다
+    const novelbrain = { ...metric, mode: 'N', metric: 'evidence_recall', mean: 0.6548 }
+    expect((await new HttpWritingEvaluationRepository(ok({ ...run, modes: ['G', 'N'], summary: { counts: {}, roles: [{ role: 'qa', metrics: [novelbrain] }] } })).run('r')).summary?.roles[0].metrics[0].mode).toBe('N')
   })
 
   it('실행은 역할(없으면 null)을 POST로 보낸다', async () => {

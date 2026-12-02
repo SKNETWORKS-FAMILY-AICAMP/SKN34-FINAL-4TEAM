@@ -3,7 +3,7 @@ import { Link } from 'react-router'
 
 import { promptViewHref, type PipelineFlowKey } from '../../../../domain/entities/admin'
 import {
-  RUN_STATUS, WRITING_ROLES, metricLabel, roleMetrics, runDay, observedText, officialText, passText, percent, roleLabel, runLabel,
+  NOVELBRAIN_ROLES, RUN_STATUS, WRITING_ROLES, lowerIsBetter, metricLabel, metricText, roleMetrics, runDay, observedText, officialText, passText, percent, roleLabel, runLabel,
   type WritingMetric, type WritingPromptUsed, type WritingRepetition, type WritingRole, type WritingRun, type WritingScenario,
 } from '../../../../domain/entities/writingEvaluation'
 import { LLM_FORBIDDEN } from '../../../../domain/entities/llmOps'
@@ -11,14 +11,31 @@ import { useWritingEvaluationViewModel, type WritingVM } from '../viewmodel/useW
 import type { LlmVM, VM } from './LlmOps'
 import { LiveState, Table } from './OperationsPanels'
 
-const SEARCH = new Set<WritingRole>(['qa', 'review', 'world', 'research'])
+/** N 묶음 머리의 세트 구성(docs/evaluation/writing-v3.md의 NovelBrain 세트). */
+const NOVELBRAIN_SETS: Partial<Record<WritingRole, string>> = {
+  qa: 'v3 질의응답(해리 포터·고전)과 NovelBrain 한국어 샘플', editing: '질의응답 근거를 집필 요청으로 바꾼 문항·v3 기획·초안·한국어 샘플',
+  review: 'v3 검수 세트(설정 모순·TimeChara·관계)', world: 'v3 세계관 충돌·관계와 한국어 샘플',
+}
 
-/** 0~100% 막대(기존 에이전트 지표 막대). 값이 없으면 막대 없이 '—'다. */
-function Meter({ value, label }: { value: number | null; label: string }) {
+/** 0~100% 막대(기존 에이전트 지표 막대). 값이 없으면 막대 없이 '—'다. bad면 위험 색(낮을수록 좋은 지표가 0보다 클 때). */
+function Meter({ value, label, text = percent(value), bad = false }: { value: number | null; label: string; text?: string; bad?: boolean }) {
   return (
     <span className="weval-meter">
-      <b>{percent(value)}</b>
-      {value !== null && <span className="agent-bar" role="img" aria-label={`${label} ${percent(value)}`}><i style={{ width: `${value * 100}%` }} /></span>}
+      <b>{text}</b>
+      {value !== null && <span className="agent-bar" role="img" aria-label={`${label} ${text}`}><i className={bad ? 'bad' : undefined} style={{ width: `${value * 100}%` }} /></span>}
+    </span>
+  )
+}
+
+/** 표의 NovelBrain 근거 칸: 근거 재현율 막대와 미래 누설 한 줄. NovelBrain을 쓰지 않는 역할은 '해당 없음'이다. */
+function NovelBrainCell({ role, label, metrics, ready }: { role: WritingRole; label: string; metrics: WritingMetric[]; ready: boolean }) {
+  if (!NOVELBRAIN_ROLES.includes(role)) return <span className="muted">해당 없음</span>
+  const recall = metrics.find((m) => m.mode === 'N' && m.metric === 'evidence_recall'), leak = metrics.find((m) => m.mode === 'N' && m.metric === 'future_leak')
+  if (!ready || (!recall && !leak)) return <span className="muted">—</span>
+  return (
+    <span className="weval-nb">
+      {recall && <Meter value={recall.mean} label={`${label} 근거 재현율`} />}
+      {leak?.mean != null && <span className={leak.mean > 0 ? 'weval-leak' : 'small muted'}>{leak.mean > 0 ? `미래 누설 ${percent(leak.mean)}` : '누설 없음'}</span>}
     </span>
   )
 }
@@ -45,15 +62,15 @@ function MetricRow({ m }: { m: WritingMetric }) {
   const notes = [m.productFailures && `제품 실패 ${m.productFailures}`, m.unscored && `미채점 ${m.unscored}`, m.notApplicable && `비적용 ${m.notApplicable}`].filter(Boolean)
   return (
     <li>
-      <span className={`weval-mode ${m.mode}`} aria-label={m.mode === 'G' ? '생성(G)' : '검색(S)'}>{m.mode}</span>
-      <span className="weval-metric">{metricLabel(m.metric)}</span>
-      <Meter value={m.mean} label={metricLabel(m.metric)} />
+      <span className={`weval-mode ${m.mode}`} aria-label={m.mode === 'G' ? '생성(G)' : 'NovelBrain(N)'}>{m.mode}</span>
+      <span className="weval-metric">{metricLabel(m.metric)}{lowerIsBetter(m.metric) && <span className="weval-lower">낮을수록 좋음</span>}</span>
+      <Meter value={m.mean} label={metricLabel(m.metric)} text={metricText(m)} bad={lowerIsBetter(m.metric) && (m.mean ?? 0) > 0} />
       <span className="small muted">{m.scored} / {m.planned}{notes.length ? ` · ${notes.join(' · ')}` : ''}</span>
     </li>
   )
 }
 
-/** 에이전트별 평가 보기 위: 집필 AI 8역할의 v3 평가(#1030). 행 하나 = 역할 하나, 펼치면 그 역할의 G·S 지표·분모·상태·사용 프롬프트. */
+/** 에이전트별 평가 보기 위: 집필 AI 8역할의 v3 평가(#1030). 행 하나 = 역할 하나, 펼치면 그 역할의 G·N 지표·분모·상태·사용 프롬프트. */
 export function WritingRoles({ vm }: { vm: VM }) {
   const w = useWritingEvaluationViewModel(vm.live.mutate)
   const focus = useRef<HTMLTableSectionElement>(null)
@@ -75,11 +92,12 @@ export function WritingRoles({ vm }: { vm: VM }) {
       <LiveState vm={vm} label="집필 AI 평가 목록" state={w.runs} forbidden={LLM_FORBIDDEN} />
       {w.runs.data && (
         <Table label="집필 AI 역할별 평가 표">
-          <thead><tr><th scope="col">역할</th><th scope="col">생성 품질 · G-Eval</th><th scope="col">채점 / 대상</th><th scope="col">결과 실행</th><th scope="col">실행</th></tr></thead>
+          <thead><tr><th scope="col">역할</th><th scope="col">생성 품질 · G-Eval</th><th scope="col">NovelBrain 근거</th><th scope="col">채점 / 대상</th><th scope="col">결과 실행</th><th scope="col">실행</th></tr></thead>
           <tbody ref={focus}>
             {WRITING_ROLES.map(({ role, label }) => {
               const run = w.roleRun(role), detail = w.detail(run), metrics = detail?.summary?.roles.find((r) => r.role === role)?.metrics ?? []
               const geval = metrics.find((m) => m.mode === 'G' && m.metric === 'geval'), open = w.openRole === role, id = `weval-role-${role}`
+              const shown = roleMetrics(role, metrics), novelbrain = shown.filter((m) => m.mode === 'N')
               return (
                 <Fragment key={role}>
                   <tr className={open ? 'weval-open' : undefined}>
@@ -87,16 +105,23 @@ export function WritingRoles({ vm }: { vm: VM }) {
                       <button type="button" className="weval-toggle" data-role={role} aria-expanded={open} aria-controls={id} onClick={() => w.toggleRole(role)}>{label}</button>
                     </th>
                     <td>{!run ? <span className="muted">결과 없음</span> : !detail ? '불러오는 중' : <Meter value={geval?.mean ?? null} label={`${label} G-Eval`} />}</td>
+                    <td><NovelBrainCell role={role} label={label} metrics={metrics} ready={!!detail} /></td>
                     <td className="num">{geval ? `${geval.scored} / ${geval.planned}` : '—'}</td>
                     <td className="small">{run ? runLabel(run) : '—'}</td>
-                    <td><RunButton vm={vm} w={w} role={role} label={SEARCH.has(role) ? 'G·S 실행' : 'G 실행'} /></td>
+                    <td><RunButton vm={vm} w={w} role={role} label={NOVELBRAIN_ROLES.includes(role) ? 'G·N 실행' : 'G 실행'} /></td>
                   </tr>
                   {open && (
                     <tr id={id}>
-                      <td colSpan={5} className="weval-detail">
+                      <td colSpan={6} className="weval-detail">
                         {!run ? <p className="admin-empty">이 역할은 완료된 평가가 없어요. 실행하면 여기에 지표가 보여요.</p> : (
                           <>
-                            <ul className="weval-metrics" aria-label={`${label} 지표`}>{roleMetrics(role, metrics).map((m) => <MetricRow key={`${m.mode}:${m.metric}`} m={m} />)}</ul>
+                            <ul className="weval-metrics" aria-label={`${label} 지표`}>{shown.filter((m) => m.mode === 'G').map((m) => <MetricRow key={`G:${m.metric}`} m={m} />)}</ul>
+                            {novelbrain.length > 0 && (
+                              <>
+                                <p className="weval-group"><b>NovelBrain 근거 선택</b> 모델 호출 없음 · {NOVELBRAIN_SETS[role]}</p>
+                                <ul className="weval-metrics" aria-label={`${label} NovelBrain 지표`}>{novelbrain.map((m) => <MetricRow key={`N:${m.metric}`} m={m} />)}</ul>
+                              </>
+                            )}
                             <p className="small muted">사용한 프롬프트: {prompts(run.prompts[role])} · 채점 모델 {run.judge ?? '모름'}</p>
                           </>
                         )}
@@ -111,8 +136,9 @@ export function WritingRoles({ vm }: { vm: VM }) {
       )}
       <LiveState vm={vm} label="집필 AI 평가 결과" state={w.details} forbidden={LLM_FORBIDDEN} />
       <p className="admin-note">
-        G는 역할 하나의 답을 역할별 기준으로 채점(G-Eval·근거 충실도·기대 경로)하고 S는 모델 답 없이 검색·관계 결과를 채점해요. 분모의 미채점은 채점 장애, 제품 실패는 0점으로 셌어요.
-        여러 프롬프트가 섞인 역할 점수라 프롬프트 승격 게이트에는 쓰지 않아요. 실행은 기존 작가 계정에 격리 작품을 만들고(지우지 않아요) 실제 모델을 불러 비용이 들어요.
+        G는 역할 하나의 답을 역할별 기준으로 채점(G-Eval·근거 충실도·기대 경로)하고, N은 모델 답 없이 NovelBrain이 모델에 보내려고 고른 근거만 고정 세트로 채점해요(미래 누설은 낮을수록 좋아요).
+        분모의 미채점은 채점 장애, 제품 실패는 0점, 비적용은 정답 근거가 없는 문항이에요. 여러 프롬프트가 섞인 역할 점수라 프롬프트 승격 게이트에는 쓰지 않아요.
+        G는 실제 모델을 불러 비용이 들고 N은 모델을 부르지 않아요.
       </p>
     </section>
   )

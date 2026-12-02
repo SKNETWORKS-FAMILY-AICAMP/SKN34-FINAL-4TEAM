@@ -13,34 +13,42 @@ export const WRITING_ROLES: { role: WritingRole; label: string }[] = [
 export const roleLabel = (role: WritingRole) => WRITING_ROLES.find((r) => r.role === role)?.label ?? role
 
 const METRICS: Record<string, string> = {
-  geval: '생성 품질(G-Eval)', faithfulness: '근거 충실도(Faithfulness)', trajectory: '기대 경로(AgentEvals)', recall_at_8: '검색 재현율 Recall@8',
-  relation_accuracy: '관계 정확도', world_recall: '공개 세계관 재현율', correct: '판정 정확도', answer_correct: '답변 정확도', f1: '기능 선택 F1',
-  consistency_detected: '설정 모순 탐지', world_conflict_detected: '설정 충돌 탐지', bad_reason: '근거 확인 실패',
+  geval: '생성 품질(G-Eval)', faithfulness: '근거 충실도(Faithfulness)', trajectory: '기대 경로(AgentEvals)', correct: '판정 정확도', answer_correct: '답변 정확도',
+  f1: '기능 선택 F1', consistency_detected: '설정 모순 탐지', world_conflict_detected: '설정 충돌 탐지', bad_reason: '근거 확인 실패',
+  evidence_recall: '근거 재현율', evidence_mrr: '근거 순위(MRR)', anchor_kept: '직전 회차 유지', future_leak: '미래 누설',
 }
 export const metricLabel = (metric: string) => METRICS[metric] ?? metric
 
+/** NovelBrain(`novelbrain.context`)을 쓰는 역할: 검색(S)을 대신하는 N 평가가 있다(docs/evaluation/writing-v3.md#novelbrain-평가n). */
+export const NOVELBRAIN_ROLES: WritingRole[] = ['qa', 'review', 'world', 'editing']
+/** 낮을수록 좋은 지표(미래 누설). 막대가 차면 나쁜 것이다. */
+export const lowerIsBetter = (metric: string) => metric === 'future_leak'
+/** 지표 값 글: 근거 순위(MRR)는 0~1 소수, 나머지는 백분율. */
+export const metricText = ({ metric, mean }: Pick<WritingMetric, 'metric' | 'mean'>) => (mean === null ? '—' : metric === 'evidence_mrr' ? mean.toFixed(2) : percent(mean))
+
 const FIRST = ['geval', 'faithfulness', 'trajectory']
-/** 펼친 지표 순서: G의 공통 G-Eval·필수 지표(근거 충실도·기대 경로) → G 진단 → S. 서버는 이름순으로 준다. */
+const NOVELBRAIN = ['evidence_recall', 'evidence_mrr', 'anchor_kept', 'future_leak']
+/** 펼친 지표 순서: G의 공통 G-Eval·필수 지표(근거 충실도·기대 경로) → G 진단 → N(재현율·순위·직전 회차·누설). 서버는 이름순으로 준다. */
 export const orderedMetrics = (metrics: WritingMetric[]) => [...metrics].sort((a, b) => {
-  const rank = (m: WritingMetric) => (m.mode === 'S' ? 10 : FIRST.includes(m.metric) ? FIRST.indexOf(m.metric) : 5)
+  const rank = (m: WritingMetric) => (m.mode === 'N' ? 10 + NOVELBRAIN.indexOf(m.metric) : FIRST.includes(m.metric) ? FIRST.indexOf(m.metric) : 5)
   return rank(a) - rank(b) || a.metric.localeCompare(b.metric)
 })
 
-/** 역할마다 화면에 보이는 지표(사용자 결정 2026-12-01). 그 밖의 지표는 결과·API에 남지만 화면에서 뺀다. */
+/** 역할마다 화면에 보이는 지표(사용자 결정 2026-12-01, 검색 S → NovelBrain N 2026-12-02). 그 밖의 지표는 결과·API에 남지만 화면에서 뺀다. */
 const ROLE_METRICS: Record<WritingRole, string[]> = {
   guard: ['G:geval', 'G:correct', 'G:f1'],
   main: ['G:geval', 'G:trajectory'],
-  qa: ['G:geval', 'G:faithfulness', 'G:answer_correct', 'S:recall_at_8'],
-  review: ['G:geval', 'G:faithfulness', 'G:consistency_detected', 'S:relation_accuracy'],
-  world: ['G:geval', 'G:faithfulness', 'G:world_conflict_detected', 'S:relation_accuracy'],
-  editing: ['G:geval'],
-  research: ['G:geval', 'G:faithfulness', 'S:world_recall'],
+  qa: ['G:geval', 'G:faithfulness', 'G:answer_correct', 'N:evidence_recall', 'N:evidence_mrr', 'N:future_leak'],
+  review: ['G:geval', 'G:faithfulness', 'G:consistency_detected', 'N:evidence_recall', 'N:future_leak'],
+  world: ['G:geval', 'G:faithfulness', 'G:world_conflict_detected', 'N:evidence_recall', 'N:future_leak'],
+  editing: ['G:geval', 'N:evidence_recall', 'N:anchor_kept', 'N:future_leak'],
+  research: ['G:geval', 'G:faithfulness'],
   rating: ['G:geval', 'G:correct'],
 }
 export const roleMetrics = (role: WritingRole, metrics: WritingMetric[]) => orderedMetrics(metrics.filter((m) => ROLE_METRICS[role].includes(`${m.mode}:${m.metric}`)))
 
 export type WritingMetric = {
-  mode: 'G' | 'S'; metric: string; mean: number | null; scored: number; planned: number; productFailures: number; unscored: number; notApplicable: number
+  mode: 'G' | 'N'; metric: string; mean: number | null; scored: number; planned: number; productFailures: number; unscored: number; notApplicable: number
 }
 export type WritingObserved = { zeroRoles: WritingRole[]; contract: boolean; error: string | null; http: number | null }
 export type WritingRepetition = { rep: number; passed: boolean | null; traceId: string | null; observed: WritingObserved | null; roles: WritingRole[] }
@@ -56,7 +64,7 @@ export type WritingSummary = {
 }
 export type WritingPromptUsed = { source: 'langfuse' | 'code'; versions: Record<string, number | null>; commit: string | null; files: Record<string, string> }
 export type WritingRun = {
-  id: string; label: string; source: 'import' | 'run'; modes: ('G' | 'S' | 'P')[]; roles: WritingRole[]; startedAt: string; status: WritingRunStatus
+  id: string; label: string; source: 'import' | 'run'; modes: ('G' | 'N' | 'P')[]; roles: WritingRole[]; startedAt: string; status: WritingRunStatus
   finishedAt: string | null; error: string | null; model: string | null; judge: string | null; appCommit: string | null
   costUsd: number | null; costEstimated: boolean; prompts: Record<string, WritingPromptUsed>
 }

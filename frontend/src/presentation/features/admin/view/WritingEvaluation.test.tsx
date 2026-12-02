@@ -18,17 +18,29 @@ const open = (query: string) => render(
   </Provider>,
 )
 
-it('에이전트별 평가 위에 집필 AI 8역할 행이 있고 펼치면 그 역할의 G·S 지표와 분모·사용 프롬프트가 보인다(#1030)', async () => {
+it('에이전트별 평가 위에 집필 AI 8역할 행이 있고 NovelBrain을 쓰는 4역할은 근거 열과 펼친 N 묶음을 보인다(#1030)', async () => {
   open('&sub=evals')
   const table = within(await screen.findByRole('table', { name: '집필 AI 역할별 평가 표' }))
   expect(table.getAllByRole('rowheader').map((row) => row.textContent)).toEqual(['요청 판정', '메인 에이전트', '작품 질의응답', '원고 검수', '세계관 검토', '기획·집필·수정', '고증 조사', '심의 등급'])
+  table.getByRole('columnheader', { name: 'NovelBrain 근거' })
   await table.findByRole('img', { name: '요청 판정 G-Eval 74.1%' })
   table.getByText('358 / 359')
+  await table.findByRole('img', { name: '작품 질의응답 근거 재현율 65.5%' })
+  const qa = within(table.getByRole('button', { name: '작품 질의응답' }).closest('tr') as HTMLElement)
+  qa.getByText('누설 없음')
+  qa.getByRole('button', { name: 'G·N 실행' })
+  const research = within(table.getByRole('button', { name: '고증 조사' }).closest('tr') as HTMLElement)
+  research.getByText('해당 없음')
+  research.getByRole('button', { name: 'G 실행' })
+
   fireEvent.click(table.getByRole('button', { name: '작품 질의응답' }))
-  const metrics = within(await screen.findByRole('list', { name: '작품 질의응답 지표' }))
-  metrics.getByText('검색 재현율 Recall@8')
-  metrics.getByText('130 / 130')
-  screen.getByText(/사용한 프롬프트: 코드 지시문 · 앱 c9256511/)
+  within(await screen.findByRole('list', { name: '작품 질의응답 지표' })).getByText('근거 충실도(Faithfulness)')
+  const novelbrain = within(screen.getByRole('list', { name: '작품 질의응답 NovelBrain 지표' }))
+  novelbrain.getByText('근거 재현율')
+  expect(novelbrain.getAllByText('168 / 168 · 비적용 13')).toHaveLength(2)   // 재현율·순위는 정답 근거가 있는 문항만, 미래 문항 13은 비적용
+  novelbrain.getByRole('img', { name: '근거 순위(MRR) 0.34' })
+  novelbrain.getByText('낮을수록 좋음')
+  screen.getByText(/사용한 프롬프트: story_context.answer v4/)
   expect(table.getByRole('button', { name: '작품 질의응답' }).getAttribute('aria-expanded')).toBe('true')
 })
 
@@ -66,7 +78,7 @@ it('주소의 역할·반복 값이 이상해도 화면이 깨지지 않고 아�
   open('&sub=evals&wrole=%22')
   const table = within(await screen.findByRole('table', { name: '집필 AI 역할별 평가 표' }))
   await table.findByRole('img', { name: '요청 판정 G-Eval 74.1%' })
-  expect(table.getAllByRole('button', { expanded: true })).toHaveLength(0)
+  expect(table.queryAllByRole('button', { expanded: true })).toHaveLength(0)   // getAllBy는 없으면 예외라 펼친 행이 없음을 볼 수 없다
   cleanup()
   open('&pr=1&pc=%22&pk=0')
   await screen.findByRole('table', { name: '시나리오별 반복 결과' })

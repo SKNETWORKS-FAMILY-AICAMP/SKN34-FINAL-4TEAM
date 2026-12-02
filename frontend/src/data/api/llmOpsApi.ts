@@ -236,13 +236,13 @@ export class HttpJobMonitorRepository extends LlmOpsApi implements JobMonitorRep
 // 집필 AI v3 평가(#1029·#1030): 운영 서비스가 AI 응답을 그대로 옮긴다. 점수·분모는 서버 값이고 비어 온 값은 null이다(0으로 바꾸지 않는다).
 const writingRole = z.enum(['guard', 'main', 'qa', 'review', 'world', 'editing', 'research', 'rating'])
 const writingRun = z.object({
-  id: z.string(), label: z.string(), source: z.enum(['import', 'run']), modes: z.array(z.enum(['G', 'S', 'P'])), roles: z.array(writingRole),
+  id: z.string(), label: z.string(), source: z.enum(['import', 'run']), modes: z.array(z.enum(['G', 'N', 'P'])), roles: z.array(writingRole),
   startedAt: instant, status: z.enum(['queued', 'running', 'completed', 'failed']), finishedAt: instant.nullish().transform((v) => v ?? null),
   error: text.transform((v) => v ?? null), model: text.transform((v) => v ?? null), judge: text.transform((v) => v ?? null), appCommit: text.transform((v) => v ?? null),
   costUsd: num.transform((v) => v ?? null), costEstimated: z.boolean(),
   prompts: z.record(z.string(), z.object({ source: z.enum(['langfuse', 'code']), versions: z.record(z.string(), z.number().nullable()), commit: text.transform((v) => v ?? null), files: z.record(z.string(), z.string()) })),
 })
-const writingMetric = z.object({ mode: z.enum(['G', 'S']), metric: z.string(), mean: z.number().nullable(), scored: z.number(), planned: z.number(), productFailures: z.number(), unscored: z.number(), notApplicable: z.number() })
+const writingMetric = z.object({ mode: z.enum(['G', 'N']), metric: z.string(), mean: z.number().nullable(), scored: z.number(), planned: z.number(), productFailures: z.number(), unscored: z.number(), notApplicable: z.number() })
 const writingObserved = z.object({ zeroRoles: z.array(writingRole), contract: z.boolean(), error: z.string().nullable(), http: z.number().nullable() })
 const writingPipeline = z.object({
   official: z.number().nullable(), held: z.boolean(), roleScores: z.record(z.string(), z.number().nullable()), missing: z.array(z.object({ case: z.string(), rep: z.number(), role: writingRole })),
