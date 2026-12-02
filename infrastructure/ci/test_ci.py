@@ -389,7 +389,7 @@ class SelectionTest(unittest.TestCase):
         self.assertNotIn('> .env', demo)  # 서버 .env(비밀값)는 덮어쓰지 않는다
         # 서버 .env가 프로젝트 이름을 바꿔 두 번째 스택을 띄우지 못하게 하고, 프런트 값이 비면 서버를 건드리기 전에 멈춘다.
         self.assertIn('COMPOSE_PROJECT_NAME=storyfork-production', demo)
-        self.assertLess(demo.index(': "${DEMO_S3_BUCKET:?}" "${DEMO_CLOUDFRONT_ID:?}"'), demo.index("'bash -se'"))
+        self.assertLess(demo.index(': "${DEMO_SSH_HOST:?}" "${DEMO_S3_BUCKET:?}" "${DEMO_CLOUDFRONT_ID:?}"'), demo.index("'bash -se'"))
         # 새 migration 전에 옛 writer를 멈추고(develop 배포와 같다), web의 nginx는 백엔드 주소를 시작할 때 고정하므로 마지막에 재시작한다.
         stop = demo.index('dc stop web core-api content-service operations-service')
         self.assertLess(demo.index('[[ "$(tree_of "$image")" == "$tree" ]] || deny'), stop)
@@ -402,7 +402,12 @@ class SelectionTest(unittest.TestCase):
         self.assertIn('aws s3 sync "$scratch/site/" "s3://$DEMO_S3_BUCKET/" --exclude index.html', demo)
         self.assertLess(demo.index('aws s3 sync'), demo.index('aws s3 cp "$scratch/site/index.html"'))
         self.assertIn('storyfork-web:tree-$tree', demo)
-        self.assertIn('role-to-assume: ${{ vars.DEMO_AWS_ROLE_ARN }}', demo)
+        self.assertIn('role-to-assume: ${{ secrets.DEMO_AWS_ROLE_ARN }}', demo)
+        self.assertIn('mask-aws-account-id: true', demo)
+        # 공개 실행 로그에 서버 IP·버킷·배포 ID·역할 ARN이 찍히지 않도록 시크릿으로만 받는다.
+        for name in ('DEMO_SSH_HOST', 'DEMO_S3_BUCKET', 'DEMO_CLOUDFRONT_ID', 'DEMO_AWS_ROLE_ARN'):
+            self.assertNotIn(f'vars.{name}', demo)
+            self.assertIn(f'secrets.{name}', demo)
         self.assertIn('aws cloudfront create-invalidation', demo)
         self.assertNotIn('AWS_SECRET_ACCESS_KEY', demo)
 
