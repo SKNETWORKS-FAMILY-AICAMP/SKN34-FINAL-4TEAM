@@ -18,6 +18,7 @@
 | `timechara.py`·`run_timechara.py` | TimeChara 시점 규칙·역할 프롬프트·세계관 구성, 생성·공개 기준 채점·짝 비교 |
 | `ko.py`·`datasets/ko_sample.jsonl` | 저장소 샘플로 만든 한국어 인물 시점 질문 62개와 그 평가(Recall·P·MRR·누설). `ko.py snapshot`은 `recall` 입력(E5 상위 발췌 포함)을 `tests/retrieval_eval/fixtures`에 고정해 CI 단위 테스트가 모델 없이 임계값을 지키게 한다([검색 품질 평가](../../../../docs/evaluation/retrieval.md)) |
 | `ko_timechara/` | KoTimeChara: 한국어 장편 시점 평가 세트. 작품 고르기·회차 나누기(`kt_select`·`kt_text`), 정답표와 세계관을 서로 다른 호출로 추출(`kt_label`·`kt_world`·`kt_extract`), 질문 생성(`kt_questions`), 구성별 문맥·누설 지표(`kt_context`), 응답 생성·채점(`kt_run`), 데이터 구성 집계(`kt_report`). 원문·라벨·질문·응답은 `.data/ko_timechara`에만 둔다 |
+| `hp_search/` | 고품질 해리 포터 세계관을 고정해 일곱 검색 구성과 사전 고정 연구 후보의 독립·풀링 정답 검색 및 인물 노출을 비교한다([결과](../../../../docs/evaluation/novelbrain-hp-search.md)). 원문·개별 결과는 `.data/hp_search*`에만 둔다 |
 | `report.py` | `results/*.json`을 문서용 표로 출력 |
 | `results/*.json` | 집계 수치만(커밋). 질문별 순위·응답 원본은 `.data/runs`에 둔다 |
 
