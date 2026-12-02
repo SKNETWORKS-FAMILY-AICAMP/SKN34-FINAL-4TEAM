@@ -6,7 +6,7 @@ import { avatarOf, epsOf, FORK_WORLD_REQUIRED, forkNeedsWorld, hiddenSourceEpiso
 import { qs } from '../../../shared/format'
 import { Go } from '../../../shared/Go'
 import { ContentLoadState } from '../../../shared/ContentLoadState'
-import { BackChev } from '../../../shared/icons'
+import { BackChev, Bubble, MailIcon, PointerIcon, Share } from '../../../shared/icons'
 import { ManuscriptText, StoredImage } from '../../../shared/media/MediaPanel'
 import { useDocumentTitle } from '../../../shared/useDocumentTitle'
 import { useFeedbackViewModel } from '../viewmodel/useFeedbackViewModel'
@@ -150,7 +150,7 @@ export function ReaderPage() {
         <div className="in">
           <Go to={`/work/${id}`} className="back rback" aria-label="소설 목록으로"><BackChev /><span>목록</span></Go>
           <div className="t"><b>{w.title}</b><small>{r.n}화 · {e.t}{w.parent && r.n <= (w.forkAt ?? 0) ? ' · 원작 스냅샷' : ''}</small></div>
-          <button type="button" className="rib" aria-label="공유" onClick={vm.share}>↗</button>
+          <button type="button" className="rib" aria-label="공유" onClick={vm.share}><Share size={18} /></button>
           {w.canonical && <Go to={`/work/${id}/wiki?upto=${r.n}`} className="rib" aria-label="설정 위키 보기" title="이 회차까지 공개된 설정 위키">설정</Go>}
           {/* 회차 신고(결정 D)는 서버 작품만 운영 신고 API에 연결돼 있어 데모 작품에는 두지 않는다. */}
           {w.canonical && <button type="button" className="rib" aria-label="회차 신고" onClick={() => vm.openSheet({ kind: 'report' })}>신고</button>}
@@ -161,7 +161,7 @@ export function ReaderPage() {
       <main className="page" id="main" tabIndex={-1}>
         <h1 className="sr-only">{w.title} {r.n}화</h1>
         <div className="chap"><small>{chapLabel(w.theme, r.n)}</small><h2>{e.t}</h2><div className="orn">{ORN[w.theme]}</div>{!w.canonical && <div className="reading"><i />지금 {30 + ((r.n * 37) % 90)}명이 함께 읽는 중 <span className="demo">데모</span></div>}</div>
-        <div className="hint">{w.canonical?'☝ 문장을 누르면 댓글을 남길 수 있어요.':'☝ 문장을 누르면 댓글이나 피드백을 보낼 수 있어요. 소설 전체 신고는 상세 화면에서 할 수 있어요.'}</div>
+        <div className="hint"><PointerIcon /><span>{w.canonical?'문장을 누르면 댓글을 남길 수 있어요.':'문장을 누르면 댓글이나 피드백을 보낼 수 있어요. 소설 전체 신고는 상세 화면에서 할 수 있어요.'}</span></div>
         <span id="sentence-help" className="sr-only">{w.canonical?'댓글 달기 열기':'댓글·피드백 열기'}</span>
         <div className="text" id="text">
           {hiddenSourceEpisode(w, r.n, e.p) && <p className="muted">원작이 삭제돼 분기 전 회차 본문은 볼 수 없어요. {(w.forkAt ?? 0) + 1}화부터 이 포크 소설이 이어져요.</p>}
@@ -231,9 +231,9 @@ export function ReaderPage() {
       </nav>
       {selected && vm.selected?.pop && (
         <SentencePop at={vm.selected} onDismiss={dismissPop}>
-          <button type="button" onClick={() => vm.openSheet({ kind: 'comment', k: vm.selected?.k ?? 0 })}>{`💬 ${login}댓글 달기`}</button>
+          <button type="button" className="inline-flex items-center gap-1" onClick={() => vm.openSheet({ kind: 'comment', k: vm.selected?.k ?? 0 })}><Bubble size={16} /> {login}댓글 달기</button>
           {/* 정본 작품은 댓글·피드백(제보)·수정 제안만 서버에 연결돼 있어 문장 공유(데모) 동작은 열지 않습니다. */}
-          <button type="button" onClick={() => vm.openSheet({ kind: 'feedback', k: vm.selected?.k ?? 0 })}>{`✉ ${login}피드백 보내기`}</button>
+          <button type="button" className="inline-flex items-center gap-1" onClick={() => vm.openSheet({ kind: 'feedback', k: vm.selected?.k ?? 0 })}><MailIcon /> {login}피드백 보내기</button>
           {w.canonical && <button type="button" onClick={() => vm.openSheet({ kind: 'suggest', k: vm.selected?.k ?? 0 })}>{`✎ ${login}수정 제안`}</button>}
           {!w.canonical && <button type="button" onClick={() => { dismissPop(true); vm.shareSentence() }}>⧉ 문장 공유</button>}
         </SentencePop>

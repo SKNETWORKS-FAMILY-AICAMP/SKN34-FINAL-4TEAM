@@ -1,0 +1,43 @@
+/* 카드 자리표시(#1087). 카드 목록의 기존 격자(.grid6·.shelf .row·.rgrid·.list) 안에 놓인다. */
+.sk-cards { display: contents; }
+.sk { min-width: 0; }
+.sk-art {
+  aspect-ratio: 3 / 4;
+  border-radius: 14px;
+  background: linear-gradient(90deg, var(--sk1) 25%, var(--sk2) 37%, var(--sk1) 63%) 0 0 / 400% 100%;
+  animation: sk-shim 1.2s ease infinite;
+}
+.sk-line {
+  height: 12px;
+  margin-top: 10px;
+  border-radius: 6px;
+  background: linear-gradient(90deg, var(--sk1) 25%, var(--sk2) 37%, var(--sk1) 63%) 0 0 / 400% 100%;
+  animation: sk-shim 1.2s ease infinite;
+}
+.sk-line-short { width: 58%; }
+/* 선반(.shelf .row)은 가로 flex라 카드 폭을 .bk와 같은 168px로 맞춘다. */
+.shelf .sk { flex: 0 0 168px; }
+/* 포크 링(.rings)은 동그란 표지 78px의 세로 카드다. */
+.rings .sk { flex: 0 0 96px; text-align: center; }
+.rings .sk-art { width: 84px; height: 84px; margin: 0 auto; border-radius: 50%; }
+.rings .sk-line { width: 72px; margin: 8px auto 0; height: 10px; }
+.rings .sk-line-short { width: 48px; }
+/* 서재의 가로 목록(.list)은 표지·줄 두 개를 한 행으로 그린다. */
+.list .sk-cards { display: grid; }
+.list .sk { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 14px; align-items: center; padding: 14px 18px; border-bottom: 1px solid var(--line); }
+.list .sk:last-child { border: 0; }
+.list .sk-art { aspect-ratio: 3 / 4; border-radius: 10px; }
+.list .sk-line { margin-top: 0; }
+.list .sk-line + .sk-line { margin-top: 8px; }
+/* 작품 상세 포크 목록(.ifs)은 .list 카드 밖의 좁은 행 목록이라 표지를 조금 키우고 줄 사이를 띄운다. */
+.ifs .sk { display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: 12px; align-items: center; padding: 10px 0; border-bottom: 1px dashed var(--tline); }
+.ifs .sk:last-child { border: 0; }
+.ifs .sk-art { aspect-ratio: 3 / 4; border-radius: 10px; }
+.ifs .sk-line { margin-top: 0; }
+.ifs .sk-line + .sk-line { margin-top: 8px; }
+/* 추천(.rgrid) 카드는 표지 96px + 글 두 줄의 가로 카드라 같은 모양으로 자리를 비운다. */
+.rgrid .sk { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 14px; padding: 8px; border-radius: 18px; }
+.rgrid .sk-art { aspect-ratio: 3 / 4; border-radius: 14px; }
+.rgrid .sk-line { margin-top: 10px; }
+@keyframes sk-shim { 0% { background-position: 100% 0; } 100% { background-position: 0 0; } }
+@media (prefers-reduced-motion: reduce) { .sk-art, .sk-line { animation: none; } }

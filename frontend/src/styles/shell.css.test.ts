@@ -205,6 +205,28 @@ describe('storyfork.css 셸·읽기 화면 정리 계약 (impeccable 그룹 1)',
 
   it('빠른 이동 검색 입력은 지운 기본 윤곽선 대신 키보드 포커스 표시(아래 보라 선)를 둔다', () => {
     expect(value('.qk input:focus-visible', 'box-shadow')).toBe('inset 0 -2px 0 var(--pri)')
+    // 입력을 감싼 줄(.qk-row)에 포커스가 있을 때도 같은 표시를 그린다(지우기 버튼에 초점이 가도 아래 선이 남는다).
+    expect(value('.qk-row:focus-within', 'box-shadow')).toBe('inset 0 -2px 0 var(--pri)')
+  })
+
+  it('최근 검색어 줄은 결과 줄의 표지 격자(.qk li)가 아니라 글자+× 한 줄 flex다', () => {
+    expect([value('.qk li', 'display'), value('.qk-recent li', 'display')]).toEqual(['grid', 'flex'])
+  })
+
+  it('공용 버튼 .btn·아이콘 버튼은 누를 때 scale(.97)로 살짝 눌리고, 끈 버튼은 움직이지 않는다', () => {
+    const pressed = ':active:not([disabled]):not([aria-disabled="true"])'
+    for (const selector of [`.btn${pressed}`, `.tbtn${pressed}`, `.ib${pressed}`, `.rib${pressed}`, `.thm${pressed}`, `.sheet .x${pressed}`, `.qk-x${pressed}`, `.qk-clear${pressed}`, `.qk-del${pressed}`]) {
+      expect(value(selector, 'transform')).toBe('scale(.97)')
+    }
+    expect(value('.btn', 'transition')).toContain('transform .1s')
+    expect(value('.tbtn', 'transition')).toContain('transform .1s')
+  })
+
+  it('reduced-motion에서는 버튼 움직임 대신 배경으로 누름을 알리고 전역 button:active의 scale을 끈다', () => {
+    const still = value('.btn:active:not([disabled]):not([aria-disabled="true"])', 'transform', '(prefers-reduced-motion:reduce)')
+    expect(still).toBe('none')
+    expect(value('.btn:active:not([disabled]):not([aria-disabled="true"])', 'background', '(prefers-reduced-motion:reduce)')).toBe('var(--line2)')
+    expect(value('button:active', 'transform', '(prefers-reduced-motion:reduce)')).toBe('none')
   })
 
   it('뒤로 가기 버튼은 긴 작품 제목을 한 줄 말줄임으로 줄여 좁은 화면에서 넘치지 않는다', () => {
@@ -512,5 +534,11 @@ describe('storyfork.css 상단바의 검색·알림 숨김(600px 이하)과 그 
   it('계정 메뉴는 화면 높이 안에서 스크롤한다 — 600px 이하에서는 항목이 늘어 작은 폰에서 로그아웃이 화면 밖으로 잘렸다(dvh를 모르는 브라우저는 앞의 vh를 쓴다)', () => {
     expect(values('.pop.acctm', 'max-height')).toEqual(['calc(100vh - 80px)', 'calc(100dvh - 80px)'])
     expect(value('.pop.acctm', 'overflow-y')).toBe('auto')
+  })
+})
+
+describe('storyfork.css 하단 고정 읽기 줄 (#1087)', () => {
+  it('좁은 화면에서 고정 읽기 줄이 떠 있으면 맨 위로 버튼(#top)을 줄 위로 올려 버튼을 덮지 않는다', () => {
+    expect(value('body:has(.read-fixed-bar) #top', 'bottom', '(max-width:720px)')).toBe('calc(84px + env(safe-area-inset-bottom))')
   })
 })

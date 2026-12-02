@@ -90,7 +90,7 @@ describe('실제 작품 제보 화면 (기능 23)', () => {
     await screen.findByRole('heading', { name: '돌다리 위의 팔선녀' })
     const first = document.querySelector<HTMLElement>('#text [data-s]')!
     fireEvent.click(first)
-    fireEvent.click(within(screen.getByRole('dialog', { name: '문장 작업' })).getByRole('button', { name: '✉ 피드백 보내기' }))
+    fireEvent.click(within(screen.getByRole('dialog', { name: '문장 작업' })).getByRole('button', { name: '피드백 보내기' }))
     await screen.findByLabelText('피드백 유형')
     return first.textContent!
   }
@@ -191,9 +191,9 @@ describe('실제 작품 제보 화면 (기능 23)', () => {
       fireEvent.click(document.querySelector<HTMLElement>('#text [data-s]')!)
       const popup = within(screen.getByRole('dialog', { name: '문장 작업' }))
       // 회원 전용인 세 동작은 같은 규칙으로 '로그인하고 …'라고 알린다.
-      expect(popup.getAllByRole('button').map((b) => b.textContent)).toEqual(['💬 로그인하고 댓글 달기', '✉ 로그인하고 피드백 보내기', '✎ 로그인하고 수정 제안'])
-      expect(popup.queryByRole('button', { name: '✉ 피드백 보내기' })).toBeNull()
-      fireEvent.click(popup.getByRole('button', { name: '✉ 로그인하고 피드백 보내기' }))
+      expect(popup.getAllByRole('button')).toEqual(['로그인하고 댓글 달기', '로그인하고 피드백 보내기', '✎ 로그인하고 수정 제안'].map((name) => popup.getByRole('button', { name })))
+      expect(popup.queryByRole('button', { name: '피드백 보내기' })).toBeNull()
+      fireEvent.click(popup.getByRole('button', { name: '로그인하고 피드백 보내기' }))
       await screen.findByText('피드백은 로그인한 회원만 보낼 수 있어요.')
       expect(store.getState().session).toMatchObject({ role: null, next: '/read/guunmong/2', loginMsg: '피드백은 로그인한 회원만 보낼 수 있어요.' })
       expect(screen.queryByRole('dialog')).toBeNull()

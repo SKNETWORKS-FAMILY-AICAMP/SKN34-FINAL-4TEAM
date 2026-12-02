@@ -7,7 +7,7 @@ import type { Work } from '../../../../domain/entities/work'
 import type { Look } from '../../../shared/ui/uiSlice'
 import { ReportWorkForm } from '../../../shared/reports/ReportWorkForm'
 import { Go } from '../../../shared/Go'
-import { Flag } from '../../../shared/icons'
+import { Flag, MailIcon } from '../../../shared/icons'
 import { Sheet } from '../../../shared/Sheet'
 import { useFeedbackViewModel } from '../viewmodel/useFeedbackViewModel'
 import { useInlineFailure } from '../viewmodel/useInlineFailure'
@@ -115,7 +115,7 @@ export function FeedbackSheet({ workId, n, sentence, onClose, canonical = false,
   const { pathname } = useLocation()
   return (
     <Sheet sid="U06" label="피드백 보내기" onClose={onClose}>
-      <Head title={`✉ 피드백 보내기 · ${n}화`} onClose={onClose} />
+      <Head title={<span className="inline-flex items-center gap-1"><MailIcon /> 피드백 보내기 · {n}화</span>} onClose={onClose} />
       <div className="quote">{sentence.t}</div>
       <label className="field">피드백 유형
         <select className="inp" id="ftype" aria-label="피드백 유형" disabled={!!done} value={type} onChange={(e) => setType(FEEDBACK_TYPES.find((t) => t === e.target.value) ?? FEEDBACK_TYPES[0])}>{FEEDBACK_TYPES.map((t) => <option key={t}>{t}</option>)}</select>

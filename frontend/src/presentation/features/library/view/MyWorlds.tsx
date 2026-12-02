@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Go } from '../../../shared/Go'
 import { paginate } from '../../../shared/paginate'
 import { Pager } from '../../../shared/Pager'
+import { SkeletonCards } from '../../../shared/Skeleton'
 import { useMyWorldCover, useMyWorlds } from '../viewmodel/useMyWorlds'
 import './server-writing.css'
 
@@ -20,8 +21,8 @@ export function MyWorlds() {
     <section className="server-writing" aria-label="내가 만드는 세계관" aria-busy={vm.loading}>
       <div className="sec-h"><h2>내가 만드는 세계관</h2><Go to="/worldstudio" className="btn sm pri">+ 새 세계관</Go></div>
       {vm.error ? <div className="server-writing-error"><p role="alert">세계관을 불러오지 못했어요.</p><button type="button" className="btn sm" onClick={vm.reload}>다시 시도</button></div>
-        : vm.loading ? <p role="status">세계관을 불러오고 있어요…</p>
-        : !vm.worlds.length ? <p className="note2">아직 만든 세계관이 없어요.</p>
+        : vm.loading ? <div className="list"><SkeletonCards count={3} label="세계관을 불러오고 있어요…" /></div>
+        : !vm.worlds.length ? <div className="note2"><p>아직 만든 세계관이 없어요.</p><Go to="/worldstudio" className="btn sm pri">세계관 만들기</Go></div>
         : <>
           <div className="list">{view.items.map(world => <article className="li rowlink" key={world.id}>
             <Cover id={world.id} hasCover={!!world.hasCover} />

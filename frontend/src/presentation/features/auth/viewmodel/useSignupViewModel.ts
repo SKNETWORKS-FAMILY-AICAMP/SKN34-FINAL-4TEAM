@@ -12,7 +12,17 @@ export function useSignupViewModel() {
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
   const [errors, setErrors] = useState<{ email?: string; nick?: string; p1?: string; p2?: string }>({})
+  /** 오류가 제출 때 났는지 칸을 벗어날 때 났는지. 화면은 제출 때 난 오류로만 첫 오류 칸에 초점을 보낸다. */
+  const [errorsFrom, setErrorsFrom] = useState<'submit' | 'blur' | null>(null)
   const [submittedEmail, setSubmittedEmail] = useState<string | null>(null)
+  type SignupField = 'email' | 'nick' | 'p1' | 'p2'
+  /** 제출 때 쓰는 가입 규칙(checkSignup·checkPassword)을 칸마다 그대로 적용해, 벗어날 때 그 칸의 오류만 만든다. */
+  const checkField = (field: SignupField, input: { email: string; p1: string; p2: string }) => {
+    if (field === 'email') return EMAIL.test(input.email.trim()) ? undefined : '이메일 형식을 확인해 주세요'
+    if (field === 'p1') return checkPassword(input.p1) ?? undefined
+    if (field === 'p2') return input.p1 === input.p2 ? undefined : '비밀번호가 서로 달라요'
+    return undefined
+  }
   useEffect(() => { active.current = true; return () => { active.current = false } }, [])
   const run = async (action: () => Promise<void>, success: string) => {
     if (busy.current) return false
@@ -29,18 +39,35 @@ export function useSignupViewModel() {
     } catch (e) {
       // 가입 요청의 409(이미 쓰는 이메일)는 일반 실패 대신 이메일 칸에 수정할 항목으로 안내한다.
       if (active.current) {
-        if (e instanceof DuplicateEmail) setErrors({ email: '이미 사용 중인 이메일이에요. 다른 이메일을 쓰거나 로그인해 주세요.' })
+        if (e instanceof DuplicateEmail) { setErrors({ email: '이미 사용 중인 이메일이에요. 다른 이메일을 쓰거나 로그인해 주세요.' }); setErrorsFrom('submit') }
         else setError('요청을 처리하지 못했어요. 입력을 확인하고 다시 시도해 주세요.')
       }
       return false
     } finally { busy.current = false; if (active.current) setPending(false) }
   }
   return {
-    pending, message, error, errors, submittedEmail,
+    pending, message, error, errors, errorsFrom, submittedEmail,
+    /** 칸을 벗어날 때: 규칙에 맞지 않으면 그 칸의 오류를 보이고, 맞으면 이 칸의 이전 오류를 지운다. */
+    checkField: (field: SignupField, input: { email: string; p1: string; p2: string }) => {
+      setErrorsFrom('blur')
+      setErrors((current) => ({ ...current, [field]: checkField(field, input) }))
+    },
+    /**
+     * 입력을 고치면 그 칸의 오류를 지운다(한 글자만 고쳐도 보이는 오류가 맞지 않게 된다).
+     * 비밀번호를 고치면 확인 칸의 불일치 오류도 지운다(두 값이 같아진 뒤 남은 오류가 맞지 않게 된다).
+     */
+    clearFieldError: (field: SignupField) => {
+      setErrorsFrom('blur')
+      setErrors((current) => {
+        const next = field === 'p1' ? { ...current, p1: undefined, p2: undefined } : { ...current, [field]: undefined }
+        const changed = (['email', 'nick', 'p1', 'p2'] as const).some((key) => next[key] !== current[key])
+        return changed ? next : current
+      })
+    },
     signup: async (input: { email: string; nick: string; p1: string; p2: string }) => {
       if (busy.current || submittedEmail) return false
       const issue = checkSignup(input)
-      if (issue) { setErrors({ [issue.field]: issue.message }); setError(''); setMessage(''); return false }
+      if (issue) { setErrors({ [issue.field]: issue.message }); setErrorsFrom('submit'); setError(''); setMessage(''); return false }
       const email = input.email.trim()
       const ok = await run(() => useCase.signup({ email, nickname: input.nick.trim(), password: input.p1 }), '가입 요청을 받았어요. 확인 메일을 확인해 주세요.')
       if (ok) setSubmittedEmail(email)
@@ -48,12 +75,12 @@ export function useSignupViewModel() {
     },
     resend: async (email: string) => {
       if (busy.current || submittedEmail) return false
-      if (!EMAIL.test(email.trim())) { setErrors({ email: '이메일 형식을 확인해 주세요' }); setError(''); setMessage(''); return false }
+      if (!EMAIL.test(email.trim())) { setErrors({ email: '이메일 형식을 확인해 주세요' }); setErrorsFrom('submit'); setError(''); setMessage(''); return false }
       const ok = await run(() => useCase.resendVerification(email.trim()), '요청을 받았어요. 해당 계정이 있으면 확인 메일이 발송됩니다.')
       if (ok) setSubmittedEmail(email.trim())
       return ok
     },
-    startOver: () => { if (!busy.current) { setSubmittedEmail(null); setMessage(''); setError(''); setErrors({}) } },
+    startOver: () => { if (!busy.current) { setSubmittedEmail(null); setMessage(''); setError(''); setErrors({}); setErrorsFrom(null) } },
   }
 }
 

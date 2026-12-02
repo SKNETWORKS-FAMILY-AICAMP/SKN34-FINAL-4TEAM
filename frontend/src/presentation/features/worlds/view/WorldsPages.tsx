@@ -137,7 +137,7 @@ function WorldGrid({ title, list }: { title: string; list: Listing }) {
       {list.isLoading ? <WorldLoading what="세계관 목록" />
         : list.isError ? <LoadFailed what="세계관 목록" onRetry={list.retry} />
         : shown ? <div className="grid6">{list.worlds.map((w) => <WorldCard key={w.id} w={w} />)}</div>
-        : <p className="muted" role="status">이 장르의 공개 세계관이 아직 없어요.</p>}
+        : <div className="worlds-state"><p role="status">이 장르의 공개 세계관이 아직 없어요.</p><Go to="/worlds" className="btn sm">세계관 둘러보기</Go></div>}
     </section>
   )
 }

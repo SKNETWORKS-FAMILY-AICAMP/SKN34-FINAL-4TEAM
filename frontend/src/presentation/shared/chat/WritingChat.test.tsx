@@ -16,6 +16,34 @@ const { sessions, history, send, open, writingEpisode, feedback, truncate } = vi
 vi.mock('../../../app/appContainer', () => ({ appContainer: { resolve: () => useCase } }))
 const useCase = { sessions, history, send, open, writingEpisode, feedback, truncate }
 
+it('완료된 AI 답변만 원문 그대로 복사한다', async () => {
+  openThread([
+    { request: '질문', reply: { status: 'completed', message: '**원문**\n둘째 줄', steps: [], missingInputs: [] } },
+    { request: '다음 질문', reply: { status: 'waiting', steps: [], missingInputs: [], awaitingApproval: 'writing_editing' } },
+  ])
+  const writeText = vi.fn().mockResolvedValue(undefined)
+  vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } })
+  try {
+    renderChat()
+    const buttons = await screen.findAllByRole('button', { name: '답변 복사' })
+    expect(buttons).toHaveLength(1)
+    fireEvent.click(buttons[0])
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith('**원문**\n둘째 줄'))
+  } finally { vi.unstubAllGlobals() }
+})
+
+it('클립보드를 쓸 수 없어도 복사 버튼과 실패 안내를 보인다', async () => {
+  openThread([{ request: '질문', reply: { status: 'completed', message: '답변', steps: [], missingInputs: [] } }])
+  vi.stubGlobal('navigator', { ...navigator, clipboard: undefined })
+  const notice = vi.fn()
+  window.addEventListener('sf-toast', notice)
+  try {
+    renderChat()
+    fireEvent.click(await screen.findByRole('button', { name: '답변 복사' }))
+    expect(notice.mock.calls.at(-1)?.[0].detail).toBe('복사하지 못했어요')
+  } finally { window.removeEventListener('sf-toast', notice); vi.unstubAllGlobals() }
+})
+
 // useAsyncData는 effect를 정리한 뒤에도 대기 중이던 읽기를 한 번 부른다(취소된 신호로). 다음 테스트의 호출 기록에 섞이지 않게 먼저 비운다.
 afterEach(async () => { cleanup(); await Promise.resolve(); vi.resetAllMocks() })
 // 입력 대기 카드의 초안 읽기(useEpisodeDraft)가 쓰는 useAsyncData는 세션 스토어를 읽는다.
@@ -829,6 +857,7 @@ it('생성이 끝나기 전에 답변 본문을 갱신하고, 초기화와 실�
   await run({ type: 'answer', delta: '볼게요.' })
   const writing = screen.getByText('확인해 볼게요.')
   expect(writing.closest('[aria-live]')?.getAttribute('aria-live')).toBe('off') // 조각마다 읽어 주지 않는다
+  expect(screen.queryByRole('button', { name: '답변 복사' })).toBeNull()
   await run({ type: 'answer', delta: null })
   expect(screen.queryByText('확인해 볼게요.')).toBeNull()
   await run({ type: 'answer', delta: '**반영**했어요.' })

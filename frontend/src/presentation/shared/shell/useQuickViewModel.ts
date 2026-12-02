@@ -9,6 +9,7 @@ import type { ReadingUseCase } from '../../../domain/usecases/ReadingUseCase'
 import { useAsyncData } from '../useAsyncData'
 import { requestLeave } from '../events'
 import { kindOf } from '../worldBoard'
+import { addRecent, readRecent, saveRecent } from './recentSearches'
 
 /** 이동 후보 한 줄. `w`(표지)는 작품 후보에만 있다. */
 type QuickItem = { k: string; w?: Work; label: string; sub: string; go: string }
@@ -26,6 +27,7 @@ const wait = (ms: number, signal: AbortSignal) => new Promise<void>((done, fail)
 /**
  * 목업 quick(): Ctrl/Cmd+K 또는 GNB 검색 버튼(sf-quick 이벤트)으로 엽니다. 검색어가 있으면 작품 후보(`ReadingUseCase`) 뒤에
  * 공개 세계관·설정 카드 후보(`PublicWorldUseCase`, 묶음마다 3개)를 `세계관`·`설정 카드` 배지로 붙입니다. 목록 앞쪽은 그대로여서 ↑↓로 고른 항목은 뒤늦게 붙는 결과에 밀리지 않습니다.
+ * 결과로 이동하면 그 검색어를 이 브라우저의 최근 검색어(`recentSearches`, 최신순 8개)에 남기고, 입력이 비어 있을 때 그 목록을 보입니다(#1087).
  */
 export function useQuickViewModel(readingUseCase: ReadingUseCase = appContainer.resolve('readingUseCase'), worldUseCase: PublicWorldUseCase = appContainer.resolve('publicWorldUseCase')) {
   const role = useAppSelector((s) => s.session.role)
@@ -33,6 +35,7 @@ export function useQuickViewModel(readingUseCase: ReadingUseCase = appContainer.
   const [open, setOpen] = useState(false)
   const [q, setQ] = useState('')
   const [sel, setSel] = useState(0)
+  const [recent, setRecent] = useState<string[]>(() => readRecent())
   const studioId = matchPath('/studio/:id', useLocation().pathname)?.params.id
   const ep = useSearchParams()[0].get('ep')
   const { data: items = [] } = useAsyncData(() => (open ? readingUseCase.getQuickItems(role, studioId ? { id: studioId, ep } : undefined) : Promise.resolve([])), [readingUseCase, open, role, studioId, ep])
@@ -76,6 +79,18 @@ export function useQuickViewModel(readingUseCase: ReadingUseCase = appContainer.
     setQuery: (v: string) => { setQ(v); setSel(0) },
     move: (d: number) => setSel(Math.max(0, Math.min(current + d, list.length - 1))),
     close: () => setOpen(false),
-    go: (i: number) => { const item = list[i]; if (!item || !requestLeave()) return; setOpen(false); navigate(item.go) },
+    go: (i: number) => {
+      const item = list[i]
+      if (!item || !requestLeave()) return
+      if (query) { const next = addRecent(recent, query); saveRecent(next); setRecent(next) }
+      setOpen(false)
+      navigate(item.go)
+    },
+    recent,
+    /** 최근 검색어 하나를 골라 입력에 채운다. 선택은 첫 결과로 돌린다. */
+    pickRecent: (word: string) => { setQ(word); setSel(0) },
+    removeRecent: (word: string) => { const next = recent.filter((x) => x !== word); saveRecent(next); setRecent(next) },
+    clearRecent: () => { saveRecent([]); setRecent([]) },
+    clearQuery: () => { setQ(''); setSel(0) },
   }
 }

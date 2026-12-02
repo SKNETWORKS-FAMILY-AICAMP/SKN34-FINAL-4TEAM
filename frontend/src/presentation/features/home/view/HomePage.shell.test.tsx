@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // React 조립 회귀: CI 통합 계층에서만 실행한다.
 import '../../../../test/fixtureApp'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { Provider } from 'react-redux'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -226,4 +226,17 @@ it('칩 결과를 못 읽으면 로딩 문구 대신 실패를 보이고, 결과
   renderHome('🆓 무료')
   expect(await screen.findByRole('heading', { name: '다르게 이어진 포크 소설' })).toBeTruthy()
   expect(screen.queryByText('소설을 찾고 있어요…')).toBeNull()
+})
+
+it('칩 결과를 읽는 동안 카드 자리표시가 화면 밖 글자로 로딩 중임을 알리고, 결과가 없으면 소설 둘러보기 링크를 둔다', async () => {
+  const filter = vi.spyOn(appContainer.resolve('readingUseCase'), 'homeFilter')
+  let finish!: (r: { works: Work[]; forkSources: Record<string, { title: string; episode: number }> }) => void
+  filter.mockReturnValue(new Promise((done) => { finish = done }))
+  renderHome('🆓 무료')
+  const status = (await screen.findAllByRole('status')).find((s) => s.textContent === '소설을 불러오고 있어요')!
+  expect(status.querySelectorAll('.sk')).toHaveLength(6)
+  expect(status.querySelector('.sr-only')?.textContent).toBe('소설을 불러오고 있어요')
+  await act(async () => finish({ works: [], forkSources: {} }))
+  screen.getByText('아직 소설이 없어요.')
+  expect(screen.getByRole('link', { name: '소설 둘러보기' }).getAttribute('href')).toBe('/rank')
 })

@@ -8,6 +8,7 @@ import { ComposeIcon, MoreIcon, PencilIcon, SparkIcon, ThumbDownIcon, ThumbUpIco
 import { Go } from '../Go'
 import { PopMenu } from '../PopMenu'
 import { CardMarkdown } from '../CardMarkdown'
+import { toast } from '../events'
 import { ChatPanel } from './ChatPanel'
 import { keepFiles } from './keepFiles'
 import { PendingActionCard, SAVE_FIRST } from './PendingActionCard'
@@ -405,6 +406,7 @@ function WorkChat({ vm, workId, emptyTitle, emptyText, suggestions, onOpenStage,
       <div className="chat-reply-foot">
         {text && <details className="chat-step-details"><summary>단계별 결과 보기</summary><p>{text}</p></details>}
         <div className="chat-msg-actions">
+          {reply?.status === 'completed' && <button type="button" aria-label="답변 복사" onClick={async () => { try { await navigator.clipboard.writeText(m.text); toast('복사했어요') } catch { toast('복사하지 못했어요') } }}>복사</button>}
           <button type="button" aria-label="이 답변 좋아요" title={rateLocked ? lockedTitle : '이 답변 좋아요'} aria-pressed={rating === 'up'} disabled={rateLocked} onClick={() => rate('up')}><ThumbUpIcon size={16} /></button>
           <button type="button" aria-label="이 답변 싫어요" title={rateLocked ? lockedTitle : '이 답변 싫어요'} aria-pressed={rating === 'down'} disabled={rateLocked} onClick={() => rate('down')}><ThumbDownIcon size={16} /></button>
         </div>

@@ -100,10 +100,10 @@ describe('화면 상태 초기화', () => {
   it('다음 화로 이동하면 문장 팝업이 닫힌다', async () => {
     renderAt('/read/postman/1')
     fireEvent.click(await sentence('“이건 어디로 가야 하지.”'))
-    screen.getByRole('button', { name: '💬 댓글 달기' })
+    screen.getByRole('button', { name: '댓글 달기' })
     fireEvent.click(screen.getByRole('link', { name: '다음 화 ›' }))
     await screen.findByRole('heading', { name: '7구역의 소녀' })
-    expect(screen.queryByRole('button', { name: '💬 댓글 달기' })).toBeNull()
+    expect(screen.queryByRole('button', { name: '댓글 달기' })).toBeNull()
     expect(document.querySelector('.s.sel')).toBeNull()
   })
 
@@ -135,7 +135,7 @@ describe('상세·홈·주소', () => {
     const w = (await repo.listWorks()).find((x) => x.id === 'postman')!
     await repo.saveWork({ ...w, auto: { on: true, status: '', react: false, requireReview: true, log: [] } })
     renderAt('/work/postman')
-    const chip = await screen.findByText('🤖 AI 자율 연재 중')
+    const chip = await screen.findByText('AI 자율 연재 중')
     expect(chip.className).toBe('chip ok')
     // 장르 뒤 간격은 인라인 style이 아니라 storyfork.css의 .whero-body .chip(margin-left:8px)이 준다.
     expect(chip.closest('.whero-body')).not.toBeNull()

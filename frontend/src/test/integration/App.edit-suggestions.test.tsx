@@ -175,7 +175,7 @@ describe('데모 작품은 기존 문장 메뉴를 유지한다', () => {
     renderApp('/read/guunmong/2', user())
     await screen.findByRole('heading', { name: '돌다리 위의 팔선녀' })
     fireEvent.click(document.querySelector<HTMLElement>('#text [data-s]')!)
-    expect(within(screen.getByRole('dialog', { name: '문장 작업' })).getAllByRole('button').map((b) => b.textContent)).toEqual(['💬 댓글 달기', '✉ 피드백 보내기', '⧉ 문장 공유'])
+    expect(within(screen.getByRole('dialog', { name: '문장 작업' })).getAllByRole('button')).toEqual(['댓글 달기', '피드백 보내기', '⧉ 문장 공유'].map((name) => within(screen.getByRole('dialog', { name: '문장 작업' })).getByRole('button', { name })))
   })
 })
 

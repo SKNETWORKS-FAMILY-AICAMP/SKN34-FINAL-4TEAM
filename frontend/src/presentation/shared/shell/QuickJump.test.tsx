@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import '../../../test/fixtureApp'
-import { act, cleanup, configure, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { Provider } from 'react-redux'
 import { MemoryRouter, useLocation } from 'react-router'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -9,8 +9,9 @@ import { appContainer } from '../../../app/appContainer'
 import { createAppStore } from '../../../app/store'
 import type { PublicWorldCardHit, PublicWorldSummary } from '../../../domain/entities/publicWorld'
 import { QuickJump } from './QuickJump'
+import { readRecent, recentSearchesKey } from './recentSearches'
 
-afterEach(() => { cleanup(); vi.restoreAllMocks() })
+afterEach(() => { cleanup(); localStorage.clear(); vi.restoreAllMocks() })
 // 입력 지연(250ms)을 기다리는 단언이 느린 실행 환경에서도 버티도록 기본 대기(1초)를 늘린다.
 configure({ asyncUtilTimeout: 3000 })
 
@@ -201,4 +202,53 @@ it('모두 읽으면 실패 안내는 없고, 메모리 저장소(--mode mockup)
   expect(kinds()).toContain('설정 카드')
   fireEvent.click(screen.getByRole('option', { name: /조석신 하엘/ }))
   expect(screen.getByTestId('where').textContent).toBe('/worlds/moonhalo-isles/cards/1')
+})
+
+// ── 최근 검색어·지우기 (#1087) ──────────────────────────────────────────────
+it('입력에 글자가 있으면 지우기 버튼이 보이고, 누르면 입력이 비며 초점이 입력에 남는다', async () => {
+  open()
+  const input = screen.getByRole('combobox', { name: NAME }) as HTMLInputElement
+  expect(screen.queryByRole('button', { name: '검색어 지우기' })).toBeNull()
+  fireEvent.change(input, { target: { value: '구운몽' } })
+  const clear = screen.getByRole('button', { name: '검색어 지우기' })
+  expect(clear.getAttribute('type')).toBe('button')
+  fireEvent.click(clear)
+  expect(input.value).toBe('')
+  expect(document.activeElement).toBe(input)
+  expect(screen.queryByRole('button', { name: '검색어 지우기' })).toBeNull()
+  await screen.findAllByRole('option')
+})
+
+it('결과로 이동하면 검색어가 최근 검색어에 쌓이고, 비어 있는 입력에서 그 목록을 보이며 누르면 채운다', async () => {
+  open()
+  const input = screen.getByRole('combobox', { name: NAME }) as HTMLInputElement
+  typeInto(' 구운몽 ')
+  fireEvent.keyDown(input, { key: 'Enter' }) // 첫 줄: 전체 결과 보기
+  expect(screen.getByTestId('where').textContent).toBe('/search?q=' + encodeURIComponent('구운몽'))
+  expect(screen.queryByRole('dialog')).toBeNull()
+  act(() => { window.dispatchEvent(new Event('sf-quick')) })
+  const reopened = screen.getByRole('combobox', { name: NAME }) as HTMLInputElement
+  expect(reopened.value).toBe('')
+  const group = screen.getByRole('region', { name: '최근 검색어' })
+  const word = within(group).getByRole('button', { name: '구운몽' })
+  fireEvent.click(word)
+  expect(reopened.value).toBe('구운몽')
+  expect(document.activeElement).toBe(reopened)
+  await screen.findAllByRole('option')
+})
+
+it('최근 검색어는 최신순 8개까지 중복 없이 남고, 항목별·전체로 지울 수 있다', async () => {
+  localStorage.setItem(recentSearchesKey, JSON.stringify(['달무리', '구운몽']))
+  open()
+  const group = () => screen.queryByRole('region', { name: '최근 검색어' })
+  const input = screen.getByRole('combobox', { name: NAME }) as HTMLInputElement
+  expect(group()!.querySelectorAll('.qk-recent-word')).toHaveLength(2)
+  fireEvent.click(screen.getByRole('button', { name: '‘달무리’ 최근 검색어 지우기' }))
+  expect(readRecent()).toEqual(['구운몽'])
+  expect(screen.getByRole('button', { name: '구운몽' })).toBeTruthy()
+  expect(screen.queryByRole('button', { name: '달무리' })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: '전체 지우기' }))
+  expect(readRecent()).toEqual([])
+  expect(group()).toBeNull()
+  expect(input.value).toBe('')
 })

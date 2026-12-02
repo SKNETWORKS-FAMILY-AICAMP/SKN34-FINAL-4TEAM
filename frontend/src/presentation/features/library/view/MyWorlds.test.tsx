@@ -68,6 +68,8 @@ it('says so when there are no worlds yet and keeps the new-world link', async ()
   show()
   expect(await screen.findByText('아직 만든 세계관이 없어요.')).toBeTruthy()
   expect(screen.getByRole('link', { name: /＋ 새 세계관 만들기/ }).getAttribute('href')).toBe('/worldstudio')
+  expect(screen.getByRole('link', { name: '+ 새 세계관' }).getAttribute('href')).toBe('/worldstudio')
+  expect(screen.getByRole('link', { name: '세계관 만들기' }).getAttribute('href')).toBe('/worldstudio')
 })
 
 it('shows loading first, then a retry next to the error that loads the list again', async () => {

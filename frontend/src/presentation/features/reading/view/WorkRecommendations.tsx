@@ -1,4 +1,5 @@
 import type { Work } from '../../../../domain/entities/work'
+import { SkeletonCards } from '../../../shared/Skeleton'
 import { useWorkRecommendationsViewModel } from '../viewmodel/useWorkRecommendationsViewModel'
 import { WCard } from './ExplorePages'
 
@@ -23,7 +24,7 @@ function RecSection({ title, section, retry }: { title: string; section: Section
 /** 소설 상세 아래의 추천: 같은 작가의 다른 작품, 첫 장르의 비슷한 작품(해시태그 겹침 순). 새 서버 경로 없이 공개 검색을 씁니다(세계관 추천은 공개 세계관 둘러보기 이후). */
 export function WorkRecommendations({ work }: { work: Work }) {
   const { recommendations: rec, retry } = useWorkRecommendationsViewModel(work)
-  if (!rec) return <p className="muted small wrecs">추천 소설을 불러오고 있어요…</p>
+  if (!rec) return <div className="wrecs"><div className="rgrid"><SkeletonCards count={3} label="추천 소설을 불러오고 있어요" /></div></div>
   if (!visible(rec.sameAuthor) && !visible(rec.similar)) return null
   return (
     <div className="wrecs">
