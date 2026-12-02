@@ -359,15 +359,52 @@ class SelectionTest(unittest.TestCase):
     def test_cd_starts_only_after_a_successful_ci_run_and_owns_the_publish_permissions(self):
         source = (ci.ROOT / '.github/workflows/publish-images.yml').read_text()
         triggers = source.split('\non:\n', 1)[1].split('\npermissions:\n', 1)[0]
-        self.assertIn('  workflow_run:\n    workflows: [CI]\n    branches: [develop]\n    types: [completed]\n  workflow_dispatch:\n', triggers)
+        # develop(개발 서버)과 main(시연 서버, #919)의 성공한 CI만 받는다.
+        self.assertIn('  workflow_run:\n    workflows: [CI]\n    branches: [develop, main]\n    types: [completed]\n  workflow_dispatch:\n', triggers)
         self.assertNotIn('pull_request', triggers)
         self.assertRegex((ci.ROOT / '.github/workflows/ci.yml').read_text(), r'(?m)^name: CI$')  # workflow_run이 이 이름으로 CI를 찾는다
         jobs = workflow_jobs(source)
         condition = re.search(r'(?m)^    if: (.*)$', jobs['publish'])[1]
         self.assertIn("github.event.workflow_run.conclusion == 'success'", condition)
         self.assertIn("github.event.workflow_run.head_branch == 'develop'", condition)
+        self.assertIn("github.event.workflow_run.head_branch == 'main'", condition)
+        self.assertIn('github.event.workflow_run.head_repository.full_name == github.repository', condition)
         self.assertEqual({'publish'}, {name for name, body in jobs.items() if 'packages: write' in body})
-        self.assertEqual({'deploy'}, {name for name, body in jobs.items() if 'id-token: write' in body})
+        self.assertEqual({'deploy', 'deploy-demo'}, {name for name, body in jobs.items() if 'id-token: write' in body})
+        # 브랜치마다 다른 서버라 줄은 브랜치별로 세우고, 진행 중인 배포는 취소하지 않는다.
+        self.assertIn('\nconcurrency:\n  group: storyfork-${{ github.event.workflow_run.head_branch || github.ref_name }}-cd\n  cancel-in-progress: false\n', source)
+
+    def test_main_deploys_only_to_the_demo_server_with_main_images(self):
+        # #919: main은 시연 EC2(prod + demo)와 S3·CloudFront로, develop은 기존 개발 서버로만 간다.
+        jobs = workflow_jobs((ci.ROOT / '.github/workflows/publish-images.yml').read_text())
+        self.assertIn("if: ${{ needs.publish.result == 'success' && needs.publish.outputs.branch == 'develop' }}", jobs['deploy'])
+        demo = jobs['deploy-demo']
+        self.assertIn("if: ${{ needs.publish.result == 'success' && needs.publish.outputs.branch == 'main' }}", demo)
+        self.assertIn('environment: production-cd', demo)
+        self.assertIn('image=ghcr.io/sknetworks-family-aicamp/storyfork-${pair%%=*}:main', demo)
+        self.assertNotIn(':develop', demo)
+        for compose in ('yaml', 'prod.yaml', 'demo.yaml', 'local.yaml', 'langfuse.yaml'):
+            self.assertIn(f'"$(< infrastructure/docker-compose.{compose})"', demo)
+        self.assertIn('docker compose -f docker-compose.yaml -f docker-compose.prod.yaml -f docker-compose.demo.yaml --env-file .env', demo)
+        self.assertNotIn('> .env', demo)  # 서버 .env(비밀값)는 덮어쓰지 않는다
+        # 서버 .env가 프로젝트 이름을 바꿔 두 번째 스택을 띄우지 못하게 하고, 프런트 값이 비면 서버를 건드리기 전에 멈춘다.
+        self.assertIn('COMPOSE_PROJECT_NAME=storyfork-production', demo)
+        self.assertLess(demo.index(': "${DEMO_S3_BUCKET:?}" "${DEMO_CLOUDFRONT_ID:?}"'), demo.index("'bash -se'"))
+        # 새 migration 전에 옛 writer를 멈추고(develop 배포와 같다), web의 nginx는 백엔드 주소를 시작할 때 고정하므로 마지막에 재시작한다.
+        stop = demo.index('dc stop web core-api content-service operations-service')
+        self.assertLess(demo.index('[[ "$(tree_of "$image")" == "$tree" ]] || deny'), stop)
+        self.assertLess(stop, demo.index('dc up -d --no-build --pull missing --wait'))
+        self.assertLess(demo.index('dc up -d --no-build --pull missing --wait'), demo.index('dc restart web'))
+        # AWS 로그인은 서버를 건드리기 전에 실패하도록 SSH보다 먼저, 프론트는 서버 갱신 뒤에 올린다(AWS 키 없이 OIDC 역할).
+        self.assertLess(demo.index('aws-actions/configure-aws-credentials@'), demo.index("'bash -se'"))
+        self.assertLess(demo.index("'bash -se'"), demo.index('aws s3 sync'))
+        # 새 assets를 다 올린 뒤에 index.html을 마지막에 한 번 올린다.
+        self.assertIn('aws s3 sync "$scratch/site/" "s3://$DEMO_S3_BUCKET/" --exclude index.html', demo)
+        self.assertLess(demo.index('aws s3 sync'), demo.index('aws s3 cp "$scratch/site/index.html"'))
+        self.assertIn('storyfork-web:tree-$tree', demo)
+        self.assertIn('role-to-assume: ${{ vars.DEMO_AWS_ROLE_ARN }}', demo)
+        self.assertIn('aws cloudfront create-invalidation', demo)
+        self.assertNotIn('AWS_SECRET_ACCESS_KEY', demo)
 
     def test_gradle_cache_is_keyed_per_service(self):
         # setup-java 기본 키는 전 서비스의 *.gradle*을 한데 해시해 core·content·operations가 한 캐시를 나눠 쓴다.
@@ -559,7 +596,7 @@ class ComposeSplitTest(unittest.TestCase):
         self.assertNotIn('external:', dev)
         workflow = (ci.ROOT / '.github/workflows/publish-images.yml').read_text()
         self.assertIn('COMPOSE_LOCAL_YAML', workflow)
-        self.assertIn("if: ${{ needs.publish.result == 'success' }}", workflow)
+        self.assertIn("if: ${{ needs.publish.result == 'success' && needs.publish.outputs.branch == 'develop' }}", workflow)
 
     def test_dev_and_langfuse_services_cap_container_logs(self):
         # 기본 json-file 로그에는 크기 제한이 없어 ClickHouse 로그가 디스크를 71GB까지 채운 적이 있다. 모든 서비스가 같은 제한을 쓴다.
@@ -580,7 +617,11 @@ class ComposeSplitTest(unittest.TestCase):
         files = 'infrastructure/docker-compose.yaml:infrastructure/docker-compose.local.yaml:infrastructure/ci/compose.test.yaml'
         self.assertIn('COMPOSE_FILE: ' + files, workflow)
         self.assertIn('-f infrastructure/docker-compose.local.yaml -f infrastructure/ci/compose.test.yaml', workflow)
-        self.assertNotIn('docker-compose.prod.yaml', workflow)
+        # prod 파일은 설정 렌더링(config --quiet)에만 쓰고 CI가 prod 이미지를 받거나 띄우지 않는다.
+        for line in workflow.splitlines():
+            if 'docker-compose.prod.yaml' in line:
+                self.assertIn('config --quiet', line)
+        self.assertIn('-f infrastructure/docker-compose.prod.yaml -f infrastructure/docker-compose.demo.yaml config --quiet', workflow)
         attachment = (ci.ROOT / 'infrastructure/tests/test_attachment_environment.py').read_text()
         self.assertIn('infrastructure/docker-compose.local.yaml', attachment)
         self.assertNotIn('infrastructure/docker-compose.prod.yaml', attachment)
@@ -1059,8 +1100,12 @@ class ConfigurationTest(unittest.TestCase):
         self.assertNotIn('pull_request', triggers)
         self.assertNotRegex(source, r'(?m)^name: CD$')  # publish-images.yml의 CD와 이름이 겹치지 않는다
         jobs = workflow_jobs(source)
-        guard = re.compile(r'(?m)^    if: (.*)$')
-        self.assertEqual(guard.search(workflow_jobs(read('.github/workflows/publish-images.yml'))['publish'])[1], guard.search(jobs['changes'])[1])
+        # 모바일은 main 전환 여부가 미정이라 develop의 성공한 같은 저장소 push/수동 CI만 받는다(publish의 develop 조건과 같은 항목).
+        mobile = re.search(r'(?m)^    if: (.*)$', jobs['changes'])[1]
+        for clause in ("github.event.workflow_run.conclusion == 'success'", "github.event.workflow_run.head_branch == 'develop'",
+                       'github.event.workflow_run.head_repository.full_name == github.repository', "github.ref == 'refs/heads/develop'"):
+            self.assertIn(clause, mobile)
+        self.assertNotIn('main', mobile)
         self.assertEqual({'release'}, {name for name, body in jobs.items() if 'contents: write' in body})
         self.assertIn('\nconcurrency:\n  group: storyfork-mobile-ios-cd\n  cancel-in-progress: false\n', source)
         self.assertRegex(jobs['build'], r'(?m)^    runs-on: macos-\d+$')  # macos-latest가 아니라 고정해 Xcode가 몰래 바뀌지 않게 한다

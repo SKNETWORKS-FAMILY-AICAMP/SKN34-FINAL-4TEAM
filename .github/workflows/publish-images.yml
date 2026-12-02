@@ -3,21 +3,22 @@ name: CD
 on:
   workflow_run:
     workflows: [CI]
-    branches: [develop]
+    branches: [develop, main]
     types: [completed]
   workflow_dispatch:
 
 permissions:
   contents: read
 
+# develop(개발 서버)과 main(시연 서버, #919)은 서로 다른 서버라 브랜치마다 따로 줄을 세운다.
 concurrency:
-  group: storyfork-develop-cd
+  group: storyfork-${{ github.event.workflow_run.head_branch || github.ref_name }}-cd
   cancel-in-progress: false
 
 jobs:
   publish:
-    name: Publish develop images
-    if: ${{ (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/develop') || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'develop' && github.event.workflow_run.head_repository.full_name == github.repository && (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch')) }}
+    name: Publish images
+    if: ${{ (github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main')) || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && (github.event.workflow_run.head_branch == 'develop' || github.event.workflow_run.head_branch == 'main') && github.event.workflow_run.head_repository.full_name == github.repository && (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:
@@ -25,24 +26,27 @@ jobs:
       packages: write
     outputs:
       trees: ${{ steps.images.outputs.trees }}
+      branch: ${{ steps.images.outputs.branch }}
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       TARGET_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+      # 게시 태그와 배포 대상을 정한다. 위 if가 develop·main만 통과시킨다.
+      BRANCH: ${{ github.event.workflow_run.head_branch || github.ref_name }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
           persist-credentials: false
-      - name: Verify target is current develop HEAD
+      - name: Verify target is current branch HEAD
         run: |
           set -euo pipefail
-          # 늦게 끝난 이전 커밋의 CI가 develop 태그와 서버를 과거로 되돌리지 않게 한다.
-          head=$(gh api "repos/$GITHUB_REPOSITORY/commits/develop" --jq .sha)
-          [[ "$head" == "$TARGET_SHA" ]] || { printf '::error::develop HEAD %s is not target %s; skip stale publish.\n' "$head" "$TARGET_SHA"; exit 1; }
+          # 늦게 끝난 이전 커밋의 CI가 브랜치 태그와 서버를 과거로 되돌리지 않게 한다.
+          head=$(gh api "repos/$GITHUB_REPOSITORY/commits/$BRANCH" --jq .sha)
+          [[ "$head" == "$TARGET_SHA" ]] || { printf '::error::%s HEAD %s is not target %s; skip stale publish.\n' "$BRANCH" "$head" "$TARGET_SHA"; exit 1; }
       # docker buildx build의 type=gha 레이어 캐시용: buildx builder와 Actions 캐시 토큰을 준비한다(CI system job과 같다).
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - uses: crazy-max/ghaction-github-runtime@04d248b84655b509d8c44dc1d6f990c879747487 # v4.0.0
-      - name: Build and push develop images
+      - name: Build and push branch images
         id: images
         run: |
           set -euo pipefail
@@ -86,20 +90,20 @@ jobs:
             docker push "$image:sha-$TARGET_SHA"
             docker push "$image:tree-$tree"
           done
-          # 모든 tree 이미지 게시 후에만 develop을 갱신한다. 새로 빌드하지 않은 서비스도 같은 tree 이미지로 맞춘다
-          # (이미 게시된 tree로 되돌린 커밋이면 develop이 다른 tree를 가리키고 있다).
+          # 모든 tree 이미지 게시 후에만 브랜치 태그(:develop 또는 :main)를 갱신한다. 새로 빌드하지 않은 서비스도 같은 tree 이미지로 맞춘다
+          # (이미 게시된 tree로 되돌린 커밋이면 브랜치 태그가 다른 tree를 가리키고 있다).
           for pair in $trees; do
             image="ghcr.io/sknetworks-family-aicamp/storyfork-${pair%%=*}"
-            docker buildx imagetools create --tag "$image:develop" "$image:tree-${pair#*=}"
+            docker buildx imagetools create --tag "$image:$BRANCH" "$image:tree-${pair#*=}"
           done
-          printf 'trees=%s\n' "${trees# }" >> "$GITHUB_OUTPUT"
+          printf 'trees=%s\nbranch=%s\n' "${trees# }" "$BRANCH" >> "$GITHUB_OUTPUT"
 
   deploy:
     name: Deploy develop images
     needs: publish
-    # publish가 같은 저장소 develop의 CI 성공 또는 명시적인 develop 수동 실행만 허용한다.
-    # workflow_run의 ref는 기본 브랜치, 수동 실행의 ref는 develop이므로 main-only 검사는 하지 않는다.
-    if: ${{ needs.publish.result == 'success' }}
+    # publish가 같은 저장소 develop·main의 CI 성공 또는 명시적인 수동 실행만 허용한다. 이 job은 develop만 개발 서버에 배포한다.
+    # workflow_run의 ref는 기본 브랜치이므로 ref가 아닌 publish가 정한 브랜치로 고른다.
+    if: ${{ needs.publish.result == 'success' && needs.publish.outputs.branch == 'develop' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -221,3 +225,136 @@ jobs:
       - name: Clean up SSH credentials
         if: ${{ always() }}
         run: rm -rf -- "$SSH_DIR"
+
+  deploy-demo:
+    name: Deploy demo (main)
+    needs: publish
+    # main 이미지만 시연 EC2(#919)에 배포한다. 서버를 먼저 갱신한 뒤, 같은 run의 web 이미지에 든 정적 파일을 S3에 올린다.
+    if: ${{ needs.publish.result == 'success' && needs.publish.outputs.branch == 'main' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: read
+      id-token: write
+    environment: production-cd
+    env:
+      CD_TREES: ${{ needs.publish.outputs.trees }}
+      DEMO_DEPLOY_DIR: ${{ vars.DEMO_DEPLOY_DIR }}
+      DEMO_SSH_HOST: ${{ vars.DEMO_SSH_HOST }}
+      DEMO_S3_BUCKET: ${{ vars.DEMO_S3_BUCKET }}
+      DEMO_CLOUDFRONT_ID: ${{ vars.DEMO_CLOUDFRONT_ID }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          persist-credentials: false
+      # 역할·변수가 잘못됐으면 서버를 건드리기 전에 멈추도록 AWS 로그인을 먼저 한다(뒤의 S3·CloudFront 단계가 쓴다).
+      - uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        with:
+          role-to-assume: ${{ vars.DEMO_AWS_ROLE_ARN }}
+          aws-region: ap-northeast-2
+      - name: Prepare SSH
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.DEMO_SSH_PRIVATE_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.DEMO_SSH_KNOWN_HOSTS }}
+        run: |
+          umask 077
+          SSH_DIR="$RUNNER_TEMP/storyfork-demo-ssh"
+          printf 'SSH_DIR=%s\n' "$SSH_DIR" >> "$GITHUB_ENV"
+          mkdir -p "$SSH_DIR"
+          printf '%s\n' "$SSH_PRIVATE_KEY" > "$SSH_DIR/key"
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > "$SSH_DIR/known_hosts"
+      - name: Pull and start main images on demo server
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          # 뒤의 S3·CloudFront 단계가 쓰는 값이 비었으면 서버를 갱신하기 전에 멈춘다(백엔드만 바뀌고 프런트가 남지 않게).
+          : "${DEMO_S3_BUCKET:?}" "${DEMO_CLOUDFRONT_ID:?}"
+          {
+            # 설정과 토큰은 명령 인자가 아닌 암호화된 SSH stdin으로 전달한다. 서버의 .env는 건드리지 않는다.
+            printf '%s=%q\n' CD_DIRECTORY "$DEMO_DEPLOY_DIR" CD_TREES "$CD_TREES" \
+              GITHUB_ACTOR "$GITHUB_ACTOR" GH_TOKEN "$GH_TOKEN" \
+              COMPOSE_BASE_YAML "$(< infrastructure/docker-compose.yaml)" \
+              COMPOSE_PROD_YAML "$(< infrastructure/docker-compose.prod.yaml)" \
+              COMPOSE_DEMO_YAML "$(< infrastructure/docker-compose.demo.yaml)" \
+              COMPOSE_LOCAL_YAML "$(< infrastructure/docker-compose.local.yaml)" \
+              COMPOSE_LANGFUSE_YAML "$(< infrastructure/docker-compose.langfuse.yaml)"
+            cat <<'REMOTE'
+          set -euo pipefail
+          umask 077
+          cd -P -- "$CD_DIRECTORY"
+          [[ "$PWD" == "$CD_DIRECTORY" && -f .env ]] || exit 1
+          # 서버 .env나 셸의 profile·파일 설정이 배포 구성을 바꾸지 못하게 한다.
+          export COMPOSE_PROFILES= COMPOSE_PROJECT_NAME=storyfork-production
+          unset DOCKER_CONTEXT COMPOSE_FILE
+          # demo는 local을 extends하고 prod는 Langfuse를 include하므로 다섯 파일을 이번 커밋 내용으로 같은 폴더에 맞춘다.
+          printf '%s\n' "$COMPOSE_BASE_YAML" > docker-compose.yaml
+          printf '%s\n' "$COMPOSE_PROD_YAML" > docker-compose.prod.yaml
+          printf '%s\n' "$COMPOSE_DEMO_YAML" > docker-compose.demo.yaml
+          printf '%s\n' "$COMPOSE_LOCAL_YAML" > docker-compose.local.yaml
+          printf '%s\n' "$COMPOSE_LANGFUSE_YAML" > docker-compose.langfuse.yaml
+          dc() { docker compose -f docker-compose.yaml -f docker-compose.prod.yaml -f docker-compose.demo.yaml --env-file .env "$@"; }
+
+          export DOCKER_CONFIG
+          DOCKER_CONFIG=$(mktemp -d)
+          trap 'rm -rf -- "$DOCKER_CONFIG"' EXIT
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          unset GH_TOKEN
+          df -h / || true
+          docker image prune --force
+          # 앱 이미지는 build-tree 라벨이 이번 run의 tree와 같으면 그대로 쓰고, 다르거나 없을 때만 받는다(develop 배포와 같은 규칙).
+          tree_of() { docker image inspect --format '{{index .Config.Labels "io.storyfork.build-tree"}}' "$1" 2>/dev/null || true; }
+          deny() { printf 'main images are not this run build trees; rerun CD for current main.\n' >&2; exit 1; }
+          set -- $CD_TREES
+          [[ $# -eq 5 ]] || deny
+          for pair; do
+            image=ghcr.io/sknetworks-family-aicamp/storyfork-${pair%%=*}:main
+            tree=${pair#*=}
+            [[ "$tree" =~ ^[0-9a-f]{40}$ ]] || deny
+            [[ "$(tree_of "$image")" == "$tree" ]] || docker pull "$image"
+            [[ "$(tree_of "$image")" == "$tree" ]] || deny
+          done
+          # 새 Content가 공유 DB에 migration을 적용하기 전에 공개 요청과 옛 Core·Content·Operations writer를 멈춘다(develop 배포와 같다).
+          dc stop web core-api content-service operations-service
+          # 1회성 ai-eval-seed는 --wait 대상에서 빼고(끝난 컨테이너를 실패로 본다) healthy 뒤에 시작만 한다(develop 배포와 같다).
+          dc up -d --no-build --pull missing --wait --wait-timeout 600 --scale ai-eval-seed=0
+          dc up -d --no-build --no-deps ai-eval-seed
+          # web의 nginx는 시작할 때 백엔드 주소를 고정한다. 다시 만든 백엔드를 보도록 마지막에 재시작한다.
+          dc restart web
+          docker image prune --force
+          REMOTE
+          } | ssh -F /dev/null -T -i "$SSH_DIR/key" \
+            -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$SSH_DIR/known_hosts" \
+            -o GlobalKnownHostsFile=/dev/null -o BatchMode=yes -o IdentitiesOnly=yes \
+            -o ForwardAgent=no -o ClearAllForwardings=yes -o ConnectTimeout=15 \
+            "ubuntu@$DEMO_SSH_HOST" 'bash -se'
+      - name: Clean up SSH credentials
+        if: ${{ always() }}
+        run: rm -rf -- "$SSH_DIR"
+      - name: Publish frontend to S3 and invalidate CloudFront
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          umask 077
+          scratch=$(mktemp -d)
+          trap 'rm -rf -- "$scratch"' EXIT
+          export DOCKER_CONFIG="$scratch/docker"
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          # 서버에 올린 것과 같은 tree의 web 이미지에서 정적 파일을 꺼낸다(VITE_CORE_API_BASE_URL=/로 빌드돼 같은 도메인 /api를 쓴다).
+          tree=$(tr ' ' '\n' <<< "$CD_TREES" | sed -n 's/^web=//p')
+          [[ "$tree" =~ ^[0-9a-f]{40}$ ]]
+          image="ghcr.io/sknetworks-family-aicamp/storyfork-web:tree-$tree"
+          docker pull "$image"
+          container=$(docker create "$image")
+          docker cp "$container:/usr/share/nginx/html" "$scratch/site"
+          docker rm "$container" > /dev/null
+          [[ -f "$scratch/site/index.html" ]]
+          # 이전 빌드의 assets는 지우지 않는다. 이미 열린 화면이 옛 파일을 요청해도 404가 나지 않게 한다.
+          # index.html은 빼고 올린다. 새 assets가 다 올라간 뒤에 새 index.html이 보여야 빈 화면(없는 JS 404)이 나지 않는다.
+          aws s3 sync "$scratch/site/" "s3://$DEMO_S3_BUCKET/" --exclude index.html --no-progress
+          # 마지막에 index.html을 올리고, 새 배포가 바로 보이도록 브라우저 캐시를 쓰지 않게 한다.
+          aws s3 cp "$scratch/site/index.html" "s3://$DEMO_S3_BUCKET/index.html" --cache-control no-cache --content-type 'text/html; charset=utf-8' --no-progress
+          aws cloudfront create-invalidation --distribution-id "$DEMO_CLOUDFRONT_ID" --paths '/*' --query 'Invalidation.Id' --output text
