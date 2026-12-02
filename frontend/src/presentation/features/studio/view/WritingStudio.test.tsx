@@ -1207,37 +1207,38 @@ it('목록을 스크롤하면 버튼에 묶이지 않은(fixed) 회차 메뉴를
   expect(screen.getByRole('menu', { name: '2화 더보기' })).toBe(moving)
 })
 
-it('활성 회차의 더보기 → 회차 설정은 회차를 다시 고르지 않고 기존 설정 시트를 열며, 닫으면 초점이 그 더보기 버튼으로 돌아온다', () => {
+it('활성 회차의 더보기 → 회차 설정은 회차를 다시 고르지 않고 기존 설정 시트를 열며, 닫으면 초점이 그 더보기 버튼으로 돌아온다', async () => {
   twoEpisodes()
   renderStudio()
   fireEvent.click(within(openRowMenu(1)).getByRole('menuitem', { name: '회차 설정' }))
   expect(model.select).not.toHaveBeenCalled()
-  const dialog = screen.getByRole('dialog', { name: '회차 설정' })
+  const dialog = await screen.findByRole('dialog', { name: '회차 설정' })
   expect(within(dialog).getByRole('heading', { level: 2, name: '회차 설정 · 1화' })).toBeTruthy()
   fireEvent.click(within(dialog).getByRole('button', { name: '닫기' }))
   expect(document.activeElement).toBe(rowMenu(1))
 })
 
-it('다른 회차의 더보기 → 회차 설정은 그 회차를 먼저 고른 뒤 시트를 열고, 고르지 못하면(입력을 버리지 않음) 열지 않는다', () => {
+it('다른 회차의 더보기 → 회차 설정은 그 회차를 먼저 고른 뒤 시트를 열고, 고르지 못하면(입력을 버리지 않음) 열지 않는다', async () => {
   const rows = twoEpisodes()
   renderStudio()
   model.select.mockReturnValueOnce(false)
   fireEvent.click(within(openRowMenu(2)).getByRole('menuitem', { name: '회차 설정' }))
   expect(model.select).toHaveBeenCalledExactlyOnceWith(rows[1])
+  await act(async () => {})
   expect(screen.queryByRole('dialog')).toBeNull()
   fireEvent.click(within(openRowMenu(2)).getByRole('menuitem', { name: '회차 설정' }))
   expect(model.select).toHaveBeenCalledTimes(2)
-  expect(screen.getByRole('dialog', { name: '회차 설정' })).toBeTruthy()
+  expect(await screen.findByRole('dialog', { name: '회차 설정' })).toBeTruthy()
 })
 
-it('더보기 → 체크포인트는 버전 시트의 발행 체크포인트 영역을 열고, 체크포인트가 없는 회차는 잠근다', () => {
+it('더보기 → 체크포인트는 버전 시트의 발행 체크포인트 영역을 열고, 체크포인트가 없는 회차는 잠근다', async () => {
   model.active = { ...originalActive, versions: [savedVersion('v1'), savedVersion('v2')], checkpoints: checkpointRows }
   model.episodes = [episodeRow(1, '첫 회차', { checkpoints: checkpointRows }), episodeRow(2, '둘째')]
   renderStudio()
   expect(within(openRowMenu(2)).getByRole('menuitem', { name: '체크포인트' })).toHaveProperty('disabled', true)
   fireEvent.pointerDown(document.body)
   fireEvent.click(within(openRowMenu(1)).getByRole('menuitem', { name: '체크포인트' }))
-  expect(screen.getByRole('dialog', { name: '원고 저장본 · 공개' })).toBeTruthy()
+  expect(await screen.findByRole('dialog', { name: '원고 저장본 · 공개' })).toBeTruthy()
   expect(screen.getByRole('region', { name: '발행 체크포인트' })).toBeTruthy()
 })
 

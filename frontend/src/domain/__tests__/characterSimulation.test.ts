@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { beatCharacterIds, beatRejection, characterNames, checkSummary, cleanSimulation, modeLabel, monologueOwner, inheritedCharacters, planBeats, povLabel, sceneLine, sceneProse, sceneRows, sceneSummary, simulationIssue, samePersonChosen, simulationSummary, statusLabel, stopReasonText, worldCharacters, type CharacterSimulation, type SimulationCharacter, type SimulationStart, type SimulationTurn } from '../entities/characterSimulation'
+import { beatCharacterIds, beatRejection, characterNames, checkSummary, cleanSimulation, modeLabel, monologueOwner, inheritedCharacters, planBeats, povLabel, sceneLine, sceneProse, sceneRows, sceneSummary, simulationIssue, samePersonChosen, rankByLinks, searchCharacters, simulationSummary, statusLabel, stopReasonText, worldCharacters, type CharacterSimulation, type SimulationCharacter, type SimulationStart, type SimulationTurn } from '../entities/characterSimulation'
 import type { StudioSetting } from '../entities/studioWorld'
 
 const turn = (index: number, prose: string, checks: SimulationTurn['checks'] = []): SimulationTurn =>
@@ -212,6 +212,29 @@ describe('연결 세계관의 인물 카드(시작 양식 후보)', () => {
       card('a', '가', 'character', [], { soul: '' }), card('b', '나', 'character', [], { text: ' ' }),
       card('c', '다', 'character', [], { text: '', soul: '' }), card('d', '라', 'character'),
     ]).map((c) => c.missing)).toEqual([['SOUL.md'], ['IDENTITY.md'], ['IDENTITY.md', 'SOUL.md'], []])
+  })
+
+  // 대규모 세계관(#1038)은 카드 목록만 받아 인물 문서를 모른다: 비었다고 잠그지 않고 서버 시작 검증에 맡긴다.
+  it('본문을 아직 받지 않은 가벼운 인물 카드는 비어 있는 문서로 잠그지 않는다', () => {
+    const lite = { ...card('a', '가', 'character', [], { text: '', soul: '' }), lite: true as const }
+    expect(worldCharacters([lite]).map((c) => c.missing)).toEqual([[]])
+  })
+
+  it('인물 후보를 관계가 많은 순으로 세우고(같으면 원래 순서) 관계 수를 단다', () => {
+    const people: SimulationCharacter[] = [
+      { id: 'a', name: '가', aliases: [], missing: [] }, { id: 'b', name: '나', aliases: [], missing: [] }, { id: 'c', name: '다', aliases: [], missing: [] },
+    ]
+    expect(rankByLinks(people, { b: 5, c: 5, a: 1 }).map((c) => [c.id, c.links])).toEqual([['b', 5], ['c', 5], ['a', 1]])
+    expect(rankByLinks(people, null).map((c) => c.id)).toEqual(['a', 'b', 'c'])
+  })
+
+  it('검색어로 이름·별칭을 찾는다(앞뒤 공백·대소문자 무시, 비우면 전체)', () => {
+    const people: SimulationCharacter[] = [
+      { id: 'h', name: 'Harry 포터', aliases: ['살아남은 아이'], missing: [] }, { id: 'r', name: '론 위즐리', aliases: [], missing: [] },
+    ]
+    expect(searchCharacters(people, ' harry ').map((c) => c.id)).toEqual(['h'])
+    expect(searchCharacters(people, '살아남은').map((c) => c.id)).toEqual(['h'])
+    expect(searchCharacters(people, '  ').map((c) => c.id)).toEqual(['h', 'r'])
   })
 
   it('다른 이름 카드는 본체와 합친 문서로 판정한다: 자기 SOUL이 없어도 본체의 SOUL이 있으면 되고, 본체의 SOUL이 비면 다른 이름 카드도 막힌다', () => {

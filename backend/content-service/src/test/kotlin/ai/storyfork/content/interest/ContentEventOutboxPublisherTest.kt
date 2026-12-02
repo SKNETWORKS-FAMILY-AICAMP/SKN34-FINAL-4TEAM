@@ -99,6 +99,35 @@ class ContentEventOutboxPublisherTest {
         verify(outbox, never()).save(any(ContentEventOutboxEntity::class.java) ?: first)
     }
 
+    @Test fun `a world restriction notice keeps its relayed event id and title when the broker is retried`() {
+        val event = ContentEventOutboxEntity(
+            id = UUID.randomUUID(), type = "content.operator.world-restricted", recipientId = "owner-1",
+            targetType = "world", targetId = "world-1", detailTitle = "용의 땅",
+        )
+        pending(event)
+        doThrow(AmqpConnectException(java.net.ConnectException("broker down"))).doNothing()
+            .`when`(amqp).send(anyString(), anyString(), any(Message::class.java) ?: Message(ByteArray(0)))
+
+        publisher.publishPending()
+        assertNull(event.publishedAt)
+        publisher.publishPending()
+
+        val (first, second) = sends().map { it.getArgument<Message>(2) }
+        assertArrayEquals(first.body, second.body)
+        assertEquals(listOf(event.id.toString(), event.id.toString()), listOf(first, second).map { it.messageProperties.messageId })
+        val json = mapper.readTree(second.body)
+        assertEquals(1, json.path("schemaVersion").asInt())
+        assertEquals(event.id.toString(), json.path("eventId").asString())
+        assertEquals(event.type, json.path("type").asString())
+        assertEquals(event.recipientId, json.path("recipientId").asString())
+        assertEquals("world", json.path("target").path("type").asString())
+        assertEquals("world-1", json.path("target").path("id").asString())
+        assertEquals("용의 땅", json.path("detail").path("title").asString())
+        assertEquals(setOf("title"), json.path("detail").propertyNames().toSet())
+        assertNotNull(event.publishedAt)
+        verify(outbox).save(event)
+    }
+
     @Test fun `nothing pending sends nothing`() {
         pending()
 

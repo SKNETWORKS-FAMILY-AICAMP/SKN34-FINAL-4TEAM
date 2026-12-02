@@ -20,6 +20,7 @@ const linkedWork = z.object({ id, title: z.string(), authorNickname: z.string(),
 
 const summary: z.ZodType<PublicWorldSummary> = z.object({
   id, name: z.string(), description: z.string(), genre, authorNickname: z.string(), cardCount: count, relationshipCount: count.nullable(), publishedAt: instant, hasCover: z.boolean().default(false),
+  importedFrom: z.array(z.object({ worldId: id, cards: count })).default([]),
 })
 const worldPage: z.ZodType<PublicWorldPage> = z.object({ items: z.array(summary), page: count, size: z.number().int().positive(), total: count })
 // 설정 카드 검색 결과(#505): 본문 없이 카드와 속한 세계관만 준다.

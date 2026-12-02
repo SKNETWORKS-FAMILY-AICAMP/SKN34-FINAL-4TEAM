@@ -2,6 +2,7 @@ import { useId, useState } from 'react'
 import { useHref } from 'react-router'
 import type { StudioWorld } from '../../../../domain/entities/studioWorld'
 import { downloadText } from '../../../shared/downloadFile'
+import { LARGE_WORLD_UNSUPPORTED } from '../viewmodel/useWorldStudioViewModel'
 import { exportFileName, worldToJson, worldToMarkdown } from '../viewmodel/worldExport'
 import { RelationContextMenu } from './RelationContextMenu'
 
@@ -31,10 +32,12 @@ export function ReaderPreviewLink({ workId, episode }: { workId: string | null; 
  */
 export function WorldExportButton({ world, dirty }: { world: StudioWorld; dirty: boolean }) {
   const [at, setAt] = useState<{ x: number; y: number } | null>(null)
+  const blocked = world.settings.some((row) => row.lite)
   const save = (extension: 'json' | 'md') => downloadText(exportFileName(world.name, extension), extension === 'json' ? worldToJson(world) : worldToMarkdown(world), extension === 'json' ? 'application/json;charset=utf-8' : 'text/markdown;charset=utf-8')
   return (
     <>
-      <button type="button" className="btn sm" aria-haspopup="menu" aria-expanded={!!at} onClick={(e) => { const box = e.currentTarget.getBoundingClientRect(); setAt(at ? null : { x: box.left, y: box.bottom + 4 }) }}>내보내기 ▸</button>
+      <button type="button" className="btn sm" aria-haspopup="menu" aria-expanded={!!at} disabled={blocked} onClick={(e) => { if (blocked) return; const box = e.currentTarget.getBoundingClientRect(); setAt(at ? null : { x: box.left, y: box.bottom + 4 }) }}>내보내기 ▸</button>
+      {blocked && <span role="status" className="small muted">{LARGE_WORLD_UNSUPPORTED}</span>}
       {dirty && <span role="status" className="small muted">저장된 내용만 내보내요</span>}
       {at && <RelationContextMenu label="내보내기" x={at.x} y={at.y} entries={[{ label: 'JSON', onSelect: () => save('json') }, { label: 'Markdown', onSelect: () => save('md') }]} onClose={() => setAt(null)} />}
     </>

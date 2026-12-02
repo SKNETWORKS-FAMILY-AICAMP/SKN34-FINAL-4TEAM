@@ -3115,6 +3115,32 @@ const md = (name: string, text: string) => new File([text], name, { type: 'text/
 const loadFiles = (...files: File[]) => fireEvent.change(docsPanel().getByLabelText('.md 파일 불러오기'), { target: { files } })
 const saveWorld = () => fireEvent.click(saveBar().getByRole('button', { name: '세계관 저장' }))
 
+it.each([
+  ['기존 기억 유지', '작가가 고친 기억'],
+  ['새 기억을 초안에 반영', '교체 발행본의 기억'],
+])('작가가 같은 회차의 기억을 비교한 뒤 %s를 고르면 그 결정만 초안 저장에 실린다', async (label, written) => {
+  const row = withDocs(person('가람', '기존 내용'), { episodes: { 3: '작가가 고친 기억' } })
+  row.serverMetadata = { manuscriptBuild: { memoryReviews: { 3: { versionId: 'v3-b', text: '교체 발행본의 기억' } } } }
+  const { saveStudio } = await show([row])
+  const status = boardTable().getByRole('row', { name: /가람/ }).querySelector('.col-status') as HTMLElement
+  fireEvent.click(within(status).getByRole('button', { name: '가람 회차 기억 확인 보기' }))
+  const review = within(docsPanel().getByRole('region', { name: '새 발행본 기억 확인' }))
+  fireEvent.click(review.getByText('3화 기억 비교', { exact: true }))
+  review.getByText('작가가 고친 기억')
+  review.getByText('교체 발행본의 기억')
+  expect(saveStudio).not.toHaveBeenCalled()
+  fireEvent.click(review.getByRole('button', { name: label }))
+  expect(docBody('memory/03회차.md').value).toBe(written)
+  expect(docsPanel().queryByRole('region', { name: '새 발행본 기억 확인' })).toBeNull()
+  expect(saveStudio).not.toHaveBeenCalled()
+  saveWorld()
+  await waitFor(() => expect(saveStudio).toHaveBeenCalledOnce())
+  expect(saveStudio.mock.calls[0][0].settings[0]).toMatchObject({
+    characterDocs: { episodes: { 3: written } },
+    serverMetadata: { manuscriptBuild: { memoryReviews: { 3: { versionId: 'v3-b', settled: true } } } },
+  })
+})
+
 it('인물 카드는 설명 대신 문서 목록(IDENTITY.md·SOUL.md·GOAL.md·memory/)과 고른 문서의 편집기를 보이고 처음에는 카드 본문인 IDENTITY.md가 열려 있다', async () => {
   await show([person('가람', '기존 내용'), place('항구')])
   openCard('가람 인물')

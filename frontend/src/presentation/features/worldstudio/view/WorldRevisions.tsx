@@ -1,7 +1,7 @@
 import {useEffect,useId,useRef} from 'react'
 import type {WorldRevision} from '../../../../domain/entities/studioWorld'
 import type {useWorldRevisions} from '../viewmodel/useWorldRevisions'
-import type {useWorldStudioViewModel} from '../viewmodel/useWorldStudioViewModel'
+import {LARGE_WORLD_UNSUPPORTED, type useWorldStudioViewModel} from '../viewmodel/useWorldStudioViewModel'
 type Studio=ReturnType<typeof useWorldStudioViewModel>
 type Revisions=ReturnType<typeof useWorldRevisions>
 /**
@@ -13,7 +13,7 @@ function RestoreRevision({studio,vm,detail}:{studio:Studio;vm:Revisions;detail:W
  // 되돌리는 동안 버튼이 잠겨 초점이 body로 빠지므로, 끝나면 누른 버튼으로 돌려놓는다.
  const button=useRef<HTMLButtonElement>(null),refocus=useRef(false)
  useEffect(()=>{if(!vm.busy&&refocus.current){refocus.current=false;button.current?.focus()}},[vm.busy])
- const why=studio.writeLock?studio.writeLock:studio.dirty||studio.relationDirty?'저장하지 않은 변경이 있어 되돌릴 수 없어요. 먼저 세계관을 저장하세요.':vm.pending?'확정 결과를 확인하기 전에는 되돌릴 수 없어요.':vm.aiPending?'AI 요청 결과를 확인하기 전에는 되돌릴 수 없어요.':''
+ const why=studio.largeWorld?LARGE_WORLD_UNSUPPORTED:studio.writeLock?studio.writeLock:studio.dirty||studio.relationDirty?'저장하지 않은 변경이 있어 되돌릴 수 없어요. 먼저 세계관을 저장하세요.':vm.pending?'확정 결과를 확인하기 전에는 되돌릴 수 없어요.':vm.aiPending?'AI 요청 결과를 확인하기 전에는 되돌릴 수 없어요.':''
  const restore=()=>{
   const kept=new Set(detail.cards.filter(c=>c.card.lifecycle==='active').map(c=>c.card.id))
   const gone=(studio.saved?.settings??[]).filter(s=>s.item.kind!=='relation'&&!kept.has(s.item.id)).length

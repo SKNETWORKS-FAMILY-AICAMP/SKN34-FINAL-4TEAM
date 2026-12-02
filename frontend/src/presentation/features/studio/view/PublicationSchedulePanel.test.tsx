@@ -7,11 +7,11 @@ import { PublicationSchedulePanel } from './PublicationSchedulePanel'
 
 const vm = vi.hoisted(() => ({
   rows: [] as unknown[] | null, pending: undefined as unknown, busy: false, error: '', notice: '',
-  form: { versionId: '', time: '2026-12-01T10:00', rights: true },
+  form: { versionId: '', time: '2099-01-01T10:00', rights: true },
   edit: vi.fn(), reload: vi.fn(), save: vi.fn(), cancel: vi.fn(),
 }))
 vi.mock('../viewmodel/usePublicationScheduleViewModel', () => ({ usePublicationScheduleViewModel: () => vm }))
-afterEach(() => { cleanup(); vi.clearAllMocks(); vm.pending = undefined; vm.form = { versionId: '', time: '2026-12-01T10:00', rights: true } })
+afterEach(() => { cleanup(); vi.clearAllMocks(); vm.pending = undefined; vm.form = { versionId: '', time: '2099-01-01T10:00', rights: true } })
 
 const version = (id: string, length: number) => ({ id, episode: 1, title: id, body: '가'.repeat(length), revision: 1, savedAt: '2026-11-04T00:00:00Z' })
 const episode = { number: 1, versions: [version('short', 4999), version('exact', 5000)] } as unknown as WritingEpisode

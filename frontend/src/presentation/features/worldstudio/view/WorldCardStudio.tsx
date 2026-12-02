@@ -17,6 +17,7 @@ import '../../studio/view/writing.css'
 import { revealBadge, setCardReveal } from '../viewmodel/cardVisibility'
 import { importedSource } from '../../../shared/importCards'
 import { cardRelationEntries } from '../viewmodel/cardRelationEntries'
+import { useLazyCardRelations } from '../viewmodel/useLazyCardRelations'
 import { paneBadges } from '../viewmodel/cardPanels'
 import { KNOWLEDGE_KINDS } from '../viewmodel/relationView'
 import { kinds, labelOf } from '../../../shared/settingBoard'
@@ -27,7 +28,7 @@ import { PageControls } from '../../../shared/PageControls'
 import { pageItems } from '../../../shared/pageItems'
 import { useCharacterDocs } from '../viewmodel/useCharacterDocs'
 import type { useWorldRevisions } from '../viewmodel/useWorldRevisions'
-import type { useWorldStudioViewModel } from '../viewmodel/useWorldStudioViewModel'
+import { LITE_CARD_LOADING, type useWorldStudioViewModel } from '../viewmodel/useWorldStudioViewModel'
 import { worldVersionRows } from '../viewmodel/worldVersionGraph'
 import { CardActivityBar } from './CardActivityBar'
 import { CardCategoryNotice } from './CardCategoryNotice'
@@ -135,7 +136,9 @@ export function WorldCardStudio({ vm, mcp, revisions, openVersions, chatOpen, on
   const legacy = world.settings.filter((s) => ['review', 'note'].includes(cardTypeOf(s.item)) || (s.item.id === item.id && cardTypeOf(s.item) === 'relation'))
   const [legacyPage, setLegacyPage] = useState(0)
   const legacyItems = pageItems(legacy, legacyPage, 50)
-  const entries = cardRelationEntries(world.settings, item.id)
+  const lazyRelations = useLazyCardRelations(vm.largeWorld ? item.id : null, vm.cardRelations)
+  const relationSource = !vm.largeWorld ? world.settings : lazyRelations.status === 'ready' ? [...world.settings.filter((s) => s.item.kind !== 'relation'), ...lazyRelations.rows] : world.settings.filter((s) => s.item.kind !== 'relation')
+  const entries = cardRelationEntries(relationSource, item.id)
   const relationCount = entries.filter((e) => !e.id.startsWith('link:')).length
   const lock = cardEditLock(vm.busy, !!vm.writeLock)
   const shownRelations = visibleRelationCount(world.relationshipStatus, relationCount)
@@ -161,6 +164,7 @@ export function WorldCardStudio({ vm, mcp, revisions, openVersions, chatOpen, on
   const unlinkedHelp = demo ? '데모에서는 소설 연결을 지원하지 않아 모든 설정이 공개돼요.' : '소설을 연결하기 전에는 모든 설정이 공개돼요. 소설을 연결하면 설정마다 N화부터 공개를 정할 수 있어요.'
   const portrait = cardTypeOf(item) === 'character' ? presentationPortrait(item.title) : undefined
   const deletion = confirm === item.id ? vm.cardDeletionInfo(item.id) : null
+  const cardError = setting.lite && vm.cardLoad?.id === item.id && vm.cardLoad.status === 'error' ? vm.cardLoad.message : ''
   const bodyEditor = (
       <div className="world-card-editor" data-tour="card-doc-editor" inert={lock.inputs}>
       <Suspense fallback={<div className="world-card-editor-loading" aria-live="polite">편집기를 불러오고 있어요.</div>}>
@@ -210,7 +214,7 @@ export function WorldCardStudio({ vm, mcp, revisions, openVersions, chatOpen, on
                 </div>
                 <div className="world-rail-tools">
                   <label className="sr-only" htmlFor={`${listId}-q`}>설정 검색</label>
-                  <input id={`${listId}-q`} type="search" className="inp" placeholder="설정 검색" value={vm.cardQuery} onChange={(e) => { vm.setCardQuery(e.target.value); board.setPage(0) }} />
+                  <input id={`${listId}-q`} type="search" className="inp" placeholder={vm.largeWorld ? '제목·별칭·태그·요약 검색' : '설정 검색'} value={vm.cardQuery} onChange={(e) => { vm.setCardQuery(e.target.value); board.setPage(0) }} />
                   <div className="world-rail-kinds" role="group" aria-label="설정 분류">
                     <button type="button" aria-pressed={!board.kind} onClick={() => board.pickKind()}>전체</button>
                     {board.counts.map(({ kind, count }) => <button key={kind} type="button" aria-pressed={board.kind === kind} onClick={() => board.pickKind(kind)}>{kind} {count}</button>)}
@@ -230,7 +234,13 @@ export function WorldCardStudio({ vm, mcp, revisions, openVersions, chatOpen, on
           </div>
           <div className="editor writing-editor" role="region" aria-label="선택한 설정 편집">
             <WorldCardFindings key={item.id} vm={vm} cardId={item.id} onOpenCard={openLinked} onApplied={docs.reload} />
-            <fieldset className="world-fields" disabled={lock.navigation}>
+            {setting.lite && (
+              <>
+                <p role={cardError ? 'alert' : 'status'}>{cardError || LITE_CARD_LOADING}</p>
+                {cardError && <button type="button" className="btn sm" onClick={() => void vm.ensureCard(item.id)}>다시 시도</button>}
+              </>
+            )}
+            <fieldset className="world-fields" disabled={lock.navigation || !!setting.lite}>
               <legend className="sr-only">설정 카드 작성</legend>
               {/* Chromium: fieldset의 직접 자식이 바뀌면(인물 ↔ 그 밖의 문서 구조, 편집기 교체) 같은 fieldset 안 컨테이너 쿼리 컨테이너(.world-card-header)의 하위가 레이아웃에서 빠져 머리가 0×0이 된다(#466). 내용은 이 래퍼 하나 안에서만 바뀌게 하고 래퍼에 key를 주지 않는다. */}
               <div>
@@ -306,7 +316,7 @@ export function WorldCardStudio({ vm, mcp, revisions, openVersions, chatOpen, on
                     <>
                       {docs.orphaned && <p role="status" className="small world-doc-orphaned">인물이 아닌 설정에는 SOUL.md·GOAL.md·회차별 기억을 저장하지 않아요. 유형을 인물로 되돌리면 이어 쓸 수 있고, 이대로 저장하면 사라져요.</p>}
                       {docs.person && identityBody && <p className="small muted world-card-help">이 카드는 {identityBody.item.title}의 다른 이름이에요. 성격·목표·회차 기억은 본체 카드에 적어 주세요. 이 카드의 것은 시뮬레이션에서 읽지 않아요.</p>}
-                      {docs.person ? <CharacterDocs docs={docs} inputsLocked={lock.inputs}>{bodyEditor}</CharacterDocs> : bodyEditor}
+                      {!setting.lite && (docs.person ? <CharacterDocs docs={docs} inputsLocked={lock.inputs}>{bodyEditor}</CharacterDocs> : bodyEditor)}
                                       {docs.doc === 'identity' && <p className="small muted world-card-help"># · ## · ### 제목은 공개 페이지 목차에 나와요.</p>}
                       {(item.kind === 'event' || item.kind === 'relation') && (
                         <fieldset className="world-fields" disabled={lock.inputs}>
@@ -342,9 +352,11 @@ export function WorldCardStudio({ vm, mcp, revisions, openVersions, chatOpen, on
                         <button className="btn sm world-relation-link" data-tour="card-relations-edit" type="button" disabled={!!vm.writeLock} aria-describedby={vm.writeLock ? deleteReason : undefined} onClick={() => vm.openRelations(item.id)}>관계 편집</button>
                       </div>
                       <section className="world-card-links" aria-label="연관 설정" data-tour="card-relations-map">
-                        {vm.writeLock
+                        {lazyRelations.status === 'loading' && <p role="status">관계를 불러오는 중이에요.</p>}
+                        {lazyRelations.status === 'error' && <p role="alert">{lazyRelations.error}</p>}
+                        {lazyRelations.status !== 'loading' && lazyRelations.status !== 'error' && (vm.writeLock
                           ? <p role="status">{RELATIONS_UNAVAILABLE}</p>
-                          : <CardRelationMap center={{ id: item.id, title: item.title || '이름 없는 설정', kind: kindOf(cardTypeOf(item)) }} badge={reachBadge} entries={entries} revealEpisode={linked ? (reveal ?? null) : null} onOpen={openLinked} emptyAction={<button type="button" className="btn sm" onClick={() => vm.openRelations(item.id)}>관계 추가</button>} quietKinds={KNOWLEDGE_KINDS} />}
+                          : <CardRelationMap center={{ id: item.id, title: item.title || '이름 없는 설정', kind: kindOf(cardTypeOf(item)) }} badge={reachBadge} entries={entries} revealEpisode={linked ? (reveal ?? null) : null} onOpen={openLinked} emptyAction={<button type="button" className="btn sm" onClick={() => vm.openRelations(item.id)}>관계 추가</button>} quietKinds={KNOWLEDGE_KINDS} />)}
                       </section>
                     </>
                   )}

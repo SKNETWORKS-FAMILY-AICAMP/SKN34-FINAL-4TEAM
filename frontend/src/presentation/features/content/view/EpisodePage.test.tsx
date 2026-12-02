@@ -54,7 +54,14 @@ const fillRegistration = async () => {
  */
 const contentApi = (routes: Record<string, () => Response | Promise<Response>>) => vi.fn<typeof fetch>(async (input, init) => {
   const route = `${init?.method ?? 'GET'} ${String(input)}`
-  const make = routes[route] ?? (/^GET \/api\/v1\/works\/[^/]+\/episodes$/.test(route) ? () => Response.json([]) : /^GET \/api\/v1\/works\/[^/]+\/operating-settings$/.test(route) ? () => Response.json(unsetSettings) : undefined)
+  const bare = route.replace(/\?view=summary$/, '')
+  const workId = /^GET \/api\/v1\/works\/([^/?]+)$/.exec(bare)?.[1]
+  const listed = workId && !routes[route] && !routes[bare] ? routes['GET /api/v1/works'] : undefined
+  const make = routes[route] ?? routes[bare] ?? (listed ? async () => {
+    const rows = await (await listed()).json() as { id?: string }[]
+    const found = Array.isArray(rows) ? rows.find((w) => w.id === decodeURIComponent(workId ?? '')) : undefined
+    return found ? Response.json(found) : Response.json({ detail: '작품을 찾을 수 없어요.' }, { status: 404 })
+  } : undefined) ?? (/^GET \/api\/v1\/works\/[^/]+\/episodes$/.test(bare) ? () => Response.json([]) : /^GET \/api\/v1\/works\/[^/]+\/operating-settings$/.test(bare) ? () => Response.json(unsetSettings) : undefined)
   if (!make) throw new Error(`대역에 없는 요청: ${route}`)
   return make()
 })
@@ -1617,7 +1624,7 @@ it('stops the publication of a fork after asking, keeps the fork and reads it ag
   expect(screen.getByRole('heading', { level: 1, name: '내 포크' })).toBeTruthy()
   expect(screen.getByText('비공개 작품')).toBeTruthy()
   expect(fetcher.mock.calls.some(([input, init]) => String(input) === '/api/v1/works/w/fork-publication' && init?.method === 'DELETE')).toBe(true)
-  expect(fetcher.mock.calls.filter(([path, init]) => path === '/api/v1/works' && (init?.method ?? 'GET') === 'GET')).toHaveLength(2)
+  expect(fetcher.mock.calls.filter(([path, init]) => path === '/api/v1/works/w?view=summary' && (init?.method ?? 'GET') === 'GET')).toHaveLength(2)
 })
 
 it('links back to a live original and only explains a deleted one, and offers no stop button for a private fork', async () => {

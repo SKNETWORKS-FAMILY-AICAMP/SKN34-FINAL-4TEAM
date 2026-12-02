@@ -55,7 +55,7 @@ describe('독자용 설정 위키 본문 (U45)', () => {
     expect([...info.querySelectorAll('th')].map((e) => e.textContent)).toEqual(['분류', '별칭', '나이', '상태'])
     expect([...info.querySelectorAll('td')].map((e) => e.textContent)).toEqual(['캐릭터', '견습 서약사', '17', '봉인의 속삭임을 들음'])
     // 읽기 전용: 입력·버튼·편집 영역이 없다.
-    expect(panel.querySelector('input, textarea, select, button, [contenteditable]')).toBeNull()
+    expect(panel.querySelector('input:not([type=search]), textarea, select, button, [contenteditable]')).toBeNull()
   })
 
   it('사건은 회차·종류·등장 인물을, 연결과 지식은 이름과 공개 회차로 보여 주고 문서 ID는 노출하지 않는다', () => {
@@ -119,7 +119,26 @@ describe('연결된 세계관의 설정 카드로 채운 설정 위키 (DEC-46)'
     // 마크다운 기호는 글자로 남지 않고 서식이 된다.
     expect(docOf(panel, /별빛 탑$/).querySelector('strong')?.textContent).toBe('탑')
     expect(panel.textContent).not.toContain('**')
-    expect(panel.querySelector('input, textarea, select, button, [contenteditable]')).toBeNull()
+    expect(panel.querySelector('input:not([type=search]), textarea, select, button, [contenteditable]')).toBeNull()
+  })
+
+  it('검색으로 목차와 본문을 같이 좁히고, 결과가 없거나 입력을 지웠을 때 안내와 문서가 맞게 바뀐다', () => {
+    const panel = showLinked()
+    const search = screen.getByRole('searchbox', { name: '설정 검색' })
+    fireEvent.change(search, { target: { value: ' 별빛 탑 ' } })
+    expect(screen.getByRole('status').textContent).toBe('검색 결과 1개')
+    expect([...panel.querySelectorAll('details > summary')].map((s) => s.textContent)).toEqual(['1. 장소'])
+    expect(screen.getByRole('heading', { name: '1.1. 별빛 탑' })).toBeTruthy()
+    expect(screen.queryByRole('heading', { name: /리안$/ })).toBeNull()
+
+    fireEvent.change(search, { target: { value: '없는 설정' } })
+    expect(screen.getByRole('status').textContent).toBe('검색 결과 0개')
+    screen.getByText('검색 결과가 없어요.')
+    expect(panel.querySelector('details')).toBeNull()
+
+    fireEvent.change(search, { target: { value: '' } })
+    expect(screen.getByRole('status').textContent).toBe('')
+    expect(panel.querySelectorAll('details')).toHaveLength(3)
   })
 
   it('본문의 설정 링크(DEC-53)는 위키에 있는 카드의 문서로 건너가는 링크이고 위키에 없는 카드(서버가 거른 카드)는 글자만 보인다', () => {
@@ -133,6 +152,22 @@ describe('연결된 세계관의 설정 카드로 채운 설정 위키 (DEC-46)'
     expect(within(rian).queryByRole('link', { name: '사라진 곳' })).toBeNull()
     expect(rian.textContent).toContain('별빛 탑과 사라진 곳')
     expect(panel.textContent).not.toContain('card:') // 어느 쪽도 주소가 글자로 남지 않는다
+  })
+
+  it('본문 설정 링크가 검색으로 가려진 문서를 가리키면 검색을 비우고 문서로 초점을 옮긴다', () => {
+    const tower = '0d81838e-f4ef-4d28-b91b-5897b3706d5d'
+    const panel = showLinked([
+      card(tower, { title: '별빛 탑', cardType: 'location' }),
+      card('rian', { title: '리안', text: `[별빛 탑](card:${tower})을 지킨다.` }),
+    ], [])
+    const search = screen.getByRole<HTMLInputElement>('searchbox', { name: '설정 검색' })
+    const target = () => panel.querySelector(`#doc-${tower}`)
+    fireEvent.change(search, { target: { value: '리안' } })
+    expect(target()).toBeNull()
+    fireEvent.click(within(docOf(panel, /리안$/)).getByRole('link', { name: '별빛 탑' }))
+    expect(search.value).toBe('')
+    expect(target()).toBeTruthy()
+    expect(document.activeElement).toBe(target())
   })
 
   it('이미지가 있는 카드는 정보 상자 맨 위에 독자 설정 위키 이미지 주소(같은 기준 회차)의 이미지를 보이고 없는 카드에는 없으며 읽지 못하면 감춘다', () => {
@@ -249,5 +284,18 @@ describe('연결된 세계관의 설정 카드로 채운 설정 위키 (DEC-46)'
     fireEvent.click(link)
     const frames = animate.mock.calls.at(-1)![0] as { backgroundColor: string }[]
     expect(frames[0].backgroundColor).toBe(frames[1].backgroundColor)
+  })
+
+  it('검색으로 숨겨진 관계 문단 링크는 검색을 비우고 문단을 복원한 다음 이동해 강조한다', () => {
+    const panel = showLinked(cards, directed)
+    const search = screen.getByRole<HTMLInputElement>('searchbox', { name: '설정 검색' })
+    fireEvent.change(search, { target: { value: '별빛 탑' } })
+    expect(panel.querySelector('#rel-rian-r1')).toBeNull()
+    fireEvent.click(screen.getByRole('link', { name: '리안(머무는 곳)' }))
+    const target = panel.querySelector('#rel-rian-r1')
+    expect(target).toBeTruthy()
+    expect(search.value).toBe('')
+    expect(document.activeElement).toBe(target)
+    expect(animate.mock.contexts).toEqual([target])
   })
 })

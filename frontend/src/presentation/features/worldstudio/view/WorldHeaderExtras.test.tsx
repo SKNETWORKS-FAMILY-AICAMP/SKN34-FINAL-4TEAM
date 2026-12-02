@@ -51,6 +51,18 @@ function world(): StudioWorld {
   return { id: 'w1', name: '홍길동전', description: '소개', version: 1, settings: [a] } as StudioWorld
 }
 
+it('본문을 아직 받지 않은 카드가 있으면 내보내기를 잠그고 이유를 보인다', () => {
+  const lite = world()
+  lite.settings = [{ ...lite.settings[0], lite: true, item: { ...lite.settings[0].item, text: '' } }]
+  inRouter(<WorldExportButton world={lite} dirty={false} />)
+  const button = screen.getByRole('button', { name: /내보내기/ }) as HTMLButtonElement
+  expect(button.disabled).toBe(true)
+  expect(screen.getByRole('status').textContent).toContain('대규모 세계관에서는 아직 지원하지 않아요')
+  fireEvent.click(button)
+  expect(screen.queryByRole('menu')).toBeNull()
+  expect(download).not.toHaveBeenCalled()
+})
+
 it('내보내기 메뉴의 JSON·Markdown은 저장한 세계관을 세계관이름-날짜 파일로 내려받고, 저장하지 않은 변경이 있을 때만 저장된 내용만 내보낸다고 알린다', () => {
   const view = inRouter(<WorldExportButton world={world()} dirty={false} />)
   expect(screen.queryByText('저장된 내용만 내보내요')).toBeNull()

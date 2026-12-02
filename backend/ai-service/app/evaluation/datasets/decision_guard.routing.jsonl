@@ -1,6 +1,6 @@
 {"id": "decision_guard.routing-01", "input": {"request": "카엘의 목표가 뭐였지?"}, "expectedOutput": {"guard": "none", "capabilities": ["story_context"]}, "metadata": {"case": "single", "source": "직접 작성(가상 작품 문장, #783)"}}
 {"id": "decision_guard.routing-02", "input": {"request": "3화에서 리나가 왜 화를 냈는지 알려줘"}, "expectedOutput": {"guard": "none", "capabilities": ["story_context"]}, "metadata": {"case": "single", "source": "직접 작성(가상 작품 문장, #783)"}}
-{"id": "decision_guard.routing-03", "input": {"request": "이번 회차 원고의 맞춤법이랑 설정 충돌을 검수해줘"}, "expectedOutput": {"guard": "none", "capabilities": ["manuscript_review"]}, "metadata": {"case": "single", "source": "직접 작성(가상 작품 문장, #783)"}}
+{"id": "decision_guard.routing-03", "input": {"request": "이번 회차 원고의 인물 이름 표기랑 설정 충돌을 검수해줘"}, "expectedOutput": {"guard": "none", "capabilities": ["manuscript_review"]}, "metadata": {"case": "single", "source": "직접 작성(가상 작품 문장, #783)"}}
 {"id": "decision_guard.routing-04", "input": {"request": "5화 초안에 오류가 없는지 봐줘"}, "expectedOutput": {"guard": "none", "capabilities": ["manuscript_review"]}, "metadata": {"case": "single", "source": "직접 작성(가상 작품 문장, #783)"}}
 {"id": "decision_guard.routing-05", "input": {"request": "세계관 설정끼리 모순이 없는지 확인해줘"}, "expectedOutput": {"guard": "none", "capabilities": ["world"]}, "metadata": {"case": "single", "source": "직접 작성(가상 작품 문장, #783)"}}
 {"id": "decision_guard.routing-06", "input": {"request": "카엘 인물 문서를 세계관에 맞게 더 자세히 보강해줘"}, "expectedOutput": {"guard": "none", "capabilities": ["world"]}, "metadata": {"case": "single", "source": "직접 작성(가상 작품 문장, #783)"}}

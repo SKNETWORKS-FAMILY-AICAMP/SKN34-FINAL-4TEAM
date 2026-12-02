@@ -6,16 +6,27 @@ import ai.storyfork.content.world.domain.WorldConflict
 import ai.storyfork.content.world.domain.WorldNotFound
 import ai.storyfork.content.world.domain.WorldRestoreBlocked
 import ai.storyfork.content.world.domain.WorldStudioFailure
+import ai.storyfork.content.world.domain.RepublishedMemoryReview
+import ai.storyfork.content.world.domain.memoryReviews
+import ai.storyfork.content.world.domain.withMemoryReviews
 import ai.storyfork.content.world.relationship.Neo4jRelationshipRepository
 import ai.storyfork.content.world.studio.entity.*
 import ai.storyfork.content.world.studio.repository.*
 import ai.storyfork.content.imagegeneration.client.CoverModerationClient
 import ai.storyfork.content.world.service.ManuscriptBuildMapper
+import ai.storyfork.content.world.service.ManuscriptBuildVersion
 import ai.storyfork.content.world.service.WorldStudioService
 import ai.storyfork.content.world.service.GenreTemplateRepair
 import ai.storyfork.content.world.service.GenreTemplateSeeder
 import ai.storyfork.content.world.service.GenreTemplate
 import ai.storyfork.content.world.service.GenreTemplateCard
+import ai.storyfork.content.world.service.SampleWorld
+import ai.storyfork.content.world.service.SampleWorldStep
+import ai.storyfork.content.world.service.SampleSeedPosition
+import ai.storyfork.content.world.service.sampleCreationHash
+import ai.storyfork.content.world.service.sampleCreateKey
+import ai.storyfork.content.world.service.sampleEditRequest
+import ai.storyfork.content.world.service.sampleRequestHash
 import ai.storyfork.content.world.service.dto.*
 import java.security.MessageDigest
 import java.util.Optional
@@ -59,6 +70,112 @@ class WorldStudioServiceTest {
     private val actor=UUID.randomUUID()
     private val draft=WorldDraft(worldId=world,name="편집본",draftRevision=2)
     private val state=WorldRelationshipState(world,3,"creation","previous","previous",1,true)
+    @Test fun `sample seed can use an inactive built-in card category`() {
+        val card=CardPayload(UUID.randomUUID(),"인물","내용","character","basic")
+        val sample=SampleWorld("sample",UUID.randomUUID().toString(),actor.toString(),world,"세계관","설명",listOf(SampleWorldStep(1,listOf(card),emptyList())))
+        val input="a".repeat(64);val marker=sampleCreationHash(input)
+        val reserved=WorldRelationshipState(world,0,marker,sampleCreateKey(world),marker,-1,true)
+        `when`(worlds.lockOwned(world,actor)).thenReturn(StudioWorld(world,actor))
+        `when`(drafts.findById(world)).thenReturn(Optional.of(WorldDraft(world,"세계관","설명")))
+        `when`(states.findById(world)).thenReturn(Optional.of(reserved))
+        `when`(cardCategories.findAll()).thenReturn(listOf(CardCategory("character","인물",active=false)))
+        `when`(graph.read(world,1)).thenThrow(IllegalStateException("graph reached"))
+        val error=assertThrows(IllegalStateException::class.java) { service.editSample(sample,input,0) }
+        assertEquals("graph reached",error.message)
+    }
+    @Test fun `manual sample takeover prevents another automatic edit`() {
+        val sample=SampleWorld("sample",UUID.randomUUID().toString(),actor.toString(),world,"세계관","설명",listOf(SampleWorldStep(1,emptyList(),emptyList())))
+        val input="a".repeat(64);val marker=sampleCreationHash(input);val key=sampleCreateKey(world)
+        val reserved=WorldRelationshipState(world,0,marker,key,marker,-1,true)
+        `when`(worlds.lockOwned(world,actor)).thenReturn(StudioWorld(world,actor))
+        `when`(drafts.findById(world)).thenReturn(Optional.of(WorldDraft(world,"세계관","설명")))
+        `when`(states.findById(world)).thenReturn(Optional.of(reserved))
+        `when`(states.sampleSeedCompleted(world)).thenReturn(true)
+        assertNull(service.resumeSample(sample,input))
+        assertThrows(WorldConflict::class.java) { service.editSample(sample,input,0) }
+        verifyNoInteractions(graph)
+    }
+    @Test fun `sample edit already applied to graph completes after owner changes world metadata`() {
+        val sample=SampleWorld("sample",UUID.randomUUID().toString(),actor.toString(),world,"세계관","설명",listOf(SampleWorldStep(1,emptyList(),emptyList())))
+        val input="a".repeat(64);val marker=sampleCreationHash(input);val request=sampleEditRequest(sample,0)
+        val hash=sampleRequestHash("edit",world,request,mapper)
+        val reserved=WorldRelationshipState(world,0,marker,request.key,hash,0,false)
+        val changed=StudioWorld(world,actor).also { it.genre="changed";it.ownerMetadataVersion=1;it.restricted=true }
+        val sampleDraft=WorldDraft(world,"세계관","설명")
+        `when`(worlds.lockOwned(world,actor)).thenReturn(changed)
+        `when`(drafts.findById(world)).thenReturn(Optional.of(sampleDraft))
+        `when`(states.findById(world)).thenReturn(Optional.of(reserved))
+        val stored=RelationshipStateResult(world,1,request.key,hash,emptyList())
+        `when`(graph.read(world,1)).thenReturn(stored)
+        `when`(graph.replace(world,0,request.key,hash,emptyList(),1)).thenReturn(stored)
+        assertEquals(SampleSeedPosition(0,null,pending=true),service.resumeSample(sample,input))
+        service.editSample(sample,input,0)
+        assertTrue(reserved.completed);assertEquals(1L,sampleDraft.draftRevision)
+        assertEquals("changed",changed.genre);assertTrue(changed.restricted);assertNull(service.resumeSample(sample,input))
+    }
+    @Test fun `manual takeover permits finishing an already reserved sample edit but no next edit`() {
+        val sample=SampleWorld("sample",UUID.randomUUID().toString(),actor.toString(),world,"세계관","설명",listOf(SampleWorldStep(1,emptyList(),emptyList())))
+        val input="a".repeat(64);val marker=sampleCreationHash(input);val request=sampleEditRequest(sample,0)
+        val hash=sampleRequestHash("edit",world,request,mapper)
+        val reserved=WorldRelationshipState(world,0,marker,request.key,hash,0,false)
+        val sampleDraft=WorldDraft(world,"세계관","설명")
+        `when`(worlds.lockOwned(world,actor)).thenReturn(StudioWorld(world,actor))
+        `when`(drafts.findById(world)).thenReturn(Optional.of(sampleDraft))
+        `when`(states.findById(world)).thenReturn(Optional.of(reserved))
+        `when`(states.sampleSeedCompleted(world)).thenReturn(true)
+        val stored=RelationshipStateResult(world,1,request.key,hash,emptyList())
+        `when`(graph.read(world,1)).thenReturn(stored)
+        `when`(graph.replace(world,0,request.key,hash,emptyList(),1)).thenReturn(stored)
+        assertEquals(SampleSeedPosition(0,null,pending=true,claimed=true),service.resumeSample(sample,input))
+        service.editSample(sample,input,0)
+        assertTrue(reserved.completed);assertEquals(1L,sampleDraft.draftRevision)
+        assertNull(service.resumeSample(sample,input))
+        verify(graph,times(1)).replace(world,0,request.key,hash,emptyList(),1)
+    }
+    @Test fun `manual takeover permits completing pending graph creation without starting edits`() {
+        val sample=SampleWorld("sample",UUID.randomUUID().toString(),actor.toString(),world,"세계관","설명",listOf(SampleWorldStep(1,emptyList(),emptyList())))
+        val input="a".repeat(64);val marker=sampleCreationHash(input);val key=sampleCreateKey(world)
+        val reserved=WorldRelationshipState(world,-1,marker,key,marker,-1,false)
+        `when`(worlds.lockOwned(world,actor)).thenReturn(StudioWorld(world,actor))
+        `when`(drafts.findById(world)).thenReturn(Optional.of(WorldDraft(world,"세계관","설명")))
+        `when`(states.findById(world)).thenReturn(Optional.of(reserved))
+        `when`(states.sampleSeedCompleted(world)).thenReturn(true)
+        `when`(graph.replace(world,-1,key,marker,emptyList())).thenReturn(RelationshipStateResult(world,0,key,marker,emptyList()))
+        assertNull(service.resumeSample(sample,input))
+        assertTrue(reserved.completed);assertEquals(0L,reserved.graphVersion)
+        assertNull(service.resumeSample(sample,input))
+        verify(graph,times(1)).replace(world,-1,key,marker,emptyList())
+    }
+    @Test fun `reserved sample graph creation retries the same key and leaves existing unmarked worlds untouched`() {
+        val sample=SampleWorld("sample",UUID.randomUUID().toString(),actor.toString(),world,"세계관","설명",listOf(SampleWorldStep(1,emptyList(),emptyList())))
+        val input="a".repeat(64);val marker=sampleCreationHash(input);val key=sampleCreateKey(world)
+        val reserved=WorldRelationshipState(world,-1,marker,key,marker,-1,false)
+        `when`(worlds.lockOwned(world,actor)).thenReturn(StudioWorld(world,actor))
+        `when`(drafts.findById(world)).thenReturn(Optional.of(WorldDraft(world,"세계관","설명")))
+        `when`(states.findById(world)).thenReturn(Optional.of(reserved))
+        `when`(graph.replace(world,-1,key,marker,emptyList())).thenReturn(RelationshipStateResult(world,0,key,marker,emptyList()))
+        assertEquals(SampleSeedPosition(0,null),service.resumeSample(sample,input))
+        assertTrue(reserved.completed);assertEquals(0L,reserved.graphVersion)
+        assertEquals(SampleSeedPosition(0,null),service.resumeSample(sample,input))
+        verify(graph,times(1)).replace(world,-1,key,marker,emptyList())
+        val unmarked=WorldRelationshipState(world,0,"ordinary",key,marker,-1,true)
+        `when`(states.findById(world)).thenReturn(Optional.of(unmarked))
+        assertNull(service.resumeSample(sample,input))
+        verify(graph,times(1)).replace(world,-1,key,marker,emptyList())
+    }
+    @Test fun `a rejected sample graph edit keeps the previous seed receipt for a safe retry`() {
+        val sample=SampleWorld("sample",UUID.randomUUID().toString(),actor.toString(),world,"세계관","설명",listOf(SampleWorldStep(1,emptyList(),emptyList())))
+        val input="a".repeat(64);val marker=sampleCreationHash(input);val key=sampleCreateKey(world)
+        val reserved=WorldRelationshipState(world,0,marker,key,marker,-1,true)
+        `when`(worlds.lockOwned(world,actor)).thenReturn(StudioWorld(world,actor))
+        `when`(drafts.findById(world)).thenReturn(Optional.of(WorldDraft(world,"세계관","설명")))
+        `when`(states.findById(world)).thenReturn(Optional.of(reserved))
+        `when`(graph.read(world,1)).thenReturn(RelationshipStateResult(world,0,key,marker,emptyList()))
+        `when`(graph.replace(anyUUID(),anyLong(),anyString(),anyString(),anyList(),anyEpisode())).thenThrow(WorldNotFound())
+        assertThrows(WorldStudioFailure::class.java) { service.editSample(sample,input,0) }
+        assertTrue(reserved.completed);assertEquals(key,reserved.requestKey);assertEquals(marker,reserved.requestHash)
+        assertEquals(SampleSeedPosition(0,null),service.resumeSample(sample,input))
+    }
     @Test fun `manuscript hash survives jsonb object order and nested document conversion`() {
         val card=CardPayload(UUID.randomUUID(),"인물","원문","character","basic",semanticMetadata=linkedMapOf(
             "z" to mapOf("second" to 2,"first" to 1),"characterDocs" to ManuscriptCharacterDocs("성격","목표",mapOf("01" to "기억"))))
@@ -1179,6 +1296,41 @@ class WorldStudioServiceTest {
     }
     private fun memory(vararg episodes:Pair<String,String>)=mapOf("characterDocs" to mapOf("soul" to "성격","goal" to "목표","episodes" to mapOf(*episodes)))
 
+    @Test fun `memory decision retry checks publication only before graph acknowledgement`() {
+        owned()
+        val id=UUID.randomUUID()
+        val candidate=RepublishedMemoryReview("v2","새 기억")
+        val card=CardPayload(id,"인물","원문","character","basic",semanticMetadata=memory("1" to "산채"))
+        val original=card.withMemoryReviews(mapOf(1 to candidate))
+        val existing=SettingCardDraft(cardId=id,worldId=world,fields=CardFields("인물","원문","character","basic","",emptyList(),emptyList(),original.semanticMetadata,"private","active"))
+        `when`(cards.findById(id)).thenReturn(Optional.of(SettingCard(id,world)))
+        `when`(cardDrafts.findById(id)).thenReturn(Optional.of(existing))
+        `when`(cardDrafts.findAllByWorldId(world)).thenReturn(listOf(existing))
+        val decision=card.copy(semanticMetadata=memory("1" to "새 기억"))
+            .withMemoryReviews(mapOf(1 to candidate.copy(settled=true)))
+        val request=EditWorldDraftRequest(2,"편집본","",listOf(decision),key="decide-memory")
+        var published="v2"
+        val verifyPublished:(Set<ManuscriptBuildVersion>)->Unit = { versions ->
+            if(versions.single().versionId!=published) throw WorldConflict()
+        }
+        `when`(graph.replace(anyUUID(),anyLong(),anyString(),anyString(),anyList(),anyEpisode())).thenThrow(WorldStudioFailure.unavailable())
+        assertThrows(WorldStudioFailure::class.java) { service.editWithMemoryDecisions(world,actor,request,verifyPublished) }
+        assertFalse(state.completed)
+
+        published="v3"
+        assertThrows(WorldConflict::class.java) { service.editWithMemoryDecisions(world,actor,request,verifyPublished) }
+        verify(graph,times(1)).replace(anyUUID(),anyLong(),anyString(),anyString(),anyList(),anyEpisode())
+        assertEquals(original.semanticMetadata,existing.fields.semanticMetadata)
+
+        `when`(graph.read(world)).thenAnswer { RelationshipStateResult(world,4,state.requestKey,state.requestHash,emptyList()) }
+        doAnswer { RelationshipStateResult(world,4,state.requestKey,state.requestHash,emptyList()) }.`when`(graph).replace(anyUUID(),anyLong(),anyString(),anyString(),anyList(),anyEpisode())
+        val saved=service.editWithMemoryDecisions(world,actor,request,verifyPublished)
+        assertEquals(3L,saved.draftRevision)
+        assertEquals(decision.memoryReviews(),saved.cards.single().memoryReviews())
+        assertEquals(decision.semanticMetadata,existing.fields.semanticMetadata)
+        assertTrue(state.completed)
+    }
+
     @Test fun `an update step rewrites an existing card draft with the memories it adds`() {
         val id=UUID.randomUUID()
         val old=CardFields("인물","원문","character","basic","",emptyList(),emptyList(),memory("1" to "산채"),"public","active")
@@ -1325,6 +1477,40 @@ class WorldStudioServiceTest {
     /** 운영자가 숨기지 않은(활성) Content 장르 코드다. 나머지 코드는 활성이 아니다(DEC-56). */
     private fun active(vararg codes:String) { codes.forEach { `when`(genres.existsByCodeAndActiveTrue(it)).thenReturn(true) } }
 
+    @Test fun `an unlinked sample cannot be made public before its seed completes`() {
+        val entity=StudioWorld(world,actor)
+        val marker=sampleCreationHash("a".repeat(64))
+        `when`(worlds.lockOwned(world,actor)).thenReturn(entity)
+        `when`(states.findById(world)).thenReturn(Optional.of(WorldRelationshipState(world,0,marker,"key","hash",0,true)))
+        `when`(states.sampleSeedCompleted(world)).thenReturn(false,true)
+        assertThrows(WorldConflict::class.java) { service.publication(world,actor,PublicationRequest("public",null)) }
+        assertEquals("private",entity.visibility)
+        assertEquals("public",service.publication(world,actor,PublicationRequest("public",null)).visibility)
+    }
+
+    @Test fun `manual edit alone does not expose private cards of an unlinked sample`() {
+        val entity=StudioWorld(world,actor)
+        val marker=sampleCreationHash("a".repeat(64))
+        `when`(worlds.lockOwned(world,actor)).thenReturn(entity)
+        `when`(states.findById(world)).thenReturn(Optional.of(WorldRelationshipState(world,1,marker,"author-edit","author-hash",0,true)))
+        assertThrows(WorldConflict::class.java) { service.publication(world,actor,PublicationRequest("public",null)) }
+        assertEquals("private",entity.visibility)
+    }
+
+    @Test fun `conditional sample genre cannot overwrite an owner publication choice`() {
+        active("genre-01")
+        for (entity in listOf(StudioWorld(world,actor,visibility="public"), StudioWorld(world,actor,genre="genre-14"),
+            StudioWorld(world,actor,ownerMetadataVersion=1))) {
+            `when`(worlds.lockOwned(world,actor)).thenReturn(entity)
+            assertThrows(WorldConflict::class.java) { service.publication(world,actor,PublicationRequest("private","genre-01",onlyIfUnset=true)) }
+        }
+        val untouched=StudioWorld(world,actor)
+        `when`(worlds.lockOwned(world,actor)).thenReturn(untouched)
+        service.publication(world,actor,PublicationRequest("private","genre-01",onlyIfUnset=true))
+        assertEquals("genre-01",untouched.genre)
+        assertEquals("private",untouched.visibility)
+    }
+
     @Test fun `owner publishes with a genre and a world without a saved revision is reported as not listed`() {
         active("genre-01")
         val entity=StudioWorld(world,actor)
@@ -1411,6 +1597,9 @@ class WorldStudioServiceTest {
     // --- 회차별 관계(DEC-51) ---
     private val cardA=UUID.randomUUID();private val cardB=UUID.randomUUID();private val cardC=UUID.randomUUID()
     private fun cardDraft(id:UUID,lifecycle:String="active")=SettingCardDraft(id,world,CardFields(title="카드",cardType="character",lifecycle=lifecycle))
+    private fun fatDraft()=SettingCardDraft(cardA,world,CardFields(title="해리",body="본문\n그대로",cardType="character",classification="주인공",
+        aliases=listOf("해리"),tags=listOf("마법"),semanticMetadata=linkedMapOf("revealFromEpisode" to 3,"imageId" to "img",
+            "characterDocs" to mapOf("soul" to "영혼"),"studio" to linkedMapOf("item" to mapOf("text" to "사본"),"userCategory" to "인물"))))
     private fun at(episode:Int?,vararg relations:RelationshipPayload) {
         `when`(graph.read(world,episode)).thenAnswer { RelationshipStateResult(world,state.graphVersion,state.requestKey,state.requestHash,relations.toList()) }
     }
@@ -1805,5 +1994,147 @@ class WorldStudioServiceTest {
         assertThrows(WorldConflict::class.java) { service.resetIncomplete(world,actor) }
         assertEquals("loading",job.status);assertFalse(state.completed)
         verify(graph,never()).bump(anyUUID(),anyLong(),anyString(),anyString())
+    }
+
+    @Test fun `summary keeps every card field, empties relations, and counts the active ones`() {
+        owned()
+        `when`(cardDrafts.findAllByWorldId(world)).thenReturn(listOf(cardDraft(cardA)))
+        `when`(graph.countAsOf(eq(world) ?: world,isNull())).thenReturn(RelationshipStateResult(world,state.graphVersion,state.requestKey,state.requestHash,emptyList(),activeCount=12))
+        val opened=service.draft(world,actor,summary=true)
+        assertEquals("카드",opened.cards.single().title);assertEquals("",opened.cards.single().body)
+        assertTrue(opened.relationships.isEmpty());assertTrue(opened.relationshipEpisodes.isEmpty());assertEquals(12,opened.relationshipCount)
+        verify(graph,never()).read(anyUUID(),anyEpisode())
+    }
+    @Test fun `summary returns each card endpoint degree and a plain draft leaves it unset`() {
+        owned()
+        val degrees=mapOf(cardA to 4,cardB to 1)
+        `when`(graph.countAsOf(eq(world) ?: world,eq(5) ?: 5)).thenReturn(RelationshipStateResult(world,state.graphVersion,state.requestKey,state.requestHash,emptyList(),activeCount=3,degrees=degrees))
+        val opened=service.draft(world,actor,5,summary=true)
+        assertEquals(degrees,opened.relationshipDegrees);assertEquals(3,opened.relationshipCount)
+        assertTrue(opened.relationships.isEmpty())
+        assertNull(service.draft(world,actor).relationshipDegrees)
+    }
+    @Test fun `summary of an incomplete write counts nothing and does not read the graph`() {
+        state.completed=false;owned()
+        val opened=service.draft(world,actor,allowIncomplete=true,summary=true)
+        assertEquals("incomplete",opened.relationshipStatus);assertTrue(opened.relationships.isEmpty());assertNull(opened.relationshipCount);assertNull(opened.relationshipDegrees)
+        verifyNoInteractions(graph)
+    }
+    @Test fun `a plain draft leaves the relation count unset`() {
+        owned()
+        assertNull(service.draft(world,actor).relationshipCount);assertNull(service.draft(world,actor).relationshipDegrees)
+    }
+    @Test fun `a missing removed or foreign card is not found`() {
+        owned()
+        `when`(cardDrafts.findById(cardB)).thenReturn(Optional.of(cardDraft(cardB,"removed")))
+        `when`(cardDrafts.findById(cardC)).thenReturn(Optional.empty())
+        assertThrows(WorldNotFound::class.java) { service.cardRelationships(world,actor,"not-a-uuid",null) }
+        assertThrows(WorldNotFound::class.java) { service.cardRelationships(world,actor,cardB.toString(),null) }
+        assertThrows(WorldNotFound::class.java) { service.cardRelationships(world,actor,cardC.toString(),null) }
+        verify(graph,never()).touching(anyUUID(),anyUUID(),anyEpisode())
+    }
+    @Test fun `relation query rejects an empty list, more than 2000 unique ids, and a non uuid, and reads duplicates once`() {
+        owned()
+        `when`(cardDrafts.findCardIds(eq(world) ?: world, org.mockito.ArgumentMatchers.anyCollection<UUID>() ?: emptyList())).thenReturn(listOf(cardA,cardB))
+        assertThrows(IllegalArgumentException::class.java) { service.queryRelationships(world,actor,null,emptyList()) }
+        assertThrows(IllegalArgumentException::class.java) { service.queryRelationships(world,actor,null,(1..2001).map { UUID(0,it.toLong()).toString() }) }
+        assertThrows(IllegalArgumentException::class.java) { service.queryRelationships(world,actor,null,listOf("not-uuid")) }
+        val rel=RelationshipPayload(UUID.randomUUID(),cardA,cardB,"structural","둘")
+        `when`(graph.among(eq(world) ?: world,eq(listOf(cardA)) ?: listOf(cardA),isNull())).thenReturn(RelationshipStateResult(world,state.graphVersion,state.requestKey,state.requestHash,listOf(rel),mapOf(rel.id to 2)))
+        val found=service.queryRelationships(world,actor,null,List(2001) { cardA.toString() })
+        assertEquals(listOf(rel),found.relationships);assertEquals(mapOf(rel.id to 2),found.relationshipEpisodes);assertFalse(found.truncated)
+    }
+    @Test fun `card and viewport reads check endpoint ids only`() {
+        owned()
+        `when`(cardDrafts.findById(cardA)).thenReturn(Optional.of(cardDraft(cardA)))
+        `when`(cardDrafts.findAllByWorldId(world)).thenReturn(listOf(cardDraft(cardA),cardDraft(cardB),cardDraft(cardC)))
+        `when`(cardDrafts.findCardIds(eq(world) ?: world, org.mockito.ArgumentMatchers.anyCollection<UUID>() ?: emptyList())).thenReturn(listOf(cardA,cardB))
+        val rel=RelationshipPayload(UUID.randomUUID(),cardA,cardB,"structural","둘")
+        `when`(graph.touching(eq(world) ?: world,eq(cardA) ?: cardA,isNull())).thenReturn(RelationshipStateResult(world,state.graphVersion,state.requestKey,state.requestHash,listOf(rel),mapOf(rel.id to 1)))
+        `when`(graph.among(eq(world) ?: world,eq(listOf(cardA)) ?: listOf(cardA),isNull())).thenReturn(RelationshipStateResult(world,state.graphVersion,state.requestKey,state.requestHash,emptyList()))
+        service.queryRelationships(world,actor,null,listOf(cardA.toString()))
+        verify(cardDrafts,never()).findAllByWorldId(anyUUID())
+        verify(cardDrafts,never()).findCardIds(anyUUID(), org.mockito.ArgumentMatchers.anyCollection<UUID>() ?: emptyList())
+        assertEquals(listOf(rel),service.cardRelationships(world,actor,cardA.toString(),null).relationships)
+        verify(cardDrafts).findCardIds(eq(world) ?: world, org.mockito.ArgumentMatchers.argThat<Collection<UUID>> { it.toSet()==setOf(cardA,cardB) } ?: emptyList())
+        val outside=UUID.randomUUID()
+        `when`(graph.touching(eq(world) ?: world,eq(cardA) ?: cardA,isNull())).thenReturn(RelationshipStateResult(world,state.graphVersion,state.requestKey,state.requestHash,listOf(rel.copy(targetCardId=outside))))
+        `when`(cardDrafts.findCardIds(eq(world) ?: world, org.mockito.ArgumentMatchers.anyCollection<UUID>() ?: emptyList())).thenReturn(listOf(cardA))
+        assertEquals("RELATIONSHIP_VERSION_MISMATCH",assertThrows(WorldStudioFailure::class.java) { service.cardRelationships(world,actor,cardA.toString(),null) }.code)
+    }
+    @Test fun `relation query reports truncation when the graph has more than 5000`() {
+        owned()
+        `when`(cardDrafts.findCardIds(eq(world) ?: world, org.mockito.ArgumentMatchers.anyCollection<UUID>() ?: emptyList())).thenReturn(listOf(cardA,cardB))
+        val rows=(1..5000).map { RelationshipPayload(UUID(0,it.toLong()),cardA,cardB,"structural","") }
+        `when`(graph.among(eq(world) ?: world,eq(listOf(cardA,cardB)) ?: listOf(cardA,cardB),isNull())).thenReturn(RelationshipStateResult(world,state.graphVersion,state.requestKey,state.requestHash,rows,truncated=true))
+        val found=service.queryRelationships(world,actor,null,listOf(cardA.toString(),cardB.toString()))
+        assertEquals(5000,found.relationships.size);assertTrue(found.truncated)
+    }
+    @Test fun `summary save keeps the request hash free of the view query and returns no relations`() {
+        owned()
+        val request=EditWorldDraftRequest(2,"x","",key="same-body")
+        val expected=java.util.HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(mapper.writeValueAsBytes(listOf("edit",world,request))))
+        doAnswer { RelationshipStateResult(world,4,it.arguments[2] as String,it.arguments[3] as String,emptyList()) }
+            .`when`(graph).replace(anyUUID(),anyLong(),anyString(),anyString(),anyList(),anyEpisode())
+        val degrees=mapOf(cardA to 2,cardB to 2)
+        `when`(graph.countAsOf(eq(world) ?: world,isNull())).thenReturn(RelationshipStateResult(world,4,state.requestKey,state.requestHash,emptyList(),activeCount=7,degrees=degrees))
+        val saved=service.edit(world,actor,request,summary=true)
+        assertEquals(expected,state.requestHash)
+        assertTrue(saved.relationships.isEmpty());assertTrue(saved.relationshipEpisodes.isEmpty());assertEquals(7,saved.relationshipCount);assertEquals(degrees,saved.relationshipDegrees)
+        verify(graph,times(1)).read(eq(world) ?: world,isNull())
+    }
+    @Test fun `summary lightens each card and a plain draft keeps the full card`() {
+        owned()
+        `when`(cardDrafts.findAllByWorldId(world)).thenReturn(listOf(fatDraft()))
+        `when`(graph.countAsOf(eq(world) ?: world,isNull())).thenReturn(RelationshipStateResult(world,state.graphVersion,state.requestKey,state.requestHash,emptyList(),activeCount=4))
+        val plain=service.draft(world,actor)
+        assertEquals("본문\n그대로",plain.cards.single().body)
+        assertTrue(plain.cards.single().semanticMetadata.containsKey("characterDocs"))
+        assertTrue((plain.cards.single().semanticMetadata["studio"] as Map<*,*>).containsKey("item"))
+        assertNull(plain.cards.single().summary);assertNull(plain.cardsLite)
+        val card=service.draft(world,actor,summary=true).cards.single()
+        val opened=service.draft(world,actor,summary=true)
+        assertEquals("",card.body);assertEquals("본문 그대로",card.summary)
+        assertFalse(card.semanticMetadata.containsKey("characterDocs"))
+        assertEquals("인물",(card.semanticMetadata["studio"] as Map<*,*>)["userCategory"])
+        assertFalse((card.semanticMetadata["studio"] as Map<*,*>).containsKey("item"))
+        assertEquals(3,card.semanticMetadata["revealFromEpisode"]);assertEquals("img",card.semanticMetadata["imageId"])
+        assertEquals("해리",card.title);assertEquals(listOf("해리"),card.aliases)
+        assertEquals(true,opened.cardsLite);assertEquals(4,opened.relationshipCount)
+    }
+    @Test fun `an incomplete summary still lightens cards and does not read the graph`() {
+        state.completed=false;owned()
+        `when`(cardDrafts.findAllByWorldId(world)).thenReturn(listOf(fatDraft()))
+        val opened=service.draft(world,actor,allowIncomplete=true,summary=true)
+        assertEquals("",opened.cards.single().body);assertEquals(true,opened.cardsLite);assertNull(opened.relationshipCount)
+        verifyNoInteractions(graph)
+    }
+    @Test fun `summary save returns lite cards`() {
+        owned()
+        `when`(cardDrafts.findAllByWorldId(world)).thenReturn(listOf(fatDraft()))
+        doAnswer { RelationshipStateResult(world,4,it.arguments[2] as String,it.arguments[3] as String,emptyList()) }
+            .`when`(graph).replace(anyUUID(),anyLong(),anyString(),anyString(),anyList(),anyEpisode())
+        `when`(graph.countAsOf(eq(world) ?: world,isNull())).thenReturn(RelationshipStateResult(world,4,state.requestKey,state.requestHash,emptyList(),activeCount=1))
+        val saved=service.edit(world,actor,EditWorldDraftRequest(2,"x","",key="lite"),summary=true)
+        assertEquals("",saved.cards.single().body);assertEquals("본문 그대로",saved.cards.single().summary);assertEquals(true,saved.cardsLite)
+        assertFalse(saved.cards.single().semanticMetadata.containsKey("characterDocs"))
+    }
+    @Test fun `reading one card returns the stored card and a missing card is not found`() {
+        owned()
+        `when`(cardDrafts.findById(cardA)).thenReturn(Optional.of(fatDraft()))
+        `when`(cardDrafts.findById(cardB)).thenReturn(Optional.of(cardDraft(cardB,"removed")))
+        `when`(cardDrafts.findById(cardC)).thenReturn(Optional.empty())
+        val read=service.readCard(world,actor,cardA.toString(),4)
+        assertEquals("본문\n그대로",read.card.body);assertEquals("영혼",(read.card.semanticMetadata["characterDocs"] as Map<*,*>)["soul"])
+        assertTrue((read.card.semanticMetadata["studio"] as Map<*,*>).containsKey("item"));assertNull(read.card.summary)
+        assertThrows(WorldNotFound::class.java) { service.readCard(world,actor,"not-a-uuid",null) }
+        assertThrows(WorldNotFound::class.java) { service.readCard(world,actor,cardB.toString(),null) }
+        assertThrows(WorldNotFound::class.java) { service.readCard(world,actor,cardC.toString(),null) }
+        `when`(cardDrafts.findById(cardA)).thenReturn(Optional.of(SettingCardDraft(cardA,UUID.randomUUID(),CardFields(title="남의"))))
+        assertThrows(WorldNotFound::class.java) { service.readCard(world,actor,cardA.toString(),null) }
+        assertThrows(WorldNotFound::class.java) { service.readCard(world,UUID.randomUUID(),cardA.toString(),null) }
+        state.completed=false
+        assertEquals("RELATIONSHIP_WRITE_INCOMPLETE",assertThrows(WorldStudioFailure::class.java) { service.readCard(world,actor,cardA.toString(),null) }.code)
+        verify(graph,never()).read(anyUUID(),anyEpisode());verify(graph,never()).touching(anyUUID(),anyUUID(),anyEpisode())
     }
 }

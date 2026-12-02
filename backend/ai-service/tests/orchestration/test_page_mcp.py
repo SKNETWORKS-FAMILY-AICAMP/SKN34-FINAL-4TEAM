@@ -559,6 +559,13 @@ def test_declining_a_scene_after_an_applied_write_does_not_claim_nothing_ran(mon
     assert (done.status, done.message) == ('cancelled', '장면은 반영하지 않았어요. 앞서 끝난 작업은 그대로예요.')  # 저장은 이미 됐다(#661)
 
 
+def _scope_token(thread):
+    """체크포인트 상태에 남은 조회 토큰. 이어지는 질문이 이 값으로 원고를 검색한다."""
+    saved = list(service.CHAT.checkpointer.list({'configurable': {'thread_id': thread}}))
+    scope = saved[0].checkpoint['channel_values'].get('retrievalScope') or {}
+    return scope.get('scopeToken') if isinstance(scope, dict) else getattr(scope, 'scopeToken', None)
+
+
 @pytest.mark.parametrize('answer', [{'approved': True}, {'approved': False}, {'approved': False, 'refresh': True}],
                          ids=['approve', 'reject', 'refresh'])
 def test_every_content_action_answer_hands_the_fresh_token_to_the_following_question(monkeypatch, answer):
@@ -571,6 +578,7 @@ def test_every_content_action_answer_hands_the_fresh_token_to_the_following_ques
     if reread:  # 새 제안의 승인에는 새 토큰이 없다: 다시 받기 때 저장한 토큰을 쓴다
         stream(thread, resume={'approved': True})
     assert [c[1][0].scopeToken for c in calls if c[0] == 'retrieval'] == ['fresh.token']
+    assert _scope_token(thread) == 'fresh.token'  # 승인과 함께 온 토큰은 이어지는 질문에 남는다
     saved = list(service.CHAT.checkpointer.list({'configurable': {'thread_id': thread}}))
     assert saved and not any('fresh.token' in str(c.metadata) for c in saved)  # 토큰은 상태에만 저장하고 목록용 metadata에는 남기지 않는다
 
@@ -585,6 +593,7 @@ def test_a_content_action_answer_without_a_token_keeps_the_one_the_last_answer_s
     stream(thread, resume={'approved': True, 'inputs': {'research': WEB}, 'scope': {'scopeToken': 'input.token'}})
     resume(thread, True)
     assert [c[1][0].scopeToken for c in calls if c[0] == 'retrieval'] == ['input.token']
+    assert _scope_token(thread) == 'input.token'
 
 
 def test_a_work_update_asked_again_hands_the_token_of_its_own_answer_to_the_following_question(monkeypatch):
@@ -596,6 +605,7 @@ def test_a_work_update_asked_again_hands_the_token_of_its_own_answer_to_the_foll
     stream(thread, resume={'approved': True, 'scope': {'scopeToken': 'first.token'}})
     stream(thread, resume={'approved': True, 'scope': {'scopeToken': 'second.token'}})
     assert [c[1][0].scopeToken for c in calls if c[0] == 'retrieval'] == ['second.token']
+    assert _scope_token(thread) == 'second.token'
 
 
 def test_reads_run_together_after_an_approval_with_a_fresh_token_still_finish_the_turn(monkeypatch):

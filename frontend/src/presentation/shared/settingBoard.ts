@@ -77,7 +77,7 @@ export function summaryOf(item: SettingItem) {
 export function settingBoardEntries(settings: StudioSetting[], categories: readonly CardCategory[] = []): BoardEntry[] {
   const cards = settings.flatMap((s) => {
     const type = boardType(s, categories)
-    return type ? [{ item: s.item, type }] : []
+    return type ? [{ setting: s, item: s.item, type }] : []
   })
   const linked = new Map(cards.map(({ item }) => [item.id, new Set<string>()]))
   const related = new Map(cards.map(({ item }) => [item.id, new Set<string>()]))
@@ -95,9 +95,9 @@ export function settingBoardEntries(settings: StudioSetting[], categories: reado
     link(item.id, item.afterId, [linked])
     for (const target of summaryOf(item).links) link(item.id, target, [linked])
   }
-  return cards.map(({ item, type }) => {
+  return cards.map(({ setting, item, type }) => {
     const connections = linked.get(item.id)?.size ?? 0
     const kind = kindOf(type.id)
-    return { cardId: item.id, title: item.title || '이름 없는 설정', text: summaryOf(item).plain, type: type.label, kind, connections, badge: kind === '인물' ? related.get(item.id)?.size ?? 0 : connections }
+    return { cardId: item.id, title: item.title || '이름 없는 설정', text: setting.lite ? (setting.summary ?? '') : summaryOf(item).plain, type: type.label, kind, connections, badge: kind === '인물' ? related.get(item.id)?.size ?? 0 : connections }
   })
 }

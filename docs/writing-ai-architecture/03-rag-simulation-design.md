@@ -1,6 +1,6 @@
 # 집필 AI 업무 에이전트와 시뮬레이션 설계
 
-집필 AI의 필수 기능은 여섯 업무 Agent(Story Context / Q&A, Manuscript Review, World, Writing & Editing, Research, Rating. 2026-11-19 사용자 결정으로 World Review → **World**(`check` 설정 충돌 검사·`enrich` 설정 보강·`impact` 설정 변경 영향 분석, World & Plot Management를 흡수), Web Research → **Research**(`web` 웹 조사·`platform` 플랫폼 내부 조사), 플롯(계획)은 Writing & Editing)와 공통 Character Simulation Subgraph다. [목표 구조](02-ai-architecture.md#목표-구조-여섯-업무-agent-2026-11-19)를 따른다. 원고 검수 Agent의 이름은 **Manuscript Review**다(2026-11-18 사용자 결정). 코드 식별자는 #499에서 `manuscript_review` 계열(`app/manuscript_review/`, 기능 키 `manuscript_review`, 도구 `ask_manuscript_review`, `/internal/v1/manuscript-reviews`)로 바꿨다.
+집필 AI의 필수 기능은 여섯 업무 Agent(Story Context / Q&A, Manuscript Review, World, Writing & Editing, Research, Rating. 2026-11-19 사용자 결정으로 World Review → **World**(`check` 설정 충돌 검사·`enrich` 설정 보강·`impact` 설정 변경 영향 분석, World & Plot Management를 흡수), Web Research → **Research**(`web` 웹 조사·`platform` 플랫폼 내부 조사), 플롯(계획)은 Writing & Editing)와 공통 Character Simulation Subgraph다. [목표 구조](02-ai-architecture.md#목표-구조-여섯-업무-agent-2026-11-19)를 따른다. 원고 검수 Agent의 이름은 **Manuscript Review**다(2026-11-18 사용자 결정). 코드 식별자는 #499에서 `manuscript_review` 계열(`app/manuscript_review/`, 기능 키 `manuscript_review`, 도구 `ask_manuscript_review`)로 바꿨다. 호출처가 없던 내부 HTTP 라우트 `/internal/v1/manuscript-reviews`는 #1058에서 지웠다.
 
 모든 기능은 Content가 검증한 작품/Fork·판본·공개 범위에서 시작한다. 업무 Agent는 각자의 역할과 입출력을 가지며 생성·판단에 `gpt-6-luna`를 사용하는 목표다. 역할마다 서버나 전용 모델 인스턴스를 추가하지 않는다. 공통 도구는 필요한 작업에서만 호출하고 실제 RAG 공급자는 기능이 필요할 때 연결한다. [전체 구조](02-ai-architecture.md) · [검색 계약](07-retrieval-contract-and-mocks.md)
 
@@ -21,35 +21,26 @@ Retrieval은 Writing & Editing을 제외한 업무 Agent가 필요할 때 재사
 
 | 단계 | 검사 대상 | 판단 기준 |
 |---|---|---|
-| Mechanical Review | 수치, 이름, 날짜, 중복 표현, 검증 가능한 맞춤법 규칙 | 원고 위치와 비교 대상이 확인된 경우만 확정 오류. 창작 문체·방언은 자동 오류로 만들지 않는다. |
+| Mechanical Review | 수치, 이름, 날짜, 중복 표현(맞춤법은 보지 않는다, #1020) | 원고 위치와 비교 대상이 확인된 경우만 확정 오류. 창작 문체·방언은 자동 오류로 만들지 않는다. |
 | Semantic Review | 설정 충돌, 인물 지식, 감정 변화, 서사 인과관계, 복선 | 원고·설정·관계·사건의 판본과 근거를 대조한다. 사실 충돌, 해석 의심, 근거 부족을 구분한다. |
 
 Mechanical만 요청하면 Semantic과 Simulation을 실행하지 않는다. Semantic 검수 중 행동 재현이 필요하다고 판단해도 사용자가 시뮬레이션을 명시적으로 요청하지 않았다면 Simulation을 실행하지 않는다. 명시적으로 둘 다 요청했을 때는 검수 대상이 기존 원고인지 가상 후보인지 확인한다. Finding에는 대상 참조와 대상 안의 위치, 검사 종류, 근거, 확정/의심/판단 불가, 제안이 담긴다. 수정은 사용자 요청과 Content 승인을 요구한다. 조건부 수정은 정상 완료된 검수와 유효 Finding을 요구하며, 혼합 Finding과 복수 구간은 [조건부 수정 계약](02-ai-architecture.md#조건부-수정-if_issues_found)을 따른다.
 
 ### 현재 구현 — MVP (#59)
 
-`backend/ai-service/app/manuscript_review/`의 내부 API `POST /internal/v1/manuscript-reviews {workId, episode, check: mechanical|semantic|both}`이고, 집필 AI 오케스트레이션의 `manuscript_review` 단계가 같은 service에서 저장된 초안이나 같은 턴의 집필 후보를 검수한다(검사 종류는 단계 입력 `manuscript_review.check`, 대상은 Content가 확인한 `target` 반영 회차, 승인·반영 없음). 메인 에이전트가 요청에서 검사 종류를 알아내면 `ask_manuscript_review(check)`로 넘겨 묻지 않고, 모르면 집필실 채팅이 입력 대기에서 고르게 하며 지적을 상태·분류·구절·이유·제안으로 보인다. 단독 Content 공개 API는 없다.
+`backend/ai-service/app/manuscript_review/`의 service(`{workId, episode, check: mechanical|semantic|both}`)이고, 집필 AI 오케스트레이션의 `manuscript_review` 단계가 이 service로 저장된 초안이나 같은 턴의 집필 후보를 검수한다(검사 종류는 단계 입력 `manuscript_review.check`, 대상은 Content가 확인한 `target` 반영 회차, 승인·반영 없음). 메인 에이전트가 요청에서 검사 종류를 알아내면 `ask_manuscript_review(check)`로 넘겨 묻지 않고, 모르면 집필실 채팅이 입력 대기에서 고르게 하며 지적을 상태·분류·구절·이유·제안으로 보인다. 단독 Content 공개 API와 AI 내부 HTTP 라우트는 없다(#1058에서 호출처 없는 라우트 삭제).
 
 1. Content가 전달한 작가 Bearer(`X-User-Authorization`)로 Content MCP `episode_read`를 불러 작성 중 초안 본문과 `revision`을 읽는다. 빈 초안은 모델 호출 없이 422다.
 2. `semantic`만 `world_studio_list`에서 작품에 연결된 세계관을 찾아 `world_studio_read(episode)`로 그 회차 시점 관계를 읽는다. 연결이 없으면 Fork가 이어받는 원작 세계관(`work_inherited_world`, 공개 카드·Fork 기준 회차까지 읽기 전용, [계약](../design/character-simulation-contract.md#fork-이어받기-365))을 읽고 그것도 없으면 `semantic` 단독은 409다(`both`는 아래 3번). 그 회차까지 공개된 카드(`revealFromEpisode ≤ episode`, 인물 회차 기억도 그 회차까지)와 두 끝이 모두 공개된 관계만 `card:<id>`·`relation:<id>` 설정으로 보낸다. `mechanical`은 초안만 보낸다. 어느 쪽도 Simulation·Retrieval을 부르지 않는다.
-3. 검사 종류별 지시로 OpenAI structured output을 1회 호출한다. `both`는 초안·세계관을 한 번 읽고 두 검수(Mechanical은 설정 없이)를 병렬로 호출해 Semantic → Mechanical 순서로 지적·gaps를 합친다(응답 ID는 같은 순서로 쉼표로 잇고 사용량은 더한다). **`both`인데 연결·상속 세계관이 정말 없으면(#984, 사용자 결정) Semantic 호출 없이 Mechanical만 1회 실행해 응답 `check`를 `mechanical`로 돌려주고 `gaps` 맨 앞에 `이 작품에 연결된 세계관이 없어 설정 검수는 하지 못하고 맞춤법만 검수했어요. 작품 관리의 세계관 탭에서 원고로 세계관을 만들거나 내 세계관을 연결할 수 있어요.`를 싣는다(새 응답 필드·409 없음, 채팅은 `확인 못 함:` 줄로 보인다). 저장 초안과 같은 턴 후보 검수가 같은 경로다. 다시 쓰기에서는 처음 요청한 `both`로 후보를 다시 검수한다. 세계관 조회 실패·잘못된 응답은 맞춤법 부분 성공으로 가리지 않고 기존대로 실패한다.** 맞춤법도 Bareun이 아니라 같은 모델로 검사한다(Bareun은 아래 목표 설계).
+3. 검사 종류별 지시로 OpenAI structured output을 1회 호출한다. `both`는 초안·세계관을 한 번 읽고 두 검수(Mechanical은 설정 없이)를 병렬로 호출해 Semantic → Mechanical 순서로 지적·gaps를 합친다(응답 ID는 같은 순서로 쉼표로 잇고 사용량은 더한다). **`both`인데 연결·상속 세계관이 정말 없으면(#984, 사용자 결정) Semantic 호출 없이 Mechanical만 1회 실행해 응답 `check`를 `mechanical`로 돌려주고 `gaps` 맨 앞에 `이 작품에 연결된 세계관이 없어 설정 검수는 하지 못하고 표기·일관성만 검수했어요. 작품 관리의 세계관 탭에서 원고로 세계관을 만들거나 내 세계관을 연결할 수 있어요.`를 싣는다(새 응답 필드·409 없음, 채팅은 `확인 못 함:` 줄로 보인다). 저장 초안과 같은 턴 후보 검수가 같은 경로다. 다시 쓰기에서는 처음 요청한 `both`로 후보를 다시 검수한다. 세계관 조회 실패·잘못된 응답은 표기·일관성 부분 성공으로 가리지 않고 기존대로 실패한다.**
 4. service가 지적마다 검증한다. 분류가 검사 종류와 다르거나, `quote`가 원고에 없거나, 보내지 않은 설정 ref를 근거로 들거나, Semantic `confirmed`에 근거가 없으면 보정하지 않고 그 지적만 뺀다(#872). 뺀 지적이 있으면 `gaps` 끝에 `인용·분류·근거를 확인할 수 없어 뺀 지적 N개`를 더하고(N은 `both`면 두 검수 합계), 모델이 낸 지적이 전부 어긋나면 502다(지적 0개는 정상 빈 결과). `quote`가 원고에 한 번만 있으면 위치를 UTF-16 반열림 `[start,end)`로 붙이고, 여러 번 있으면 위치를 추측하지 않고 null로 두며 `confirmed`를 `suspected`로 내린다.
 5. 응답은 대상(`workId`·`episode`·`revision`)·검사 종류·지적(분류·구절·위치·이유·확정/의심/판단 불가·근거 ref·제안)·확인하지 못한 부분(`gaps`)과 모델·응답 ID·사용량이다. 원고를 고치지 않는다.
 
 한계: 요청에 검사 종류가 드러나지 않으면 묻는다. 조건부 수정은 Manuscript Review → 집필·수정의 확정 지적 한 곳씩만 지원한다([조건부 수정](02-ai-architecture.md#조건부-수정-if_issues_found), #370). 선택 구간 검수·생성 후보 검수·이전 회차 원고 검색(Retrieval)·검수 기록 저장은 없다. 모델이 구절을 한 글자라도 바꿔 옮긴 지적은 빠진다(전부 어긋나면 502, #872). 실모델 확인(2026-11-15, 로컬 집필실 채팅 브라우저 e2e, 개발용 시드 작품 1화 초안 512자, 실호출 2회): 맞춤법·표기는 14초에 지적 없음, 설정·개연성은 연결 세계관에 카드가 없어 지적 없이 gaps로 "대조할 설정 없음"을 알렸다. 이어 같은 작품 2화 초안에 오타 3개("웃엇다"·"차가왔다"·"말햇다")를 넣은 문장을 저장하고 맞춤법·표기 검수를 돌리자 8초에 세 곳 모두 확정·맞춤법으로 짚고 고친 문장을 제안했으며, 구절이 한 곳뿐이라 '(여러 곳)' 표시 없이 위치가 잡혔다. 설정 카드가 있는 경우(#371, 2026-11-16)는 시연 세계관 「별빛 서약의 탑」(카드 15개, `seed.py`)을 적재해 새 4화 초안에 공개 규칙 둘("해가 지면 탑의 문은 열리지 않는다"·"탑 안에서는 어떤 마법도 허락되지 않는다")과 어긋나는 문장을 넣고 설정·개연성 검수를 돌렸다. 11초에 두 문장 모두 확정·설정 충돌로 짚고 규칙 내용을 이유로, 시점 조정·횃불 같은 대안을 제안으로 냈다(근거 없는 semantic 확정은 서비스가 거절하므로(지금은 그 지적만 뺀다, #872) 확정 지적은 보낸 카드 ref를 인용했다). 화면은 근거 ref를 보여 주지 않는다. 같은 확인에서 "1화 초안의 맞춤법을 검수해 줘"는 전환 전 Router가 되묻기(clarify)로 분류해 "원고 검수"로 답한 뒤 실행됐다. Semantic은 공개 설정 전체를 보내므로 설정이 많으면 입력이 커진다.
 
-### 한글 맞춤법 검수 — 목표 설계, 미구현
+### 맞춤법은 검수하지 않는다(#1020)
 
-Mechanical Review에 [Bareun MCP `correct_grammar`](https://bareun.ai/docs/en/3.4.0/howtouse/mcp)를 적용한다. 별도 Agent 서버를 만들지 않고 AI Service의 Manuscript Review 실행 코드가 호출한다. 맞춤법 포함 빌드와 API 키가 필요하며 배포 방식·비용·데이터 처리와 실제 응답 구조는 구현 전에 확인한다.
-
-1. Content가 요청자·작품/Fork·판본·선택 구간과 권한을 확인하고, 허용된 원고 또는 고정 후보의 스냅샷을 전달한다. 외부 전송 범위·동의와 제공사 데이터 처리 조건이 정해지고 충족되기 전에는 실제 원고를 외부로 보내지 않는다.
-2. Manuscript Review는 허용된 최소 구간을 교정기에 보내고 원문·교정안·대상 판본·위치·도구 버전과 확인 가능한 근거를 Finding으로 반환한다. 자격 증명은 백엔드에만 둔다.
-3. 교정 제안만으로 확정 오류라고 단정하지 않는다. 원문 위치와 규칙 근거를 검증한 항목만 확정하고 나머지는 의심 또는 판단 불가로 표시한다. 고유명사·방언·대사·의도적 문체를 자동 오류로 만들지 않는다.
-4. 교정 결과를 자동 저장·발행하지 않는다. 수정은 기존 사용자 요청과 Content의 승인·현재 판본 재확인 경로를 따른다.
-
-Content 선택 구간은 UTF-16 반열림 `[start,end)`이다. 교정 응답의 위치 제공 여부·단위·길이 한도는 미확인이다. 구현 시 분할 전 원문 오프셋을 보존하고 이모지·결합 문자·반복 구절·줄바꿈과 분할 경계의 문맥 손실을 검증한다. 위치를 유일하게 확인할 수 없으면 추측하지 않는다. 인증·시간 초과·잘린 응답·위치 불일치·일부 구간 실패는 실패 또는 부분 검수와 미검사 범위로 표시하며, 조건부 Editing을 시작하지 않는다.
-
-실제 도입 전 합성 원고로 검출·오탐·위치 정확도와 비용·지연을 평가하고, 원고 외부 전송 정책·근거의 확정 기준을 정한다. Manuscript Review 연결·판본·권한·동의·위치 변환·부분 실패는 구현 시 단위 검증한다. 구체 보존 범위는 [검수 기록 정책](04-infrastructure-integration.md)을 따른다.
+맞춤법·띄어쓰기는 Manuscript Review의 분류에서 뺐다(구조화 출력이 제공사 strict 스키마라 모델이 `spelling`을 낼 수 없다. 이전 대화의 `spelling` 지적은 응답 모델이 읽기만 받는다). 집필실 원고 본문은 문서 도구처럼 브라우저 기본 맞춤법 검사의 빨간 밑줄로 보여 준다([#1021](https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/issues/1021)). 이전에 목표 설계로 두었던 Bareun MCP 연동은 하지 않는다. 위 한계의 실모델 확인 기록(맞춤법 검수 결과)은 #1020 전의 것이다.
 
 ## 3. Character Simulation Subgraph
 

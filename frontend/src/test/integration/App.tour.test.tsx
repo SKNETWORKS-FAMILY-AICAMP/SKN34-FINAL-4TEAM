@@ -35,10 +35,11 @@ it('작품 관리는 앱에서 처음 열면 메뉴 소개(9단계)가 저절로
   // 작품 관리는 Content 서버를 읽는다: 내 작품 목록만 주고 나머지(표지 없음·빈 회차)는 비어 있는 서버를 흉내 낸다.
   vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const path = String(input)
+    const url = path.split('?')[0]
     if (path.endsWith('/csrf')) return Response.json({ csrfToken: 'csrf' })
     if (path.includes('/auth/')) return Response.json({ accessToken: 'bearer', user: { id: 'writer', email: 'writer@example.invalid', nickname: 'Writer', operator: false } })
-    if ((init?.method ?? 'GET') === 'GET' && path === '/api/v1/works') return Response.json([owned])
-    if (/\/episodes$/.test(path)) return Response.json([])
+    if ((init?.method ?? 'GET') === 'GET' && (url === '/api/v1/works' || url === '/api/v1/works/w')) return Response.json(url === '/api/v1/works' ? [owned] : owned)
+    if (url.endsWith('/episodes')) return Response.json([])
     return new Response(null, { status: 404 })
   }))
   await login('writer@example.invalid', 'test-password') // Content 서버는 로그인한 요청만 받는다

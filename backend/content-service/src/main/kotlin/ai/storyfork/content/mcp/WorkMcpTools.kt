@@ -2,6 +2,7 @@ package ai.storyfork.content.mcp
 
 import ai.storyfork.content.context.service.ContextService
 import ai.storyfork.content.context.service.dto.ContextRequest
+import ai.storyfork.content.context.service.dto.ManuscriptEpisode
 import ai.storyfork.content.context.service.dto.StoryContextResponse
 import ai.storyfork.content.episode.service.dto.DraftResponse
 import ai.storyfork.content.fork.service.ForkService
@@ -266,6 +267,17 @@ class WorkMcpTools(
         @McpToolParam(description = "인물 시점으로 좁힐 인물 이름. 생략하면 전체 문맥", required = false) character: String?,
         @McpToolParam(description = "false면 설정(settings)을 빼고 읽는다. 생략하면 true", required = false) includeSettings: Boolean?,
     ): StoryContextResponse = mcpTool { contexts.read(id, context.requireCaller().memberId, contextRequest(episode, query, character, includeSettings)) }
+
+    @McpTool(
+        name = "work_manuscript_read",
+        description = "작성자용 발행 원고. 소유자만 읽을 수 있고 기준 회차(episode) 이하의 발행 회차를 번호 순 [{number, versionId, title, body}]로 돌려준다. 작성 중 초안은 넣지 않는다. 다른 소유자·없는 작품은 404, 범위 오류는 422다.",
+        annotations = McpTool.McpAnnotations(readOnlyHint = true),
+    )
+    fun manuscriptRead(
+        context: McpTransportContext,
+        @McpToolParam(description = "작품 ID") id: String,
+        @McpToolParam(description = "기준 회차(1 이상, 현재 작성 회차까지)") episode: Int,
+    ): List<ManuscriptEpisode> = mcpTool { contexts.manuscripts(id, context.requireCaller().memberId, episode) }
 
     @McpTool(
         name = "work_context_public_read",

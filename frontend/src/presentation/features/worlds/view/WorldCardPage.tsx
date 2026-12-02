@@ -89,16 +89,19 @@ function sectionsOf(page: CardPage, worldId: string, cardLink: CardLinkRender) {
 /**
  * '이 설정 가져오기'(로그인한 회원): 내 세계관을 고르면 이 카드 하나를 그 세계관 초안에 바로 더하고(관계 제외) 진행·결과를 버튼 아래에 알린다. 화면은 옮기지 않는다.
  */
-function CardImport({ world, cardId }: { world: PublicWorld; cardId: string }) {
+function CardImport({ world, cardId, ownsWorld }: { world: PublicWorld; cardId: string; ownsWorld: boolean }) {
   const member = useAppSelector((s) => !!s.session.role)
   const direct = useWorldImport(world)
   if (!member) return null
   return (
     <div className="worlds-import-row">
-      <WorldAddMenu
-        sourceWorldId={world.id} label="이 설정 가져오기" note="이 설정을 고른 세계관의 초안에 바로 추가해요. 관계는 함께 오지 않아요." saving={direct.saving}
-        onAdd={(target) => { void direct.add(target, [cardId]) }}
-      />
+      <div className="worlds-card-actions">
+        {ownsWorld && <Go className="btn sm" to={`/worldstudio/${encodeURIComponent(world.id)}?card=${encodeURIComponent(cardId)}`}>세계관에서 편집</Go>}
+        <WorldAddMenu
+          sourceWorldId={world.id} label="이 설정 가져오기" note="이 설정을 고른 세계관의 초안에 바로 추가해요. 관계는 함께 오지 않아요." saving={direct.saving}
+          onAdd={(target) => { void direct.add(target, [cardId]) }}
+        />
+      </div>
       <ImportOutcomeNotice outcome={direct.outcome} onRetry={() => { void direct.retry() }} />
     </div>
   )
@@ -112,7 +115,7 @@ function CardImport({ world, cardId }: { world: PublicWorld; cardId: string }) {
  */
 export function WorldCardPage() {
   const { id, cardId } = useParams()
-  const { world, page, isLoading, isError, retry } = useWorldCardViewModel(id, cardId)
+  const { world, page, ownsWorld, isLoading, isError, retry } = useWorldCardViewModel(id, cardId)
   const heading = useId()
   // 받는 쪽 링크로 들어온 주소(#관계 문단 앵커)는 카드가 그려지면 그 문단으로 이동해 강조한다(DEC-54). 같은 주소로 다시 와도 이동한다(key).
   const { hash, key } = useLocation()
@@ -152,7 +155,7 @@ export function WorldCardPage() {
                 <li><Go to={cardPath(world.id, page.card.cardId)} aria-current="page">{page.card.title}</Go></li>
               </ol>
             </nav>
-            <CardImport key={page.card.cardId} world={world} cardId={page.card.cardId} />
+            <CardImport key={page.card.cardId} world={world} cardId={page.card.cardId} ownsWorld={ownsWorld} />
             <div className="calm">
               <article className="tcard nw" aria-labelledby={heading}>
                 <p className="nw-cat"><b>분류</b><Go to={`/worlds/${world.id}`}>{world.name}</Go><Go to={bookPath(world.id, page.card.kind)}>{page.card.kind}</Go></p>

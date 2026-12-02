@@ -1,3 +1,4 @@
+import { cardMarkdownText, normalizeCardMarkdownText } from './cardMarkdown'
 import type { CardType } from './studioCards'
 import type { PublicWorldRelationship } from './publicWorld'
 import { baseOf, nid, type Knowledge, type Work } from './work'
@@ -32,6 +33,34 @@ export type Doc = { id: string; cat: string; t: string; alias: string[]; tags: s
   /** 연결된 세계관 카드의 대표 이미지 공개 주소(독자 설정 위키, #401). 없으면 이미지 없는 카드다. 기존 작품 위키 문서의 `img`와 다른 값이라 독자 화면은 이것만 그린다. */
   cardImage?: string }
 export type Wiki = { docs: Doc[]; cats: WikiCat[] }
+
+const searchBodies = new WeakMap<Doc, { body: string; text: string }>()
+function wikiSearchBody(doc: Doc) {
+  if (!doc.markdown) return doc.body
+  const cached = searchBodies.get(doc)
+  if (cached?.body === doc.body) return cached.text
+  const text = cardMarkdownText(doc.body)
+  searchBodies.set(doc, { body: doc.body, text })
+  return text
+}
+
+/** 현재 위키에 받은 문서만 검색한다. 분류와 분류 안 문서의 순서는 위키의 순서를 따른다. */
+export function searchWiki(wiki: Wiki | undefined, query: string) {
+  const docs = wiki?.docs ?? []
+  const allGroups = (wiki?.cats ?? WCATS)
+    .map((cat) => ({ cat, list: docs.filter((doc) => doc.cat === cat.id) }))
+    .filter(({ list }) => list.length > 0)
+  const needle = query.trim().toLowerCase()
+  const markdownNeedle = normalizeCardMarkdownText(needle)
+  const groups = needle ? allGroups.map(({ cat, list }) => ({
+    cat,
+    list: list.filter((doc) =>
+      [doc.t, ...doc.alias, ...doc.tags].some((text) => text.toLowerCase().includes(needle)) ||
+      wikiSearchBody(doc).toLowerCase().includes(doc.markdown ? markdownNeedle : needle)),
+  })).filter(({ list }) => list.length > 0) : allGroups
+
+  return { groups, searching: needle !== '', hasDocuments: allGroups.length > 0, count: groups.reduce((n, { list }) => n + list.length, 0) }
+}
 
 /** 독자에게 공개된 세계관 설정 카드 한 장. `text`는 마크다운, `revealFromEpisode`는 독자 공개 시작 회차, `imageId`는 대표 이미지(없으면 null)다. */
 export type ReaderWorldCard = { id: string; title: string; text: string; cardType: CardType; aliases: string[]; tags: string[]; revealFromEpisode: number; imageId?: string | null }

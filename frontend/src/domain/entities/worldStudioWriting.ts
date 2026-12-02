@@ -1,11 +1,12 @@
 import {characterDocIssues} from './characterDocs'
 import {cardTypeOf,type CardType} from './studioCards'
 import {beyondNovel,invalidReveal,lacksRelationFrom,RELATION_FROM_ERROR,REVEAL_EPISODE_ERROR,revealBeyondNovelError,type StudioSetting,type StudioWorld} from './studioWorld'
-export function cardLibraryRows(settings:StudioSetting[],type:CardType|'all',query:string):StudioSetting[]{
+export function cardLibraryRows(settings:StudioSetting[],type:CardType|'all',query:string,scope:'full'|'summary'='full'):StudioSetting[]{
  const search=query.trim().toLocaleLowerCase()
  return settings.filter(s=>{
   const kind=cardTypeOf(s.item)
-  return kind!=='relation'&&kind!=='review'&&kind!=='note'&&(type==='all'||kind===type)&&[s.item.title,s.item.text,s.userCategory,...s.tags,...(s.aliases??[])].join(' ').toLocaleLowerCase().includes(search)
+  const hay=scope==='summary'?[s.item.title,s.summary??'',...(s.aliases??[]),...s.tags]:[s.item.title,s.item.text,s.userCategory,...s.tags,...(s.aliases??[])]
+  return kind!=='relation'&&kind!=='review'&&kind!=='note'&&(type==='all'||kind===type)&&hay.join(' ').toLocaleLowerCase().includes(search)
  })
 }
 export function selectCardForFilter(settings:StudioSetting[],selected:string,type:CardType|'all',query:string):string {
@@ -38,11 +39,12 @@ export function worldWritingIssues(world:StudioWorld,saved?:StudioWorld,limit?:n
  for(const setting of world.settings){
   const {item}=setting
   if(!item.title.trim())issues.push({step:'cards',id:item.id,message:'카드 이름을 입력해 주세요.'})
-  if(item.kind!=='entity'&&!item.text.trim())issues.push({step:'cards',id:item.id,message:'이 설정의 설명을 입력해 주세요.'})
+  // 본문을 아직 받지 않은 가벼운 카드(대규모 세계관, #1038)는 설명·인물 문서가 비어 보이기만 한다. 저장 요청에도 들어가지 않으므로 검사하지 않는다.
+  if(!setting.lite&&item.kind!=='entity'&&!item.text.trim())issues.push({step:'cards',id:item.id,message:'이 설정의 설명을 입력해 주세요.'})
   if(invalidReveal(setting))issues.push({step:'cards',id:item.id,message:REVEAL_EPISODE_ERROR})
   const late=beyond(setting)
   if(late)issues.push({step:'cards',id:item.id,message:late})
-  for(const message of characterDocIssues(setting))issues.push({step:'cards',id:item.id,message})
+  if(!setting.lite)for(const message of characterDocIssues(setting))issues.push({step:'cards',id:item.id,message})
  }
  if(saved&&world.linkedWorkId){
   const lacking=world.settings.filter(s=>s.item.kind==='relation'&&lacksRelationFrom(s.item))
@@ -64,6 +66,7 @@ export function revealEpisodeInput(text:string):number|undefined{
 }
 /** 확정 버전은 서버가 모든 카드의 이름과 설명을 요구한다(초안 저장은 인물 설명을 비워도 된다). 저장된 세계관 기준으로 막을 이유를 알려 준다. 인물 카드의 설명은 IDENTITY.md 문서라 그 이름으로 부른다. */
 export function worldSealIssues(world:StudioWorld):WritingIssue[]{
- return [...worldWritingIssues(world),...world.settings.filter(({item})=>item.kind==='entity'&&item.title.trim()&&!item.text.trim())
+ // ponytail: lite는 본문을 아직 몰라 빈 설명으로 보지 않는다. 서버가 확정 때 실제 본문을 거절한다. 확정 전에 카드마다 상세를 받으면 대규모에서 전체를 다시 읽는다.
+ return [...worldWritingIssues(world),...world.settings.filter(setting=>!setting.lite&&setting.item.kind==='entity'&&setting.item.title.trim()&&!setting.item.text.trim())
   .map(({item})=>({step:'cards' as const,id:item.id,message:`‘${item.title.trim()}’의 ${cardTypeOf(item)==='character'?'IDENTITY.md를':'설명을'} 입력해야 확정 버전으로 남길 수 있어요.`}))]
 }

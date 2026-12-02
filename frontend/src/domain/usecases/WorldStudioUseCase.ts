@@ -10,6 +10,8 @@ export class WorldStudioUseCase {
  get supportsCardImages(){return !!this.repository.uploadCardImage}
  /** 관계를 회차 시점으로 읽고 쓰는 저장소인지(DEC-51). 메모리 데모는 아니다. */
  get supportsRelationEpisodes(){return !!this.repository.relationEpisodes}
+ /** 관계 없는 초안을 읽을 수 있는지. 없으면 세계관은 지금처럼 `read`만 쓴다. */
+ get supportsLazyRelations(){return !!this.repository.readSummary}
  /** 회차는 관계의 시점이다. 1 이상의 정수만 받고, 회차별 관계를 모르는 저장소(데모)에는 보내지 않는다. */
  private checkEpisode(episode:number){
   if(invalidRelationEpisode(episode))throw new Error(RELATION_EPISODE_ERROR)
@@ -28,6 +30,28 @@ export class WorldStudioUseCase {
  async read(id:string,signal?:AbortSignal,episode?:number){
   if(episode!==undefined)this.checkEpisode(episode)
   return this.repository.read(id,signal,episode)
+ }
+ private requireLazy(){if(!this.repository.readSummary)throw new Error('데모에서는 관계 지연 로딩을 지원하지 않습니다.')}
+ async readSummary(id:string,signal?:AbortSignal,episode?:number){
+  this.requireLazy()
+  if(episode!==undefined)this.checkEpisode(episode)
+  return this.repository.readSummary!(id,signal,episode)
+ }
+ async readCard(id:string,cardId:string,episode?:number,signal?:AbortSignal){
+  this.requireLazy()
+  if(!this.repository.readCard)throw new Error('데모에서는 관계 지연 로딩을 지원하지 않습니다.')
+  if(episode!==undefined)this.checkEpisode(episode)
+  return this.repository.readCard(id,cardId,episode,signal)
+ }
+ async readCardRelations(id:string,cardId:string,episode?:number,signal?:AbortSignal){
+  this.requireLazy()
+  if(episode!==undefined)this.checkEpisode(episode)
+  return this.repository.readCardRelations!(id,cardId,episode,signal)
+ }
+ async queryRelations(id:string,cardIds:string[],episode?:number,signal?:AbortSignal){
+  this.requireLazy()
+  if(episode!==undefined)this.checkEpisode(episode)
+  return this.repository.queryRelations!(id,cardIds,episode,signal)
  }
  setPublication(id:string,publication:WorldPublicationInput,signal?:AbortSignal){return this.repository.setPublication(id,publication,signal)}
  /** 표지를 올리거나 바꾼다. 형식·크기는 보내기 전에 거른다. */
@@ -51,8 +75,7 @@ export class WorldStudioUseCase {
   if(!name.trim()||name.length>100||description.length>20000)throw new Error('세계관 이름과 설명의 길이를 확인해 주세요.')
   return this.repository.create(name,description,signal)
  }
- /** 받은 관계 전체를 `episode`(생략하면 최신 회차) 시점 값으로 저장한다. */
- async save(world:StudioWorld,signal?:AbortSignal,episode?:number){
+ private checkDraft(world:StudioWorld,episode?:number){
   if(episode!==undefined)this.checkEpisode(episode)
   if(!world.name.trim()||world.name.length>100||world.description.length>20000)throw new Error('세계관 이름과 설명의 길이를 확인해 주세요.')
   // 인물 문서(본문인 IDENTITY.md 포함)의 문제는 저장 전 확인과 같은 문구로 알린다. 그래서 본문 길이를 함께 보는 아래 검사보다 먼저 본다.
@@ -62,6 +85,16 @@ export class WorldStudioUseCase {
   if(world.settings.some(s=>s.item.kind==='relation'&&(!s.item.subjectId?.trim()||!s.item.targetId?.trim())))throw new Error('관계 주체와 대상을 선택해 주세요.')
   if(world.settings.some(invalidReveal))throw new Error(REVEAL_EPISODE_ERROR)
   if(world.settings.some(s=>invalidRelationFrom(s.item)))throw new Error(RELATION_FROM_ERROR)
+ }
+ /** 받은 관계 전체를 `episode`(생략하면 최신 회차) 시점 값으로 저장한다. */
+ async save(world:StudioWorld,signal?:AbortSignal,episode?:number){
+  this.checkDraft(world,episode)
   return this.repository.saveStudio(world,signal,episode)
+ }
+ /** 대규모 모드 저장. 본문 검사는 `save`와 같고 응답만 관계 없는 초안이다. */
+ async saveSummary(world:StudioWorld,signal?:AbortSignal,episode?:number){
+  if(!this.repository.saveStudioSummary)throw new Error('데모에서는 관계 지연 로딩을 지원하지 않습니다.')
+  this.checkDraft(world,episode)
+  return this.repository.saveStudioSummary(world,signal,episode)
  }
 }

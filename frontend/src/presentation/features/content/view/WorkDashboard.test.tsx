@@ -67,6 +67,13 @@ it('공개 작품의 지표 카드는 서버가 준 값을 그대로 보인다(�
 /** 값 아래 보조 줄: 이름(dt)과 값(dd) 뒤에 오는 두 번째 dd */
 const hint = (name: string) => screen.getByText(name, { selector: 'dt' }).parentElement!.querySelectorAll('dd')[1]?.textContent
 
+it('summary 작품의 총 글자 수는 빈 본문을 0으로 세지 않고 집계 없음이다', () => {
+  loaded()
+  open({ work: work({ episodesLite: true, episodes: [episode(1, '')] }) })
+  expect(metric('총 글자 수')).toBe('집계 없음')
+  expect(hint('총 글자 수')).toBeUndefined()
+})
+
 it('총 글자 수는 이어받은 원작 회차를 빼고 세며, 이름은 그대로 두고 기준(공백 포함·빼는 때는 원작 회차 제외)을 값 아래 보조 줄에 적는다', () => {
   loaded()
   open({ work: work({ episodes: [episode(1, '가나다', true), episode(2, '라마'), episode(3, '바')] }) })

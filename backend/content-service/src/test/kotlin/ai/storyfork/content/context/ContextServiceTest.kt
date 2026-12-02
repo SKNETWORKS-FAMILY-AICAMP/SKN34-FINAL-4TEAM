@@ -23,8 +23,9 @@ class ContextServiceTest {
     private val access = mock(WorkAccessService::class.java)
     private val world = mock(WorldService::class.java)
     private val publication = mock(PublicationService::class.java)
+    private val drafts = mock(EpisodeDraftRepository::class.java)
     private val service = ContextService(access, world, publication, mock(EpisodeRepository::class.java),
-        mock(EpisodeDraftRepository::class.java), tools.jackson.databind.json.JsonMapper.builder().build())
+        drafts, tools.jackson.databind.json.JsonMapper.builder().build())
 
     private fun fork(sourceDeleted: Boolean) {
         `when`(access.published("fork")).thenReturn(WorkAccessResult("fork", "author", "포크", "", 0, "world", "public", false, false,
@@ -67,5 +68,45 @@ class ContextServiceTest {
     @Test fun `owner context with settings still rejects old settings over the budget`() {
         ownerWithLargeSettings()
         assertEquals(422, assertThrows(ContentFailure::class.java) { service.read("work", "author", ContextRequest(episode = 1)) }.status)
+    }
+
+    private fun owner() = WorkAccessResult("work", "author", "작품", "", 0, "world", "public", false, false, null)
+
+    @Test fun `manuscript read returns published episodes up to the basis in number order and leaves out the draft`() {
+        `when`(access.own("work", "author")).thenReturn(owner())
+        `when`(publication.nextEpisodeNumber("work")).thenReturn(4)
+        `when`(publication.publishedEpisodes("work")).thenReturn(PublishedEpisodeListResponse(listOf(
+            PublishedEpisodeResponse(2, 1, "v2", "2화", "발행 2"),
+            PublishedEpisodeResponse(3, 4, "v3", "3화", "발행 3"),
+            PublishedEpisodeResponse(1, 2, "v1", "1화", "발행 1"),
+        )))
+
+        val upToTwo = service.manuscripts("work", "author", 2)
+        assertEquals(listOf(1, 2), upToTwo.map { it.number })
+        assertEquals(listOf("v1", "v2"), upToTwo.map { it.versionId })
+        assertEquals(listOf("1화", "2화"), upToTwo.map { it.title })
+        assertEquals(listOf("발행 1", "발행 2"), upToTwo.map { it.body })
+
+        val throughCurrentDraft = service.manuscripts("work", "author", 4)
+        assertEquals(listOf(1, 2, 3), throughCurrentDraft.map { it.number })
+        verifyNoInteractions(drafts)
+    }
+
+    @Test fun `manuscript read keeps the owner check status and does not load episodes`() {
+        for (status in listOf(404, 403)) {
+            reset(access, publication)
+            `when`(access.own("work", "other")).thenThrow(ContentFailure(status, "작품을 찾을 수 없어요."))
+            assertEquals(status, assertThrows(ContentFailure::class.java) { service.manuscripts("work", "other", 2) }.status)
+            verify(publication, never()).publishedEpisodes("work")
+        }
+    }
+
+    @Test fun `manuscript read rejects a basis outside the written episodes`() {
+        `when`(access.own("work", "author")).thenReturn(owner())
+        `when`(publication.nextEpisodeNumber("work")).thenReturn(3)
+        for (episode in listOf(0, 4)) {
+            assertEquals(422, assertThrows(ContentFailure::class.java) { service.manuscripts("work", "author", episode) }.status)
+        }
+        verify(publication, never()).publishedEpisodes("work")
     }
 }
