@@ -13,7 +13,7 @@ import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when`
 
 class NoticeOutboxRelayTest {
-    private fun message(id: UUID) = NoticeEventMessage(schemaVersion = 1, eventId = id.toString(), type = "content.world.changed")
+    private fun message(id: UUID) = NoticeEventMessage(schemaVersion = 1, eventId = id.toString(), type = "content.episode.published")
 
     @Test
     fun `every pending event is published and then marked sent`() {

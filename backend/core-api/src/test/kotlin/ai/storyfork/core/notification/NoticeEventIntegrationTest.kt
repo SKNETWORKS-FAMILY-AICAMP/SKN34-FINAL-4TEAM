@@ -34,7 +34,7 @@ class NoticeEventIntegrationTest {
         jdbc.update("insert into auth_member(id,email,password_hash,nickname) values (?,?,?,?)", id, "${UUID.randomUUID()}@example.invalid", BCryptPasswordEncoder().encode("test-password"), "Reader")
         return id
     }
-    private fun message(recipient: UUID, eventId: UUID = UUID.randomUUID(), work: String = "work-1", type: String = "content.world.changed", targetType: String = "work") = NoticeEventMessage(
+    private fun message(recipient: UUID, eventId: UUID = UUID.randomUUID(), work: String = "work-1", type: String = "content.episode.published", targetType: String = "work") = NoticeEventMessage(
         schemaVersion = 1, eventId = eventId.toString(), type = type, occurredAt = Instant.now().toString(),
         recipientId = recipient.toString(), target = NoticeEventTarget(targetType, work),
     )
@@ -43,7 +43,7 @@ class NoticeEventIntegrationTest {
     private fun rows(eventId: UUID) = jdbc.queryForObject("select count(*) from notification where source_event_id = ?", Int::class.java, eventId)
 
     @Test
-    fun `a world change event creates one reading notice that targets the work`() {
+    fun `an episode publish event creates one reading notice that targets the work`() {
         val me = member(); val eventId = UUID.randomUUID()
         assertEquals(NoticeEventResult.CREATED, events.handle(message(me, eventId, "work-42")))
         val item = notices.list(me, NoticeListRequest()).items.single()

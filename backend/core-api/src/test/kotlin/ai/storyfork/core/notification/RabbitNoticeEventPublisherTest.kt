@@ -26,7 +26,7 @@ import tools.jackson.databind.json.JsonMapper
 class RabbitNoticeEventPublisherTest {
     private val eventId = UUID.randomUUID().toString()
     private val message = NoticeEventMessage(
-        schemaVersion = 1, eventId = eventId, type = "content.world.changed", occurredAt = "2026-11-09T00:00:00Z",
+        schemaVersion = 1, eventId = eventId, type = "content.episode.published", occurredAt = "2026-11-09T00:00:00Z",
         recipientId = UUID.randomUUID().toString(), target = NoticeEventTarget("work", "work-1"),
     )
     private val ops = mock(RabbitOperations::class.java)
@@ -42,7 +42,7 @@ class RabbitNoticeEventPublisherTest {
         publisher.publish(message)
 
         val sent = ArgumentCaptor.forClass(Message::class.java)
-        verify(ops).send(eq("storyfork.events"), eq("content.world.changed"), sent.capture())
+        verify(ops).send(eq("storyfork.events"), eq("content.episode.published"), sent.capture())
         assertEquals(eventId, sent.value.messageProperties.messageId)
         assertEquals(MessageDeliveryMode.PERSISTENT, sent.value.messageProperties.deliveryMode)
         assertEquals(MessageProperties.CONTENT_TYPE_JSON, sent.value.messageProperties.contentType)
