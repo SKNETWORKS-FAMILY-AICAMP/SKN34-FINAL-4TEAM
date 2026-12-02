@@ -36,6 +36,7 @@ def test_frame_keeps_the_last_row_of_a_key_so_a_retry_overwrites_instead_of_coun
     row('G', 'qa', 'q1', 'geval', 0.5, 'done'),               # 모르는 상태
     row('G', 'novelist', 'q1', 'geval', 0.5),                 # 8역할 밖
     row('R', 'qa', 'q1', 'geval', 0.5),                       # 과거 R 모드는 v3에 없다
+    row('S', 'qa', 'q1', 'recall_at_8', 0.5),                 # 검색(S) 평가는 NovelBrain(N)으로 바뀌었다
     {**row('G', 'qa', 'q1', 'geval', 0.5), 'rep': -1},
 ])
 def test_schema_rejects_rows_outside_the_contract(bad):
@@ -56,16 +57,19 @@ def test_generation_metrics_count_product_failure_as_zero_and_leave_judge_failur
         row('G', 'qa', 'q2', 'geval', 0.0, 'product_failure'), row('G', 'qa', 'q2', 'faithfulness', 0.0, 'product_failure'),
         row('G', 'qa', 'q3', 'geval', None, 'unscored'), row('G', 'qa', 'q3', 'faithfulness', None, 'not_applicable'),
         row('G', 'qa', 'q1', 'answer_correct', 1),
-        row('S', 'qa', 'q1', 'recall_at_8', 0.5), row('S', 'qa', 'q2', 'recall_at_8', 1.0),
+        row('N', 'qa', 'q1', 'evidence_recall', 0.5), row('N', 'qa', 'q2', 'evidence_recall', 1.0),
+        row('N', 'qa', 'q1', 'future_leak', 0), row('N', 'qa', 'q2', 'future_leak', 1),
+        row('N', 'qa', 'q3', 'evidence_recall', None, 'not_applicable'), row('N', 'qa', 'q3', 'future_leak', 0),   # 정답 근거가 없는 미래 문항
     ]))
 
     geval = metric(summary, 'qa', 'G', 'geval')
     assert (geval['mean'], geval['scored'], geval['planned'], geval['productFailures'], geval['unscored']) == (0.5, 2, 3, 1, 1)
     faith = metric(summary, 'qa', 'G', 'faithfulness')
     assert (faith['mean'], faith['scored'], faith['planned'], faith['notApplicable']) == (0.25, 2, 2, 1)
-    assert metric(summary, 'qa', 'S', 'recall_at_8')['mean'] == 0.75
+    assert metric(summary, 'qa', 'N', 'evidence_recall')['mean'] == 0.75
+    assert metric(summary, 'qa', 'N', 'future_leak')['mean'] == pytest.approx(1 / 3)
     assert summary['counts']['G'] == {'planned': 3, 'scored': 2}   # 진단 지표(answer_correct)는 채점 완료 판정에 넣지 않는다
-    assert summary['counts']['S'] == {'planned': 2, 'scored': 2}
+    assert summary['counts']['N'] == {'planned': 3, 'scored': 3}   # 비적용 지표는 사례의 채점 완료를 막지 않는다
     assert metric(summary, 'guard', 'G', 'geval') is None   # 돌리지 않은 역할은 숨기지 않고 빈 지표다
 
 

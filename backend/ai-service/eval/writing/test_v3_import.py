@@ -21,7 +21,8 @@ def lines(*rows):
 
 @pytest.fixture
 def v3(tmp_path):
-    """G: qa 2건(하나는 제품 실패)·guard 2건(하나는 채점 장애), S: qa 1건, P: 8역할을 모두 부르는 시나리오 1개 × 3회 + 거절 시나리오 1개 × 3회."""
+    """G: qa 2건(하나는 제품 실패)·guard 2건(하나는 채점 장애), P: 8역할을 모두 부르는 시나리오 1개 × 3회 + 거절 시나리오 1개 × 3회.
+    v3의 S(검색) 원자료도 있지만 검색 평가는 NovelBrain(N)으로 바뀌어 옮기지 않는다."""
     root = tmp_path / 'v3-20261127'
     frozen = {
         'generation.json': {'qa': {'qa.a': {}, 'qa.b': {}}, 'guard': {'guard.a': {}, 'guard.b': {}}},
@@ -69,7 +70,8 @@ def v3(tmp_path):
 def test_import_reproduces_the_original_aggregate_and_keeps_each_status(v3):
     results, summary, run = v3_import.rebuild(v3)
 
-    assert summary['counts'] == {'G': {'planned': 4, 'scored': 3}, 'S': {'planned': 1, 'scored': 1}, 'P': {'planned': 6, 'scored': 6}}
+    assert summary['counts'] == {'G': {'planned': 4, 'scored': 3}, 'N': {'planned': 0, 'scored': 0}, 'P': {'planned': 6, 'scored': 6}}
+    assert 'S' not in set(results['mode']) and run['modes'] == ['G', 'P']
     assert summary['pipeline']['passed'] == 5
     statuses = results.set_index(['mode', 'case', 'metric'])['status']
     assert statuses[('G', 'qa.b', 'geval')] == 'product_failure'
@@ -86,9 +88,9 @@ def test_import_reproduces_the_original_aggregate_and_keeps_each_status(v3):
 
 
 def test_import_refuses_frozen_material_that_changed_after_the_manifest(v3):
-    (v3 / 'frozen' / 'search.json').write_text('[]', encoding='utf8')
+    (v3 / 'frozen' / 'pipeline.json').write_text('[]', encoding='utf8')
 
-    with pytest.raises(ValueError, match='frozen/search.json'):
+    with pytest.raises(ValueError, match='frozen/pipeline.json'):
         v3_import.rebuild(v3)
 
 
