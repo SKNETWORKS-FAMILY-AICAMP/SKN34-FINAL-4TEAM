@@ -1,3 +1,5 @@
+import json
+
 import pytest
 
 from app.content_mcp.errors import ContentMcpFailure
@@ -22,7 +24,7 @@ def test_mechanical_reads_only_the_draft_and_locates_the_quote_in_utf16(monkeypa
 
     result = service.review(mechanical())
 
-    # 맞춤법 검수는 세계관·시뮬레이션 없이 초안 하나로 끝난다.
+    # Mechanical 검수는 세계관·시뮬레이션 없이 초안 하나로 끝난다.
     assert [tool for tool, _ in calls] == ['episode_read']
     assert seen == {'check': 'mechanical', 'draft': '😀 비가 왔다. 서윤은 웃엇다.', 'settings': []}
     # 이모지는 UTF-16 두 단위다.
@@ -72,13 +74,27 @@ def test_empty_draft_is_422_without_model_call(monkeypatch):
     assert seen == {}
 
 
+def test_review_finds_published_passages_by_word_search_without_retrieval_or_the_latest_tail(monkeypatch):
+    # 검수 질의어는 초안 전체다. Elasticsearch는 질문 앞 500자만 쓰므로 검수는 낱말 검색(BM25)만 쓰고, 이어쓰기용 anchor도 붙이지 않는다(#1055).
+    from app.retrieval import service as retrieval
+
+    fake_content(monkeypatch, manuscripts=[{'number': 1, 'versionId': 'v1', 'title': '1화', 'body': '서윤은 검을 들었다.'},
+                                           {'number': 2, 'versionId': 'v2', 'title': '2화', 'body': '바람만 분다.'}])
+    seen = fake_agent(monkeypatch, finding(category='setting', refs=['card:seoyun']))
+    monkeypatch.setattr(retrieval, 'retrieve', lambda *args, **kwargs: (_ for _ in ()).throw(AssertionError('검수는 검색하지 않는다')))
+    service.review(semantic())
+    service.review_candidate(semantic(), {'body': '비가 왔다.', 'revision': 4}, {'text': '서윤은 웃엇다.'})
+    texts = [s['text'] for s in seen['settings'] if s['ref'].startswith('manuscript:')]
+    assert texts == ['서윤은 검을 들었다.']
+
+
 def test_semantic_sends_settings_visible_at_the_episode(monkeypatch):
     calls = fake_content(monkeypatch)
     seen = fake_agent(monkeypatch, finding(category='setting', refs=['card:seoyun']))
 
     result = service.review(semantic())
 
-    assert calls[-1] == ('world_studio_read', {'id': 'world-1', 'episode': '3'})
+    assert ('world_studio_read', {'id': 'world-1', 'episode': '3'}) in calls
     refs = [s['ref'] for s in seen['settings']]
     # 7화 공개 카드와 그 카드에 걸린 관계는 3화 검수 근거가 아니다.
     assert refs == ['card:seoyun']
@@ -104,7 +120,7 @@ def test_semantic_sends_relations_between_visible_cards(monkeypatch):
 @pytest.mark.parametrize('bad', [
     finding(category='setting', refs=['card:secret']),              # 보내지 않은 설정
     finding(category='setting', refs=[]),                            # 근거 없는 확정
-    finding(category='spelling', refs=['card:seoyun']),              # Semantic에 Mechanical 분류
+    finding(category='repetition', refs=['card:seoyun']),            # Semantic에 Mechanical 분류
 ])
 def test_semantic_findings_without_allowed_evidence_are_errors(monkeypatch, bad):
     fake_content(monkeypatch)
@@ -118,6 +134,57 @@ def test_semantic_suspicion_may_have_no_evidence(monkeypatch):
     fake_content(monkeypatch)
     fake_agent(monkeypatch, finding(category='emotion', status='suspected'))
     assert service.review(semantic()).findings[0].status == 'suspected'
+
+
+def _bulky_world():
+    who = {'id': 'who', 'title': '흰할만', 'body': '북방의 기사.', 'cardType': 'character',
+           'semanticMetadata': {'characterDocs': {'soul': '과묵하다.', 'goal': '북방을 지킨다.',
+                                                  'episodes': {'1': '1화에 왔다.', '200': '200화의 배신.'}}}}
+    ally = {'id': 'ally', 'title': '나루', 'body': '흰할만의 동료.', 'cardType': 'character'}
+    later = {'id': 'later', 'title': '미래성', 'body': 'SPOILER_FUTURE_CARD', 'cardType': 'location',
+             'semanticMetadata': {'revealFromEpisode': 200}}
+    pads = [{'id': f'pad{i}', 'title': f'배경{i}', 'body': '무관한 설정. ' + ('가' * 2000), 'cardType': 'location'} for i in range(40)]
+    rels = [{'id': 'rw', 'sourceCardId': 'who', 'targetCardId': 'ally', 'label': '동료'},
+            {'id': 'rlater', 'sourceCardId': 'who', 'targetCardId': 'later', 'label': '비밀'}]
+    return {**WORLD, 'cards': [who, ally, later, *pads], 'relationships': rels}
+
+
+def test_a_large_world_review_sends_only_settings_named_in_the_draft_and_drops_other_evidence(monkeypatch):
+    body = '흰할만은 웃었다.'
+    fake_content(monkeypatch, body=body, world=_bulky_world())
+    seen = fake_agent(monkeypatch,
+                      finding(quote=body, category='setting', refs=['card:who']),
+                      finding(quote=body, category='setting', refs=['card:pad0']))
+    result = service.review(semantic())
+    refs = [s['ref'] for s in seen['settings']]
+    assert 'card:who' in refs and 'relation:rw' in refs
+    assert 'card:later' not in refs and not any(ref.startswith('card:pad') for ref in refs)
+    blob = json.dumps({'check': seen['check'], 'draft': seen['draft'], 'settings': seen['settings']}, ensure_ascii=False)
+    assert len(blob) <= 60000 and '200화의 배신' not in blob and 'SPOILER_FUTURE_CARD' not in blob
+    assert [f.evidenceRefs for f in result.findings] == [['card:who']]
+    assert f'세계관이 커서 요청과 관련된 설정 {len(seen["settings"])}개만 참고했어요.' in result.gaps
+    assert service.DROPPED_FINDINGS.format(count=1) in result.gaps
+
+
+def test_semantic_accepts_a_published_manuscript_ref_and_not_a_later_episode(monkeypatch):
+    body = '흰할만이 웃었다.'
+    fake_content(monkeypatch, body=body, manuscripts=[
+        {'number': 2, 'versionId': 'v2', 'title': '2화', 'body': '앞에서 흰할만이 웃었다. 그리고 떠났다.'},
+        {'number': 9, 'versionId': 'v9', 'title': '9화', 'body': '9화의 배신만 있다. ' + ('가' * 700)},
+    ])
+    fake_agent(monkeypatch, finding(quote='흰할만이 웃었다.', category='setting', refs=['manuscript:2:0']),
+               finding(quote='흰할만이 웃었다.', category='setting', refs=['manuscript:9:0']))
+    result = service.review(semantic())
+    assert result.findings[0].evidenceRefs == ['manuscript:2:0']
+    assert service.DROPPED_FINDINGS.format(count=1) in result.gaps
+
+
+def test_semantic_on_a_small_world_does_not_trim_settings(monkeypatch):
+    fake_content(monkeypatch)
+    seen = fake_agent(monkeypatch, finding(category='setting', refs=['card:seoyun']))
+    result = service.review(semantic())
+    assert [s['ref'] for s in seen['settings']] == ['card:seoyun']
+    assert not any('세계관이 커서' in gap for gap in result.gaps)
 
 
 @pytest.mark.parametrize('world', [{'worldId': 'world-1'}, {'worldId': 'world-1', 'cards': [{'id': 'c'}]}])
@@ -146,7 +213,7 @@ def test_semantic_of_a_fork_without_a_world_of_its_own_uses_the_inherited_origin
 
     service.review(semantic())
 
-    assert calls[-1] == ('work_inherited_world', {'id': WORK, 'upto': '3'})
+    assert ('work_inherited_world', {'id': WORK, 'upto': '3'}) in calls
     assert 'world_studio_read' not in [tool for tool, _ in calls]
     assert [s['ref'] for s in seen['settings']] == ['card:seoyun']
 
@@ -174,9 +241,9 @@ def test_both_reads_once_runs_semantic_and_mechanical_and_lists_semantic_first(m
     result = service.review(ReviewRequest(workId=WORK, episode=3, check='both'))
 
     # 초안·세계관은 한 번만 읽고, 검수 두 개는 각자의 입력(Mechanical은 설정 없음)으로 부른다.
-    assert [tool for tool, _ in calls] == ['episode_read', 'world_studio_list', 'world_studio_read']
+    assert [tool for tool, _ in calls] == ['episode_read', 'world_studio_list', 'world_studio_read', 'work_manuscript_read']
     assert sorted(seen) == [('mechanical', 0), ('semantic', 1)]
-    assert result.check == 'both' and [f.category for f in result.findings] == ['setting', 'spelling']
+    assert result.check == 'both' and [f.category for f in result.findings] == ['setting', 'repetition']
     assert result.gaps == ['semantic 빈 곳', 'mechanical 빈 곳']
     assert result.providerResponseId == 'resp-semantic,resp-mechanical'
     assert (result.usage.inputTokens, result.usage.outputTokens) == (20, 4)
@@ -227,7 +294,7 @@ def test_both_drops_the_bad_findings_of_one_check_and_counts_the_total(monkeypat
     monkeypatch.setattr(service.agent, 'review', review)
     result = service.review(ReviewRequest(workId=WORK, episode=3, check='both'))
 
-    assert [f.category for f in result.findings] == ['spelling']
+    assert [f.category for f in result.findings] == ['repetition']
     assert result.gaps == [service.DROPPED_FINDINGS.format(count=2)]
 
 
@@ -250,7 +317,7 @@ def test_both_without_any_world_runs_only_mechanical_once_and_says_why_settings_
     assert [tool for tool, _ in calls] == ['episode_read', 'world_studio_list', 'work_inherited_world']
     assert seen == [('mechanical', [])]
     # 실제로 한 검수만 돌았으므로 응답 check도 mechanical이고, 설정 검수를 못 한 이유와 해결 방법을 기존 gaps에 싣는다.
-    assert result.check == 'mechanical' and [f.category for f in result.findings] == ['spelling']
+    assert result.check == 'mechanical' and [f.category for f in result.findings] == ['repetition']
     assert result.gaps == [service.NO_WORLD_GAP, '날짜 비교 대상 없음']
     assert '세계관 탭' in service.NO_WORLD_GAP and '연결된 세계관이 없어' in service.NO_WORLD_GAP
     assert (result.providerResponseId, result.usage.inputTokens, result.usage.outputTokens) == ('resp-m', 10, 2)

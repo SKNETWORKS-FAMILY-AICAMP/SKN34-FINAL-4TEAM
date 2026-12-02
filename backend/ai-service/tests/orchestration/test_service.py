@@ -21,7 +21,6 @@ from app.rating.errors import RatingFailure
 from app.research.errors import ResearchFailure
 
 from app.retrieval.errors import RetrievalFailure, RetrievalUnavailable
-from app.retrieval.models import RetrievalResult
 from app.manuscript_review.models import Finding as ReviewFinding, ReviewResponse
 from app.manuscript_review import service as manuscript_review
 from app.manuscript_review.errors import ReviewFailure
@@ -38,7 +37,7 @@ from traced import MEMBER, attrs, bearer, status_of
 from app.writing.errors import WritingFailure
 from app.writing.models import PatchResponse
 
-from .stubs import (BEAT, CLOSING, CONTEXT, COVERAGE, DRAFT, FORM, LINE, OPENING, PATCH, PLAN_READ, PLAN_REVISION, QA, RANGE_PATCH, REVIEW, SCENE_TEXT, SCOPE,
+from .stubs import (BEAT, CLOSING, CONTEXT, DRAFT, FORM, LINE, OPENING, PATCH, PLAN_READ, PLAN_REVISION, QA, RANGE_PATCH, REVIEW, SCENE_TEXT, SCOPE,
                     WEB, NO_WORLD, WORLD, WORLD_ENRICH, WORLD_PLANS, WORLD_REVIEW, WORLD_REVIEW_REQUEST, Step, fake_agents, fake_main, fake_scene, plan)
 
 REAL_PATCH = tools.writing.patch  # fake_agents가 바꾸기 전의 실제 부분 수정
@@ -381,29 +380,46 @@ def test_resumed_steps_join_the_trace_of_the_waiting_turn(monkeypatch, spans):
     assert done.runId == waiting.runId == format(step.context.trace_id, '032x')
 
 
-def linked_world(monkeypatch, calls, read=WORLD, fail=None):
-    """Q&A가 읽을 연결 세계관 대역. 세계관 읽기도 'mcp'로 calls에 남긴다."""
+def linked_world(monkeypatch, calls, read=WORLD, fail=None, manuscripts=()):
+    """Q&A가 읽을 연결 세계관·발행 원고 대역. 읽기도 'mcp'로 calls에 남긴다."""
     def call(tool, args):
         calls.append(('mcp', (tool, args), {}))
         if fail:
             raise fail
+        if tool == 'work_manuscript_read':
+            return list(manuscripts)
         return {'world_studio_list': [{'worldId': 'w', 'linkedWorkId': TARGET['workId']}], 'world_studio_read': read}[tool]
     monkeypatch.setattr(tools.content_mcp, 'call', call)
 
 
 def test_scope_lets_qa_retrieve_manuscript_and_read_world_settings(monkeypatch):
+    from app.retrieval.models import RetrievalResult
+    from app.story_qa.models import Excerpt
+
     calls = fake_agents(monkeypatch, plan('story_context'))
     linked_world(monkeypatch, calls)
+
+    def retrieve(scope, question):
+        calls.append(('retrieval', (scope, question), {}))
+        return RetrievalResult(status='found', gaps=[], steps=[], excerpts=[
+            Excerpt(id='2:0', episode=2, quote='길드는 밤에 문을 닫는다.'),
+            Excerpt(id='later', episode=9, quote='9화에만 있는 배신'),
+            Excerpt(id='set', episode=2, quote='설정 문장', kind='setting')],
+            coverage={'expected': [{'number': 2, 'versionId': 'r4'}, {'number': 9, 'versionId': 'later'}],
+                      'withVerifiedExcerpt': [], 'withoutVerifiedExcerpt': []})
+
+    monkeypatch.setattr('app.retrieval.service.retrieve', retrieve)
     result = run('길드 규칙은?', scope=SCOPE, target=TARGET)
-    assert result.status == 'completed' and names(calls) == ['judge', 'retrieval', 'mcp', 'mcp', 'story_context']
-    scope, question = calls[1][1]
-    assert (scope.scopeToken, question) == ('signed.token', '길드 규칙은?')  # 원고 질문은 지금처럼 Retrieval
-    assert calls[3][1] == ('world_studio_read', {'id': 'w', 'episode': '3'})
-    asked = calls[4][1][0]
-    assert asked.question == '길드 규칙은?' and [(e.id, e.kind) for e in asked.excerpts] == [('a', 'manuscript'), ('card:k', 'setting')]
-    qa = result.steps[0].result
-    assert [s.id for s in qa.sources] == ['a'] and qa.coverage.expected[0].versionId == 'r4'
-    assert qa.gaps == ['제외한 결과가 있어요.']
+    assert result.status == 'completed'
+    assert [(c[1][0].scopeToken, c[1][1]) for c in calls if c[0] == 'retrieval'] == [('signed.token', '길드 규칙은?')]
+    assert ('mcp', ('work_manuscript_read', {'id': 'work', 'episode': 3}), {}) not in calls
+    assert ('mcp', ('world_studio_read', {'id': 'w', 'episode': '3'}), {}) in calls
+    asked = calls[-1][1][0]
+    assert asked.question == '길드 규칙은?'
+    assert any(e.kind == 'manuscript' and '밤에 문을 닫는다' in e.quote for e in asked.excerpts)
+    assert any(e.id == 'card:k' and e.kind == 'setting' for e in asked.excerpts)
+    assert all('배신' not in e.quote and '설정 문장' not in e.quote for e in asked.excerpts)
+    assert result.steps[0].result.coverage is None
 
 
 def test_qa_reads_the_world_at_the_basis_episode_not_the_open_draft(monkeypatch):
@@ -414,43 +430,59 @@ def test_qa_reads_the_world_at_the_basis_episode_not_the_open_draft(monkeypatch)
 
 
 def test_world_evidence_alone_is_enough_to_answer(monkeypatch):
-    empty = RetrievalResult(status='insufficient', excerpts=[], coverage=COVERAGE, steps=[],
-                            gaps=[{'code': 'NO_EVIDENCE', 'detail': '원고 근거를 확인하지 못했어요.'}])
-    calls = fake_agents(monkeypatch, plan('story_context'), retrieved=empty)
+    calls = fake_agents(monkeypatch, plan('story_context'))
     linked_world(monkeypatch, calls)
     result = run('카엘은 누구?', scope=SCOPE, target=TARGET)
+    assert 'retrieval' in names(calls)
     assert [e.id for e in calls[-1][1][0].excerpts] == ['card:k']
-    assert result.steps[0].result.gaps == ['원고 근거를 확인하지 못했어요.']
+    assert result.steps[0].result.gaps == [tools.NO_PUBLISHED]
 
 
 def test_insufficient_evidence_answers_with_gaps_without_model(monkeypatch):
-    empty = RetrievalResult(status='insufficient', excerpts=[], coverage=COVERAGE, steps=[],
-                            gaps=[{'code': 'NO_EVIDENCE', 'detail': '근거를 확인하지 못했어요.'}])
-    calls = fake_agents(monkeypatch, plan('story_context'), retrieved=empty)
+    calls = fake_agents(monkeypatch, plan('story_context'))
     result = run('길드 규칙은?', scope=SCOPE, target=TARGET)
-    assert 'story_context' not in names(calls)
+    assert 'story_context' not in names(calls) and 'retrieval' in names(calls)
     qa = result.steps[0].result
-    assert (result.status, qa.claims, qa.gaps) == ('completed', [], ['근거를 확인하지 못했어요.', story_qa.NO_WORLD])
+    assert (result.status, qa.claims, qa.gaps) == ('completed', [], [tools.NO_PUBLISHED, story_qa.NO_WORLD])
 
 
-def test_qa_uses_only_manuscript_excerpts_from_retrieval_so_worldstudio_stays_the_one_settings_source(monkeypatch):
-    legacy = RetrievalResult(status='found', coverage=COVERAGE, steps=[], gaps=[], excerpts=[
-        {'id': 'a', 'episode': 3, 'quote': '길드는 밤에 문을 닫는다.'},
-        {'id': 'setting:s1', 'episode': 3, 'quote': '옛 설정 문서', 'kind': 'setting'},
-        {'id': 'relationship:r1', 'episode': 3, 'quote': '현재 관계', 'kind': 'relationship'}])
-    calls = fake_agents(monkeypatch, plan('story_context'), retrieved=legacy)
+def test_qa_excerpts_rank_settings_by_the_question_before_the_cap():
+    settings = [{'ref': f'card:{i}', 'title': str(i), 'text': '무관한 설정', 'type': 'location'} for i in range(16)]
+    settings.append({'ref': 'card:hit', 'title': '길드', 'text': '길드는 밤에 문을 닫는다', 'type': 'rule'})
+    found = tools._qa_excerpts(settings, [], 3, '길드 규칙은?')
+    assert [item.id for item in found][0] == 'card:hit' and len(found) == 16
+    assert all(item.id != 'card:15' for item in found)
+
+
+def test_qa_excerpts_find_a_relation_by_the_names_of_its_ends():
+    # 관계 설정의 text는 '관계명\n본문'이라 양 끝 이름은 제목('A → B')에만 있다. 제목도 함께 색인한다(#1056).
+    settings = [{'ref': f'card:{i}', 'title': str(i), 'text': '무관한 설정', 'type': 'location'} for i in range(16)]
+    settings.append({'ref': 'relation:r', 'title': '카엘 → 리라', 'text': '동료', 'type': 'relation'})
+    found = tools._qa_excerpts(settings, [], 3, '카엘과 리라는 무슨 사이야?')
+    assert (found[0].id, found[0].kind) == ('relation:r', 'relationship')
+
+
+def test_qa_uses_only_manuscript_excerpts_from_novelbrain_so_worldstudio_stays_the_one_settings_source(monkeypatch):
+    from app.retrieval.models import RetrievalResult
+    from app.story_qa.models import Excerpt
+
+    calls = fake_agents(monkeypatch, plan('story_context'))
     linked_world(monkeypatch, calls)
+    monkeypatch.setattr('app.retrieval.service.retrieve', lambda scope, question: RetrievalResult(
+        status='found', gaps=[], steps=[], excerpts=[Excerpt(id='2:0', episode=2, quote='길드는 밤에 문을 닫는다.'),
+                                                     Excerpt(id='card', episode=2, quote='세계관 문장', kind='setting')],
+        coverage={'expected': [{'number': 2, 'versionId': 'r4'}], 'withVerifiedExcerpt': [], 'withoutVerifiedExcerpt': []}))
     run('길드 규칙은?', scope=SCOPE, target=TARGET)
-    assert [e.id for e in calls[-1][1][0].excerpts] == ['a', 'card:k']
+    assert ('mcp', ('work_manuscript_read', {'id': 'work', 'episode': 3}), {}) not in calls
+    assert [e.id for e in calls[-1][1][0].excerpts] == ['manuscript:2:0', 'card:k']
 
 
-def test_manuscript_search_unavailable_is_a_gap_and_the_world_still_answers(monkeypatch):
-    calls = fake_agents(monkeypatch, plan('story_context'), fail={'retrieval': RetrievalUnavailable(503, '원고 Q&A를 사용할 수 없어요.')})
-    linked_world(monkeypatch, calls)
+def test_manuscript_read_failure_fails_the_qa_step_instead_of_answering_from_the_world(monkeypatch):
+    calls = fake_agents(monkeypatch, plan('story_context'))
+    linked_world(monkeypatch, calls, fail=ContentMcpFailure(403, '이 작품을 볼 수 없어요.'))
     result = run('카엘은 누구?', scope=SCOPE, target=TARGET)
-    qa = result.steps[0]
-    assert qa.status == 'completed' and [e.id for e in calls[-1][1][0].excerpts] == ['card:k']
-    assert qa.result.gaps == ['원고 Q&A를 사용할 수 없어요.'] and qa.result.coverage is None
+    assert [(s.status, s.error) for s in result.steps] == [('failed', '이 작품을 볼 수 없어요.')]
+    assert 'retrieval' not in names(calls) and 'story_context' not in names(calls)
 
 
 def test_world_read_failure_fails_the_qa_step(monkeypatch):
@@ -466,8 +498,8 @@ def test_qa_without_a_scope_answers_from_the_world_settings_instead_of_waiting(m
     calls = fake_agents(monkeypatch, plan('story_context'))
     linked_world(monkeypatch, calls)
     result = run('길드 규칙은?', target=TARGET)
-    assert (result.status, result.missingInputs) == ('completed', []) and names(calls) == ['judge', 'mcp', 'mcp', 'story_context']
-    asked = calls[3][1][0]
+    assert (result.status, result.missingInputs) == ('completed', []) and 'retrieval' not in names(calls)
+    asked = calls[-1][1][0]
     assert [(e.id, e.kind) for e in asked.excerpts] == [('card:k', 'setting')]
     assert result.steps[0].result.gaps[0] == tools.NO_PUBLISHED
 
@@ -480,11 +512,11 @@ def test_qa_without_target_fails_instead_of_skipping_the_world(monkeypatch):
 
 
 def test_retrieval_failure_fails_the_qa_step(monkeypatch):
-    calls = fake_agents(monkeypatch, plan('story_context', 'research'),
-                        fail={'retrieval': RetrievalFailure(409, '공개 원고 범위가 변경됐어요.')})
+    calls = fake_agents(monkeypatch, plan('story_context', 'research'))
+    linked_world(monkeypatch, calls, fail=ContentMcpFailure(409, '공개 원고 범위가 변경됐어요.'))
     result = run(scope=SCOPE, target=TARGET, inputs={'research': WEB})
     assert [(s.status, s.error) for s in result.steps] == [('failed', '공개 원고 범위가 변경됐어요.')]
-    assert names(calls) == ['judge', 'retrieval']
+    assert 'retrieval' not in names(calls) and 'research' not in names(calls)
 
 
 def test_given_excerpts_win_over_scope_and_skip_retrieval(monkeypatch):
@@ -511,7 +543,7 @@ def test_resume_uses_the_fresh_scope_token_from_content(monkeypatch):
     resumed = run(None, conversation=conversation, resume={
         'approved': True, 'inputs': {'research': WEB}, 'scope': {'scopeToken': 'fresh.token'}})
     assert resumed.status == 'completed'
-    assert [c[1][0].scopeToken for c in calls if c[0] == 'retrieval'] == ['fresh.token']
+    assert [(c[1][0].scopeToken, c[1][1]) for c in calls if c[0] == 'retrieval'] == [('fresh.token', '요청')]
 
 
 TARGET = {'workId': 'work', 'episode': 3}
@@ -628,7 +660,7 @@ def test_world_check_reads_the_linked_world_of_the_target_work_and_shows_finding
     # 단계 입력이 없어 대화에서도 되묻지 않고, 지적은 제안이라 승인·반영 단계도 없다.
     assert (result.status, result.awaitingApproval, result.missingInputs) == ('completed', None, [])
     assert names(calls) == ['judge', 'world_review_read', 'world_review']
-    assert calls[1][1] == ('work',) and calls[2][1] == (WORLD_REVIEW_REQUEST,)
+    assert calls[1][1][0] == 'work' and calls[2][1] == (WORLD_REVIEW_REQUEST,)
     [step] = result.steps
     found = step.result.findings[0]
     assert (step.feature, step.task, step.status, found.cardIds, found.kind, found.fix.target) == ('world', 'check', 'completed', ['k'], 'doc_role', 'soul')
@@ -662,7 +694,8 @@ def test_world_check_step_runs_the_same_service_function_as_the_internal_route(m
     result = write_turn(str(uuid4()), request='설정 검토', target=TARGET)
 
     assert result.status == 'completed' and result.steps[0].result.findings[0].message == '목표 문서가 비어 있어요.'
-    assert [(tool, arguments) for tool, arguments, _ in read] == [('world_studio_list', {}), ('world_studio_read', {'id': 'w'})]
+    seen = [(tool, arguments) for tool, arguments, _ in read]
+    assert ('world_studio_read', {'id': 'w', 'episode': '3'}) in seen and not any(tool == 'work_manuscript_read' for tool, _ in seen)
     assert {token for *_, token in read} == {'Bearer user'}  # 작가 권한으로 읽는다
     assert [c.id for c in sent[0].cards] == ['k'] and result.steps[0].result.reviewedCards == 1
 
@@ -829,7 +862,7 @@ def test_world_impact_step_runs_the_real_service_with_the_content_the_tools_read
     def content(tool, arguments):
         read.append((tool, tools.content_mcp.AUTHORIZATION.get()))
         return {'world_studio_list': [{'worldId': 'w', 'linkedWorkId': 'work'}], 'world_studio_read': WORLD_READ, 'work_context_read': context,
-                'story_plan_list': WORLD_PLANS}[tool]
+                'story_plan_list': WORLD_PLANS, 'work_manuscript_read': []}[tool]
 
     def model(request, data, manuscript, plans):
         sent.append((request, [c.id for c in data.cards], manuscript, plans))
@@ -980,17 +1013,17 @@ BODY = '비가 왔다. 서윤은 웃엇다. 바람이 차가왔다.'
 
 def found(quote, status='confirmed'):
     located = status == 'confirmed'
-    return ReviewFinding(category='spelling', quote=quote, reason=f'{quote} 맞춤법', status=status, evidenceRefs=[], suggestion='고친 말',
+    return ReviewFinding(category='repetition', quote=quote, reason=f'{quote} 맞춤법', status=status, evidenceRefs=[], suggestion='고친 말',
                          start=0 if located else None, end=len(quote) if located else None)
 
 
 def conditional(monkeypatch, *findings, revision=4, body=BODY):
     """검수 → 조건부 집필·수정 계획과 검수 결과·초안 읽기 대역. 호출 기록을 돌려준다."""
     calls = fake_agents(monkeypatch, plan('manuscript_review', ('writing_editing', 'if_issues_found')))
-    monkeypatch.setattr(tools.manuscript_review, 'review', lambda data: ReviewResponse(
+    monkeypatch.setattr(tools.manuscript_review, 'review', lambda data, scope=None: ReviewResponse(
         workId=data.workId, episode=data.episode, revision=4, check=data.check, gaps=[], model='m', providerResponseId='r', usage=None,
         findings=list(findings)))
-    monkeypatch.setattr(tools.content_mcp, 'call', lambda tool, args: {'draft': {'title': '3화', 'body': body, 'revision': revision}})
+    monkeypatch.setattr(tools.content_mcp, 'call', lambda tool, args: NO_WORLD.get(tool, {'draft': {'title': '3화', 'body': body, 'revision': revision}}))
     return calls
 
 
@@ -1002,7 +1035,50 @@ def test_one_confirmed_finding_becomes_the_patch_and_waits_for_approval(monkeypa
     [(_, (patch,), _)] = [c for c in calls if c[0] == 'patch']
     assert (patch.selection, patch.precedingText, patch.followingText) == ('서윤은 웃엇다.', '비가 왔다. ', ' 바람이 차가왔다.')
     assert '서윤은 웃엇다. 맞춤법' in patch.instruction and '고친 말' in patch.instruction
-    assert applied == []
+    assert patch.context == '' and applied == []  # 근거 설정이 없는 지적은 세계관을 읽지 않는다
+
+
+def test_cited_settings_over_the_context_limit_fail_as_too_long_instead_of_breaking_the_patch_input(monkeypatch):
+    # 인물 카드는 회차 기억이 본문에 붙어 길어질 수 있다. PatchRequest.context 한도(60,000자)를 넘기면 검증 오류 대신 422로 알린다.
+    world = {**WORLD, 'cards': [{**WORLD['cards'][0], 'body': '가' * 61_000}]}
+    monkeypatch.setattr(tools.content_mcp, 'linked_world', lambda work_id, episode: world)
+    with pytest.raises(WritingFailure) as error:
+        tools._cited_settings('work', 3, {'card:k'})
+    assert (error.value.status, str(error.value)) == (422, tools.CONTEXT_TOO_LONG)
+
+
+def test_a_fix_sends_only_the_settings_its_finding_cites_as_context(monkeypatch):
+    # 검수 지적 고치기(#1057): 검수가 이미 고른 근거(evidenceRefs)의 설정 본문만 붙인다. 새로 검색하지 않는다.
+    calls = fake_agents(monkeypatch, plan('manuscript_review', ('writing_editing', 'if_issues_found')))
+    cited = found('서윤은 웃엇다.').model_copy(update={'category': 'setting', 'evidenceRefs': ['card:k', 'manuscript:2:0']})
+    monkeypatch.setattr(tools.manuscript_review, 'review', lambda data, scope=None: ReviewResponse(
+        workId=data.workId, episode=data.episode, revision=4, check=data.check, gaps=[], model='m', providerResponseId='r', usage=None,
+        findings=[cited]))
+    world = {**WORLD, 'cards': [*WORLD['cards'], {'id': 'o', 'title': '항구', 'body': 'OTHER-CARD', 'cardType': 'location', 'lifecycle': 'active'}]}
+    read = {'world_studio_list': [{'worldId': 'w', 'linkedWorkId': 'work'}], 'world_studio_read': world}
+    monkeypatch.setattr(tools.content_mcp, 'call', lambda tool, args: read.get(tool, {'draft': {'title': '3화', 'body': BODY, 'revision': 4}}))
+    writer(monkeypatch)
+    result = write_turn(str(uuid4()), request='검수하고 틀리면 고쳐줘', target=TARGET, inputs={'manuscript_review': {'check': 'semantic'}})
+    assert (result.status, result.awaitingApproval) == ('waiting', 'writing_editing')
+    [(_, (patch,), _)] = [c for c in calls if c[0] == 'patch']
+    settings = json.loads(patch.context)['settings']
+    assert [s['ref'] for s in settings] == ['card:k'] and 'KAEL-IDENTITY' in settings[0]['text'] and 'OTHER-CARD' not in patch.context
+
+
+def test_a_fix_with_only_manuscript_evidence_does_not_read_the_world(monkeypatch):
+    # 원고 ref만 있으면 card·relation 본문이 없어 세계관 조회(MCP 2회)를 하지 않는다(#1072).
+    calls = fake_agents(monkeypatch, plan('manuscript_review', ('writing_editing', 'if_issues_found')))
+    cited = found('서윤은 웃엇다.').model_copy(update={'evidenceRefs': ['manuscript:2:0']})
+    monkeypatch.setattr(tools.manuscript_review, 'review', lambda data, scope=None: ReviewResponse(
+        workId=data.workId, episode=data.episode, revision=4, check=data.check, gaps=[], model='m', providerResponseId='r', usage=None,
+        findings=[cited]))
+    monkeypatch.setattr(tools.content_mcp, 'call', lambda tool, args: {'draft': {'title': '3화', 'body': BODY, 'revision': 4}})
+    monkeypatch.setattr(tools.content_mcp, 'linked_world', lambda work_id, episode: (_ for _ in ()).throw(RuntimeError('world')))
+    writer(monkeypatch)
+    result = write_turn(str(uuid4()), request='검수하고 틀리면 고쳐줘', target=TARGET, inputs={'manuscript_review': {'check': 'semantic'}})
+    assert (result.status, result.awaitingApproval) == ('waiting', 'writing_editing')
+    [(_, (patch,), _)] = [c for c in calls if c[0] == 'patch']
+    assert patch.context == ''
 
 
 @pytest.mark.parametrize('findings, reason', [
@@ -1033,7 +1109,7 @@ def review_then_fix(monkeypatch, *findings, review_target=TARGET, fix_target=TAR
     """한 대화의 첫 턴은 검수만, 둘째 턴은 검수 없는 ask_writing(task=patch) 호출(#873). 둘째 턴 결과와 호출 기록을 돌려준다."""
     thread = str(uuid4())
     fake_agents(monkeypatch, plan('manuscript_review'))
-    monkeypatch.setattr(tools.manuscript_review, 'review', lambda data: ReviewResponse(
+    monkeypatch.setattr(tools.manuscript_review, 'review', lambda data, scope=None: ReviewResponse(
         workId=data.workId, episode=data.episode, revision=4, check=data.check, gaps=[], model='m', providerResponseId='r', usage=None,
         findings=list(findings)))
     write_turn(thread, request='검수해줘', target=review_target, inputs={'manuscript_review': REVIEW})
@@ -1072,7 +1148,7 @@ def test_a_failed_fix_of_an_earlier_review_still_lets_the_guard_run_the_requeste
     thread, reviews = str(uuid4()), []
     fake_agents(monkeypatch, plan('manuscript_review'))
 
-    def review(data):
+    def review(data, scope=None):
         reviews.append(data.check)
         return ReviewResponse(workId=data.workId, episode=data.episode, revision=4, check=data.check, gaps=[], model='m', providerResponseId='r',
                               usage=None, findings=[found('서윤은 웃엇다.'), found('바람이 차가왔다.')])
@@ -1136,7 +1212,7 @@ def test_the_author_picks_one_of_the_last_reviews_findings_on_resume(monkeypatch
     """#915 리뷰: 지난 턴 검수의 확정 지적이 여럿이면 작가가 고른 번호로 이어서 고친다."""
     thread = str(uuid4())
     fake_agents(monkeypatch, plan('manuscript_review'))
-    monkeypatch.setattr(tools.manuscript_review, 'review', lambda data: ReviewResponse(
+    monkeypatch.setattr(tools.manuscript_review, 'review', lambda data, scope=None: ReviewResponse(
         workId=data.workId, episode=data.episode, revision=4, check=data.check, gaps=[], model='m', providerResponseId='r', usage=None,
         findings=[found('서윤은 웃엇다.'), found('바람이 차가왔다.')]))
     write_turn(thread, request='검수해줘', target=TARGET, inputs={'manuscript_review': REVIEW})
@@ -1155,7 +1231,7 @@ def test_a_review_after_fixing_the_last_reviews_finding_checks_the_fixed_candida
     """#915 리뷰(CodeRabbit): 지난 턴 검수로 고친 뒤 같은 턴에 검수하면 저장 초안이 아니라 수정 후보를 검수한다."""
     thread = str(uuid4())
     fake_agents(monkeypatch, plan('manuscript_review'))
-    monkeypatch.setattr(tools.manuscript_review, 'review', lambda data: ReviewResponse(
+    monkeypatch.setattr(tools.manuscript_review, 'review', lambda data, scope=None: ReviewResponse(
         workId=data.workId, episode=data.episode, revision=4, check=data.check, gaps=[], model='m', providerResponseId='r', usage=None,
         findings=[found('서윤은 웃엇다.')]))
     write_turn(thread, request='검수해줘', target=TARGET, inputs={'manuscript_review': REVIEW})
@@ -1165,7 +1241,7 @@ def test_a_review_after_fixing_the_last_reviews_finding_checks_the_fixed_candida
     monkeypatch.setattr(tools.content_mcp, 'call', lambda tool, args: {'draft': {'title': '3화', 'body': BODY, 'revision': 4}})
     seen = []
 
-    def review_candidate(data, base, written):
+    def review_candidate(data, base, written, scope=None):
         seen.append(base)
         return ReviewResponse(workId=data.workId, episode=data.episode, revision=base['revision'], check=data.check, gaps=[], model='m',
                               providerResponseId='r2', usage=None, findings=[], candidate={'selection': None})
@@ -1233,10 +1309,20 @@ def test_a_selected_text_patch_after_a_same_turn_review_patches_the_selection(mo
     assert applied == []
 
 
+def test_a_selected_text_patch_gets_the_allowed_context_with_the_selection_and_instruction_as_query(monkeypatch):
+    # 편집기에서 고른 글 수정(#1057)도 채팅 구간 수정처럼 허용 문맥(설정·원고)을 받는다. 지시만으로는 고른 글의 인물을 찾지 못해 고른 글도 질의어에 넣는다.
+    calls = fake_agents(monkeypatch, plan(writing_step('patch')))
+    write_turn(str(uuid4()), request='더 차갑게 다듬어줘', target=TARGET, page=SELECTED_PAGE)
+    [patch] = [patch for name, (patch, *_), _ in calls if name == 'patch']
+    assert patch.selection == '비가 왔다.' and json.loads(patch.context) == {**CONTEXT, 'settings': []}
+    asked = [args for name, (tool, args), _ in [c for c in calls if c[0] == 'mcp'] if tool == 'work_context_read']
+    assert asked == [{'id': 'work', 'episode': 3, 'query': f'비가 왔다.\n{patch.instruction}', 'includeSettings': False}]
+
+
 @pytest.mark.parametrize('fix, given', [(1, {}), (None, {'writing_editing': {'fix': 1}})], ids=['main-agent', 'author'])
 def test_an_explicit_fix_patches_the_finding_even_with_a_selected_text(monkeypatch, fix, given):
     calls = fake_agents(monkeypatch, plan('manuscript_review', Step('writing_editing', task='patch', fix=fix)))
-    monkeypatch.setattr(tools.manuscript_review, 'review', lambda data: ReviewResponse(
+    monkeypatch.setattr(tools.manuscript_review, 'review', lambda data, scope=None: ReviewResponse(
         workId=data.workId, episode=data.episode, revision=4, check=data.check, gaps=[], model='m', providerResponseId='r', usage=None,
         findings=[found('서윤은 웃엇다.'), found('바람이 차가왔다.')]))
     monkeypatch.setattr(tools.content_mcp, 'call', lambda tool, args: {'draft': {'title': '3화', 'body': BODY, 'revision': 4}})
@@ -1360,7 +1446,7 @@ def test_the_first_request_plans_writes_the_opening_turn_and_waits_for_the_autho
     assert planned(calls) == ['judge', 'sim_plan'] and calls[1][1] == (REQUEST, [], TARGET)
     step = result.steps[0]
     assert (step.status, step.result.status, [t.kind for t in step.result.turns], step.result.turns[0].prose) == ('not_started', 'paused', ['narration'], OPENING)
-    assert log.director == [['narration']] and applied == []
+    assert log.director == [['narration'], ['monologue', 'speech']] and applied == []  # 두 번째는 검사 중 겹친 다음 턴이라 멈출 때 버린다
 
 
 def test_each_resume_writes_one_more_turn_and_the_finished_scene_waits_for_approval(monkeypatch):
@@ -1372,7 +1458,8 @@ def test_each_resume_writes_one_more_turn_and_the_finished_scene_waits_for_appro
     assert (done.status, done.awaitingApproval, done.awaitingScene, done.approvalEpisode) == ('waiting', 'character_simulation', None, 3)
     assert '시뮬레이션' in done.message and (done.steps[0].status, done.steps[0].result.status, len(done.steps[0].result.turns)) == ('completed', 'completed', 4)
     assert planned(calls) == ['judge', 'sim_plan'] and applied == []  # 승인 전에는 쓰지 않고 라우팅·계획을 다시 하지 않는다
-    assert log.director == [['narration'], ['monologue', 'speech'], ['narration', 'monologue', 'speech'], ['end']]
+    assert log.director == [['narration'], ['monologue', 'speech'], ['monologue', 'speech'], ['narration', 'monologue', 'speech'],
+                            ['narration', 'monologue', 'speech'], ['narration', 'monologue', 'speech'], ['end']]  # 붙인 턴 사이사이에 검사 중 겹쳤다가 버린 연출이 있다
 
 
 def test_a_scene_wait_and_the_history_that_restores_it_carry_the_reflection_episode_like_the_approval_question(monkeypatch):
@@ -1447,7 +1534,7 @@ def test_a_turn_that_cannot_pass_the_checks_stops_the_scene_but_it_waits_for_the
     assert (stopped.status, stopped.awaitingScene, stopped.awaitingApproval) == ('waiting', 'character_simulation', None)
     step = stopped.steps[0]
     assert (step.status, step.result.status, step.result.stopReason, len(step.result.turns)) == ('failed', 'stopped', 'check_failed', 1)
-    assert '검사를 통과하지 못해' in step.error and len(log.act) == 3
+    assert '검사를 통과하지 못해' in step.error and len(log.act) == 5  # 대사 3번과, 나레이션·첫 대사 검사 중에 만들었다가 버린 턴 2번
     asked = scene_turn(thread, 'stop')  # 멈춘 장면도 작가가 끝내면 지금까지를 승인할 수 있다
     assert (asked.awaitingApproval, asked.steps[0].result.status) == ('character_simulation', 'completed') and applied == []
 
@@ -1511,7 +1598,7 @@ def test_declining_a_scene_when_only_a_shown_copy_of_an_earlier_review_is_comple
     # #1006: 지난 턴 검수 복사본(source=previous_turn)은 이번 턴에 끝낸 작업이 아니다. 같은 턴의 수정은 건너뛰어 끝난 작업이 없다.
     thread = str(uuid4())
     fake_agents(monkeypatch, plan('manuscript_review'))
-    monkeypatch.setattr(tools.manuscript_review, 'review', lambda data: ReviewResponse(
+    monkeypatch.setattr(tools.manuscript_review, 'review', lambda data, scope=None: ReviewResponse(
         workId=data.workId, episode=data.episode, revision=4, check=data.check, gaps=[], model='m', providerResponseId='r', usage=None,
         findings=[found('비가', status='suspected')]))  # 확정 지적이 없어 다음 턴의 수정은 건너뛴다
     write_turn(thread, request='검수해줘', target=TARGET, inputs={'manuscript_review': REVIEW})
@@ -2240,7 +2327,7 @@ def test_tools_run_before_the_approval_so_retrieval_uses_the_token_of_the_turn(m
     done = write_turn(thread, resume={'approved': True, 'scope': {'scopeToken': 'fresh.token'}})
 
     assert done.status == 'completed'
-    assert [c[1][0].scopeToken for c in calls if c[0] == 'retrieval'] == ['old.token']
+    assert [(c[1][0].scopeToken, c[1][1]) for c in calls if c[0] == 'retrieval'] == [('old.token', '고친 뒤 설명해줘')]
 
 def test_failed_first_edit_keeps_existing_history(monkeypatch):
     thread = str(uuid4())
@@ -2290,7 +2377,7 @@ def test_resume_without_a_token_keeps_the_token_of_the_stopped_turn(monkeypatch)
     done = write_turn(thread, resume={'approved': True, 'inputs': {'research': WEB}})
 
     assert (done.status, done.basis) == ('completed', None)
-    assert [c[1][0].scopeToken for c in calls if c[0] == 'retrieval'] == ['old.token']
+    assert [(c[1][0].scopeToken, c[1][1]) for c in calls if c[0] == 'retrieval'] == [('old.token', '조사하고 설명해줘')]
 
 
 def test_reediting_a_waiting_first_turn_still_replaces_old_history(monkeypatch):
@@ -2337,11 +2424,12 @@ def test_the_clarified_request_does_not_leak_into_the_next_turn(monkeypatch):
     fake_main(monkeypatch, answer=CLARIFY_MESSAGE)
     write_turn(thread, request='길드 규칙은?', scope=SCOPE, target=TARGET)
     calls = fake_agents(monkeypatch, plan('story_context'))
+    linked_world(monkeypatch, calls)
     result = write_turn(thread, request='작품 질문', scope=SCOPE, target=TARGET)
-    assert result.status == 'completed' and names(calls) == ['judge', 'retrieval', 'mcp', 'mcp', 'story_context']
-    assert calls[1][1][1] == '길드 규칙은?' and calls[4][1][0].question == '길드 규칙은?'
+    assert result.status == 'completed' and calls[-1][0] == 'story_context'
+    assert calls[-1][1][0].question == '길드 규칙은?'
     write_turn(thread, request='다른 질문은?', scope=SCOPE, target=TARGET)
-    assert [c[1][1] for c in calls if c[0] == 'retrieval'] == ['길드 규칙은?', '다른 질문은?']
+    assert [c[1][0].question for c in calls if c[0] == 'story_context'] == ['길드 규칙은?', '다른 질문은?']
     assert [t['request'] for t in [c[1][3] for c in calls if c[0] == 'judge'][-1]] == ['길드 규칙은?', '작품 질문']
 
 
@@ -2427,7 +2515,7 @@ def test_draft_without_a_plan_plans_and_writes_in_one_step_then_waits_for_approv
 ])
 def test_same_turn_review_checks_writing_candidate_and_approval_checks_its_revision(monkeypatch, task, text, selection):
     from app.manuscript_review import service as review_service
-    from tests.manuscript_review.stubs import fake_agent, finding
+    from manuscript_review.stubs import fake_agent, finding
 
     real_review = review_service.review_candidate
     check = Step('manuscript_review', check=None if task == 'draft' else 'mechanical')
@@ -2487,7 +2575,7 @@ def test_failed_candidate_review_does_not_let_approval_apply_against_a_newer_dra
 
 def test_failed_writing_allows_only_the_planned_review_of_the_saved_draft(monkeypatch):
     from app.writing.errors import WritingFailure
-    from tests.manuscript_review.stubs import fake_agent
+    from manuscript_review.stubs import fake_agent
 
     real_review = tools.manuscript_review.review
     check = Step('manuscript_review', check='mechanical')
@@ -2502,7 +2590,7 @@ def test_failed_writing_allows_only_the_planned_review_of_the_saved_draft(monkey
     assert [(s.feature, s.status) for s in response.steps] == [('writing_editing', 'failed'), ('manuscript_review', 'completed')]
     assert calls.main[1]['tools'] == ['ask_manuscript_review']
     assert seen['draft'] == '원문' and response.steps[1].result.candidate is None
-    assert names(calls) == ['judge', 'plan_and_draft']
+    assert names(calls) == ['judge', 'retrieval', 'plan_and_draft']
 
 
 def test_author_plan_still_wins_and_gets_the_allowed_context(monkeypatch):
@@ -2640,6 +2728,61 @@ def test_allowed_context_over_the_limit_fails_the_step_instead_of_breaking_the_r
     calls = fake_agents(monkeypatch, plan(writing_step('plan')))
     monkeypatch.setattr(tools.content_mcp, 'call', lambda tool, args: NO_WORLD.get(tool, {'draft': '가' * 60001}))
     result = write_turn(str(uuid4()), request='전개 짜줘', target=TARGET)
+    assert result.status == 'failed' and result.steps[0].error == tools.CONTEXT_TOO_LONG
+    assert 'writing_plan' not in names(calls)
+
+
+def _bulky_world():
+    """한도(60,000자)를 넘는 가짜 세계관. 요청에 나오는 흰할만·그 관계, 이후 회차 카드, 무관한 긴 카드."""
+    who = {'id': 'who', 'title': '흰할만', 'body': '북방의 기사.', 'cardType': 'character', 'lifecycle': 'active',
+           'semanticMetadata': {'characterDocs': {'soul': '과묵하다.', 'goal': '북방을 지킨다.',
+                                                  'episodes': {'1': '1화에 왔다.', '200': '200화의 배신.'}}}}
+    ally = {'id': 'ally', 'title': '나루', 'body': '흰할만의 동료.', 'cardType': 'character', 'lifecycle': 'active'}
+    later = {'id': 'later', 'title': '미래성', 'body': 'SPOILER_FUTURE_CARD', 'cardType': 'location', 'lifecycle': 'active',
+             'semanticMetadata': {'revealFromEpisode': 200}}
+    pads = [{'id': f'pad{i}', 'title': f'배경{i}', 'body': '무관한 설정. ' + ('가' * 2000), 'cardType': 'location', 'lifecycle': 'active'}
+            for i in range(40)]
+    rels = [{'id': 'rw', 'sourceCardId': 'who', 'targetCardId': 'ally', 'label': '동료'},
+            {'id': 'rlater', 'sourceCardId': 'who', 'targetCardId': 'later', 'label': '비밀'}]
+    return {'worldId': 'w', 'cards': [who, ally, later, *pads], 'relationships': rels}
+
+
+def test_a_large_world_keeps_only_settings_the_request_names_under_the_limit(monkeypatch):
+    calls = fake_agents(monkeypatch, plan(writing_step('plan')))
+    linked_writing_world(monkeypatch, calls, read=_bulky_world())
+    result = write_turn(str(uuid4()), request='133화 작성으로 흰할만 IF 가 있나', target=TARGET)
+    assert result.status == 'completed' and result.steps[0].error != tools.CONTEXT_TOO_LONG
+    sent = json.loads(next(args[0] for name, args, _ in calls if name == 'writing_plan').context)
+    refs = [s['ref'] for s in sent['settings']]
+    assert 'card:who' in refs and 'relation:rw' in refs
+    assert 'card:later' not in refs and not any(ref.startswith('card:pad') for ref in refs)
+    blob = json.dumps(sent, ensure_ascii=False)
+    assert '200화의 배신' not in blob and 'SPOILER_FUTURE_CARD' not in blob
+    assert len(next(args[0] for name, args, _ in calls if name == 'writing_plan').context) <= 60000
+    assert result.steps[0].result.gaps == [f'세계관이 커서 요청과 관련된 설정 {len(sent["settings"])}개만 참고했어요.']
+
+
+def test_a_small_world_still_sends_every_visible_setting_without_a_trim_notice(monkeypatch):
+    calls = fake_agents(monkeypatch, plan(writing_step('plan')))
+    linked_writing_world(monkeypatch, calls)
+    result = write_turn(str(uuid4()), request='전개 짜줘', target=TARGET)
+    sent = json.loads(next(args[0] for name, args, _ in calls if name == 'writing_plan').context)
+    assert [s['ref'] for s in sent['settings']] == ['card:k', 'card:g', 'relation:r1']
+    assert result.steps[0].result.gaps == []
+
+
+def test_manuscript_over_the_limit_still_fails_when_the_world_is_large(monkeypatch):
+    calls = fake_agents(monkeypatch, plan(writing_step('plan')))
+
+    def call(tool, args):
+        calls.append(('mcp', (tool, args), {}))
+        if tool == 'world_studio_list':
+            return [{'worldId': 'w', 'linkedWorkId': 'work'}]
+        if tool == 'world_studio_read':
+            return _bulky_world()
+        return {'title': '작품', 'draft': '가' * 60001}
+    monkeypatch.setattr(tools.content_mcp, 'call', call)
+    result = write_turn(str(uuid4()), request='133화 작성으로 흰할만 IF 가 있나', target=TARGET)
     assert result.status == 'failed' and result.steps[0].error == tools.CONTEXT_TOO_LONG
     assert 'writing_plan' not in names(calls)
 
@@ -3428,7 +3571,7 @@ def test_rewriting_also_reruns_the_same_turns_candidate_review_on_the_new_result
     versions(monkeypatch)
     reviewed = []
 
-    def review_candidate(data, base, written):
+    def review_candidate(data, base, written, scope=None):
         reviewed.append((data, base, written['after']))
         if fails_once and len(reviewed) == 2:
             raise ReviewFailure(503, '검수 실패')
@@ -3462,7 +3605,7 @@ def test_rewriting_also_runs_a_candidate_review_that_failed_the_first_time(monke
     versions(monkeypatch)
     reviewed = []
 
-    def review_candidate(data, base, written):
+    def review_candidate(data, base, written, scope=None):
         reviewed.append((data, written['after']))
         if len(reviewed) == 1:  # 첫 실행의 후보 검수 실패: 단계에 result가 없다
             raise ReviewFailure(503, '검수 실패')
@@ -3484,7 +3627,7 @@ def test_rewriting_reruns_the_review_with_the_check_the_model_chose_when_the_aut
     versions(monkeypatch)
     reviewed = []
 
-    def review_candidate(data, base, written):
+    def review_candidate(data, base, written, scope=None):
         reviewed.append((data.check, written['after']))
         check = effective if data.check == requested else data.check
         gaps = [tools.manuscript_review.NO_WORLD_GAP] if check != data.check else []
@@ -3724,6 +3867,34 @@ def test_rename_and_rating_are_refused_while_this_process_runs_the_summary_and_w
     conversation('feedback', thread, ME, 0, 'up')
     history = conversation('history', thread, ME)
     assert (history.title, history.turns[0].feedback, summary_of(thread)) == ('새 제목', 'up', {'text': '요약', 'upTo': 1})
+
+
+def test_qa_and_writing_search_with_the_scope_and_only_writing_pins_the_tail_while_review_and_world_take_no_scope(monkeypatch):
+    # 업무 Agent별 원고 후보(#1055): Q&A·집필은 Elasticsearch, anchor(직전 회차 끝)는 집필만, 검수는 낱말 검색이라 토큰이 필요 없고 세계관 검토는 원고를 받지 않는다.
+    from app.retrieval.models import RetrievalScope
+
+    token = {'scopeToken': 'signed.token'}
+    seen = []
+
+    def novelbrain(*args, **kwargs):
+        seen.append((kwargs.get('scope'), kwargs.get('manuscripts', 'search'), kwargs.get('tail', False)))
+        return [], [], [], {'published': 0, 'world': False}
+
+    monkeypatch.setattr(tools, 'novelbrain_context', novelbrain)
+    scope = RetrievalScope(scopeToken=token['scopeToken'])
+    fake_agents(monkeypatch, plan('story_context'))
+    write_turn(str(uuid4()), request='카엘은 누구야', target=TARGET, scope=scope)
+    fake_agents(monkeypatch, plan(Step('writing_editing', task='plan')))
+    write_turn(str(uuid4()), request='이어서 써줘', target=TARGET, scope=scope)
+    review = fake_agents(monkeypatch, plan('manuscript_review'))
+    write_turn(str(uuid4()), request='검수해줘', target=TARGET, inputs={'manuscript_review': REVIEW}, scope=scope)
+    check = fake_agents(monkeypatch, plan(Step('world', task='check')))
+    write_turn(str(uuid4()), request='설정 맞아?', target=TARGET, scope=scope)
+    impact = fake_agents(monkeypatch, plan(Step('world', task='impact')))
+    write_turn(str(uuid4()), request='설정을 바꾸면?', target=TARGET, scope=scope)
+    assert seen == [(token, 'search', False), (token, 'search', True)]
+    assert 'scope' not in review[1][2]
+    assert [call[2] for call in (*check, *impact) if call[0] == 'world_review_read'] == [{}, {}]
 
 
 def test_a_summary_that_breaks_outside_the_failure_handling_does_not_leave_the_conversation_busy(monkeypatch):

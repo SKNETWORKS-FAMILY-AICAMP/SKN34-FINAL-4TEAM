@@ -167,6 +167,63 @@ def test_linked_request_sends_card_links_as_plain_text_in_the_body_and_the_chara
     assert cards[0].characterDocs.model_dump() == {'soul': '말투 승상', 'goal': '목표 승상', 'episodes': {0: '기억 승상'}}
 
 
+def test_an_episode_request_asks_novelbrain_for_settings_only(monkeypatch):
+    # 세계관 검토는 원고 발췌를 쓰지 않는다: 원고를 받으면 버려질 발췌가 카드 예산을 차지한다(#1055).
+    from app.novelbrain import service as novelbrain
+
+    seen = []
+    monkeypatch.setattr(novelbrain, 'context', lambda *args, **kwargs: seen.append(kwargs) or ([], [], [], {'published': 0, 'world': True}))
+    monkeypatch.setattr(service.content_mcp, 'call', lambda tool, arguments: [{'worldId': 'world-2', 'linkedWorkId': 'work-1'}]
+                        if tool == 'world_studio_list' else read([]) if tool == 'world_studio_read' else [])
+    service.linked_request('work-1', 3, '서윤')
+    assert seen[0]['manuscripts'] is None and 'scope' not in seen[0]
+
+
+def test_an_episode_request_uses_that_episodes_cards_and_drops_later_memories(monkeypatch):
+    docs = {'characterDocs': {'soul': '말수가 적다.', 'goal': '동생을 찾는다.', 'episodes': {'3': '3화 기억', '200': '200화 비밀'}},
+            'revealFromEpisode': 1}
+    cards = [payload('seoyun', 'character', '29세', meta=docs), payload('ally', 'character', '동료'),
+             payload('future', 'location', '미래 카드', meta={'revealFromEpisode': 200})]
+    at_episode = read(cards, [link('rel-then', 'seoyun', 'ally', label='그때')])
+    latest = read(cards, [link('rel-late', 'seoyun', 'future', label='나중')])
+    calls = []
+
+    def call(tool, arguments):
+        calls.append((tool, arguments))
+        if tool == 'work_manuscript_read':
+            return []
+        if tool == 'world_studio_list':
+            return [{'worldId': 'world-2', 'linkedWorkId': 'work-1'}]
+        if tool == 'world_studio_read':
+            return at_episode if 'episode' in arguments else latest
+        raise AssertionError(tool)
+
+    monkeypatch.setattr(service.content_mcp, 'call', call)
+    data = service.linked_request('work-1', 3, '서윤')
+    assert [c.id for c in data.cards] == ['seoyun', 'ally']
+    assert data.cards[0].characterDocs.episodes == {3: '3화 기억'}
+    assert [r.id for r in data.relationships] == ['rel-then']
+    assert ('world_studio_read', {'id': 'world-2', 'episode': '3'}) in calls
+    assert all(tool != 'world_studio_read' or 'episode' in arguments for tool, arguments in calls)
+
+
+def test_an_episode_with_no_visible_card_sends_no_cards(monkeypatch):
+    world = read([payload('future', 'location', '미래 카드', meta={'revealFromEpisode': 200})])
+
+    def call(tool, arguments):
+        if tool == 'work_manuscript_read':
+            return []
+        if tool == 'world_studio_list':
+            return [{'worldId': 'world-2', 'linkedWorkId': 'work-1'}]
+        if tool == 'world_studio_read':
+            return world
+        raise AssertionError(tool)
+
+    monkeypatch.setattr(service.content_mcp, 'call', call)
+    data = service.linked_request('work-1', 3, '서윤')
+    assert data.cards == [] and data.relationships == []
+
+
 def test_linked_request_does_not_send_cards_over_the_limits(monkeypatch):
     cards = [payload(f'c{i}') for i in range(MAX_CARDS + 5)]
     cards[1] = payload('long', body='가' * (MAX_CARD_CHARS + 1))

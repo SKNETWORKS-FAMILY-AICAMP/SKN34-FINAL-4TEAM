@@ -70,7 +70,7 @@ export const FLOW_DEFS: Record<FlowKey, FlowDef> = {
     caption: '검수 종류를 하나만 고르면 그 검수만 돌고, 둘 다(both)이면 Mechanical과 Semantic을 동시에 돌려요. Semantic만 설정을 읽어요.',
     steps: [
       step('review:read', '초안 읽기', ['review:mechanical', 'review:settings'], false, 'Content MCP로 그 회차 초안을 요청한 작가의 권한으로 읽는다.'),
-      step('review:mechanical', 'Mechanical 검수', ['review:verify'], true, '수치·표기(인물·지명)·날짜·중복 표현·맞춤법만 본다. 초안만 모델에 보낸다.', ['manuscript_review.mechanical']),
+      step('review:mechanical', 'Mechanical 검수', ['review:verify'], true, '수치·표기(인물·지명)·날짜·중복 표현만 본다(맞춤법은 집필실 본문 밑줄). 초안만 모델에 보낸다.', ['manuscript_review.mechanical']),
       step('review:settings', '설정 읽기', ['review:semantic'], false, '연결(없으면 Fork가 이어받은) 세계관을 그 회차 시점 관계로 읽는다. Semantic 검수만 쓰고, 세계관이 없으면 설정 검수를 할 수 없다.'),
       step('review:semantic', 'Semantic 검수', ['review:verify'], true, '설정 충돌·인물이 알 수 없는 정보·감정 변화·서사 인과·복선을 본다. 초안과 그 회차 시점에 공개된 설정만 보낸다.', ['manuscript_review.semantic']),
       step('review:verify', '지적 검증·위치 찾기', [], false, '원고에 있는 구절·그 검수의 분류·보낸 근거만 받고 위치를 찾는다. 어긋나면 고치지 않고 실패하며, 위치를 모르는 확정 지적은 의심으로 낮춘다.'),

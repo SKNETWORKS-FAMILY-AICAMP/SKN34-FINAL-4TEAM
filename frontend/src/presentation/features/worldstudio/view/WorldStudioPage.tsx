@@ -22,7 +22,7 @@ import { useCardCategories } from '../../../shared/useCardCategories'
 import { useWorldRevisions } from '../viewmodel/useWorldRevisions'
 import { UNLISTED_HINT } from '../viewmodel/worldPublication'
 import { MANAGE_VIEWS, type StudioStep } from '../viewmodel/worldStudioFlow'
-import { useWorldStudioViewModel } from '../viewmodel/useWorldStudioViewModel'
+import { LARGE_WORLD_UNSUPPORTED, useWorldStudioViewModel } from '../viewmodel/useWorldStudioViewModel'
 import { CardCategoryNotice } from './CardCategoryNotice'
 import { InitialWorldReview } from './InitialWorldReview'
 import { WorldAiReview } from './WorldAiReview'
@@ -115,7 +115,7 @@ export function WorldStudioPage() {
   const failed = !!vm.reviewWorldId && !vm.editing && !!vm.error
   const editingCard = !!vm.editing && !!vm.selected
   // 확정 버전 목록·남기기는 설정집 화면의 `확정 버전 남기기`와 편집 화면의 버전 그래프가 같은 훅·같은 시트를 쓴다(공개 목록에 나오려면 확정 버전이 필요하다).
-  const revisions = useWorldRevisions(vm.reviewWorldId, !!vm.editing, vm.saved, vm.dirty || vm.relationDirty, vm.reload, vm.setReviewBusy)
+  const revisions = useWorldRevisions(vm.reviewWorldId, !!vm.editing, vm.saved, vm.dirty || vm.relationDirty, vm.reload, vm.setReviewBusy, undefined, undefined, vm.largeWorld ? LARGE_WORLD_UNSUPPORTED : '')
   const [versionsOpen, setVersionsOpen] = useState(false)
   const closeVersions = () => setVersionsOpen(false)
   // 사이드바 접기(901px 이상): 접은 동안 서재로 돌아가는 링크와 상시 저장 영역은 상단 줄로 옮겨 그린다. 상단 줄이 이 페이지에 있어 접힘 상태도 여기서 가진다.

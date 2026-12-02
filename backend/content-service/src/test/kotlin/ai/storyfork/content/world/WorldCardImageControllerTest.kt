@@ -33,7 +33,8 @@ class WorldCardImageControllerTest {
     private val cardImages = mock(WorldCardImageService::class.java)
     private val publicWorlds = mock(PublicWorldService::class.java)
     private val links = mock(WorkWorldService::class.java)
-    private val studios = WorldStudioController(mock(WorldStudioService::class.java), mock(WorldCoverService::class.java), links, cardImages)
+    private val studios = WorldStudioController(mock(WorldStudioService::class.java), mock(WorldCoverService::class.java), links, cardImages,
+        mock(ai.storyfork.content.world.service.ManuscriptBuildSnapshot::class.java))
     private val publics = PublicWorldController(publicWorlds)
     private val readers = WorkWorldController(links)
     private val id = UUID.randomUUID()

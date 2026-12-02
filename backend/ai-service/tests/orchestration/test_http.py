@@ -66,8 +66,8 @@ def test_approval_card_round_trips_over_http_review_picks_rewrite_then_approve(m
     from app.writing.models import PatchResponse
     monkeypatch.setenv('INTERNAL_TOKEN', 'test-token')
     fake_agents(monkeypatch, plan('manuscript_review', ('writing_editing', 'if_issues_found')))
-    found = lambda q: Finding(category='spelling', quote=q, reason=f'{q} 맞춤법', status='confirmed', evidenceRefs=[], suggestion='고친 말', start=0, end=len(q))  # noqa: E731
-    monkeypatch.setattr(tools.manuscript_review, 'review', lambda data: ReviewResponse(workId=data.workId, episode=data.episode, revision=4, check=data.check,
+    found = lambda q: Finding(category='repetition', quote=q, reason=f'{q} 맞춤법', status='confirmed', evidenceRefs=[], suggestion='고친 말', start=0, end=len(q))  # noqa: E731
+    monkeypatch.setattr(tools.manuscript_review, 'review', lambda data, scope=None: ReviewResponse(workId=data.workId, episode=data.episode, revision=4, check=data.check,
                                                                                          gaps=[], model='m', providerResponseId='r', usage=None, findings=[found('웃엇다.'), found('차가왔다.')]))
     monkeypatch.setattr(tools.content_mcp, 'call', lambda tool, args: {'draft': {'title': '3화', 'body': '그는 웃엇다. 바람이 차가왔다.', 'revision': 4}})
     written, applied = [], []

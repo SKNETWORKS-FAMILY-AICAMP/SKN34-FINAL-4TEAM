@@ -90,11 +90,12 @@ class Dataset:
 
 
 DATASET_DIRS = [HERE, *sorted(p.parent for p in HERE.glob("*/world.json"))]
+# DEC-56: 세계관 장르는 Content 장르 코드(genre-NN)다. 옛 영문 코드(fantasy·classic)는 서버가 새로 고르는 값으로 받지 않아(WorldStudio V14는 이미 저장된 값만 바꿨다) seed.py의 장르 설정이 422로 멈춘다.
 DATASET_WORLD_GENRES = {
-    HERE: "fantasy",
-    HERE / "guunmong": "classic",
-    HERE / "honggildong": "classic",
-    HERE / "heukgildong-fork": "classic",
+    HERE: "genre-01",  # 판타지
+    HERE / "guunmong": "genre-28",  # 고전
+    HERE / "honggildong": "genre-28",
+    HERE / "heukgildong-fork": "genre-28",
 }
 
 
@@ -677,6 +678,13 @@ class DemoWorldGenreContractTest(unittest.TestCase):
             directory: Dataset(directory).world["world"].get("genre") for directory in DATASET_DIRS
         })
 
+    def test_declared_genres_are_content_genre_codes_the_server_accepts(self):
+        """세계관 장르는 Content genre 표(V1 시드 30행, V42로 모두 활성)의 코드여야 PUT /publication이 받는다."""
+        sql = (HERE.parents[2] / "backend/content-service/src/main/resources/db/migration/work/V1__work.sql").read_text(encoding="utf-8")
+        codes = set(re.findall(r"\('(genre-\d{2})', 'genre-\d{2}', '[^']+'\)", sql))
+        self.assertEqual(30, len(codes))
+        self.assertLessEqual(set(DATASET_WORLD_GENRES.values()), codes)
+
 
 STARLIGHT = Dataset(HERE)
 WORLD, CARDS = STARLIGHT.world, STARLIGHT.cards
@@ -733,10 +741,12 @@ class FakeStack:
         if route == "/api/v1/world-studios":
             wid = body["id"]
             self.worlds.setdefault(wid, {"id": wid, "revision": 0, "cards": {}, "edges": {}, "current": None, "revisions": {},
-                                         "visibility": "private", "genre": None})
+                                         "name": body["name"], "description": body["description"], "visibility": "private", "genre": None})
             return 200, self.draft(wid, None)
         if route.startswith("/api/v1/world-studios/"):
             wid = parts[4]
+            if method == "GET" and wid not in self.worlds:
+                return 404, {"detail": "세계관을 찾을 수 없어요."}
             if parts[5:6] == ["publication"]:
                 return self.publication(wid, body)
             if parts[5:6] == ["revisions"]:
@@ -753,7 +763,7 @@ class FakeStack:
                 return 200, self.view(work)
             if (method, rest) == ("PUT", "world-studio"):
                 taken = [w for w in self.works.values() if w is not work and w["worldStudioId"] == body["worldId"]]
-                if work["worldStudioId"] not in (None, body["worldId"]) or taken:
+                if (body.get("onlyIfUnlinked") and work["worldStudioId"] is not None) or work["worldStudioId"] not in (None, body["worldId"]) or taken:
                     return 409, {"detail": "이미 연결돼 있어요"}
                 work["worldStudioId"] = body["worldId"]
                 return 200, {"workId": work["id"], "worldId": work["worldStudioId"]}
@@ -801,8 +811,12 @@ class FakeStack:
 
     def fork(self, source, body):
         published = [n for n, e in source["episodes"].items() if e["published"]]
-        if source["source"] or source["visibility"] != "public" or not source["allowFork"] or body["episode"] not in published:
+        if source["source"] or source["visibility"] != "public" or not source["allowFork"]:
             return 403, {"detail": "이 작품은 분기를 허용하지 않아요."}
+        if source["worldStudioId"] is None:  # ForkService.create: 허용 검사 다음·회차 검사 전(2026-11-27)
+            return 409, {"detail": "세계관이 연결된 작품만 분기할 수 있어요.", "code": "FORK_WORLD_REQUIRED"}
+        if body["episode"] not in published:
+            return 422, {"detail": "공개된 기준 회차를 선택해 주세요."}
         if any((w["source"] or {}).get("workId") == source["id"] and w["ownerId"] == self.owner for w in self.works.values()):
             return 409, {"detail": "이미 만든 분기 작품이 있어요."}
         work = self.work(self.new_id(), body["title"], self.owner, summary=body.get("summary", ""),
@@ -844,18 +858,23 @@ class FakeStack:
         return 200, self.episode(work, number)
 
     def draft(self, wid, episode):
-        world, rels = self.worlds[wid], []
+        world, rels, starts = self.worlds[wid], [], {}
         for history in world["edges"].values():
             seen = [e for e in history if episode is None or e <= episode]
             if seen:
                 rels.append(history[max(seen)])
+                starts[history[max(seen)]["id"]] = max(seen)
         return {"worldId": world["id"], "draftRevision": world["revision"], "currentRevisionId": world["current"],
-                "cards": list(world["cards"].values()), "relationships": rels, "visibility": world["visibility"], "genre": world["genre"]}
+                "name": world["name"], "description": world["description"],
+                "cards": list(world["cards"].values()), "relationships": rels, "relationshipEpisodes": starts,
+                "visibility": world["visibility"], "genre": world["genre"]}
 
     def publication(self, wid, body):
         world = self.worlds[wid]
         if body["visibility"] not in ("private", "public"):
             return 422, {"detail": "공개 범위를 확인하세요"}
+        if body.get("onlyIfUnset") and (world["genre"] is not None or world["visibility"] != body["visibility"]):
+            return 409, {"detail": "기존 공개 설정이 변경됐어요"}
         world["visibility"], world["genre"] = body["visibility"], body["genre"]
         return 200, {"worldId": wid, "visibility": world["visibility"], "genre": world["genre"]}
 
@@ -893,6 +912,7 @@ class FakeStack:
             seen = [e for e in history if e <= body["episode"]]
             if not seen or history[max(seen)] != rel:
                 history[body["episode"]] = rel
+        world["name"], world["description"] = body["name"], body["description"]
         world["revision"] += 1
         return 200, self.draft(wid, body["episode"])
 
@@ -943,15 +963,118 @@ class SeedFlowTest(unittest.TestCase):
         self.assertEqual(before[:3], (len(fake.puts), fake.world["revision"], len(fake.world["cards"])))
         self.assertNotIn(("PUT", f"/api/v1/works/{STARLIGHT_ID}/world-studio"), fake.calls[before[3]:])
 
+    def test_an_auto_seeded_existing_world_is_reused_without_a_second_create(self):
+        fake = FakeStack()
+        self.run_seed(fake)
+        def reject_existing_create(method, path, body=None):
+            if method == "POST" and path == "/api/v1/world-studios":
+                return 409, {"detail": "생성 요청이 다릅니다."}
+            return fake.call(method, path, body)
+        seed.seed(reject_existing_create, WORLD, owner=OWNER)
+
     def test_sets_world_genre_through_publication_without_changing_visibility_or_repeating(self):
         fake = FakeStack()
         self.run_seed(fake)
         publication = ("PUT", f"/api/v1/world-studios/{WORLD['world']['id']}/publication")
         self.assertIn(publication, fake.calls)
-        self.assertEqual(("private", "fantasy"), (fake.world["visibility"], fake.world["genre"]))
+        self.assertEqual(("private", "genre-01"), (fake.world["visibility"], fake.world["genre"]))
         before = len(fake.calls)
         self.run_seed(fake)
         self.assertNotIn(publication, fake.calls[before:])
+
+    def test_an_existing_genre_is_not_overwritten(self):
+        fake = FakeStack()
+        self.run_seed(fake)
+        fake.world["genre"] = "genre-14"
+        with self.assertRaises(seed.SeedError):
+            self.run_seed(fake)
+        self.assertEqual("genre-14", fake.world["genre"])
+
+    def test_publication_changed_after_its_read_is_not_overwritten(self):
+        fake = FakeStack()
+        def concurrent_edit(method, path, body=None):
+            if method == "PUT" and path.endswith("/publication"):
+                fake.world["visibility"] = "public"
+            return fake.call(method, path, body)
+        with self.assertRaises(seed.SeedError):
+            seed.seed(concurrent_edit, WORLD, owner=OWNER)
+        self.assertEqual(("public", None), (fake.world["visibility"], fake.world["genre"]))
+
+    def test_an_existing_edited_card_is_not_overwritten(self):
+        fake = FakeStack()
+        self.run_seed(fake)
+        card = fake.world["cards"][seed.card_id(WORLD["cards"][0]["key"], seed.scope_of(WORLD))]
+        card["body"] = "작가가 고친 내용"
+        before = len(fake.puts)
+        with self.assertRaises(seed.SeedError):
+            self.run_seed(fake)
+        self.assertEqual("작가가 고친 내용", card["body"])
+        self.assertEqual(before, len(fake.puts))
+
+    def test_a_card_edited_after_preflight_is_not_overwritten(self):
+        fake = FakeStack()
+        self.run_seed(fake)
+        card_id = seed.card_id(WORLD["cards"][0]["key"], seed.scope_of(WORLD))
+        reads = 0
+        def concurrent_edit(method, path, body=None):
+            nonlocal reads
+            if method == "GET" and path.startswith(f"/api/v1/world-studios/{WORLD['world']['id']}?episode="):
+                reads += 1
+                if reads == len(seed.episodes(WORLD)) + 1:
+                    fake.world["cards"][card_id]["body"] = "사전 검사 후 작가가 고친 내용"
+            return fake.call(method, path, body)
+        with self.assertRaises(seed.SeedError):
+            seed.seed(concurrent_edit, WORLD, owner=OWNER)
+        self.assertEqual("사전 검사 후 작가가 고친 내용", fake.world["cards"][card_id]["body"])
+
+    def test_an_existing_edited_relation_is_not_overwritten(self):
+        fake = FakeStack()
+        self.run_seed(fake)
+        relation = fake.world["edges"][seed.relation_id("kael-lian")][3]
+        relation["body"] = "작가가 고친 관계"
+        before = len(fake.puts)
+        with self.assertRaises(seed.SeedError):
+            self.run_seed(fake)
+        self.assertEqual("작가가 고친 관계", relation["body"])
+        self.assertEqual(before, len(fake.puts))
+
+    def test_a_relation_edited_after_preflight_is_not_replaced_by_a_later_sample_value(self):
+        fake = FakeStack()
+        fake.fail_put = 2  # 1화만 저장된, 미확정 세계관이다.
+        with self.assertRaises(seed.SeedError):
+            self.run_seed(fake)
+        fake.fail_put = None
+        relation_id = seed.relation_id("kael-lian")
+        reads = 0
+        def concurrent_edit(method, path, body=None):
+            nonlocal reads
+            if method == "GET" and path.startswith(f"/api/v1/world-studios/{WORLD['world']['id']}?episode="):
+                reads += 1
+                if reads == len(seed.episodes(WORLD)) + 2:
+                    fake.world["edges"][relation_id][1]["body"] = "사전 검사 후 작가가 고친 관계"
+            return fake.call(method, path, body)
+        with self.assertRaises(seed.SeedError):
+            seed.seed(concurrent_edit, WORLD, owner=OWNER)
+        self.assertEqual({1}, set(fake.world["edges"][relation_id]))
+        self.assertEqual("사전 검사 후 작가가 고친 관계", fake.world["edges"][relation_id][1]["body"])
+
+    def test_a_world_name_edited_after_preflight_is_not_overwritten(self):
+        fake = FakeStack()
+        fake.fail_put = 2
+        with self.assertRaises(seed.SeedError):
+            self.run_seed(fake)
+        fake.fail_put = None
+        reads = 0
+        def concurrent_edit(method, path, body=None):
+            nonlocal reads
+            if method == "GET" and path.startswith(f"/api/v1/world-studios/{WORLD['world']['id']}?episode="):
+                reads += 1
+                if reads == len(seed.episodes(WORLD)) + 2:
+                    fake.world["name"] = "작가가 고친 이름"
+            return fake.call(method, path, body)
+        with self.assertRaises(seed.SeedError):
+            seed.seed(concurrent_edit, WORLD, owner=OWNER)
+        self.assertEqual("작가가 고친 이름", fake.world["name"])
 
     def test_first_run_confirms_the_saved_draft_once_after_every_episode_and_before_linking(self):
         fake = FakeStack()
@@ -971,6 +1094,18 @@ class SeedFlowTest(unittest.TestCase):
         self.run_seed(second)
         self.assertEqual(body["key"], second.revision_posts[0]["key"])  # 같은 입력이면 같은 key(재시도를 같은 요청으로 알아본다)
 
+    def test_a_draft_edited_after_its_last_checked_revision_is_not_confirmed(self):
+        fake = FakeStack()
+        def edit_before_confirm(method, path, body=None):
+            if method == "GET" and path == f"/api/v1/world-studios/{WORLD['world']['id']}" and len(fake.puts) == len(seed.episodes(WORLD)):
+                fake.world["revision"] += 1
+                next(iter(fake.world["cards"].values()))["body"] = "작가의 새 내용"
+            return fake.call(method, path, body)
+        with self.assertRaises(seed.SeedError):
+            seed.seed(edit_before_confirm, WORLD, owner=OWNER)
+        self.assertEqual([], fake.revision_posts)
+        self.assertIsNone(fake.linked)
+
     def test_rerun_does_not_confirm_again(self):
         fake = FakeStack()
         self.run_seed(fake)
@@ -980,18 +1115,16 @@ class SeedFlowTest(unittest.TestCase):
         self.assertEqual(1, len(fake.world["revisions"]))
         self.assertNotIn(("POST", f"/api/v1/world-studios/{WORLD['world']['id']}/revisions"), fake.calls[before:])
 
-    def test_a_changed_card_is_confirmed_again_but_its_rerun_is_not(self):
+    def test_a_changed_card_input_does_not_replace_a_confirmed_card(self):
         fake = FakeStack()
         self.run_seed(fake)
         changed = copy.deepcopy(WORLD)
         changed["cards"][0]["body"] += " 고쳐 쓴 문장."
-        for _ in range(2):
+        before = copy.deepcopy(fake.world["cards"])
+        with self.assertRaises(seed.SeedError):
             seed.seed(fake.call, changed, owner=OWNER)
-        self.assertEqual(2, len(fake.world["revisions"]))  # 바뀐 카드는 새 확정 버전으로 남기고, 같은 값의 재실행은 더 남기지 않는다
-        first, second = fake.world["revisions"].values()
-        self.assertEqual(first["revisionId"], second["parentRevisionId"])
-        body = {c["card"]["id"]: c["card"]["body"] for c in second["cards"]}[seed.card_id(changed["cards"][0]["key"], seed.scope_of(WORLD))]
-        self.assertTrue(body.endswith(" 고쳐 쓴 문장."))
+        self.assertEqual(1, len(fake.world["revisions"]))
+        self.assertEqual(before, fake.world["cards"])
 
     def test_a_rejected_confirm_is_reported_with_its_reason_and_resumes_without_resaving(self):
         fake = FakeStack()
@@ -1063,7 +1196,7 @@ def write_dataset(root, name, title, episodes, **work):
     cards.append(dict(key="ev", cardType="event", areaCode="history", title="만남", classification="사건", aliases=[], tags=[], visibility="private", body="두 사람이 만났다."))
     rels = [dict(key="a-ev", source="a", target="ev", predicate="custom_relation_directed", label="참여", body="가인이 만났다.", **{"from": 1}),
             dict(key="b-ev", source="b", target="ev", predicate="custom_relation_directed", label="목격", body="나리가 보았다.", **{"from": 2})]
-    world = {"world": {"id": str(uuid.uuid5(uuid.NAMESPACE_URL, name)), "name": title + " 세계관", "description": "시험용", "genre": "fantasy"},
+    world = {"world": {"id": str(uuid.uuid5(uuid.NAMESPACE_URL, name)), "name": title + " 세계관", "description": "시험용", "genre": "genre-01"},
              "work": {"title": title, "summary": "시험용 작품", **work}, "cards": cards, "relationships": rels, "secrets": []}
     (directory / "world.json").write_text(json.dumps(world, ensure_ascii=False), encoding="utf-8")
     return directory
@@ -1112,14 +1245,82 @@ class NewWorkSeedTest(unittest.TestCase):
         self.assertEqual([], self.writes_since(before))  # 작품·회차·버전·발행·정책·세계관 저장·연결 모두 없다
         self.assertEqual(1, len(self.works("원작")))
 
-    def test_a_changed_manuscript_is_saved_and_published_again(self):
+    def test_a_changed_manuscript_is_not_overwritten(self):
         self.seed(self.original)
         (self.original / "episodes" / "02.md").write_text("2화 제목\n\n고쳐 쓴 둘째 날.\n", encoding="utf-8")
         before = len(self.fake.calls)
+        with self.assertRaises(seed.SeedError):
+            self.seed(self.original)
+        self.assertEqual([], self.writes_since(before))
+
+    def test_a_new_works_draft_edited_before_seeding_is_not_overwritten(self):
+        def concurrent_edit(method, path, body=None):
+            result = self.fake.call(method, path, body)
+            if (method, path) == ("POST", "/api/v1/works"):
+                draft = self.fake.works[result[1]["id"]]["episodes"][1]["draft"]
+                draft.update(body="작가가 먼저 쓴 초안", revision=1)
+            return result
+        world = json.loads((self.original / "world.json").read_text(encoding="utf-8"))
+        with self.assertRaises(seed.SeedError):
+            seed.seed(concurrent_edit, world, owner=OWNER, base=self.original)
+        (work,) = self.works("원작")
+        self.assertEqual("작가가 먼저 쓴 초안", work["episodes"][1]["draft"]["body"])
+
+    def test_an_episode_created_after_listing_is_not_overwritten(self):
+        def concurrent_create(method, path, body=None):
+            if method == "POST" and path.endswith("/episodes"):
+                self.fake.call("POST", path, {"title": "작가가 만든 2화"})
+            return self.fake.call(method, path, body)
+        world = json.loads((self.original / "world.json").read_text(encoding="utf-8"))
+        with self.assertRaises(seed.SeedError):
+            seed.seed(concurrent_create, world, owner=OWNER, base=self.original)
+        (work,) = self.works("원작")
+        self.assertEqual("작가가 만든 2화", work["episodes"][2]["draft"]["title"])
+        self.assertIsNone(work["episodes"][2]["published"])
+
+    def test_existing_disabled_fork_policy_is_not_reenabled(self):
         self.seed(self.original)
-        work = self.works("원작")[0]["id"]
-        self.assertEqual([("POST", f"/api/v1/works/{work}/episodes/2/versions"), ("POST", f"/api/v1/works/{work}/episodes/2/publish")],
-                         self.writes_since(before))
+        (work,) = self.works("원작")
+        work["allowFork"] = False
+        before = len(self.fake.calls)
+        with self.assertRaises(seed.SeedError):
+            self.seed(self.original)
+        self.assertFalse(work["allowFork"])
+        self.assertEqual([], self.writes_since(before))
+
+    def test_interruption_before_link_leaves_new_work_and_rerun_preserves_its_disabled_policy(self):
+        world = json.loads((self.original / "world.json").read_text(encoding="utf-8"))
+        def interrupted(method, path, body=None):
+            if method == "POST" and path == "/api/v1/world-studios":
+                return 500, {"detail": "모의 중단"}
+            return self.fake.call(method, path, body)
+        with self.assertRaises(seed.SeedError):
+            seed.seed(interrupted, world, owner=OWNER, base=self.original)
+        (work,) = self.works("원작")
+        self.assertIsNone(work["worldStudioId"])
+        self.assertFalse(work["allowFork"])
+        before = len(self.fake.calls)
+        with self.assertRaisesRegex(seed.SeedError, "분기 허용 설정.*직접 확인"):
+            self.seed(self.original)
+        self.assertEqual([], self.writes_since(before))
+
+    def test_interruption_after_saving_an_unpublished_draft_requires_manual_review(self):
+        world = json.loads((self.original / "world.json").read_text(encoding="utf-8"))
+        world["work"]["allowFork"] = False
+        def interrupted(method, path, body=None):
+            if method == "POST" and path.endswith("/1/publish"):
+                return 500, {"detail": "모의 중단"}
+            return self.fake.call(method, path, body)
+        with self.assertRaises(seed.SeedError):
+            seed.seed(interrupted, world, owner=OWNER, base=self.original)
+        (work,) = self.works("원작")
+        draft = dict(work["episodes"][1]["draft"])
+        before = len(self.fake.calls)
+        with self.assertRaisesRegex(seed.SeedError, "미발행 원고.*직접 확인"):
+            seed.seed(self.fake.call, world, owner=OWNER, base=self.original)
+        self.assertEqual(draft, work["episodes"][1]["draft"])
+        self.assertIsNone(work["episodes"][1]["published"])
+        self.assertEqual([], self.writes_since(before))
 
     def test_a_fork_keeps_the_base_episodes_and_publishes_only_its_own(self):
         self.seed(self.original)
@@ -1154,6 +1355,29 @@ class NewWorkSeedTest(unittest.TestCase):
             self.seed(self.fork)
         self.assertIn("원작", str(caught.exception))
         self.assertEqual([], [w for w in self.works("갈래")])
+
+    def test_the_fork_policy_is_turned_on_only_after_the_world_is_linked(self):
+        """분기를 허용한 원작은 늘 세계관이 연결돼 있다(2026-11-27): 중간에 멈춰도 허용만 켜진 작품이 남지 않게 연결 뒤에 켠다."""
+        self.seed(self.original)
+        (work,) = self.works("원작")
+        calls = self.fake.calls
+        self.assertLess(calls.index(("PUT", f"/api/v1/works/{work['id']}/world-studio")), calls.index(("PUT", f"/api/v1/works/{work['id']}/policy")))
+
+    def test_a_fork_of_a_loaded_but_unlinked_source_stops_with_the_server_reason_and_creates_nothing(self):
+        self.seed(self.original)
+        (source,) = self.works("원작")
+        source["worldStudioId"] = None  # 작가가 연결을 풀었거나 연결 단계가 실패한 원작
+        with self.assertRaises(seed.SeedError) as caught:
+            self.seed(self.fork)
+        self.assertIn("세계관이 연결된 작품만 분기할 수 있어요", str(caught.exception))
+        self.assertEqual([], self.works("갈래"))
+
+    def test_fork_requires_a_world_before_checking_the_requested_episode(self):
+        self.seed(self.original)
+        (source,) = self.works("원작")
+        source["worldStudioId"] = None
+        status, result = self.fake.fork(source, {"episode": 999})
+        self.assertEqual((409, "FORK_WORLD_REQUIRED"), (status, result.get("code")))
 
     def test_an_existing_work_with_another_world_is_not_overwritten(self):
         self.seed(self.original)

@@ -3,7 +3,7 @@ import type { RelationDraftRow } from '../../../../domain/entities/relationDraft
 import { isFreeRelation, relationLabel } from '../../../../domain/entities/studioRelations'
 import { RELATION_FROM_ERROR, relationFromDelayedNote } from '../../../../domain/entities/studioWorld'
 import { useRelationPairViewModel } from '../viewmodel/useRelationPairViewModel'
-import type { useWorldStudioViewModel } from '../viewmodel/useWorldStudioViewModel'
+import { LARGE_WORLD_UNSUPPORTED, type useWorldStudioViewModel } from '../viewmodel/useWorldStudioViewModel'
 type VM = ReturnType<typeof useWorldStudioViewModel>
 type Pair = ReturnType<typeof useRelationPairViewModel>
 
@@ -64,6 +64,7 @@ export function RelationPairEditor(
   const fromHelp = useId()
   const { rows, removed, error, change } = vm
   useEffect(() => onDirty?.(vm.dirty), [onDirty, vm.dirty])
+  if (studio.largeWorld) return <p role='status'>{LARGE_WORLD_UNSUPPORTED}</p>
   const group = (kind: 'fact' | 'emotion', from: string, to: string, label: string) => {
     const visible = rows.filter((r) =>
       r.group === kind && (kind === 'fact' || r.value.subjectId === from)

@@ -27,6 +27,7 @@
    연결 상대를 고르는 중에는 캔버스 위 커서가 십자다(react-force-graph가 캔버스에 인라인으로 정하는 포인터를 덮는다). */
 .relationship-flow{position:relative;height:clamp(440px,66vh,760px)}
 .relationship-surface{position:absolute;inset:0}
+.relationship-viewport{position:absolute;left:16px;right:16px;bottom:8px;z-index:5;margin:0;text-align:center;font-size:12.5px;line-height:1.5;color:var(--fixed-sub);pointer-events:none}
 .relationship-flow.connecting canvas{cursor:crosshair!important}
 /* 도구: 왼쪽 위 + 설정 추가, 오른쪽 위 톱니(설정 패널). 캔버스에 겹쳐 한 줄을 차지하지 않고, 패널이 열려 있는 동안은 눌린 모양이다. */
 .relationship-add-button{position:absolute;top:10px;left:10px;z-index:10}

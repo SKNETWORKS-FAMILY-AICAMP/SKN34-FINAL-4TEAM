@@ -29,7 +29,7 @@ it('열린 작품의 초안 목록은 읽는 동안 null, 읽으면 rows, 읽지
   let finish!: (rows: WritingEpisode[]) => void
   const api = { list: vi.fn().mockResolvedValue([work]), writingList: vi.fn(() => new Promise<WritingEpisode[]>((resolve) => { finish = resolve })) }
   const result = await open(api)
-  expect(api.writingList).toHaveBeenCalledWith('w1', expect.any(AbortSignal))
+  expect(api.writingList).toHaveBeenCalledWith('w1', expect.any(AbortSignal), 'summary')
   expect(result.current.writing).toBeNull()
   await act(async () => { finish([row(1)]) })
   expect(result.current.writing).toEqual({ id: 'w1', rows: [row(1)] })
@@ -75,4 +75,14 @@ it('포크 공개를 중단해 작품을 다시 읽을 때도 초안 목록을 �
   await act(async () => { await result.current.stopFork() })
   expect(api.stopForkPublication).toHaveBeenCalledWith('w1')
   expect(api.writingList).toHaveBeenCalledTimes(2)
+})
+
+it('열린 작품은 목록 대신 summary 상세를 읽는다', async () => {
+  const lite: Work = { ...work, episodesLite: true, episodes: [{ number: 1, version: 1, title: '1화', body: '', inherited: false }] }
+  const api = { read: vi.fn().mockResolvedValue(lite), list: vi.fn(), writingList: vi.fn().mockResolvedValue([]) }
+  const result = await open(api)
+  expect(api.read).toHaveBeenCalledWith('w1', expect.any(AbortSignal), 'summary')
+  expect(api.list).not.toHaveBeenCalled()
+  expect(result.current.active?.episodesLite).toBe(true)
+  expect(api.writingList).toHaveBeenCalledWith('w1', expect.any(AbortSignal), 'summary')
 })

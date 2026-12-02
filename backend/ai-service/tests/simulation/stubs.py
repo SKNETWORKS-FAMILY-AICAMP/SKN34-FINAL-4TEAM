@@ -107,6 +107,18 @@ def narration(prose='성문 위로 밤비가 내렸다.', observed='밤비가 �
     return Narration.model_construct(prose=prose, observed=observed)
 
 
+def when_checked(counter, at):
+    """장면 완결을 대사 검사 횟수로 정한다. 독백·인물 시점 나레이션과 겹쳐 만든 다음 턴의 생성은 세지 않는다."""
+    wanted = {at} if isinstance(at, int) else set(at)
+
+    def fn(payload):
+        if 'relation' not in payload['checks'] and 'beat' not in payload['checks']:
+            return verdict(payload)
+        counter[0] += 1
+        return verdict(payload, scene_complete=counter[0] in wanted)
+    return fn
+
+
 def verdict(payload, fail=(), refs=(), detail='판정 설명', beat_done=False, scene_complete=False):
     """payload의 checks 종류마다 판정을 만든다. fail에 든 종류만 위반이고 refs는 위반 근거다."""
     items = [CheckItem(kind=k, passed=k not in fail, detail=detail, refs=list(refs) if k in fail else []) for k in payload['checks']]

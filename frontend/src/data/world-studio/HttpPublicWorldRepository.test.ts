@@ -4,7 +4,7 @@ import { HttpPublicWorldRepository } from './HttpPublicWorldRepository'
 
 const summary = (extra: Record<string, unknown> = {}) => ({
   id: 'w-1', name: '달무리 군도', description: '달이 질 때마다 섬이 흐르는 바다', genre: 'genre-01', authorNickname: '달무리', cardCount: 7, relationshipCount: 4,
-  publishedAt: '2026-11-11T09:30:00Z', hasCover: false, ...extra,
+  publishedAt: '2026-11-11T09:30:00Z', hasCover: false, importedFrom: [] as { worldId: string; cards: number }[], ...extra,
 })
 const page = (extra: Record<string, unknown> = {}) => ({ items: [summary()], page: 0, size: 24, total: 1, ...extra })
 const world = (extra: Record<string, unknown> = {}) => ({
@@ -49,6 +49,16 @@ describe('공개 세계관 목록 읽기 (공개 API, 인증 없음)', () => {
     expect(init.signal?.aborted).toBe(false)
     controller.abort()
     expect(init.signal?.aborted).toBe(true)
+  })
+
+  it('importedFrom은 가져온 출처와 카드 수고, 필드가 없으면 빈 배열이다', async () => {
+    const sources = [{ worldId: '11111111-1111-1111-1111-111111111111', cards: 2 }]
+    const result = await new HttpPublicWorldRepository(respond(page({ items: [summary({ importedFrom: sources })] }))).list({ page: 0, size: 24 })
+    expect(result.items[0].importedFrom).toEqual(sources)
+    const { importedFrom: _kept, ...without } = summary({ id: 'w-bare' })
+    const missing = await new HttpPublicWorldRepository(respond(page({ items: [without] }))).list({ page: 0, size: 24 })
+    expect(missing.items[0].importedFrom).toEqual([])
+    await expect(new HttpPublicWorldRepository(respond(page({ items: [summary({ importedFrom: [{ worldId: '', cards: 1 }] })] }))).list({ page: 0, size: 24 })).rejects.toThrow(FORMAT)
   })
 
   it('hasCover는 목록 응답마다 그대로 읽고, 필드가 없던 응답은 표지 없음(false)으로 읽는다', async () => {

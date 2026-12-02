@@ -234,6 +234,8 @@ function Prose({ value, onChange, editable, busy = false, workId, number, onImag
     input.setAttribute('aria-multiline', 'true')
     input.setAttribute('aria-label', '원고 본문')
     input.setAttribute('aria-describedby', hint)
+    // 문서 도구처럼 오타에 빨간 밑줄을 긋는다(#1021). 브라우저 기본 맞춤법 검사라 한국어 지원·제안 메뉴는 브라우저·OS 설정을 따른다.
+    input.setAttribute('spellcheck', 'true')
     // Toast는 복사·잘라내기에 위젯의 내부 표기($$widget0 …$$)를 그대로 싣는다. 다른 곳에 붙여넣어도 표식 글자 그대로이게 벗긴다.
     const plain = (event: ClipboardEvent) => {
       const text = event.clipboardData?.getData('text/plain')

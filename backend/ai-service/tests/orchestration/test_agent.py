@@ -348,7 +348,8 @@ def test_boundary_writing_gets_the_allowed_context_and_never_retrieval_or_simula
     calls = fake_agents(monkeypatch, plan(Step('writing_editing', task='plan')))
     result = run('11화 사건 추천해줘', target=TARGET)
     assert result.steps[0].status == 'completed'
-    assert [args[0] for name, args, _ in calls if name == 'mcp'] == ['work_context_read', 'world_studio_list', 'work_inherited_world']
+    assert [args[0] for name, args, _ in calls if name == 'mcp'] == [
+        'work_context_read', 'world_studio_list', 'work_inherited_world']
     assert not {'retrieval', 'sim_plan'} & set(names(calls))
 
 
@@ -547,12 +548,12 @@ BODY = '비가 왔다. 서윤은 웃엇다. 바람이 차가왔다.'
 
 def finding(quote, status='confirmed'):
     located = status == 'confirmed'
-    return ReviewFinding(category='spelling', quote=quote, reason='맞춤법', status=status, evidenceRefs=[], suggestion='고친 말',
+    return ReviewFinding(category='repetition', quote=quote, reason='맞춤법', status=status, evidenceRefs=[], suggestion='고친 말',
                          start=0 if located else None, end=len(quote) if located else None)
 
 
 def reviewed(monkeypatch, *findings, revision=4, body=BODY):
-    monkeypatch.setattr(tools.manuscript_review, 'review', lambda data: ReviewResponse(
+    monkeypatch.setattr(tools.manuscript_review, 'review', lambda data, scope=None: ReviewResponse(
         workId=data.workId, episode=data.episode, revision=4, check=data.check, gaps=[], model='m', providerResponseId='r', usage=None,
         findings=list(findings)))
     monkeypatch.setattr(tools.content_mcp, 'call', lambda tool, args: {'draft': {'title': '3화', 'body': body, 'revision': revision}})

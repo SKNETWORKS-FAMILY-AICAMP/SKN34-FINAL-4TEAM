@@ -107,6 +107,29 @@ class ManuscriptBuildMapperTest {
         assertFalse(requests.single().replace)
         assertEquals(requests,update(basisOf(old),listOf(hero(mapOf("00" to "11화 기억","12" to "새 12화","13" to "13화 기억")))))
     }
+    @Test fun `a replacement offers a private memory to review without altering the existing episode memory`() {
+        val old=existing(heroId,"길동",episodes=mapOf("12" to "작가가 보강한 기억"))
+        fun run(card:CardPayload,text:String,version:String)=ManuscriptBuildMapper.build(
+            job,basisOf(card),ManuscriptLoadPayload(listOf(hero(mapOf("12" to text))),emptyList()),emptyMap(),
+            update=true,replacements=mapOf(12 to version),
+        ).single().cards
+
+        val candidate=run(old,"두 번째 발행 원고의 기억","version-b").single()
+        assertEquals(old.semanticMetadata["characterDocs"],candidate.semanticMetadata["characterDocs"])
+        fun reviews(card:CardPayload)= (card.semanticMetadata["manuscriptBuild"] as Map<*,*>)["memoryReviews"]
+        assertEquals(mapOf("12" to mapOf("versionId" to "version-b","text" to "두 번째 발행 원고의 기억")),reviews(candidate))
+        assertTrue(run(candidate,"같은 버전의 다시 추출한 기억","version-b").isEmpty())
+
+        val newest=run(candidate,"세 번째 발행 원고의 기억","version-c").single()
+        assertEquals(mapOf("12" to mapOf("versionId" to "version-c","text" to "세 번째 발행 원고의 기억")),reviews(newest))
+        assertEquals(old.semanticMetadata["characterDocs"],newest.semanticMetadata["characterDocs"])
+        assertEquals(old,run(newest,"작가가 보강한 기억","version-d").single())
+
+        val sameAndBefore=hero(mapOf("00" to "과거 기억".repeat(500),"12" to "이 회차의 기억"),first=12)
+        val fromEpisode=ManuscriptBuildMapper.build(job,basisOf(old),ManuscriptLoadPayload(listOf(sameAndBefore),emptyList()),emptyMap(),
+            update=true,replacements=mapOf(12 to "version-b")).single().cards.single()
+        assertEquals(mapOf("12" to mapOf("versionId" to "version-b","text" to "이 회차의 기억")),reviews(fromEpisode))
+    }
     @Test fun `an alias that equals an existing name matches too and the 00 memory goes to the first appearance`() {
         val old=existing(heroId,"김철수",episodes=mapOf("1" to "첫 만남"))
         val card=update(basisOf(old),listOf(hero(mapOf("00" to "비밀"),first=13,title="철수",aliases=listOf("김철수")))).single().cards.single()

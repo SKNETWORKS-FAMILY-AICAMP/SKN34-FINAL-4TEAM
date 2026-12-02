@@ -9,6 +9,28 @@ const world = (settings: StudioWorld['settings'] = []): StudioWorld => ({
   settings,
   analysis: null,
 })
+it('searches a lite card by title, alias, tag, and summary, and still searches body on a small world', () => {
+  const lite = newSetting('people')
+  lite.item.title = '해리'
+  lite.item.text = '본문에만 있는 문장'
+  lite.aliases = ['소년']
+  lite.tags = ['주인공']
+  lite.userCategory = '분류만'
+  lite.summary = '앞 여든 자'
+  lite.lite = true
+  const full = newSetting('people')
+  full.item.title = '다른'
+  full.item.text = '본문에만 있는 문장'
+  expect(cardLibraryRows([lite], 'all', '앞 여든')).toEqual([])
+  expect(cardLibraryRows([lite], 'all', '본문에만', 'summary')).toEqual([])
+  expect(cardLibraryRows([lite], 'all', '분류만', 'summary')).toEqual([])
+  expect(cardLibraryRows([lite], 'all', '해리', 'summary')).toEqual([lite])
+  expect(cardLibraryRows([lite], 'all', '소년', 'summary')).toEqual([lite])
+  expect(cardLibraryRows([lite], 'all', '주인공', 'summary')).toEqual([lite])
+  expect(cardLibraryRows([lite], 'all', '앞 여든', 'summary')).toEqual([lite])
+  expect(cardLibraryRows([full], 'all', '본문에만')).toEqual([full])
+})
+
 it('shows ordinary card types separately from legacy relations and unclassified settings without changing them', () => {
   const person = newSetting('people')
   person.item.title = '가람'
@@ -58,6 +80,12 @@ it('does not require optional descriptions or relationships and points missing n
   })
 })
 
+it('does not ask for a description of a lite card whose body was not loaded yet (large world)', () => {
+  const lite = { ...newSetting(), lite: true as const, summary: '요약' }
+  lite.item.title = '본문 안 받은 규칙'
+  expect(worldWritingIssues(world([lite])).filter((issue) => issue.id === lite.item.id)).toEqual([])
+})
+
 it('selects an item that remains visible under either search or type filtering', () => {
   const person = newSetting('people'), place = newSetting('places')
   person.item.title = '가람'
@@ -80,6 +108,9 @@ it('blocks a confirmed version while a saved card still has no description, beca
   const harbor = newSetting('places')
   harbor.item.title = '항구'
   expect(worldSealIssues(world([harbor]))).toEqual([{ step: 'cards', id: harbor.item.id, message: '‘항구’의 설명을 입력해야 확정 버전으로 남길 수 있어요.' }])
+  const empty = { ...person, item: { ...person.item, text: '' } }
+  expect(worldSealIssues(world([{ ...empty, lite: true }]))).toEqual([])
+  expect(worldSealIssues(world([empty]))).toEqual([{ step: 'cards', id: empty.item.id, message: '‘가람’의 IDENTITY.md를 입력해야 확정 버전으로 남길 수 있어요.' }])
 })
 
 it('독자 공개 회차는 비우거나 1 이상의 정수여야 하고, 어긋나면 그 카드로 돌아가 고치게 한다', () => {

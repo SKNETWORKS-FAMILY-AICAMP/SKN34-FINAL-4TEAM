@@ -8,7 +8,7 @@ import { pageItems } from '../../../shared/pageItems'
 import { settingBoardEntries } from '../../../shared/settingBoard'
 import type { useWorldStudioViewModel } from './useWorldStudioViewModel'
 
-type Studio = Pick<ReturnType<typeof useWorldStudioViewModel>, 'editing' | 'cardQuery' | 'setCardQuery' | 'review' | 'linkedWorkId'>
+type Studio = Pick<ReturnType<typeof useWorldStudioViewModel>, 'editing' | 'cardQuery' | 'setCardQuery' | 'review' | 'linkedWorkId' | 'largeWorld'>
 
 /** 설정집 게시판의 정렬: 공개 설정집과 같은 세 가지에 이 화면만의 `보완 필요 많은 순`(정리 필요·연결 필요·공개 순서·AI 의견을 센 수가 많은 카드부터, 같은 수는 설정집 순서)이 더해진다. */
 export const BOARD_SORTS = [...BOOK_SORTS, ['status', '보완 필요 많은 순']] as const
@@ -47,13 +47,13 @@ export function useCardBoard(studio: Studio, { showEmptyKinds = false } = {}) {
   const query = studio.cardQuery
   // 검색어가 없으면 거르지 않는다(모든 카드의 제목·본문·태그를 이어 붙여 견주는 일을 입력마다 하지 않는다).
   const rows = useMemo(() => {
-    const found = query.trim() ? new Set(cardLibraryRows(settings ?? [], 'all', query).map((s) => s.item.id)) : null
+    const found = query.trim() ? new Set(cardLibraryRows(settings ?? [], 'all', query, studio.largeWorld ? 'summary' : 'full').map((s) => s.item.id)) : null
     const shown = entries.filter((e) => (!found || found.has(e.cardId)) && (!todo || statuses.has(e.cardId)))
     const listed = boardRows(shown, { kind, sort: sort === 'status' ? 'book' : sort })
     // 보완 필요 많은 순: 설정집 순서로 늘어놓은 뒤 안정 정렬로 수가 많은 카드를 앞에 두므로 같은 수는 설정집 순서를 지키고, 순번은 다시 매긴다.
     const problems = (id: string) => { const status = statuses.get(id); return status ? problemCount(status) : 0 }
     return sort === 'status' ? [...listed].sort((a, b) => problems(b.cardId) - problems(a.cardId)).map((row, n) => ({ ...row, no: n + 1 })) : listed
-  }, [entries, settings, query, kind, sort, todo, statuses])
+  }, [entries, settings, query, kind, sort, todo, statuses, studio.largeWorld])
   return {
     /** 카드 카테고리 읽기 결과: 이름이 이 목록을 따르고, 못 읽었을 때 화면이 실패와 다시 시도를 알리는 데 쓴다. */
     cardCategories,

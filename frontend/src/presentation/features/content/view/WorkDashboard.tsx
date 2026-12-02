@@ -64,7 +64,7 @@ export function WorkDashboard({ work: w, draftCount, forkCounts, mockup, disable
         <dl className='ep-metrics'>
           <Metric label='공개 회차'>{w.episodes.length}화</Metric>
           {draftCount !== undefined && <Metric label='작성 중인 초안'>{draftCount === null ? LOADING : `${draftCount}개`}</Metric>}
-          <Metric label='총 글자 수' hint={own.length < w.episodes.length ? '공백 포함 · 원작 회차 제외' : '공백 포함'}>{number(characters)}자</Metric>
+          <Metric label='총 글자 수' note={w.episodesLite === true} hint={w.episodesLite === true ? undefined : own.length < w.episodes.length ? '공백 포함 · 원작 회차 제외' : '공백 포함'}>{w.episodesLite === true ? '집계 없음' : `${number(characters)}자`}</Metric>
           {forkCounts && <Metric label='포크 수'>{number(Object.values(forkCounts).reduce((sum, count) => sum + count, 0))}편</Metric>}
           {feedback.isError
             ? <Metric label='받은 피드백' note>{FAILED}</Metric>

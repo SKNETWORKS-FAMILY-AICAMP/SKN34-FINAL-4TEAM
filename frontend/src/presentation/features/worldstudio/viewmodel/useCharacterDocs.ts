@@ -13,6 +13,8 @@ import {
   importCharacterDocs,
   matchDocFiles,
   missingCharacterDocs,
+  republishedMemoryReviews,
+  settleRepublishedMemory,
   withCharacterDoc,
   withoutEpisodeDoc,
 } from '../../../../domain/entities/characterDocs'
@@ -53,6 +55,7 @@ export function useCharacterDocs(studio: Studio, setting: StudioSetting) {
   const target = person ? docFillTarget(doc) : undefined
   const fill = studio.docFill
   const proposal = target ? fill.proposal(cardId, target) : null
+  const memoryReviews = republishedMemoryReviews(setting)
   return {
     /** 인물 카드인지. 아니면 문서 목록 없이 본문 하나만 편집한다. */
     person,
@@ -65,6 +68,19 @@ export function useCharacterDocs(studio: Studio, setting: StudioSetting) {
     editorKey: `${cardId}:${person ? doc : ''}:${revision}`,
     /** 회차별 기억이 있는 회차 번호(오름차순) */
     episodes,
+    memoryReviews: memoryReviews.map((review) => ({ ...review, current: characterDocText(setting, review.episode) })),
+    settleMemory: (picked: { episode: number; versionId: string }, apply: boolean) => {
+      if (studio.busy) return false
+      const changes = settleRepublishedMemory(setting, picked, apply)
+      if (!changes) return false
+      studio.update(cardId, {}, changes)
+      if (apply) setRevision((n) => n + 1)
+      setPicked({ card: cardId, doc: picked.episode })
+      setNotice({ card: cardId, lines: [apply
+        ? `${picked.episode}화 새 기억을 초안에 반영했어요. 세계관을 저장해야 서버에 반영돼요.`
+        : `${picked.episode}화 기존 기억을 유지했어요. 확인 결과는 세계관 저장 시 반영돼요.`] })
+      return true
+    },
     /** 문서 버튼에 붙일 표시: 3,000자를 넘었거나(저장을 막는다) 비어 있다(필수인 IDENTITY·SOUL만, 알리기만 한다. GOAL은 선택이라 비어도 표시가 없다). */
     flagOf: (key: CharacterDocKey): 'over' | 'missing' | undefined => (characterDocText(setting, key).length > CHARACTER_DOC_MAX ? 'over' : missing.includes(key) ? 'missing' : undefined),
     select: (key: CharacterDocKey) => setPicked({ card: cardId, doc: key }),

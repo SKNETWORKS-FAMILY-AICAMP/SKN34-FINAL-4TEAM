@@ -106,12 +106,50 @@ def _check_impact(result: ImpactResult, known: dict[str, set[str]]) -> None:
         raise agent_runtime.output_problem(WorldReviewFailure(502, BAD_IMPACT))
 
 
-def linked_request(work_id: str) -> WorldReviewRequest:
-    """채팅 경로(check·impact): 작품에 연결된 세계관의 요청(스냅샷)."""
-    return linked_world(work_id)[0]
+def _upto(read: dict, episode: int) -> dict:
+    """그 회차 스냅샷: 이후 공개 카드와 그 회차보다 뒤 인물 기억을 뺀다. 관계는 회차를 지정해 읽은 값 그대로다."""
+    cards = []
+    for card in read['cards']:
+        meta = card.get('semanticMetadata') or {}
+        reveal = meta.get('revealFromEpisode')
+        if isinstance(reveal, int) and not isinstance(reveal, bool) and reveal > episode:
+            continue
+        docs = meta.get('characterDocs')
+        if card.get('cardType') == 'character' and isinstance(docs, dict) and isinstance(docs.get('episodes'), dict):
+            episodes = {key: text for key, text in docs['episodes'].items() if isinstance(key, str) and key.isdecimal() and int(key) <= episode}
+            card = {**card, 'semanticMetadata': {**meta, 'characterDocs': {**docs, 'episodes': episodes}}}
+        cards.append(card)
+    return {**read, 'cards': cards}
 
 
-def linked_world(work_id: str) -> tuple[WorldReviewRequest, str, int]:
+def linked_request(work_id: str, episode: int | None = None, query: str = '') -> WorldReviewRequest:
+    """채팅 경로(check·impact): 작품에 연결된 세계관의 요청. 회차를 주면 그 회차 스냅샷에서 NovelBrain이 고른 카드만 남긴다.
+
+    원고 발췌는 쓰지 않으므로 NovelBrain에 원고를 받지 않게 한다: 받으면 버려질 발췌가 카드 예산을 차지한다(#1055).
+    """
+    from app.novelbrain.service import CONTEXT_LIMIT, context
+
+    if episode is None:
+        return linked_world(work_id)[0]
+    try:
+        linked = next((w['worldId'] for w in content_mcp.call('world_studio_list', {}) if w.get('linkedWorkId') == work_id), None)
+        if linked is None:
+            raise WorldReviewFailure(409, NO_LINKED_WORLD)
+        read = content_mcp.call('world_studio_read', {'id': linked, 'episode': str(episode)})
+        if not isinstance(read, dict):
+            raise WorldReviewFailure(502, BAD_CONTENT)
+        fitted = context(work_id, episode, query, CONTEXT_LIMIT, world=read, manuscripts=None)
+    except WorldReviewFailure:
+        raise
+    except (LookupError, TypeError, AttributeError, ValueError):
+        raise WorldReviewFailure(502, BAD_CONTENT) from None
+    keep: set[str] = set()
+    if fitted is not None:
+        keep = {item['ref'].removeprefix('card:') for item in fitted[0] if str(item.get('ref', '')).startswith('card:')}
+    return _request(_upto(read, episode), keep)
+
+
+def linked_world(work_id: str, *, keep: set[str] | None = None) -> tuple[WorldReviewRequest, str, int]:
     """채팅 경로: 작품에 연결된 세계관을 읽어 (요청, 세계관 id, 읽은 초안 revision)으로 돌려준다. 연결이 없으면 대체 세계관을 찾지 않고 실패한다.
 
     enrich는 세계관 id와 revision으로 제안의 기준을 남기고 반영 때 그 revision이 그대로인지 본다.
@@ -126,7 +164,7 @@ def linked_world(work_id: str) -> tuple[WorldReviewRequest, str, int]:
         if linked is None:
             raise WorldReviewFailure(409, NO_LINKED_WORLD)
         read = content_mcp.call('world_studio_read', {'id': linked})
-        return _request(read), linked, int(read['draftRevision'])
+        return _request(read, keep), linked, int(read['draftRevision'])
     except (LookupError, TypeError, AttributeError, ValueError):  # pydantic ValidationError도 ValueError다. 기능·Content 실패는 그대로 올라간다
         raise WorldReviewFailure(502, BAD_CONTENT) from None
 
@@ -140,7 +178,7 @@ def _plain(card: RequestCard) -> RequestCard:
     return card.model_copy(update={'body': strip_card_links(card.body), 'characterDocs': docs})
 
 
-def _request(read: dict) -> WorldReviewRequest:
+def _request(read: dict, keep: set[str] | None = None) -> WorldReviewRequest:
     """world_studio_read 응답의 활성 카드·관계. 삭제된(lifecycle=removed) 것과 보내지 않는 카드에 이어진 관계는 뺀다."""
     cards = []
     for c in read['cards']:
@@ -148,7 +186,7 @@ def _request(read: dict) -> WorldReviewRequest:
             docs = (c.get('semanticMetadata') or {}).get('characterDocs') if c['cardType'] == 'character' else None
             cards.append(RequestCard(id=c['id'], cardType=c['cardType'], areaCode=c['areaCode'], title=c['title'], body=c['body'],
                                      characterDocs=docs))
-    cards = [c for c in map(_plain, cards) if c.chars() <= MAX_CARD_CHARS][:MAX_CARDS]
+    cards = [c for c in map(_plain, cards) if c.chars() <= MAX_CARD_CHARS and (keep is None or c.id in keep)][:MAX_CARDS]
     ids = {c.id for c in cards}
     relationships = []
     for r in read.get('relationships') or []:

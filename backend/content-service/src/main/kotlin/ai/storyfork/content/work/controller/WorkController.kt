@@ -22,9 +22,10 @@ class WorkController(
     @PostMapping("/works") @ResponseStatus(HttpStatus.CREATED)
     fun create(principal: Principal,@Valid @RequestBody data: CreateWorkRequest): WorkResponse = service.create(principal.name,data)
 
-    /** 작품 상세 DTO를 반환한다. 소유자만 가능하며 접근 불가는 404다. */
+    /** 작품 상세 DTO를 반환한다. 소유자만 가능하며 접근 불가는 404다. view=summary는 발행 회차 본문만 비운다(#1038). */
     @GetMapping("/works/{id}")
-    fun read(@PathVariable id: String,principal: Principal): WorkResponse = service.read(id,principal.name)
+    fun read(@PathVariable id: String, principal: Principal, @RequestParam(required = false) view: String? = null): WorkResponse =
+        service.read(id, principal.name, view == "summary")
 
     /** 작품 제목·소개를 수정한다. 소유자만 가능하며 revision 충돌은 409, 입력 오류는 422다. */
     @PutMapping("/works/{id}")

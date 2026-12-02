@@ -200,6 +200,9 @@ class WorkMcpToolsTest {
         Case("work_context_read", mapOf("id" to WORK, "episode" to 2, "includeSettings" to false), label = "work_context_read without settings") {
             verify(contexts).read(WORK, ME, ContextRequest(2, "", "", includeSettings = false))
         },
+        Case("work_manuscript_read", mapOf("id" to WORK, "episode" to 2)) {
+            verify(contexts).manuscripts(WORK, ME, 2)
+        },
         Case("work_context_public_read", mapOf("id" to WORK, "episode" to 2, "query" to "질의", "character" to "인물"), public = true) {
             verify(contexts).read(WORK, null, ContextRequest(2, "질의", "인물"))
         },
@@ -346,12 +349,12 @@ class WorkMcpToolsTest {
 
     // ---- 등록: 계약 '### 작품' 표의 도구가 빠짐없이 이름 그대로 등록된다 ----
 
-    // docs/design/content-mcp-contract.md '### 작품' 표(WorkMcpTools 25 + StoryPlanMcpTools 5)다.
+    // docs/design/content-mcp-contract.md '### 작품' 표(WorkMcpTools 26 + StoryPlanMcpTools 5)다.
     private val contractTools = listOf(
         "work_list_mine", "work_create", "work_read", "work_update", "work_delete", "work_stop_fork_publication", "work_history", "work_update_policy",
         "work_public_list", "work_public_ranking", "work_public_rankings", "work_public_read", "work_link_world_studio", "work_public_world_cards", "work_inherited_world",
         "work_notice_public_list", "work_notice_create", "work_notice_update", "work_notice_delete", "work_fork_create", "work_fork_world_change",
-        "work_context_read", "work_context_public_read", "work_proposal_create", "work_proposal_accept",
+        "work_context_read", "work_context_public_read", "work_manuscript_read", "work_proposal_create", "work_proposal_accept",
         "story_plan_list", "story_plan_read", "story_plan_create", "story_plan_update", "story_plan_delete",
     )
 
@@ -373,7 +376,7 @@ class WorkMcpToolsTest {
         assertEquals(
             setOf(
                 "work_list_mine", "work_read", "work_history", "work_public_list", "work_public_ranking", "work_public_rankings", "work_public_read",
-                "work_public_world_cards", "work_inherited_world", "work_notice_public_list", "work_context_read", "work_context_public_read", "story_plan_list", "story_plan_read",
+                "work_public_world_cards", "work_inherited_world", "work_notice_public_list", "work_context_read", "work_context_public_read", "work_manuscript_read", "story_plan_list", "story_plan_read",
             ),
             readOnly,
         )
