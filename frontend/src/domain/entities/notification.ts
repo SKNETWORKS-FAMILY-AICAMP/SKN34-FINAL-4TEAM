@@ -10,6 +10,8 @@ export type AppNotification = {
   summary: string
   targetType: string | null
   targetId: string | null
+  /** 회차가 있는 작품 알림의 회차 번호(1부터). 없으면 작품 단위로 이동합니다(#941). */
+  targetEpisode?: number | null
   /** ISO 8601 */
   createdAt: string
   read: boolean
@@ -24,16 +26,24 @@ export const noticeLabel = (kind: NoticeKind) => LABELS[kind]
  * 알림에서 이동할 화면. 사건 계약이 확정된 대상만 연결하고, 모르는 대상은 이동하지 않습니다.
  * 이동 뒤 접근 가능 여부는 대상 화면·소유 서비스가 다시 확인합니다.
  */
-export function noticeTarget(n: Pick<AppNotification, 'kind' | 'targetType' | 'targetId'>): string | null {
+export function noticeTarget(n: Pick<AppNotification, 'kind' | 'targetType' | 'targetId'> & { targetEpisode?: number | null }): string | null {
+  // 회차는 1 이상의 정수일 때만 씁니다. 아니면 작품 단위로 이동합니다.
+  const episode = Number.isInteger(n.targetEpisode) && n.targetEpisode! >= 1 ? n.targetEpisode : null
   // 같은 work 대상이어도 AI·외부 도구 변경은 작가가 보던 집필실·세계관 관리로 보냅니다(운영자 조치 같은 다른 분류는 작품 상세).
   if (n.kind === 'ai-tool' && n.targetId) {
     const id = encodeURIComponent(n.targetId)
     if (n.targetType === 'world') return `/worldstudio/${id}`
-    if (n.targetType === 'work') return `/studio/${id}`
+    if (n.targetType === 'work') return `/studio/${id}${episode ? `?ep=${episode}` : ''}`
   }
   // 운영자 세계관 제한·해제(content.operator.world-*)는 처리 결과 분류라 위 ai-tool 분기를 타지 않는다(#941). 세계관 소유자를 세계관 관리로 보낸다.
   if (n.kind === 'result' && n.targetType === 'world' && n.targetId) return `/worldstudio/${encodeURIComponent(n.targetId)}`
-  if (n.targetType === 'work' && n.targetId) return `/work/${encodeURIComponent(n.targetId)}`
+  if (n.targetType === 'work' && n.targetId) {
+    const id = encodeURIComponent(n.targetId)
+    // 회차 알림(#941): 독자 읽기 알림은 그 회차 읽기 화면으로, 운영자 제한·해제 같은 처리 결과는 작가가 고칠 그 회차 집필실로 보냅니다.
+    if (episode && n.kind === 'reading') return `/read/${id}/${episode}`
+    if (episode && n.kind === 'result') return `/studio/${id}?ep=${episode}`
+    return `/work/${id}`
+  }
   // Core 사건(docs/notification-event-contract.md): 대상 id(소멸 날짜·탈퇴 요청 id)는 화면 주소에 쓰지 않고 본인 계정 화면으로 보냅니다.
   if (n.targetType === 'credit-expiry') return '/me/pay'
   // 탈퇴 취소 카드는 프로필 맨 아래라, 알림에서 왔다는 표시(focus)를 붙여 그 카드로 스크롤·포커스합니다(화면 안 이동에 #anchor를 쓰지 않음).

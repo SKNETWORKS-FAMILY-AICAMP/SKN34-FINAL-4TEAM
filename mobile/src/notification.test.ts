@@ -30,6 +30,28 @@ describe('noticeTarget', () => {
     assert.equal(noticeTarget({ kind: 'result', targetType: 'work', targetId: 'a b' }), '/work/a%20b')
   })
 
+  it('운영자 세계관 제한·해제 알림(처리 결과 + world)도 세계관 관리로 보낸다(#941)', () => {
+    assert.equal(noticeTarget({ kind: 'result', targetType: 'world', targetId: 'w 1' }), '/worldstudio/w%201')
+  })
+
+  it('회차가 있는 알림은 그 회차로 보낸다: 독자 읽기 알림은 읽기 화면, 작가 쪽(처리 결과·AI 변경)은 그 회차 집필실(#941)', () => {
+    assert.equal(noticeTarget({ kind: 'reading', targetType: 'work', targetId: 'a b', targetEpisode: 3 }), '/read/a%20b/3')
+    assert.equal(noticeTarget({ kind: 'result', targetType: 'work', targetId: 'a b', targetEpisode: 3 }), '/studio/a%20b?ep=3')
+    assert.equal(noticeTarget({ kind: 'ai-tool', targetType: 'work', targetId: 'a b', targetEpisode: 2 }), '/studio/a%20b?ep=2')
+  })
+
+  it('회차가 없거나 올바르지 않으면 이전처럼 작품 단위로 보낸다', () => {
+    assert.equal(noticeTarget({ kind: 'reading', targetType: 'work', targetId: 'a', targetEpisode: null }), '/work/a')
+    assert.equal(noticeTarget({ kind: 'reading', targetType: 'work', targetId: 'a' }), '/work/a')
+    assert.equal(noticeTarget({ kind: 'reading', targetType: 'work', targetId: 'a', targetEpisode: 0 }), '/work/a')
+    assert.equal(noticeTarget({ kind: 'result', targetType: 'work', targetId: 'a', targetEpisode: 1.5 }), '/work/a')
+    assert.equal(noticeTarget({ kind: 'ai-tool', targetType: 'work', targetId: 'a', targetEpisode: -1 }), '/studio/a')
+  })
+
+  it('회차 값은 work 대상에서만 쓴다', () => {
+    assert.equal(noticeTarget({ kind: 'ai-tool', targetType: 'world', targetId: 'w', targetEpisode: 3 }), '/worldstudio/w')
+  })
+
   it('운영 경고 알림(대상 alert)은 대상 id를 주소에 쓰지 않고 LLM Ops 경고·누설 감시 쪽으로 보낸다', () => {
     assert.equal(noticeTarget({ kind: 'result', targetType: 'alert', targetId: '3f2c9a10-0000-4000-8000-000000000001' }), '/admin?tab=llm&view=alerts')
     assert.equal(noticeTarget({ kind: 'result', targetType: 'alert', targetId: null }), '/admin?tab=llm&view=alerts')
@@ -57,6 +79,7 @@ describe('payloadTarget', () => {
     assert.equal(payloadTarget({ kind: 'creation', targetType: 'work', targetId: 'w1' }), '/work/w1')
     assert.equal(payloadTarget({ kind: 'ai-tool', targetType: 'world', targetId: 'w 1' }), '/worldstudio/w%201')
     assert.equal(payloadTarget({ kind: 'credit', targetType: 'credit-expiry' }), '/me/pay')
+    assert.equal(payloadTarget({ kind: 'reading', targetType: 'work', targetId: 'w1', targetEpisode: 3 }), '/read/w1/3')
   })
 
   it('데이터가 없거나 모르는 분류·형식이면 이동하지 않는다', () => {
