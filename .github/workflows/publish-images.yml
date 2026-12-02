@@ -241,19 +241,22 @@ jobs:
     env:
       CD_TREES: ${{ needs.publish.outputs.trees }}
       DEMO_DEPLOY_DIR: ${{ vars.DEMO_DEPLOY_DIR }}
-      DEMO_SSH_HOST: ${{ vars.DEMO_SSH_HOST }}
-      DEMO_S3_BUCKET: ${{ vars.DEMO_S3_BUCKET }}
-      DEMO_CLOUDFRONT_ID: ${{ vars.DEMO_CLOUDFRONT_ID }}
+      # 공개 저장소라 실행 로그가 보인다. 서버 IP·버킷·배포 ID·역할 ARN은 시크릿으로 받아 로그에서 가린다.
+      DEMO_SSH_HOST: ${{ secrets.DEMO_SSH_HOST }}
+      DEMO_S3_BUCKET: ${{ secrets.DEMO_S3_BUCKET }}
+      DEMO_CLOUDFRONT_ID: ${{ secrets.DEMO_CLOUDFRONT_ID }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
           persist-credentials: false
-      # 역할·변수가 잘못됐으면 서버를 건드리기 전에 멈추도록 AWS 로그인을 먼저 한다(뒤의 S3·CloudFront 단계가 쓴다).
+      # 역할·시크릿이 잘못됐으면 서버를 건드리기 전에 멈추도록 AWS 로그인을 먼저 한다(뒤의 S3·CloudFront 단계가 쓴다).
       - uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
         with:
-          role-to-assume: ${{ vars.DEMO_AWS_ROLE_ARN }}
+          role-to-assume: ${{ secrets.DEMO_AWS_ROLE_ARN }}
           aws-region: ap-northeast-2
+          # AccessDenied 오류 등에 찍히는 assumed-role ARN의 계정 ID도 로그에서 가린다.
+          mask-aws-account-id: true
       - name: Prepare SSH
         env:
           SSH_PRIVATE_KEY: ${{ secrets.DEMO_SSH_PRIVATE_KEY }}
@@ -271,7 +274,7 @@ jobs:
         run: |
           set -euo pipefail
           # 뒤의 S3·CloudFront 단계가 쓰는 값이 비었으면 서버를 갱신하기 전에 멈춘다(백엔드만 바뀌고 프런트가 남지 않게).
-          : "${DEMO_S3_BUCKET:?}" "${DEMO_CLOUDFRONT_ID:?}"
+          : "${DEMO_SSH_HOST:?}" "${DEMO_S3_BUCKET:?}" "${DEMO_CLOUDFRONT_ID:?}"
           {
             # 설정과 토큰은 명령 인자가 아닌 암호화된 SSH stdin으로 전달한다. 서버의 .env는 건드리지 않는다.
             printf '%s=%q\n' CD_DIRECTORY "$DEMO_DEPLOY_DIR" CD_TREES "$CD_TREES" \

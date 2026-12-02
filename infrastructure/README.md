@@ -131,7 +131,7 @@ docker compose -f docker-compose.yaml -f docker-compose.prod.yaml -f docker-comp
 | `MANUSCRIPT_INDEX_URL` | prod가 요구하는 값이며 demo가 `http://elasticsearch:9200`으로 덮어씁니다. 아무 값이나 있으면 됩니다 |
 | `NEO4J_PASSWORD`·`CORE_RABBITMQ_PASSWORD` | 새로 켜는 Neo4j·RabbitMQ 자격 |
 | `AWS_ACCESS_KEY_ID`·`AWS_SECRET_ACCESS_KEY` | MinIO 루트 자격(AWS 계정 키가 아니라 서버에서 만든 임의 값) |
-| `OPENAI_API_KEY` | 비면 `up`이 멈춥니다. 크레딧 잔액이 0이면 OpenAI가 429(`insufficient_quota`)로 거절하고 채팅에 "AI 제공사 요청 한도를 넘었습니다"가 나옵니다 |
+| `OPENAI_API_KEY` | 비면 `up`이 멈춥니다. 크레딧 잔액이 0이면 OpenAI가 429(`type: insufficient_quota`, `code: credit_balance_exhausted`)로 거절합니다. ai-service는 `code`가 `insufficient_quota`일 때만 크레딧 부족 문구를 써서, 채팅에는 "AI 제공사 요청 한도를 넘었습니다"가 나옵니다(12/2 시연 서버에서 확인) |
 
 다음 두 값은 비어도 앱은 뜨지만 집필 AI 채팅만 실패합니다(실제 시연 서버에서 확인).
 
@@ -181,15 +181,17 @@ main CI가 성공하면 [CD](../.github/workflows/publish-images.yml)가 이미�
 |---|---|---|
 | Environment | `production-cd` | allowed deployment branches에 `main`(자동 `workflow_run`은 기본 브랜치 ref로 돌므로 기본 브랜치를 main으로 바꾼 뒤 사용) |
 | Environment variable | `DEMO_DEPLOY_DIR` | 서버의 compose·`.env` 폴더 절대 경로(예: `/home/ubuntu/storyfork`) |
-| Environment variable | `DEMO_SSH_HOST` | EC2 Elastic IP(사용자는 `ubuntu`, 포트 22) |
-| Environment variable | `DEMO_S3_BUCKET` / `DEMO_CLOUDFRONT_ID` | 프런트 버킷 이름 / CloudFront 배포 ID |
-| Environment variable | `DEMO_AWS_ROLE_ARN` | 아래 배포 역할 ARN |
+| Environment secret | `DEMO_SSH_HOST` | EC2 Elastic IP(사용자는 `ubuntu`, 포트 22) |
+| Environment secret | `DEMO_S3_BUCKET` / `DEMO_CLOUDFRONT_ID` | 프런트 버킷 이름 / CloudFront 배포 ID |
+| Environment secret | `DEMO_AWS_ROLE_ARN` | 아래 배포 역할 ARN |
 | Environment secret | `DEMO_SSH_PRIVATE_KEY` / `DEMO_SSH_KNOWN_HOSTS` | CD 전용 SSH 키 / 서버에서 지문을 확인한 host key |
+
+저장소가 공개라 Actions 실행 로그도 보입니다. 비밀은 아니지만 서버 IP·버킷·배포 ID·역할 ARN은 로그에 남지 않도록 변수가 아니라 시크릿에 둡니다(시크릿 값은 로그에서 `***`로 가려집니다). 오류 메시지의 assumed-role ARN에 들어가는 계정 ID는 AWS 로그인 단계의 `mask-aws-account-id: true`로 가립니다. 시크릿은 PR 머지 전에 만들어 둡니다(없으면 빈 값이 되어 AWS 로그인 단계에서 멈춥니다). 시크릿으로 배포가 성공하면 같은 이름의 옛 environment variable 네 개는 지웁니다(설정 화면에 값이 그대로 보이고 두 곳의 값이 어긋날 수 있습니다). 이 변경 전에 실행된 배포 로그에는 값이 남아 있으므로 해당 run의 로그를 지웁니다.
 
 AWS 쪽 전제(서울 계정 IAM, 12/1 생성):
 
 - GitHub OIDC ID 제공업체 `token.actions.githubusercontent.com`(대상 `sts.amazonaws.com`).
-- 배포 역할 `storyfork-demo-github-deploy`: 신뢰 정책은 이 저장소의 `ref:refs/heads/main` 또는 `environment:production-cd` 중 하나면 받습니다(`deploy-demo`는 environment를 쓰므로 GitHub가 보내는 값은 `environment:production-cd`입니다). 인라인 정책은 프런트 버킷의 `ListBucket`·`GetObject`·`PutObject`·`DeleteObject`와 해당 배포의 `CreateInvalidation`·`GetInvalidation`뿐입니다. EC2 갱신은 SSH라 AWS 권한을 주지 않습니다.
+- 배포 역할 `storyfork-demo-github-deploy`: 신뢰 정책의 `token.actions.githubusercontent.com:sub`에 `deploy-demo`가 보내는 값을 정확히 넣습니다. 이 저장소는 GitHub가 조직·저장소 이름 뒤에 고유 ID를 붙여 `repo:SKNETWORKS-FAMILY-AICAMP@<조직 ID>/SKN34-FINAL-4TEAM@<저장소 ID>:environment:production-cd` 형식으로 보냅니다. ID 없는 `repo:<조직>/<저장소>:environment:production-cd`만 넣으면 `Not authorized to perform sts:AssumeRoleWithWebIdentity`로 거절됩니다(12/2 첫 배포에서 겪음). 실제 값은 CloudTrail 이벤트 기록에서 `AssumeRoleWithWebIdentity` 이벤트의 `userIdentity.userName`으로 확인합니다. 인라인 정책은 프런트 버킷의 `ListBucket`·`GetObject`·`PutObject`·`DeleteObject`와 해당 배포의 `CreateInvalidation`·`GetInvalidation`뿐입니다. EC2 갱신은 SSH라 AWS 권한을 주지 않습니다.
 - EC2 보안 그룹이 GitHub Actions 러너에서 22번 포트로 들어오는 접속을 허용해야 합니다. 러너 IP가 고정되지 않아 시연 기간에는 0.0.0.0/0을 열고 키 인증만 받습니다. 시연 후 정리할 때 닫습니다.
 
 `workflow_run`은 기본 브랜치의 워크플로 정의와 ref로 실행됩니다. 그래서 기본 브랜치를 main으로 바꾸고 이 변경이 main에 있어야 main CI가 CD를 시작하고, `production-cd`의 브랜치 제한(main)도 통과합니다. 기본 브랜치가 develop인 동안에는 이 job이 environment 단계에서 거절됩니다. 댓글 분석 모델 준비(`prepare_feedback_release.sh`·feedback compose)는 Hugging Face 읽기 토큰을 받은 뒤 이 job에 더합니다. 모바일 CD는 main 전환 여부가 정해지지 않아 develop만 받습니다.
