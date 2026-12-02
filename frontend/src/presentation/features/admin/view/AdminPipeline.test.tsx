@@ -343,11 +343,7 @@ it('노드를 고르면 기록 패널 머리에 프롬프트 보기가 있고(�
   await screen.findByRole('group', { name: '인물 시뮬레이션 내부 흐름' })
   expect(await currentSub()).toEqual(['인물 시뮬레이션'])   // 사이드바 하위 탭과 같은 주소로 옮겨 간다
   expect(screen.queryByRole('region', { name: '인물 시뮬레이션 기록' })).toBeNull()   // 흐름을 바꾸면 고른 노드는 닫힌다
-  cleanup()
-  renderPipeline()
-  await pick('원고 설정 추출')
-  fireEvent.click(within(await panel('원고 설정 추출')).getByRole('button', { name: '내부 흐름 보기' }))
-  await screen.findByRole('group', { name: '원고 전처리 내부 흐름' })
+  // 원고 설정 추출은 단독 기능이라 전체에 그리지 않는다(#1030). 그 내부 흐름은 사이드바 하위 탭으로 연다.
 })
 
 it('조회 권한(llm)이 없으면(403) 파이프라인도 노드 기록도 다시 불러오기 없이 권한 안내만 보인다', async () => {
