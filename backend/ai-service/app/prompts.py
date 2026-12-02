@@ -43,7 +43,7 @@ SEEDS: dict[str, str] = {
     'world_review.impact': world_review.IMPACT_INSTRUCTIONS,
     'world_review.fill': world_review.FILL_INSTRUCTIONS,
     'web_research.search': research.RESEARCH_INSTRUCTIONS,
-    'research.pick': research.PICK_INSTRUCTIONS,
+    'research.platform_keywords': research.KEYWORD_INSTRUCTIONS,
     'research.refer': research.REFER_INSTRUCTIONS,
     'rating.assess': rating.INSTRUCTIONS,
     'character_simulation.plan': simulation.PLAN_INSTRUCTIONS,

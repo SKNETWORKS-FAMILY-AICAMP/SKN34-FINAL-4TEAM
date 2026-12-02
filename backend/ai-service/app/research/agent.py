@@ -2,8 +2,8 @@
 
 from app import agent_runtime
 from app.research.errors import ResearchFailure
-from app.research.models import PlatformDraft, PlatformPick, ResearchRequest, ResearchResult
-from app.research.prompt import PICK_INSTRUCTIONS, REFER_INSTRUCTIONS, RESEARCH_INSTRUCTIONS
+from app.research.models import PlatformDraft, PlatformKeywords, ResearchRequest, ResearchResult
+from app.research.prompt import KEYWORD_INSTRUCTIONS, REFER_INSTRUCTIONS, RESEARCH_INSTRUCTIONS
 
 
 def search(data: ResearchRequest) -> tuple[ResearchResult, list[str]]:
@@ -28,13 +28,11 @@ def _urls(action: dict) -> list[str]:
     return [action['url']] if action.get('url') else []
 
 
-def pick(request: str, worlds: list[dict]) -> PlatformPick:
-    """1회차: 공개 세계관 요약 목록에서 요청에 맞는 세계관 id를 고른다. 웹 검색은 쓰지 않는다."""
-    data = {'request': request, 'worlds': worlds}
-    # 추적에는 공개 세계관 설명·카드 본문을 남기지 않고 id만 남긴다(Writing이 문맥을 빼는 것과 같다, #640)
-    trace = {'request': request, 'worldIds': [w['id'] for w in worlds]}
-    return agent_runtime.run('research.platform_pick', '플랫폼 조사', ResearchFailure, PICK_INSTRUCTIONS, data, prompt_name='research.pick',
-                             max_tokens=2000, timeout=60, trace=trace, schema=PlatformPick)[1]  # 추론 토큰도 한도에 포함돼 500이면 잘려 502가 난다(#867)
+def keywords(request: str) -> PlatformKeywords:
+    """1회차: 공개 카드 제목·별칭·태그에 들어갈 짧은 검색어를 만든다."""
+    data = {'request': request}
+    return agent_runtime.run('research.platform_keywords', '플랫폼 조사', ResearchFailure, KEYWORD_INSTRUCTIONS, data,
+                             prompt_name='research.platform_keywords', max_tokens=2000, timeout=60, trace=data, schema=PlatformKeywords)[1]
 
 
 def refer(request: str, worlds: list[dict]) -> PlatformDraft:

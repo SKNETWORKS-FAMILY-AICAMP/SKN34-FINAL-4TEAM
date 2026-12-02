@@ -35,7 +35,7 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.context.SecurityContextHolder
 import org.springframework.transaction.TransactionSystemException
 
-/** WorldStudio·공개 세계관·분석·반영 도구(17개)가 기존 Service 함수의 어댑터일 뿐임을 확인한다. Spring context 없이 실제 `@McpTool` 호출 경로를 지난다. */
+/** WorldStudio·공개 세계관·분석·반영 도구(18개)가 기존 Service 함수의 어댑터일 뿐임을 확인한다. Spring context 없이 실제 `@McpTool` 호출 경로를 지난다. */
 class WorldStudioMcpToolsTest {
     private val studio = mock(WorldStudioService::class.java)
     private val links = mock(WorkWorldService::class.java)
@@ -96,11 +96,11 @@ class WorldStudioMcpToolsTest {
     private val analysisTools = setOf("world_analysis_create", "world_analysis_list", "world_analysis_read", "world_analysis_candidates", "world_analysis_decide")
 
     @Test fun `this class registers the world studio public analysis and application tools and only the lookups are read-only`() {
-        assertEquals((userTools.keys + "world_studio_public_list" + "world_studio_public_read").sorted(), specs.map { it.tool().name() }.sorted())
+        assertEquals((userTools.keys + "world_studio_public_list" + "world_studio_public_read" + "world_studio_public_card_search").sorted(), specs.map { it.tool().name() }.sorted())
         val readOnly = specs.filter { it.tool().annotations()?.readOnlyHint() == true }.map { it.tool().name() }
 
         assertEquals(setOf("world_studio_list", "world_studio_read", "world_studio_revisions", "world_studio_revision_read",
-            "world_studio_public_list", "world_studio_public_read", "world_analysis_list", "world_analysis_read",
+            "world_studio_public_list", "world_studio_public_read", "world_studio_public_card_search", "world_analysis_list", "world_analysis_read",
             "world_analysis_candidates", "world_analysis_application_read"), readOnly.toSet())
     }
 
@@ -336,6 +336,53 @@ class WorldStudioMcpToolsTest {
 
         assertEquals(listOf("HTTP 404", "세계관을 찾을 수 없습니다."), call("world_studio_public_read", mapOf("id" to "$worldId")).text().lines())
         assertEquals(listOf("HTTP 422", "genre 값을 확인해 주세요."), call("world_studio_public_list", mapOf("genre" to "nope")).text().lines())
+    }
+
+    @Test fun `public card search forwards arguments and returns the service result without a caller`() {
+        val item = PublicWorldCardSearchItem(worldId, "달빛 세계", candidateId, "전쟁", "event", listOf("전투"), listOf("역사"), null)
+        `when`(publicWorlds.cards("전쟁", "1", "50")).thenReturn(PublicWorldCardSearchResponse(listOf(item), 1, 50, 1))
+        `when`(publicWorlds.cards(null, null, null)).thenThrow(ContentFailure(422, "q 값을 확인해 주세요."))
+
+        val result = call("world_studio_public_card_search", mapOf("q" to "전쟁", "page" to "1", "size" to "50"))
+
+        assertNotEquals(true, result.isError(), result.text())
+        assertTrue(result.text().contains("\"worldId\":\"$worldId\""), result.text())
+        assertTrue(result.text().contains("\"cardId\":\"$candidateId\""), result.text())
+        assertTrue(result.text().contains("\"aliases\":[\"전투\"]"), result.text())
+        assertTrue(result.text().contains("\"worldName\":\"달빛 세계\"") && result.text().contains("\"title\":\"전쟁\""), result.text())
+        assertTrue(result.text().contains("\"cardType\":\"event\"") && result.text().contains("\"tags\":[\"역사\"]"), result.text())
+        assertTrue(result.text().contains("\"page\":1") && result.text().contains("\"size\":50") && result.text().contains("\"imageId\":null"), result.text())
+        assertTrue(result.text().contains("\"total\":1"), result.text())
+        verify(publicWorlds).cards("전쟁", "1", "50")
+        assertEquals("HTTP 422", call("world_studio_public_card_search", emptyMap()).text().lines().first())
+        verify(publicWorlds).cards(null, null, null)
+    }
+
+    @Test fun `public read filters cards and relationships only when cardIds is given`() {
+        val cards = listOf(candidateId, applicationId, revisionId).map { PublicWorldCardResponse(it, "$it", "본문", "character", emptyList(), emptyList()) }
+        val inside = PublicWorldRelationshipResponse(UUID.randomUUID(), candidateId, applicationId, "안쪽")
+        val outside = PublicWorldRelationshipResponse(UUID.randomUUID(), applicationId, revisionId, "바깥")
+        `when`(publicWorlds.detail(worldId)).thenReturn(PublicWorldResponse(worldId, "세계", "설명", null, "작가", "2026", 1, cards, listOf(inside, outside), "current"))
+
+        val missing = UUID.randomUUID()
+        val full = call("world_studio_public_read", mapOf("id" to "$worldId")).text()
+        val partial = call("world_studio_public_read", mapOf("id" to "$worldId", "cardIds" to "$candidateId,$applicationId,$missing")).text()
+
+        assertTrue(full.contains("바깥") && full.contains("$revisionId"), full)
+        assertTrue(partial.contains("\"id\":\"$candidateId\"") && partial.contains("\"id\":\"$applicationId\"") && partial.contains("안쪽"), partial)
+        assertFalse(partial.contains("$revisionId") || partial.contains("$missing") || partial.contains("바깥"), partial)
+        val limit = call("world_studio_public_read", mapOf("id" to "$worldId", "cardIds" to List(50) { "$candidateId" }.joinToString(",")))
+        assertNotEquals(true, limit.isError(), limit.text())
+    }
+
+    @Test fun `public read rejects empty malformed and too many cardIds with 422 before reading`() {
+        val bad = listOf("", "  ", "nope", "1-1-1-1-1", "$candidateId,", ",$candidateId", List(51) { "$candidateId" }.joinToString(","))
+        for (value in bad) {
+            val result = call("world_studio_public_read", mapOf("id" to "$worldId", "cardIds" to value))
+            assertEquals(true, result.isError(), value)
+            assertEquals("HTTP 422", result.text().lines().first(), value)
+        }
+        verifyNoInteractions(publicWorlds)
     }
 
     @Test fun `world_analysis_create returns the analysis while it runs or completes`() {

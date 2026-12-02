@@ -2,7 +2,7 @@ from types import SimpleNamespace
 
 from fake_chat import fake_chat
 
-from app.research.models import PlatformDraft, PlatformPick, Reference
+from app.research.models import PlatformDraft, Reference
 
 REAL = 'https://example.org/joseon-travel'
 
@@ -33,31 +33,33 @@ def public_world(world_id, cards=()):
 class FakeMcp:
     """Content MCP 대역: 작가 본인 세계관(own)과 공개 세계관(public, id → 상세)을 돌려준다. 호출 기록은 calls다."""
 
-    def __init__(self, public, own=()):
-        self.public, self.own, self.calls = public, list(own), []
+    def __init__(self, public, own=(), hits=None):
+        self.public, self.own, self.hits, self.calls = public, list(own), hits, []
 
     def __call__(self, tool, arguments):
         self.calls.append((tool, arguments))
         if tool == 'world_studio_list':
             return [{'worldId': w, 'name': f'내 {w}'} for w in self.own]
-        if tool == 'world_studio_public_list':
-            ids, size, page = list(self.public), int(arguments['size']), int(arguments['page'])
-            items = [{'id': w, 'name': self.public[w]['name'], 'description': self.public[w]['description'], 'genre': 'fantasy',
-                      'authorNickname': self.public[w]['authorNickname'], 'cardCount': len(self.public[w]['cards'])}
-                     for w in ids[page * size:(page + 1) * size]]
-            return {'items': items, 'page': page, 'size': size, 'total': len(ids)}
+        if tool == 'world_studio_public_card_search':
+            items = self.hits[arguments['q']] if self.hits is not None else [
+                {'worldId': w, 'worldName': world['name'], 'cardId': c['id'], 'title': c['title'],
+                 'cardType': c['cardType'], 'aliases': c['aliases'], 'tags': c['tags']}
+                for w, world in self.public.items() for c in world['cards']]
+            return {'items': items[:50], 'page': 0, 'size': 50, 'total': len(items)}
         if tool == 'world_studio_public_read':
-            return self.public[arguments['id']]
+            world = self.public[arguments['id']]
+            ids = set(arguments['cardIds'].split(','))
+            return {**world, 'cards': [c for c in world['cards'] if c['id'] in ids]}
         raise AssertionError(f'platform이 부르면 안 되는 MCP 도구: {tool}')
 
     def reads(self):
         return [a['id'] for t, a in self.calls if t == 'world_studio_public_read']
 
 
-def platform_models(monkeypatch, service, pick=(), refs=(), gaps=()):
-    """platform의 두 모델 호출 대역. pick은 1회차가 고른 세계관 id, refs는 2회차가 인용한 (worldId, cardId, note)다."""
-    seen = SimpleNamespace(pick=[], refer=[])
-    monkeypatch.setattr(service.agent, 'pick', lambda request, worlds: seen.pick.append((request, worlds)) or PlatformPick(worldIds=list(pick)))
+def platform_models(monkeypatch, service, keywords=('학원',), refs=(), gaps=()):
+    """platform의 검색어·참고안 모델 호출 대역."""
+    seen = SimpleNamespace(keywords=[], refer=[])
+    monkeypatch.setattr(service.agent, 'keywords', lambda request: seen.keywords.append(request) or SimpleNamespace(keywords=list(keywords)))
     monkeypatch.setattr(service.agent, 'refer', lambda request, worlds: seen.refer.append((request, worlds)) or PlatformDraft(
         references=[Reference(worldId=w, cardId=c, note=n) for w, c, n in refs], gaps=list(gaps)))
     return seen

@@ -65,6 +65,18 @@ describe('워크플로우 정의(#857 3차): 내부에 순서 있는 여러 LLM 
     expect(promptsOf('research')).toEqual(owned('research.', 'web_research.'))
     expect(promptsOf('writing')).toEqual(owned('writing_editing.'))
   })
+
+  it('플랫폼 고증은 검색어를 만들어 공개 카드를 검색하고 일치 카드만 읽어 참고한다', () => {
+    const steps = FLOW_DEFS.research.steps
+    expect(FLOW_DEFS.research.caption).toContain('LLM 2회')
+    expect(edges('research')).toEqual([
+      ['research:ask', 'research:web'], ['research:ask', 'research:keywords'],
+      ['research:keywords', 'research:search'], ['research:search', 'research:read'], ['research:read', 'research:refer'],
+    ])
+    expect(steps.find((s) => s.id === 'research:keywords')).toMatchObject({ label: '검색어 만들기', llm: true, prompts: ['research.platform_keywords'] })
+    expect(steps.find((s) => s.id === 'research:search')).toMatchObject({ label: '공개 카드 검색', llm: false })
+    expect(steps.find((s) => s.id === 'research:read')).toMatchObject({ label: '일치 카드 읽기', llm: false })
+  })
 })
 
 describe('flowNodes: 흐름 정의 + 서버 노드 목록 → 캔버스 노드', () => {

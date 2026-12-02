@@ -50,33 +50,35 @@ def _norm(url: str) -> str | None:
 # 공개 데이터만 쓰므로 동의를 묻지 않고, 쓰기 MCP는 부르지 않는다. 결과는 참고안이라 내 세계관에 복사하지 않는다.
 
 CANDIDATES = 3  # 상세를 읽는 세계관 수 상한
-PAGE_SIZE = 100  # world_studio_public_list의 쪽 크기 상한
+CARDS_PER_WORLD = 20  # 세계관마다 읽는 일치 카드 수 상한
 CARD_CHARS = 800  # 모델 2회차에 보내는 카드 본문의 장당 상한
 TOTAL_CHARS = 24000  # 모든 카드 본문의 합 상한
-SUMMARY_CHARS = 300  # 1회차에 보내는 세계관 설명 상한
+SUMMARY_CHARS = 300  # 2회차에 보내는 세계관 설명 상한
 UNREADABLE = 'Content MCP 결과를 확인할 수 없습니다.'
-NO_PUBLIC = '다른 작가가 공개한 세계관이 아직 없어요.'
 NO_MATCH = '요청에 맞는 공개 세계관을 찾지 못했어요.'
 
 
 def platform(request: str) -> PlatformResult:
-    """공개 세계관 목록(본인 것 제외) → 모델이 후보 고르기 → 후보 상세 읽기 → 모델이 참고 카드 고르기 → 읽은 카드와 대조.
+    """검색어 생성 → 공개 카드 검색(본인 것 제외) → 일치 카드 부분 읽기 → 참고안 생성·인용 대조.
 
-    작가 Bearer(content_mcp.AUTHORIZATION)로 기존 MCP 읽기 도구만 부른다. 모델이 든 세계관·카드 id는 읽은 값에 없으면 502다.
+    작가 Bearer(content_mcp.AUTHORIZATION)로 MCP 읽기 도구만 부른다. 모델이 든 세계관·카드 id는 읽은 값에 없으면 502다.
     """
     if not request.strip():
         raise ResearchFailure(422, '찾을 설정 주제를 알려 주세요.')
-    # shortcut: 공개 세계관 전체를 모델 입력에 넣는다, 수백 개로 늘면 검색 색인으로 후보를 좁힌다
-    worlds = _candidates()
-    if not worlds:
-        return PlatformResult(references=[], gaps=[NO_PUBLIC])
-    ids = {w['id'] for w in worlds}
-    picked = list(dict.fromkeys(agent.pick(request, worlds).worldIds))
-    if any(i not in ids for i in picked):
-        raise agent_runtime.output_problem(ResearchFailure(502, '플랫폼 조사 모델이 후보에 없는 세계관을 골랐습니다.'))
-    if not picked:
+    try:
+        own_rows = content_mcp.call('world_studio_list', {})
+        if not isinstance(own_rows, list) or any(not isinstance(w['worldId'], str) or not w['worldId'] for w in own_rows):
+            raise ValueError
+        own = {w['worldId'] for w in own_rows}
+    except (LookupError, TypeError, ValueError):
+        raise ContentMcpFailure(502, UNREADABLE) from None
+    terms = list(dict.fromkeys(term for value in agent.keywords(request).keywords if (term := value.strip()) and len(term) <= 30))[:5]
+    if not terms:
+        raise agent_runtime.output_problem(ResearchFailure(502, '플랫폼 조사 모델의 검색어를 확인할 수 없습니다.'))
+    candidates = _candidates(terms, own)
+    if not candidates:
         return PlatformResult(references=[], gaps=[NO_MATCH])
-    read = [_read(i) for i in picked[:CANDIDATES]]
+    read = [_read(world_id, card_ids[:CARDS_PER_WORLD]) for world_id, card_ids in candidates[:CANDIDATES]]
     sent = _for_model(read)
     shown = {(w['worldId'], c['cardId']) for w in sent for c in w['cards']}  # 모델에 실제로 보낸 카드만 인용할 수 있다
     cards = {(w['id'], c['id']): (w, c) for w in read for c in w['cards'] if (w['id'], c['id']) in shown}
@@ -91,31 +93,44 @@ def platform(request: str) -> PlatformResult:
     return PlatformResult(references=references, gaps=draft.gaps)
 
 
-def _candidates() -> list[dict]:
-    """공개 세계관 요약 전체(마지막 쪽까지, 본인 세계관 제외)를 모델 1회차 입력 모양으로 돌려준다."""
+def _candidates(terms: list[str], own: set[str]) -> list[tuple[str, list[str]]]:
+    """검색 결과를 본인·중복 제외 후 세계관별 일치 수 순으로 모은다."""
     try:
-        own = {w['worldId'] for w in content_mcp.call('world_studio_list', {})}
-        items, page = [], 0
-        while True:
-            read = content_mcp.call('world_studio_public_list', {'page': str(page), 'size': str(PAGE_SIZE)})
-            items += read['items']
-            page += 1
-            if not read['items'] or len(items) >= read['total']:
-                break
-        return [{'id': w['id'], 'name': w['name'], 'description': (w['description'] or '')[:SUMMARY_CHARS], 'genre': w.get('genre'),
-                 'author': w['authorNickname'], 'cardCount': w['cardCount']} for w in items if w['id'] not in own]
-    except (LookupError, TypeError, AttributeError):
+        grouped: dict[str, list[str]] = {}
+        seen: set[tuple[str, str]] = set()
+        for term in terms:
+            items = content_mcp.call('world_studio_public_card_search', {'q': term, 'page': '0', 'size': '50'})['items']
+            if not isinstance(items, list):
+                raise ValueError
+            for item in items:
+                world_id, card_id = item['worldId'], item['cardId']
+                if not isinstance(world_id, str) or not world_id or not isinstance(card_id, str) or not card_id:
+                    raise ValueError
+                if world_id not in own and (world_id, card_id) not in seen:
+                    seen.add((world_id, card_id))
+                    grouped.setdefault(world_id, []).append(card_id)
+        return sorted(grouped.items(), key=lambda entry: -len(entry[1]))
+    except (LookupError, TypeError, AttributeError, ValueError):
         raise ContentMcpFailure(502, UNREADABLE) from None
 
 
-def _read(world_id: str) -> dict:
-    read = content_mcp.call('world_studio_public_read', {'id': world_id})
+def _read(world_id: str, card_ids: list[str]) -> dict:
+    read = content_mcp.call('world_studio_public_read', {'id': world_id, 'cardIds': ','.join(card_ids)})
     try:
+        if (not isinstance(read['cards'], list) or
+                any(not isinstance(read[key], str) for key in ('id', 'name', 'authorNickname')) or
+                (read.get('description') is not None and not isinstance(read['description'], str))):
+            raise ValueError
+        for card in read['cards']:
+            if (any(not isinstance(card[key], str) for key in ('id', 'title')) or
+                    (card.get('text') is not None and not isinstance(card['text'], str)) or
+                    any(card.get(key) is not None and not isinstance(card[key], list) for key in ('aliases', 'tags'))):
+                raise ValueError
         return {'id': read['id'], 'name': read['name'], 'description': read.get('description') or '', 'genre': read.get('genre'),
                 'authorNickname': read['authorNickname'],
                 'cards': [{'id': c['id'], 'title': c['title'], 'text': c.get('text') or '', 'cardType': c.get('cardType'),
                            'aliases': c.get('aliases') or [], 'tags': c.get('tags') or []} for c in read['cards']]}
-    except (LookupError, TypeError, AttributeError):
+    except (LookupError, TypeError, AttributeError, ValueError):
         raise ContentMcpFailure(502, UNREADABLE) from None
 
 

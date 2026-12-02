@@ -39,13 +39,13 @@ class WorldMcpToolsTest {
 
     private fun world(id: String = "w1") = WorldResponse(id, "달빛 서점 설정집", 3, "own", null, null, emptyList(), emptyList(), emptyList(), "token-1", emptyList())
 
-    // 계약 docs/design/content-mcp-contract.md '### 세계관' 표(25개) 전체다. 두 클래스(WorldMcpTools·WorldStudioMcpTools)의 합이어야 한다.
+    // 계약 docs/design/content-mcp-contract.md '### 세계관' 표(26개) 전체다. 두 클래스(WorldMcpTools·WorldStudioMcpTools)의 합이어야 한다.
     private val contractWorldTools = listOf(
         "work_world_read", "work_world_public_read", "work_setting_draft", "work_setting_commit", "work_setting_revert",
         "world_checkpoint_create", "world_checkpoint_list", "world_checkpoint_read",
         "world_studio_list", "world_studio_create", "world_studio_read", "world_studio_edit_draft", "world_studio_save_revision",
         "world_studio_update_publication", "world_studio_revisions", "world_studio_revision_read",
-        "world_studio_public_list", "world_studio_public_read",
+        "world_studio_public_list", "world_studio_public_read", "world_studio_public_card_search",
         "world_analysis_create", "world_analysis_list", "world_analysis_read", "world_analysis_candidates",
         "world_analysis_decide", "world_analysis_apply", "world_analysis_application_read",
     )

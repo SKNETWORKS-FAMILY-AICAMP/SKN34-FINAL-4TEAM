@@ -36,7 +36,7 @@ internal val PIPELINE_NODES = listOf(
         "evidence_check"),
     chat("manuscript_review", "원고 검수", BACK, "step.manuscript_review", "manuscript_review.generation"),
     chat("rating", "심의 등급", BACK, "step.rating", "rating.generation"),
-    chat("research", "고증 조사", BACK, "step.research", "research.generation", "research.platform_pick", "research.platform_refer"),
+    chat("research", "고증 조사", BACK, "step.research", "research.generation", "research.platform_keywords", "research.platform_refer"),
     chat("writing", "기획·집필·수정", APPLY + BACK, "step.writing_editing", "writing.plan", "writing.plan_pick", "writing.plan_revise", "writing.generation"),
     chat("world", "세계관", APPLY + BACK, "step.world", "world_review", "world_review.generation", "world_review.enrich", "world_review.enrich.generation", "world_review.impact",
         "world_review.impact.generation"),

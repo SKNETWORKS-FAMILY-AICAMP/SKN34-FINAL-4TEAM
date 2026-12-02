@@ -125,7 +125,7 @@ flowchart TD
 | `world` | `ask_world` | `check` | 설정집 카드끼리의 충돌(모순·인물 문서 역할·사건 정보 누락)과 사건 카드끼리의 시간 모순(연대기) 검사 | 구현(#546) |
 | | | `enrich` | 지정한 카드의 본문·인물 문서를 세계관과 어긋나지 않게 보강한 제안. 작가 승인 뒤에만 Content MCP `world_studio_edit_draft`로 초안에 반영(확정 버전은 작가가 남김) | 구현(#546) |
 | `research` | `ask_research` | `web` | 웹 고증. 외부 전송 동의 입력 대기는 이 작업에만 건다 | 구현(#545, 옛 `web_research`·`ask_web_research` 대화 기록·입력 대기는 읽어 이어 간다) |
-| | | `platform` | 다른 작가의 공개 세계관·설정 카드에서 참고할 설정 검색. 기존 Content MCP 읽기 도구 셋(`world_studio_list`·`world_studio_public_list`·`world_studio_public_read`, 작가 Bearer)만 부르는 2단계다: 공개 목록(본인 세계관 제외) → 모델이 후보 세계관 최대 3개 선택 → 후보 상세 읽기 → 모델이 참고 카드·이유(`references`)와 `gaps` 작성 → service가 읽은 카드와 대조(없는 세계관·카드를 들면 502). 공개 데이터만 쓰므로 외부 전송 동의가 없고, 결과는 읽은 값으로 채운 출처(세계관·카드·작가)를 단 참고안이며 자동 복사하지 않는다(가져오기는 기존 화면 기능) | 구현(#547) |
+| | | `platform` | 다른 작가의 공개 카드에서 참고할 설정 검색. 본인 세계관 조회 → 모델의 검색어 생성 → 공개 카드 검색(본인·중복 제외) → 일치 카드가 많은 세계관 최대 3개에서 각각 최대 20개 카드 부분 읽기 → 모델 참고안 생성 및 입력 카드와 인용 대조(불일치 502). 공개 데이터만 쓰며 출처를 붙이고 자동 복사하지 않는다 | 구현(#547·#599) |
 | | | `impact` | 설정·사건을 바꿀 때 영향받는 설정·관계, 사건 카드(연대기), 이미 쓴 회차의 구절(Content MCP `work_context_read`), 계획된 장면(MCP `story_plan_list`)과 충돌 분석(#291). 읽기만 하고 결과로 조건부 수정(`ask_writing(patch, fix)`)을 하지 않는다 | 구현(#291) |
 | `manuscript_review` | `ask_manuscript_review` | `mechanical`·`semantic`·`both` | 원고 검수 | 그대로(#499에서 `review`·`ask_review`에서 바꿈) |
 | `writing_editing` | `ask_writing` | `plan`·`draft`·`patch` | 전개 기획·새 원고 집필·기존 원고 수정 | 구현 |
