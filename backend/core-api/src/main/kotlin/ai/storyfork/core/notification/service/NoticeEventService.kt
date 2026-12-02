@@ -37,8 +37,8 @@ class NoticeEventService(
         val targetId = target.id?.takeIf { it.isNotBlank() && it.length <= 100 } ?: invalid("target.id")
         val detail = message.detail
         if ((detail?.episodeNumber ?: 1) < 1) invalid("detail.episodeNumber")
-        // 회차로 이동하는 것은 작품 대상 알림뿐이다(세계관 대상은 회차가 없다).
-        val episode = detail?.episodeNumber?.takeIf { type.targetType == "work" }
+        // 회차로 이동하는 것은 작품 대상 알림뿐이다(세계관 대상은 회차가 없다). 댓글 조치 알림은 독자(댓글 작성자)에게 가므로 작가 집필실로 보내지 않게 회차를 싣지 않는다(문구에는 회차가 남는다).
+        val episode = detail?.episodeNumber?.takeIf { type.targetType == "work" && type != NoticeEventType.OPERATOR_COMMENT_HIDDEN && type != NoticeEventType.OPERATOR_COMMENT_RESTORED }
         val text = NoticeSummary.of(type, detail)
 
         if (noticeRows.existsBySourceEventId(eventId)) return NoticeEventResult.DUPLICATE

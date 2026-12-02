@@ -79,7 +79,7 @@ Core가 켜질 때 교환기·큐·DLQ를 선언한다. 발행 쪽이 먼저 선
 
 | type | 보내는 때 | 필드 |
 | --- | --- | --- |
-| `storyfork.notifications` | 로그인한 회원의 알림 목록 첫 쪽(`GET /api/v1/me/notifications`, 20개)을 읽은 직후: 로그인·세션 복구 직후와 알림 스트림 신호(`ready`·`changed`)마다. 새 요청 종류는 없고 웹의 기존 목록 조회(`ShellUseCase.listNotifications`)다 | `userId`(Core 회원 id), `items[]`: `id`·`kind`·`targetType`·`targetId`(없으면 `null`)·`summary`·`read`·`createdAt`(ISO 8601). 알림 API 응답의 항목과 같은 값이다 |
+| `storyfork.notifications` | 로그인한 회원의 알림 목록 첫 쪽(`GET /api/v1/me/notifications`, 20개)을 읽은 직후: 로그인·세션 복구 직후와 알림 스트림 신호(`ready`·`changed`)마다. 새 요청 종류는 없고 웹의 기존 목록 조회(`ShellUseCase.listNotifications`)다 | `userId`(Core 회원 id), `items[]`: `id`·`kind`·`targetType`·`targetId`(없으면 `null`)·`targetEpisode`(회차 알림만, 없으면 키 없음)·`summary`·`read`·`createdAt`(ISO 8601). 알림 API 응답의 항목과 같은 값이다 |
 | `storyfork.logout` | 로그아웃하거나 로그인한 회원이 바뀔 때(계정 전환) | 없음 |
 | `storyfork.ready` | 웹이 앱 메시지 수신을 시작할 때 | `account`(로그인한 회원 ID, 비로그인은 `null`) |
 
@@ -89,7 +89,7 @@ Core가 켜질 때 교환기·큐·DLQ를 선언한다. 발행 쪽이 먼저 선
 
 - 항목은 알림함의 `summary`뿐이고 비공개 원고 본문·개인정보는 싣지 않는다(알림 문구 규칙은 위와 같다). 앱은 정해진 필드만 쓰고 모르는 필드는 버리며, 형식이 다른 메시지나 `kind`를 모르는 항목이 든 메시지는 통째로 무시한다.
 - 앱은 회원별 기준선(`id`+`createdAt`)을 메모리에만 둔다. 앱을 켠 뒤·로그아웃 뒤·다른 회원으로 바뀐 뒤 처음 받은 목록은 기준선만 만들고 알리지 않으며, 그다음 목록에서 기준선에 없던 읽지 않은 알림만 `expo-notifications` 로컬 알림(제목은 분류 이름, 본문은 `summary`)으로 띄운다. `ai-tool`은 같은 알림의 시각만 올라가므로 `createdAt`이 바뀌면 새 알림으로 본다. 알림 권한은 처음 알림 목록을 받을 때(로그인한 걸 안 뒤) 한 번 묻는다.
-- 알림(로컬 알림·`xcrun simctl push` 알림)을 누르면 앱은 알림 데이터(`kind`·`targetType`·`targetId`)에서 웹 `noticeTarget`과 같은 규칙의 경로를 만들어 WebView를 같은 origin의 그 경로로 옮긴다(이동 대상이 없으면 옮기지 않는다). 원격 알림 payload는 expo-notifications 규칙대로 최상위 `body` 객체에 이 값들을 둔다.
+- 알림(로컬 알림·`xcrun simctl push` 알림)을 누르면 앱은 알림 데이터(`kind`·`targetType`·`targetId`·`targetEpisode`)에서 웹 `noticeTarget`과 같은 규칙의 경로를 만들어 WebView를 같은 origin의 그 경로로 옮긴다(이동 대상이 없으면 옮기지 않는다). 원격 알림 payload는 expo-notifications 규칙대로 최상위 `body` 객체에 이 값들을 둔다.
 - 앱을 내려 두면(백그라운드) 웹의 SSE도 멈춰 그동안은 알림이 오지 않는다. 돌아오면 웹이 SSE를 다시 연결하고(`ready`) 목록을 다시 읽어 보내므로 그동안 생긴 알림이 그때 로컬 알림이 된다(iOS 시뮬레이터에서 확인, 재연결은 웹의 유휴 감시 시간만큼 걸릴 수 있다). 앱을 완전히 종료했다가 다시 켠 경우에는 처음 받은 목록이 기준선이라 그동안 생긴 알림은 띄우지 않는다(웹 알림함·배지에는 그대로 있다). iOS APNs 원격 푸시는 이번 범위 밖이다(Android FCM은 별도).
 - 앱이 WebView에 주입하는 스크립트(웹 코드 변경 없음)도 같은 채널로 `{"type":"storyfork.background","color":"rgb(248, 249, 250)"}`(웹 body의 배경색)를 보낸다. 앱은 같은 origin 검증을 거친 것만 받아 상태바 띠·하단 탭을 웹 테마(라이트·다크)와 같은 색으로 맞추며 알림과는 무관하다(`mobile/src/appearance.ts`).
 

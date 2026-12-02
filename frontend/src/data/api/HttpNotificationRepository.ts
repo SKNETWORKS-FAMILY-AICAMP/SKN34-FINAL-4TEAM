@@ -7,7 +7,7 @@ import { csrf } from './csrf'
 
 const kind = z.enum(['reading', 'creation', 'result', 'credit', 'rights-security', 'ai-tool'])
 const notice = z.object({
-  id: z.string().min(1), kind, summary: z.string(), targetType: z.string().nullable(), targetId: z.string().nullable(),
+  id: z.string().min(1), kind, summary: z.string(), targetType: z.string().nullable(), targetId: z.string().nullable(), targetEpisode: z.number().int().positive().nullish(),
   createdAt: z.string().datetime({ offset: true }), read: z.boolean(),
 })
 const pageSchema = z.object({ items: z.array(notice), nextCursor: z.string().nullable() })
