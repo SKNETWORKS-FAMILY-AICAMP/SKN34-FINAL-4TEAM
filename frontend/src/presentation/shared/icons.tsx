@@ -21,6 +21,14 @@ export const StrokeIcon = ({ size = 20, children }: { size?: number; children: R
   <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{children}</svg>
 )
 
+export const SearchIcon = ({ size = 16 }: { size?: number }) => <StrokeIcon size={size}><circle cx="11" cy="11" r="7" /><path d="m16 16 4 4" /></StrokeIcon>
+export const LockIcon = ({ size = 16 }: { size?: number }) => <StrokeIcon size={size}><rect x="5" y="10" width="14" height="11" rx="2" /><path d="M8 10V7a4 4 0 0 1 8 0v3" /></StrokeIcon>
+export const PinIcon = ({ size = 16 }: { size?: number }) => <StrokeIcon size={size}><path d="m15 4 5 5-3 1-3 4v3l-2 1-6-6 1-2h3l4-3zM8 16l-4 4" /></StrokeIcon>
+export const LocationIcon = ({ size = 16 }: { size?: number }) => <StrokeIcon size={size}><path d="M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 0 1 14 0z" /><circle cx="12" cy="10" r="2" /></StrokeIcon>
+export const BookIcon = ({ size = 16 }: { size?: number }) => <StrokeIcon size={size}><path d="M12 6c-2-2-5-2-9-2v14c4 0 7 0 9 2 2-2 5-2 9-2V4c-4 0-7 0-9 2zM12 6v14" /></StrokeIcon>
+export const MailIcon = ({ size = 16 }: { size?: number }) => <StrokeIcon size={size}><rect x="3" y="5" width="18" height="14" rx="2" /><path d="m3 7 9 6 9-6" /></StrokeIcon>
+export const PointerIcon = ({ size = 16 }: { size?: number }) => <StrokeIcon size={size}><path d="M8 11V5a2 2 0 0 1 4 0v4h4a3 3 0 0 1 3 3l-1 6a3 3 0 0 1-3 3h-4a4 4 0 0 1-3-2l-3-5a2 2 0 0 1 3-2z" /></StrokeIcon>
+
 export const PlusIcon = ({ size }: { size?: number }) => <StrokeIcon size={size}><path d="M12 5v14M5 12h14" /></StrokeIcon>
 export const MoreIcon = () => <StrokeIcon><circle cx="5" cy="12" r="1" /><circle cx="12" cy="12" r="1" /><circle cx="19" cy="12" r="1" /></StrokeIcon>
 /** 항목별 더보기: 세로 점 세 개 */
@@ -53,13 +61,13 @@ export const Like = () => <Line size={13}><path d={HEART} /></Line>
 export const Eye = () => <Line size={13}><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" /><circle cx="12" cy="12" r="2.8" /></Line>
 
 /** 댓글 수: 말풍선 외곽선 */
-export const Bubble = () => <Line size={13}><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4h13A1.5 1.5 0 0 1 20 5.5v9a1.5 1.5 0 0 1-1.5 1.5H10l-4.5 4v-4A1.5 1.5 0 0 1 4 14.5z" /></Line>
+export const Bubble = ({ size = 13 }: { size?: number }) => <Line size={size}><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4h13A1.5 1.5 0 0 1 20 5.5v9a1.5 1.5 0 0 1-1.5 1.5H10l-4.5 4v-4A1.5 1.5 0 0 1 4 14.5z" /></Line>
 
 /** 포크 수: 곧게 내려가는 줄기에서 한 갈래가 옆으로 갈라지는 분기(git branch) 선 아이콘 */
 export const Branch = () => <Line size={13}><circle cx="6" cy="5" r="2.2" /><circle cx="6" cy="19" r="2.2" /><circle cx="18" cy="8" r="2.2" /><path d="M6 7.2v9.6M18 10.2c0 4.2-3.4 6.2-12 5.8" /></Line>
 
 /** 공유 버튼: 상자에서 위로 나가는 화살표(하트와 같은 크기) */
-export const Share = () => <Line size={22}><path d="M12 15V3.5M8 7l4-3.5L16 7M6 11v7.5A1.5 1.5 0 0 0 7.5 20h9a1.5 1.5 0 0 0 1.5-1.5V11" /></Line>
+export const Share = ({ size = 22 }: { size?: number }) => <Line size={size}><path d="M12 15V3.5M8 7l4-3.5L16 7M6 11v7.5A1.5 1.5 0 0 0 7.5 20h9a1.5 1.5 0 0 0 1.5-1.5V11" /></Line>
 
 /** 소설 신고 버튼: 깃발(부차 행동이라 작게) */
 export const Flag = () => <Line size={16}><path d="M5 21V4.5M5 5h12.5l-2.8 3.8 2.8 3.7H5" /></Line>

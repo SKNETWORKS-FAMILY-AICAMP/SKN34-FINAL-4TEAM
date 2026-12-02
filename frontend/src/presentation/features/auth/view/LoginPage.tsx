@@ -2,6 +2,7 @@ import { Link } from 'react-router'
 import { useDocumentTitle } from '../../../shared/useDocumentTitle'
 import { useLoginViewModel } from '../viewmodel/useLoginViewModel'
 import { AuthLayout } from './AuthLayout'
+import { PasswordInput } from './PasswordInput'
 import { useFocusOnAppear } from './useFocusOnAppear'
 
 /** L01 로그인: Core에서 확인한 사용자와 권한만 세션에 반영합니다. */
@@ -21,7 +22,7 @@ export function LoginPage() {
       if (vm.submit(String(data.get('email') ?? '').trim(), String(data.get('password') ?? '')) && password instanceof HTMLInputElement) password.value = ''
     }}>
       <label className="field">이메일<input className="inp" name="email" type="email" autoComplete="username" required maxLength={254} readOnly={vm.pending} {...invalid} /></label>
-      <label className="field">비밀번호<input className="inp" name="password" type="password" autoComplete="current-password" required readOnly={vm.pending} {...invalid} /></label>
+      <PasswordInput label="비밀번호" className="inp" name="password" autoComplete="current-password" required readOnly={vm.pending} {...invalid} />
       <button className="btn pri" type="submit" disabled={vm.pending}>{vm.pending ? '로그인 중…' : '로그인'}</button>
     </form>
     <nav className="lg-links" aria-label="로그인 도움"><Link to="/me/signup">회원가입</Link><Link to="/auth/forgot-password">비밀번호 찾기</Link><Link to="/me/inquiry">로그인 문의</Link><Link to="/auth/resend-verification">이메일 인증·확인 메일 재발송</Link></nav>

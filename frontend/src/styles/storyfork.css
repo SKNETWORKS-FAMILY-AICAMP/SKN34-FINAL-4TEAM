@@ -50,6 +50,9 @@ html:has(.gnb){scroll-padding-top:72px}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:44px;padding:0 20px;border-radius:999px;border:1px solid var(--line2);background:var(--surface);color:var(--ink);font-weight:700;white-space:nowrap;transition:background .15s,transform .1s}
 .btn:hover{background:var(--muted-bg)}.btn.pri{background:var(--pri);border-color:var(--pri);color:var(--on-pri)}.btn.pri:hover{background:var(--pri-d)}
 .btn.sm{height:36px;padding:0 14px;font-size:13.5px}.btn[disabled]{opacity:.45;cursor:not-allowed}
+/* 누름 피드백(#1087): 공용 .btn은 이미 transform .1s 전환이 있고 아이콘 버튼은 없어 함께 둔다. 끈·비활성 버튼은 움직이지 않는다. (.arr은 아래 :active에서 transform:none을 직접 정한다.) */
+.btn,.tbtn,.ib,.rib,.thm,.sheet .x,.qk-x,.qk-clear,.qk-del{transition:background-color .15s,color .15s,transform .1s}
+.btn:active:not([disabled]):not([aria-disabled="true"]),.tbtn:active:not([disabled]):not([aria-disabled="true"]),.ib:active:not([disabled]):not([aria-disabled="true"]),.rib:active:not([disabled]):not([aria-disabled="true"]),.thm:active:not([disabled]):not([aria-disabled="true"]),.sheet .x:active:not([disabled]):not([aria-disabled="true"]),.qk-x:active:not([disabled]):not([aria-disabled="true"]),.qk-clear:active:not([disabled]):not([aria-disabled="true"]),.qk-del:active:not([disabled]):not([aria-disabled="true"]){transform:scale(.97)}
 /* 글자 버튼(.weak): 테두리·배경 없이 약한 글자색만 둔다(읽기 화면의 .tbtn.weak와 같은 방식). 주 버튼 옆에서 눈에 덜 띄어야 하는 보조 동작(이어 읽기 기록 삭제)에 쓴다. 높이는 따로 두지 않아 .btn.sm의 36px(터치 44px)를 그대로 쓴다. */
 .btn.weak{border-color:transparent;background:transparent;color:var(--sub)}.btn.weak:hover{background:var(--muted-bg);color:var(--ink)}
 .chip{display:inline-flex;align-items:center;gap:4px;height:24px;padding:0 9px;border-radius:999px;font-size:12px;font-weight:700;background:var(--muted-bg);color:var(--sub);white-space:nowrap}
@@ -277,9 +280,19 @@ input[type=checkbox]:disabled,input[type=radio]:disabled{opacity:.5;cursor:not-a
 .onb-steps{display:grid;gap:12px;margin:0;padding-left:1.4em;line-height:1.6}.onb-steps b{display:block}.onb-steps a{white-space:nowrap;font-weight:700}
 .onb-foot{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-top:4px}.onb-never{display:inline-flex;align-items:center;gap:8px;min-height:44px;font-size:14px;color:var(--ink2);cursor:pointer}.onb-foot .btn{margin-left:auto}
 .qk{width:min(620px,100%);background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:24px;overflow:hidden;animation:up .3s var(--ease);align-self:start;margin-top:10vh}
-.qk input{width:100%;border:0;border-bottom:1px solid var(--line);padding:20px 22px;font-size:17px;outline:none;background:transparent}
+.qk-row{display:flex;align-items:center;border-bottom:1px solid var(--line)}
+.qk-row input{flex:1;min-width:0;border:0;padding:20px 0 20px 22px;font-size:17px;outline:none;background:transparent}
+.qk-x{flex:none;width:44px;height:44px;margin-right:10px;padding:0;border:0;border-radius:50%;background:var(--muted-bg);color:var(--sub);font-size:19px;line-height:1}
+.qk-x:hover{background:var(--line2);color:var(--ink)}
 .qk input:focus-visible{box-shadow:inset 0 -2px 0 var(--pri)}
+.qk-row:focus-within{box-shadow:inset 0 -2px 0 var(--pri)}
+.qk-recent{padding:8px 8px 4px}.qk-recent-head{display:flex;align-items:center;gap:8px;padding:2px 6px 6px;color:var(--sub);font-size:12.5px}.qk-recent-head b{flex:1;font-weight:700}
+.qk-clear{margin-left:auto;min-height:32px;padding:0 10px;border:0;border-radius:999px;background:none;color:var(--pri-ink);font-size:12.5px;font-weight:700}.qk-clear:hover{background:var(--pri-soft)}
+.qk-recent-word{flex:1;min-width:0;text-align:left;min-height:44px;padding:0 10px;border:0;border-radius:12px;background:none;color:var(--ink);font-size:14.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.qk-recent-word:hover{background:var(--muted-bg)}
+.qk-del{flex:none;width:36px;height:36px;padding:0;border:0;border-radius:50%;background:none;color:var(--sub);font-size:17px;line-height:1}.qk-del:hover{background:var(--muted-bg);color:var(--ink)}
 .qk ul{list-style:none;margin:0;padding:8px;max-height:52vh;max-height:52dvh;overflow:auto;overscroll-behavior:contain}.qk li{display:grid;grid-template-columns:40px minmax(0,1fr) auto;gap:12px;align-items:center;padding:8px 12px;border-radius:14px;cursor:pointer}.qk li.on,.qk li:hover{background:var(--muted-bg)}.qk li.on{outline:2px solid var(--pri);outline-offset:-2px}
+/* 최근 검색어 줄은 결과 줄(.qk li)의 표지 격자가 아니라 글자+× 한 줄이라 같은 명시도를 뒤에서 덮는다. */
+.qk-recent ul{padding:0;max-height:none;overflow:visible}.qk-recent li{display:flex;align-items:center;gap:4px;padding:0 4px 0 0;cursor:default}.qk-recent li:hover{background:none}
 .qk li .th{width:40px;height:52px;border-radius:7px;overflow:hidden}.qk li .th svg{width:100%;height:100%;display:block}.qk li small{display:block;color:var(--sub);font-size:12.5px}.qk .ft{display:flex;gap:14px;padding:10px 20px;border-top:1px solid var(--line);font-size:12px;color:var(--faint)}
 .qk .note{margin:0;padding:2px 20px 10px;font-size:12.5px;color:var(--sub)}
 /* 포크 */
@@ -379,13 +392,18 @@ table{width:100%;border-collapse:collapse;font-size:13.5px}th{text-align:left;co
 @media (max-width:600px){.screen-controls{position:static;justify-content:flex-end;padding:0 12px 12px}body:has(.rnav) .screen-controls{padding-bottom:86px}}
 #sid[hidden]{display:none}
 #toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);z-index:300;background:rgba(30,27,46,.95);border:1px solid rgba(255,255,255,.08);color:#fff;padding:11px 20px;border-radius:999px;font-size:14px;font-weight:600;max-width:calc(100vw - 32px);text-align:center}
-/* 토스트는 role=status 노드 하나를 계속 두고 글자만 바꾼다. 비어 있을 때도 hidden 속성의 display:none을 풀어 보조기기에 라이브 영역으로 남긴다(안이 빈 0×0 상자라 보이지 않는다). */
+#toast button{margin-left:12px;border:0;background:transparent;color:inherit;font:inherit;text-decoration:underline;cursor:pointer}
+#toast button:focus-visible{outline:2px solid currentColor;outline-offset:3px}
+/* 토스트의 role=status 노드를 계속 두고 글자만 바꾼다. 비어 있을 때도 hidden 속성의 display:none을 풀어 보조기기에 라이브 영역으로 남긴다(안이 빈 0×0 상자라 보이지 않는다). */
 #toast[hidden]{display:block;padding:0;border:0}
 #toast:not([hidden]){animation:up .3s var(--ease)}
 @media (max-width:900px){.tri,.wk,.wgrid,.whero,.inbox,.imp,.simg,.snap{grid-template-columns:1fr}.slide{flex-basis:80%}.whero{gap:20px}.whero .cover{max-width:220px}.whero h1{font-size:38px}.calm .whero{grid-template-columns:160px minmax(0,1fr);gap:0 24px}.calm .whero>.whero-body{display:contents}.calm .whero :is(.sum,.hashes,.stats,.acts){grid-column:1/-1}.sgrid{grid-template-columns:1fr}.seps{display:flex;flex-direction:row;overflow-x:auto;border-right:0;border-bottom:1px solid var(--tline);padding:8px;gap:6px}.seps .lab{display:none}.seps :is(button,a){flex:0 0 auto;white-space:nowrap}.seps :is(button,a) small{display:none}.side{border-left:0;border-top:1px solid var(--tline)}.editor{padding:24px 16px}.res3,.kpi{grid-template-columns:1fr 1fr}.flow{grid-template-columns:repeat(3,1fr)}.newbox{grid-auto-flow:row}.wrap{padding:0 16px}.gnb .in{gap:10px}.search kbd{display:none}.search{min-width:0;flex:1}.arr{display:none}.sbar{flex-wrap:wrap;height:auto;padding:10px 16px}}
 @media (max-width:600px){.flow{grid-template-columns:repeat(2,minmax(0,1fr))}.nav :is(button,a){padding:0 10px;font-size:14px}.logo{font-size:0;gap:0}.logo b{font-size:13px}.cont .go{display:none}.cont .bar{width:160px}.slide{flex-basis:86%;height:360px}.wc{grid-template-columns:minmax(0,1fr) 80px}.whero h1{font-size:32px}.whero .cover{max-width:130px}.calm .whero{grid-template-columns:96px minmax(0,1fr);gap:0 16px;padding:24px 0 26px}}
 /* 동작 줄이기: 이동·확대·반복 애니메이션은 끄고, 눌림·선택 같은 상태 피드백은 색·불투명도 전환(150ms)으로 남긴다. */
 @media (prefers-reduced-motion:reduce){*,::before,::after{animation:none!important;transition-property:color,background-color,border-color,box-shadow,opacity!important;transition-duration:.15s!important;transition-delay:0s!important}}
+/* reduced-motion에서는 크기 흔들림 대신 배경으로 누름을 알린다(전역 button:active의 scale도 함께 끈다). */
+@media (prefers-reduced-motion:reduce){.btn:active:not([disabled]):not([aria-disabled="true"]),.tbtn:active:not([disabled]):not([aria-disabled="true"]),.ib:active:not([disabled]):not([aria-disabled="true"]),.rib:active:not([disabled]):not([aria-disabled="true"]),.thm:active:not([disabled]):not([aria-disabled="true"]),.sheet .x:active:not([disabled]):not([aria-disabled="true"]),.qk-x:active:not([disabled]):not([aria-disabled="true"]),.qk-clear:active:not([disabled]):not([aria-disabled="true"]),.qk-del:active:not([disabled]):not([aria-disabled="true"]){transform:none;background:var(--line2)}
+button:active{transform:none}}
 @media (max-width:600px){.page{padding:40px 16px 32px}.endgrid,.endgrid>*{min-width:0;max-width:100%;box-sizing:border-box}.cmf{min-width:0}.cmf input{min-width:0;flex:1}}
 .adm .admin-nav a{display:flex;align-items:center;gap:8px}.adm .nav-demo{margin-left:auto;padding:1px 6px;border-radius:999px;color:var(--fixed-sub);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--fixed-ink) 22%,transparent);font-size:10.5px;font-weight:700;letter-spacing:.02em}.adm .audit-list li.muted{display:block}.adm .report-state{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}.adm .report-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:18px}.adm .report-actions form{display:grid;align-content:start;gap:10px;padding-top:14px;border-top:1px solid var(--line)}.adm .workspace:focus{outline:none}@media (max-width:600px){.adm-scroll table:has(th.act) :is(th,td):not([colspan]):last-child{position:sticky;right:0;background:var(--surface);box-shadow:inset 1px 0 0 var(--line2),-10px 0 10px -10px color-mix(in srgb,var(--ink) 35%,transparent)}.adm-scroll table:has(th.act) th:last-child{background:var(--surface)}.adm-scroll table:has(th.act) tr.sel td:last-child{background:var(--pri-soft)}}
 @media (max-width:900px){.adm{display:flex;flex-direction:column}.adm .admin-col{display:contents}.adm .top{order:-1;position:static;padding:0 16px}.adm .admin-brand-top{display:flex;align-items:center;min-height:44px;margin-right:auto;font-size:16px;font-weight:800;color:var(--ink);white-space:nowrap}.adm .admin-nav{position:static;max-height:none;display:flex;overflow-x:auto;gap:10px;padding:8px 12px}.adm .admin-nav .admin-brand{display:none}.adm .admin-nav section{display:flex;align-items:center;gap:4px;flex:none}.adm .admin-nav h2{padding:0 2px 0 10px;border-left:1px solid color-mix(in srgb,var(--fixed-ink) 22%,transparent);white-space:nowrap}.adm .admin-nav :is(button,a){white-space:nowrap}.adm .report-actions{grid-template-columns:minmax(0,1fr)}.adm .workspace{min-width:0;padding:20px 16px 40px}}
@@ -645,6 +663,15 @@ input,textarea{caret-color:var(--pri)}
 .stats>span{display:inline-flex;align-items:center;gap:5px}.stats .mi{width:16px;height:16px}
 .whero .acts{align-items:center;gap:12px}.calm .whero .acts{margin-top:16px}.calm .whero .stats{margin-bottom:0}.ibs{display:flex;gap:8px}
 .tbtn.weak{padding:0 14px;border-color:transparent;color:var(--tsub)}.tbtn.weak:hover{color:var(--tfg)}.whero .tbtn.weak{margin-left:auto}
+/* 좁은 화면에서 히어로 주 버튼이 스크롤로 사라진 뒤의 하단 고정 읽기 줄(#1087). 넓은 화면은 그리지 않는다. */
+.read-fixed-bar{display:none}
+@media (max-width:720px){
+  .read-fixed-bar{display:block;position:fixed;left:0;right:0;bottom:0;z-index:40;padding:10px max(12px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));background:color-mix(in srgb,var(--tbg) 94%,transparent);border-top:1px solid var(--tline);backdrop-filter:blur(8px)}
+  .read-fixed-bar .tbtn{width:100%}
+  .wgrid{padding-bottom:96px}
+  /* 고정 줄(위아래 여백 10px + 버튼 44px)이 떠 있는 동안 맨 위로 버튼(#top)이 줄의 버튼을 덮지 않게 그 위로 올린다. */
+  body:has(.read-fixed-bar) #top{bottom:calc(84px + env(safe-area-inset-bottom))}
+}
 @media (max-width:600px){.whero .acts .tbtn.pri{flex:1 1 100%}.whero .tbtn.weak{margin-left:0}}
 
 /* 터치 타깃: 좁은 화면(600px 이하)과 손가락이 주 입력인 기기(pointer:coarse — 태블릿·가로로 든 폰 포함)에서 누르는 요소를 44px 이상으로 한다.

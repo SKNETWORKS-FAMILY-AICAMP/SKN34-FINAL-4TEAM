@@ -105,7 +105,7 @@ describe('설정 노트 (U19 작품 설정·설정 추출·독자 공개 회차�
     const inbox = db().inbox.length
     await renderAt('/read/starlight/2')
     fireEvent.click((await screen.findAllByText('리안은 낮게 되뇌였다.')).find((el) => el.classList.contains('s'))!)
-    fireEvent.click(screen.getByRole('button', { name: '✉ 피드백 보내기' }))
+    fireEvent.click(screen.getByRole('button', { name: '피드백 보내기' }))
     const dialog = screen.getByRole('dialog', { name: '피드백 보내기' })
     fireEvent.change(within(dialog).getByLabelText('내용'), { target: { value: '되뇌였다 오타' } })
     fireEvent.click(within(dialog).getByRole('button', { name: '피드백 보내기' }))

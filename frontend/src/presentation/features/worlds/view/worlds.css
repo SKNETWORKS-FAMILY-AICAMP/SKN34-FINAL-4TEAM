@@ -90,9 +90,10 @@
 .worlds-import .pop-menu-btn:hover, .worlds-import .pop-menu-btn[aria-expanded='true'] { background: var(--muted-bg); }
 .worlds-import .pop-menu-list { top: calc(100% + 6px); left: 0; }
 .worlds-import .pop-menu-list [role='menuitem'] { padding-block: 8px; white-space: normal; overflow-wrap: anywhere; }
-/* 목록·상세·카드 페이지의 불러오는 중·실패(다시 시도)·공개된 세계관이 없을 때 안내 */
+/* 목록·상세·카드 페이지의 불러오는 중(카드 스켈레톤)·실패(다시 시도)·공개된 세계관이 없을 때 안내 */
 .worlds-state { display: grid; justify-items: start; gap: 12px; margin: 28px 0; }
 .worlds-state p { margin: 0; }
+.worlds-state .grid6 { width: 100%; }
 
 /* 상세의 그래프 카드(설정 그래프·인물관계도): 지도 카드(.atlas-*)와 같은 어두운 캔버스·컨트롤이고 캔버스만 더 높다. 불러오는 동안 자리는 캔버스 + 컨트롤 줄 높이(460 + 53)만큼 비운다. */
 .worlds-graph .atlas-canvas { height: 460px; }

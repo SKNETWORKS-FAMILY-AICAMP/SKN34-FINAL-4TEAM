@@ -4,7 +4,7 @@ import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router'
 import { RestoreContext } from '../../../shared/session/restoreContext'
 import { toast } from '../../../shared/events'
 import { Go } from '../../../shared/Go'
-import { BackChev } from '../../../shared/icons'
+import { BackChev, BookIcon, LocationIcon, SparkIcon } from '../../../shared/icons'
 import { Footer, Gnb } from '../../../shared/shell/Gnb'
 import { Sheet } from '../../../shared/Sheet'
 import { useDocumentTitle } from '../../../shared/useDocumentTitle'
@@ -182,7 +182,7 @@ function Editor({ vm }: { vm: VM }) {
       <div className="tip">{d.no}화 · @를 입력하면 인물·사건을 연결할 수 있어요</div>
       {d.editingEpisode && !ro ? <div className="revision-note">공개 원고를 복사한 수정 초안이에요. 수정 내용은 ‘수정 공개하기’를 누르기 전까지 공개 원고에 반영되지 않아요.</div>
         : ro ? <div className="revision-note">원작 스냅샷 원고는 읽기 전용이에요. Fork 이후 회차부터 수정할 수 있어요.</div> : null}
-      {d.auto && <div className="abanner">🤖 AI 자율 연재가 쓴 초안이에요. 읽어 보고 고친 뒤 직접 공개해 주세요.</div>}
+      {d.auto && <div className="abanner"><span className="inline-flex items-center gap-1"><SparkIcon size={16} /> AI 자율 연재가 쓴 초안이에요. 읽어 보고 고친 뒤 직접 공개해 주세요.</span></div>}
       {vm.checkStale && <p className="note2" role="status">원고가 변경됐어요. 다시 검사해 주세요.</p>}
       <div className="eb" id="eb" key={vm.bodyKey} contentEditable={!ro} suppressContentEditableWarning spellCheck={false} role="combobox" aria-expanded={!!mlist} aria-controls={mlist ? 'mention-list' : undefined} aria-activedescendant={mlist && mlist.active >= 0 ? `mention-opt-${mlist.active}` : undefined} aria-label="원고 본문"
         data-ph={`여기에 ${d.no}화를 써 보세요. AI 채팅으로 시작할 수도 있어요.`} onInput={(e) => { setMlist(null); vm.edit({ paras: readParas(e.currentTarget) }) }}
@@ -200,7 +200,7 @@ function Editor({ vm }: { vm: VM }) {
       <div className="text-ai"><button type="button" className="btn sm" aria-expanded={textAi} onClick={() => setTextAi(!textAi)}>문장 AI 도구</button>{textAi && <div className="text-ai-panel"><b>문장 AI 채팅</b><p className="small muted">선택한 문장을 수정하거나 새로운 장면을 요청하세요. 화면 예시이며 AI 요청과 원고 반영은 연결되지 않았어요.</p><div className="text-ai-selection">{selection || '선택한 문장이 여기에 표시됩니다.'}</div><label className="field">문장 또는 장면 요청<textarea className="ta" placeholder="수정하거나 작성할 내용을 적어 주세요" /></label><div className="text-ai-modes"><button type="button" className="btn sm" disabled>＋ 문맥</button><button type="button" className="btn sm" disabled>생성</button><button type="button" className="btn sm" disabled>적용</button><button type="button" className="btn sm" disabled>다시 생성</button><button type="button" className="btn sm" disabled>버리기</button></div></div>}</div>
       {mlist && <div className="mlist" id="mention-list" role="listbox" aria-label="연결할 인물·사건" style={{ left: mlist.left, top: mlist.top }}>
         {base.cast.map((c, i) => <button type="button" role="option" id={`mention-opt-${i}`} aria-selected={mlist.active === i} tabIndex={-1} className={mlist.active === i ? 'on' : undefined} key={c.n} onMouseDown={(e) => { e.preventDefault(); pickMention(c.n) }}><i style={{ width: 18, height: 18, borderRadius: '50%', background: c.c, display: 'inline-block' }} />{c.n}<small>인물</small></button>)}
-        {base.events.slice(-3).map((x, i) => <button type="button" role="option" id={`mention-opt-${base.cast.length + i}`} aria-selected={mlist.active === base.cast.length + i} tabIndex={-1} className={mlist.active === base.cast.length + i ? 'on' : undefined} key={x[2]} onMouseDown={(e) => { e.preventDefault(); pickMention(x[2]) }}>📍 {x[2]}<small>사건</small></button>)}
+        {base.events.slice(-3).map((x, i) => <button type="button" role="option" id={`mention-opt-${base.cast.length + i}`} aria-selected={mlist.active === base.cast.length + i} tabIndex={-1} className={mlist.active === base.cast.length + i ? 'on' : undefined} key={x[2]} onMouseDown={(e) => { e.preventDefault(); pickMention(x[2]) }}><LocationIcon /> {x[2]}<small>사건</small></button>)}
       </div>}
       <label className="field author-note-editor">작가의 말<textarea className="ta" id="authorNote" key={vm.bodyKey + 'n'} aria-label="작가의 말" placeholder="회차를 읽은 독자에게 전할 말을 적어 주세요" disabled={ro} defaultValue={d.authorNote} onInput={(e) => vm.edit({ authorNote: e.currentTarget.value })} /></label>
       <div className="wordtools"><output id="wordcount" aria-live="polite">{vm.wordCount}</output><div className="acts">
@@ -241,7 +241,7 @@ function AutoBox({ vm }: { vm: VM }) {
   const A = vm.auto!
   const editing = !!vm.draft!.editingEpisode
   return (
-    <div className={`auto ${A.on ? 'on' : ''}`}><div className="ah"><b>🤖 AI 자율 연재</b><button type="button" className="sw" role="switch" aria-checked={A.on} aria-label={`AI 자율 연재 ${A.on ? '끄기' : '켜기'}`} id="autoSw" onClick={vm.toggleAuto}><i /></button></div>
+    <div className={`auto ${A.on ? 'on' : ''}`}><div className="ah"><b className="inline-flex items-center gap-1"><SparkIcon size={16} /> AI 자율 연재</b><button type="button" className="sw" role="switch" aria-checked={A.on} aria-label={`AI 자율 연재 ${A.on ? '끄기' : '켜기'}`} id="autoSw" onClick={vm.toggleAuto}><i /></button></div>
       <p className="note2">정식 서비스에서는 AI가 세계관과, 켠 경우 이전 회차 발행 이후 필터를 통과한 공개 댓글·제안만 참고해요. 단순 오류·스토리 오류 제보와 작성자 정보는 AI에 보내지 않아요. 비용은 작품 소유자가 부담해요. 회당·월간 상한과 실제 비용은 미정이며 이 데모는 실제 AI·예약 실행·유해 콘텐츠 필터·권리 확인을 연결하지 않았어요.</p>
       {A.on && <div className="aset"><p className="small">실행 요일·시각 (KST) · 미정 <span className="demo">데모 · 실제 예약 없음</span></p>
         <label className="ck"><input type="checkbox" checked={A.react} onChange={(e) => vm.setAuto('react', e.target.checked)} /> 필터를 통과한 공개 댓글·제안만 참고 (제보·작성자 정보 제외)</label>
@@ -288,7 +288,7 @@ function NotePanel({ vm }: { vm: VM }) {
       <label className="field">추출할 발행 회차<select className="inp" id="extractEpisode" value={extractNo} onChange={(e) => setExtractNo(+e.target.value)}>{w.eps.map((ep, i) => <option key={i} value={i + 1}>{i + 1}화 · {ep.t}</option>)}</select></label>
       <button type="button" className="btn sm" onClick={() => vm.extractWorld(extractNo)}>설정 추출 (데모)</button>
       {w.worldCandidate && <div className="note2"><b>검토 대기 · 원고 발췌 예시</b><p>{w.worldCandidate.text}</p><button type="button" className="btn sm" onClick={vm.acceptWorld}>세계관에 반영</button><button type="button" className="btn sm" onClick={vm.discardWorld}>제외</button></div>}
-      <Go to={`/studio/${w.id}?view=wiki`} className="btn sm">📖 사전에서 인물·세계관 자세히 관리 →</Go>
+      <Go to={`/studio/${w.id}?view=wiki`} className="btn sm inline-flex items-center gap-1"><BookIcon /> 사전에서 인물·세계관 자세히 관리 →</Go>
       <h4>세계관 규칙 {w.parent ? '(스냅샷)' : ''}</h4><ul>{s.base.rules.map((r, i) => <li key={r}>{r}{release && releaseInput('rule', i, from(w.ruleFrom, r), '독자 공개 시작 회차 (비우면 비공개)')}</li>)}</ul>
       {release && <><h4>사건의 독자 공개</h4>{s.base.events.concat(w.ownEvents ?? []).map((ev, i) => <div key={i}>{releaseInput('event', i, from(w.eventFrom, ev[2]), `${ev[2]} · 공개 시작 회차 (비우면 비공개)`)}</div>)}</>}
       <h4>인물 상태 {w.parent ? `· ${w.forkAt}화 시점에서 복사` : ''}</h4>

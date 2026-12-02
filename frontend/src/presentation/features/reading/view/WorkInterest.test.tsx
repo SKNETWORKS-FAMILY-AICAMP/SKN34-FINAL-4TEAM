@@ -32,12 +32,12 @@ describe('작품 화면 관심 등록/해제', () => {
     fireEvent.click(await button('관심 등록'))
     await screen.findByRole('button', { name: '관심 해제' })
     expect(await interests().list()).toEqual(['guunmong'])
-    expect(screen.getByRole('status').textContent).toBe('관심 소설에 담았어요')
+    expect(screen.getByRole('status').textContent).toMatch(/^관심 소설에 담았어요/)
 
     fireEvent.click(await button('관심 해제'))
     await screen.findByRole('button', { name: '관심 등록' })
     expect(await interests().list()).toEqual([])
-    expect(screen.getByRole('status').textContent).toBe('관심 소설에서 뺐어요')
+    expect(screen.getByRole('status').textContent).toMatch(/^관심 소설에서 뺐어요/)
   })
 
   it('이미 담은 작품은 처음부터 관심 해제로 보인다', async () => {
@@ -52,11 +52,11 @@ describe('작품 화면 관심 등록/해제', () => {
     const heart = () => screen.getByRole('button', { name: '관심 소설' })
     fireEvent.click(heart())
     await waitFor(() => expect(heart().getAttribute('aria-pressed')).toBe('true'))
-    expect(screen.getByRole('status').textContent).toBe('이 창에서만 좋아요를 눌렀어요 · 계정에 저장되지 않아요')
+    expect(screen.getByRole('status').textContent).toMatch(/^이 창에서만 좋아요를 눌렀어요 · 계정에 저장되지 않아요/)
     expect(await interests().list()).toEqual([])
     fireEvent.click(heart())
     await waitFor(() => expect(heart().getAttribute('aria-pressed')).toBe('false'))
-    expect(screen.getByRole('status').textContent).toBe('좋아요를 취소했어요')
+    expect(screen.getByRole('status').textContent).toMatch(/^좋아요를 취소했어요/)
     screen.getByRole('button', { name: '관심 등록' })
   })
 

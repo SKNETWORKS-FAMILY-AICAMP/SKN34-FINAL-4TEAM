@@ -58,6 +58,28 @@ export function useWorkViewModel(id: string, readingUseCase: ReadingUseCase = ap
   const inherited = data?.work.snap?.eps.length ?? 0
   const episodes = ordered.map(({ e, n, chars, text }) => ({ e, n, chars, views: views.data && n > inherited ? (views.data[n] ?? 0) : e.views, match: !v || text.includes(v) }))
 
+  const setInterest = async (work: string, on: boolean, undo = false) => {
+    setInterestPending(true)
+    try {
+      await interestUseCase.setInterested(work, on)
+      dispatch(sessionActions.dataChanged())
+      toast(on ? '관심 소설에 담았어요' : '관심 소설에서 뺐어요', undo ? undefined : { action: { label: '되돌리기', run: () => setInterest(work, !on, true) } })
+    } catch (error) {
+      toast(error instanceof Error ? error.message : '관심 작품을 바꾸지 못했어요.')
+    } finally { setInterestPending(false) }
+  }
+  const setLike = async (work: { id: string; canonical?: boolean }, liked: boolean, undo = false) => {
+    setLiking(true)
+    try {
+      const on = await readingUseCase.toggleLike(work.id, { canonical: work.canonical, liked })
+      dispatch(sessionActions.dataChanged())
+      toast(on ? (work.canonical ? '좋아요를 눌렀어요' : '이 창에서만 좋아요를 눌렀어요 · 계정에 저장되지 않아요') : '좋아요를 취소했어요', undo ? undefined : { action: { label: '되돌리기', run: () => setLike(work, on, true) } })
+    } catch (error) {
+      if (error instanceof SessionExpired) { dispatch(sessionActions.logout()); toast('세션이 만료됐어요. 다시 로그인해 주세요.') }
+      else toast(error instanceof Error && error.message ? error.message : '좋아요를 처리하지 못했어요. 잠시 후 다시 시도해 주세요.')
+    } finally { setLiking(false) }
+  }
+
   return {
     /** undefined: 불러오는 중, null: 없거나 볼 수 없는 작품. 좋아요·읽은 회차·포크 허용은 본문과 따로 온다. */
     detail: data, isError, retry,
@@ -80,15 +102,7 @@ export function useWorkViewModel(id: string, readingUseCase: ReadingUseCase = ap
     toggleInterest: async () => {
       if (!workId || interestPending) return
       if (interest.data === undefined) { interest.retry(); toast('관심 상태를 다시 확인하고 있어요. 잠시 뒤 다시 눌러 주세요.'); return }
-      const on = !interest.data
-      setInterestPending(true)
-      try {
-        await interestUseCase.setInterested(workId, on)
-        dispatch(sessionActions.dataChanged())
-        toast(on ? '관심 소설에 담았어요' : '관심 소설에서 뺐어요')
-      } catch (error) {
-        toast(error instanceof Error ? error.message : '관심 작품을 바꾸지 못했어요.')
-      } finally { setInterestPending(false) }
+      await setInterest(workId, !interest.data)
     },
     /** 비회원이 관심 등록을 누르면 로그인 후 이 작품으로 돌아오도록 안내를 남깁니다. 이동은 로그인 링크가 맡습니다. */
     requireLogin: () => { dispatch(sessionActions.requireLogin({ next: `/work/${id}`, msg: '관심 소설은 로그인한 뒤 담을 수 있어요.', role: 'user' })) },
@@ -101,15 +115,7 @@ export function useWorkViewModel(id: string, readingUseCase: ReadingUseCase = ap
       const { work } = data
       const { liked } = likeState.data
       if (work.canonical && !role) { goLogin('좋아요는 로그인한 회원만 누를 수 있어요.'); return }
-      setLiking(true)
-      try {
-        const on = await readingUseCase.toggleLike(work.id, { canonical: work.canonical, liked })
-        dispatch(sessionActions.dataChanged())
-        toast(on ? (work.canonical ? '좋아요를 눌렀어요' : '이 창에서만 좋아요를 눌렀어요 · 계정에 저장되지 않아요') : '좋아요를 취소했어요')
-      } catch (error) {
-        if (error instanceof SessionExpired) { dispatch(sessionActions.logout()); toast('세션이 만료됐어요. 다시 로그인해 주세요.') }
-        else toast(error instanceof Error && error.message ? error.message : '좋아요를 처리하지 못했어요. 잠시 후 다시 시도해 주세요.')
-      } finally { setLiking(false) }
+      await setLike(work, liked)
     },
     /** 현재 소설 상세 주소를 공유합니다(클립보드 복사, 못 하면 공유 창, 그것도 안 되면 주소를 보여 줍니다). */
     share: () => shareLink(window.location.href),

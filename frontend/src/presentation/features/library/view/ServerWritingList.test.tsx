@@ -69,7 +69,16 @@ it.each([
   await show([...works], works[0].title)
   fireEvent.click(tab(name))
   expect(screen.getByText(message)).toBeTruthy()
+  expect(screen.getByRole('link', { name: '새 소설 쓰기' }).getAttribute('href')).toBe('/content')
   expect(screen.queryByRole('heading', { level: 3 })).toBeNull()
+})
+
+it('서버에 저장된 작품이 하나도 없으면 빈 목록 안내와 새 소설 쓰기 링크를 함께 보이고, 새 소설은 같은 곳으로 간다', async () => {
+  api.list.mockResolvedValueOnce([])
+  render(tree('/content'))
+  expect(await screen.findByText(/아직 서버에 저장된 작품이 없어요/)).toBeTruthy()
+  expect(Array.from(screen.getAllByRole('link', { name: '새 소설 쓰기' }), (a) => a.getAttribute('href'))).toEqual(['/content'])
+  expect(screen.getByRole('link', { name: '+ 새 소설' }).getAttribute('href')).toBe('/content')
 })
 
 it('shows ten works per page, marks the current page, and returns to page 1 when the tab changes', async () => {

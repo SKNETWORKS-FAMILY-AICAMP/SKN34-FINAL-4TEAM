@@ -58,18 +58,23 @@ function RouteBar() {
  */
 function Toast() {
   const [message, setMessage] = useState<string | null>(null)
+  const [action, setAction] = useState<{ label: string; run: () => void | Promise<void> } | null>(null)
   const [shown, setShown] = useState(0)
   const node = useRef<HTMLDivElement>(null)
   useEffect(() => {
     let t = 0
     const show = (e: Event) => {
-      const text = String((e as CustomEvent<string>).detail)
+      // `events.toast`의 options가 있으면 `{ message, action }`이 오고, 없으면 지금처럼 문자열이다.
+      const detail = (e as CustomEvent<string | { message: string; action?: { label: string; run: () => void | Promise<void> } }>).detail
+      const text = typeof detail === 'string' ? detail : detail.message
+      setAction(typeof detail === 'string' ? null : detail.action ?? null)
       clearTimeout(t)
       const put = () => {
         setMessage(text)
         setShown((n) => n + 1)
-        t = window.setTimeout(() => setMessage(null), toastDuration(text))
+        t = window.setTimeout(() => { setMessage(null); setAction(null) }, toastDuration(text))
       }
+      // 같은 글이 다시 오면 글자가 바뀌지 않아 다시 읽히지 않으므로 한 번 비운 뒤 다시 넣는다.
       if (node.current?.textContent !== text) return put()
       setMessage(null)
       t = window.setTimeout(put, 50)
@@ -79,7 +84,7 @@ function Toast() {
   }, [])
   // 노드를 다시 만들지 않으므로, 이미 떠 있는 알림의 글자가 바뀔 때는 등장 애니메이션만 다시 돌려 바뀐 것을 눈으로도 알린다.
   useEffect(() => { node.current?.getAnimations?.().forEach((animation) => { animation.cancel(); animation.play() }) }, [shown])
-  return <div id="toast" ref={node} role="status" hidden={message === null}>{message}</div>
+  return <div id="toast" ref={node} role="status" hidden={message === null}>{message}{action && <button type="button" tabIndex={-1} onClick={() => { void action.run(); setMessage(null); setAction(null) }}>{action.label}</button>}</div>
 }
 
 function TopButton() {

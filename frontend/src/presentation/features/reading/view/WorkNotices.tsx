@@ -2,6 +2,7 @@ import { useState } from 'react'
 
 import type { Work } from '../../../../domain/entities/work'
 import { NOTICE_BODY_MAX, NOTICE_CATEGORIES, NOTICE_TITLE_MAX, noticeInput, type NoticeCategory, type WorkNoticeInput } from '../../../../domain/entities/workNotice'
+import { PinIcon } from '../../../shared/icons'
 import { paginate } from '../../../shared/paginate'
 import { Pager } from '../../../shared/Pager'
 import { useWorkNoticesViewModel } from '../viewmodel/useWorkNoticesViewModel'
@@ -78,7 +79,7 @@ export function WorkNotices({ work }: { work: Work }) {
           ) : (
             <>
               <div className="wn-head">
-                {n.pinned && <span className="wn-badge pin">📌 고정</span>}<span className="wn-badge">{categoryName(n.category)}</span>
+                {n.pinned && <span className="wn-badge pin gap-1"><PinIcon /> 고정</span>}<span className="wn-badge">{categoryName(n.category)}</span>
                 <h2 id={`wn-${n.id}`}>{n.title}</h2>
               </div>
               <time className="muted small" dateTime={n.createdAt}>{ymd(n.createdAt)}</time>
