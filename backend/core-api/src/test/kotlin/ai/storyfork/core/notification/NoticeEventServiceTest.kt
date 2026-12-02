@@ -17,6 +17,7 @@ import java.time.Instant
 import java.util.UUID
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertThrows
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
 import org.mockito.ArgumentMatchers
 import org.mockito.Mockito.mock
@@ -28,7 +29,8 @@ class NoticeEventServiceTest {
     private val me = UUID.randomUUID()
     private val notices = mock(NoticeService::class.java)
     private val members = mock(MemberRepository::class.java)
-    private val events = NoticeEventService(notices, mock(NoticeRepository::class.java), members)
+    private val rows = mock(NoticeRepository::class.java)
+    private val events = NoticeEventService(notices, rows, members)
 
     private fun message(type: String, targetType: String, eventId: UUID = UUID.randomUUID(), detail: NoticeDetail? = null) = NoticeEventMessage(
         schemaVersion = 1, eventId = eventId.toString(), type = type, occurredAt = Instant.now().toString(),
@@ -67,6 +69,29 @@ class NoticeEventServiceTest {
         assertEquals(3, request.targetEpisode)
         assertEquals("「별의 숲」 3화 원고", request.bundleSubject)
         assertEquals(listOf("work", "t-1"), listOf(request.targetType, request.targetId))
+    }
+
+    @Test
+    fun `world restriction notices preserve the title and target and ignore a redelivery`() {
+        val transitions = listOf(
+            "content.operator.world-restricted" to "운영자가 「용의 땅」 세계관을 제한했어요",
+            "content.operator.world-unrestricted" to "운영자가 「용의 땅」 세계관 제한을 해제했어요",
+        )
+        for ((type, summary) in transitions) {
+            val id = UUID.randomUUID()
+            val event = message(type, "world", id, NoticeDetail("용의 땅"))
+            val request = created(event)
+            assertEquals(NoticeKind.RESULT, request.kind)
+            assertEquals(summary, request.summary)
+            assertEquals("world", request.targetType)
+            assertEquals("t-1", request.targetId)
+            assertEquals(id, request.sourceEventId)
+            assertNull(request.targetEpisode)
+
+            `when`(rows.existsBySourceEventId(id)).thenReturn(true)
+            assertEquals(NoticeEventResult.DUPLICATE, events.handle(event))
+        }
+        assertEquals(2, mockingDetails(notices).invocations.count { it.method.name == "create" })
     }
 
     @Test
