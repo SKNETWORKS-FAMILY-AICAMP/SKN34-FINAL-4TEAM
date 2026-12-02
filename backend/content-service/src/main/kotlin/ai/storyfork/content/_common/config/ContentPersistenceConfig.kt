@@ -6,6 +6,7 @@ import ai.storyfork.content.world.studio.entity.SettingCard
 import ai.storyfork.content.world.studio.entity.StudioWorld
 import ai.storyfork.content.world.studio.entity.WorldRelationshipState
 import ai.storyfork.content.world.studio.entity.WorldDraft
+import ai.storyfork.content.world.studio.entity.WorldRevision
 import ai.storyfork.content.world.studio.entity.WorldSaveRequest
 import ai.storyfork.content.world.studio.entity.SampleSeedCompletion
 import ai.storyfork.content.world.service.SampleSeedMigrationCallback
@@ -65,7 +66,7 @@ class ContentPersistenceConfig {
             // V41 재접수는 V15 실행권과 한 트랜잭션에서 변경한다. 기존 엔티티 매핑을 공유한다.
             setPersistenceUnitPostProcessors({ unit ->
                 listOf(ManuscriptBuildJob::class, ManuscriptBuildLoadStep::class, StudioWorld::class,
-                    SettingCard::class, WorldRelationshipState::class, WorldDraft::class, WorldSaveRequest::class, SampleSeedCompletion::class).forEach { unit.addManagedClassName(it.java.name) }
+                    SettingCard::class, WorldRelationshipState::class, WorldDraft::class, WorldRevision::class, WorldSaveRequest::class, SampleSeedCompletion::class).forEach { unit.addManagedClassName(it.java.name) }
             })
             jpaVendorAdapter = HibernateJpaVendorAdapter()
             setJpaPropertyMap(mapOf("hibernate.hbm2ddl.auto" to "validate", "hibernate.jdbc.time_zone" to "UTC"))
