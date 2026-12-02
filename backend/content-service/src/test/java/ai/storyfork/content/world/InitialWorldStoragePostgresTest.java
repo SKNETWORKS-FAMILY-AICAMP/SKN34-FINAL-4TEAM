@@ -11,7 +11,7 @@ class InitialWorldStoragePostgresTest {
     @Test void sequentialV1ThroughV12ThenV14ToV19PreservesExistingWorldCardAndAnalysis() throws Exception {
         try(var db=new WorldStudioPostgresFixture("independent")) {
             String world=id(), card=id(), analysis=id(), candidate=id(), decision=id();
-            // V13은 결번이다. V19는 운영 제한 알림의 대기 표를 추가한다.
+            // V13은 결번이며 V19는 샘플 자동 연결 완료 표식만 추가한다.
             for(int version : new int[]{1,2,3,4,5,6,7,8,9,10,11,12,14,15,16,17,18,19}) {
                 var flyway=org.flywaydb.core.Flyway.configure().configuration(db.studio().getConfiguration())
                     .target(Integer.toString(version)).load();
@@ -76,6 +76,14 @@ class InitialWorldStoragePostgresTest {
                     if(version>=17) {
                         // 운영 제한(V17): 기존 세계관은 제한 없이 남는다.
                         assertEquals(List.of("false"),rows(c,"SELECT restricted::text FROM worldstudio.world WHERE id='"+world+"'"));
+                    }
+                    if(version>=19) {
+                        assertEquals(List.of("0"),rows(c,"SELECT count(*) FROM worldstudio.sample_seed_completion"));
+                        c.setAutoCommit(false);
+                        rejects(c,"23503","INSERT INTO worldstudio.sample_seed_completion(world_id) VALUES ('"+id()+"')");
+                        sql(c,"INSERT INTO worldstudio.sample_seed_completion(world_id) VALUES ('"+world+"')");
+                        rejects(c,"23505","INSERT INTO worldstudio.sample_seed_completion(world_id) VALUES ('"+world+"')");
+                        c.rollback();c.setAutoCommit(true);
                     }
                     c.setAutoCommit(false);
                     if(version>=18) {
@@ -203,7 +211,7 @@ class InitialWorldStoragePostgresTest {
                     sql(c,"INSERT INTO worldstudio.world(id,owner_subject,genre) VALUES ('"+id()+"','"+id()+"','"+legacy+"')");
                 sql(c,"INSERT INTO worldstudio.world(id,owner_subject) VALUES ('"+none+"','"+id()+"')");
             }
-            assertEquals(6,db.studio().migrate().migrationsExecuted); // V14~V19
+            assertEquals(6,db.studio().migrate().migrationsExecuted); // V14와 그 뒤의 V15~V19
             db.studio().validate();
             assertEquals(0,db.studio().migrate().migrationsExecuted);
             try(var c=db.connect()) {

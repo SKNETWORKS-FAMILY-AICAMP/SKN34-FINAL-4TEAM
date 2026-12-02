@@ -14,6 +14,7 @@ import ai.storyfork.content.work.service.WorkWorldService
 import ai.storyfork.content.work.service.dto.WorkAccessResult
 import ai.storyfork.content.work.service.dto.WorkWorldLinkResponse
 import ai.storyfork.content.world.service.PublicWorldService
+import ai.storyfork.content.world.service.SampleWorldLinker
 import ai.storyfork.content.world.service.WorldService
 import ai.storyfork.content.world.service.WorldStudioService
 import ai.storyfork.content.world.service.dto.InheritedWorldResponse
@@ -46,10 +47,11 @@ class WorkWorldServiceTest {
     private val studios = mock(StudioWorldRepository::class.java)
     private val publicWorlds = mock(PublicWorldService::class.java)
     private val references = mock(ForkWorldReferenceRepository::class.java)
+    private val sampleLinker = mock(SampleWorldLinker::class.java)
     private val manager = mock(PlatformTransactionManager::class.java).also {
         `when`(it.getTransaction(any())).thenAnswer { SimpleTransactionStatus() }
     }
-    private val service = WorkWorldService(access, works, publication, studios, publicWorlds, references, mock(WorldStudioService::class.java), mock(WorldService::class.java), TransactionTemplate(manager))
+    private val service = WorkWorldService(access, works, publication, studios, publicWorlds, references, mock(WorldStudioService::class.java), mock(WorldService::class.java), sampleLinker, TransactionTemplate(manager))
     private val row = WorkEntity(id = "work", ownerId = owner, title = "작품", revision = 4)
 
     /** 요청자가 가진 세계관과 작품 행이다. */
@@ -85,6 +87,37 @@ class WorkWorldServiceTest {
         val order = inOrder(access, works)
         order.verify(access).own("work", owner)
         order.verify(works).saveAndFlush(row)
+    }
+
+    @Test fun `sample linking leaves a world linked by another request intact`() {
+        owned()
+        val other = UUID.randomUUID()
+        row.worldStudioId = other
+
+        assertFalse(service.linkIfUnlinked("work", owner, world))
+
+        assertEquals(other, row.worldStudioId)
+        verifyNoInteractions(sampleLinker)
+        verify(access).own("work", owner) // 이 잠금 안에서 현재 연결을 다시 확인한다
+        verify(works, never()).saveAndFlush(any())
+    }
+
+    @Test fun `manual link and unlink remember the owners sample choice`() {
+        owned()
+        service.link("work", owner, world)
+        service.link("work", owner, null)
+        verify(sampleLinker, times(2)).rememberManualChoice(world)
+        assertNull(row.worldStudioId)
+    }
+
+    @Test fun `sample linking sets an unlinked work without changing its revision`() {
+        owned()
+
+        assertTrue(service.linkIfUnlinked("work", owner, world))
+
+        assertEquals(world, row.worldStudioId)
+        assertEquals(4, row.revision)
+        verify(works).saveAndFlush(row)
     }
 
     @Test fun `linking the same world again is the same answer and null unlinks without reading any world`() {
