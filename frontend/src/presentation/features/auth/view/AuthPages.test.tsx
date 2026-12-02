@@ -134,22 +134,22 @@ describe('로그인 실패와 요청 중 (L01)', () => {
     expect(screen.queryByText('개발용 서비스 안내')).toBeNull()
   })
 
-  it('이메일 인증 재발송은 로그인 도움 링크 묶음 안에 있고 따로 묻는 문단이 없다', () => {
+  it('로그인 화면의 링크는 비밀번호 칸 머리의 비밀번호 찾기와 로그인 버튼 아래 회원가입 안내 두 개뿐이다', () => {
     vi.stubGlobal('fetch', respond(401))
     renderApp('/login')
-    const nav = screen.getByRole('navigation', { name: '로그인 도움' })
-    expect(within(nav).getByRole('link', { name: '이메일 인증·확인 메일 재발송' }).getAttribute('href')).toBe('/auth/resend-verification')
-    expect(screen.queryByText('이메일 인증을 아직 마치지 않았나요?')).toBeNull()
-  })
-
-  it('회원가입은 로그인 아래 보조 버튼으로 따로 두고, 도움 링크 묶음은 계정 찾기 링크 세 개만 목록으로 둔다', () => {
-    vi.stubGlobal('fetch', respond(401))
-    renderApp('/login')
+    const form = document.getElementById('lgf') as HTMLFormElement
+    const forgot = within(form).getByRole('link', { name: '비밀번호 찾기' })
+    expect(forgot.getAttribute('href')).toBe('/auth/forgot-password')
+    // 비밀번호 레이블과 같은 머리 줄에 있고, 칸보다 앞에 온다.
+    const password = within(form).getByLabelText('비밀번호')
+    expect(forgot.compareDocumentPosition(password) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     const signup = screen.getByRole('link', { name: '회원가입' })
-    expect(signup.className).toContain('btn')
-    const nav = screen.getByRole('navigation', { name: '로그인 도움' })
-    expect(nav.contains(signup)).toBe(false)
-    expect(within(nav).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['비밀번호 찾기', '이메일 인증·확인 메일 재발송', '로그인 문의'])
+    expect(signup.getAttribute('href')).toBe('/me/signup')
+    expect(signup.closest('p')?.textContent).toBe('계정이 없으신가요? 회원가입')
+    expect(form.compareDocumentPosition(signup) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(screen.queryByRole('navigation', { name: '로그인 도움' })).toBeNull()
+    expect(screen.queryByRole('link', { name: '이메일 인증·확인 메일 재발송' })).toBeNull()
+    expect(screen.queryByText('이메일 인증을 아직 마치지 않았나요?')).toBeNull()
   })
 })
 
