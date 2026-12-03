@@ -1,17 +1,19 @@
 """NovelBrain 조회: 세계관 그래프(PPR) → 원고 발췌 → BM25 → RRF 합산 → 인물 시점 필터를 단계별로 쌓는다.
 
-`recall`의 추적 span과 `context`의 Content MCP·검색 읽기만 예외고, 나머지 조회는 표준 라이브러리 순수 함수다. 모델·DB는 부르지 않는다.
+인물 `recall`은 모델·DB를 부르지 않는다. 작가 `context`는 Content MCP·검색을 읽고, 설정 예산 초과 시 E5를 사용한다.
 항목 ref 형식(필터가 이 형식을 읽는다):
 - `card:<id>`: 인물이 아닌 카드의 본문
 - `card:<id>#identity|soul|goal|ep<NN>`: 인물 카드의 IDENTITY(카드 본문)·SOUL·GOAL·회차별 기억(NN은 두 자리로 0을 채운 회차, `#ep00`은 이야기 시작 전부터 아는 것)
 - `relation:<id>`: 관계, `manuscript:<발췌 id>`: 원고 발췌
 """
 
+import hashlib
 import json
 import math
 import re
 import threading
 import unicodedata
+from array import array
 from collections import Counter, OrderedDict, namedtuple
 from collections.abc import Callable, Iterable, Sequence
 from typing import Literal
@@ -501,17 +503,18 @@ def manuscript_passages(work_id: str, episodes: list, episode: int, query: str) 
 
 
 def _ranked(snapshot: WorldSnapshot, episode: int, query: str, settings: list[dict], passages: list[dict]) -> list[dict]:
-    """설정과 원고 발췌를 원고 순서·BM25의 RRF로 한 줄에 섞는다. 이후 회차는 스냅샷에서 이미 빠져 있다.
+    """기존 원고 위치를 보존하고 나머지는 허용된 설정·관계의 E5 코사인 순위로 채운다(DEC-63)."""
+    from app.story_qa import service as story_qa
+    from app.story_qa.errors import StoryQaFailure
 
-    PPR(그래프)은 쓰지 않는다: 평가에서 작가용 검색의 재현율을 더하지 않고 정답 순위만 밀었다(docs/evaluation/retrieval.md, MRR 0.93 → 0.51).
-    인물 시점 필터가 없어 그래프의 노출 감소 효과도 여기서는 쓸 데가 없다. 관계는 문장(양 끝 이름·관계명)과 관계 본문으로 BM25 후보에 넣어
-    큰 세계관에서도 빠지지 않게 한다(#1056).
-    """
-    by_ref = {item['ref']: item for item in settings}
+    snapshot = _as_of(snapshot, episode)
+    allowed = {item['ref']: item for item in episode_settings(snapshot, episode)}
+    by_ref = {item['ref']: allowed[item['ref']] for item in settings if item['ref'] in allowed}
     passages_by_ref = {item['ref']: item for item in passages if item['text'].strip()}
     cards = {c.id: c for c in snapshot.cards}
     docs = [(ref, f'{title} {text}') for ref, (title, text) in _documents(snapshot.cards).items()]
     docs += [(f'relation:{r.id}', f'{relation_text(r, cards)}\n{r.body}') for r in snapshot.relations if r.source in cards and r.target in cards]
+    docs = [(ref, text) for ref, text in docs if _setting_ref(ref) in by_ref]
     order, seen = [], set()
     for ref, _ in rrf([list(passages_by_ref), [ref for ref, _ in bm25_rank(query, docs)]]):
         ref = ref if ref.startswith('manuscript:') else _setting_ref(ref)
@@ -519,7 +522,65 @@ def _ranked(snapshot: WorldSnapshot, episode: int, query: str, settings: list[di
         if found is not None and ref not in seen:
             seen.add(ref)
             order.append(found)
-    return order
+
+    try:
+        encoder = story_qa.get_encoder()
+        if not docs:
+            return order
+        query_vector = encoder.encode([_e5_input(encoder, 'query', query)])[0]
+        vectors = _writer_embeddings(encoder, docs)
+        qnorm = math.sqrt(sum(value * value for value in query_vector))
+        scored = []
+        for (ref, _), vector in zip(docs, vectors, strict=True):
+            norm = math.sqrt(sum(value * value for value in vector))
+            scored.append((ref, sum(a * b for a, b in zip(query_vector, vector, strict=True)) / (qnorm * norm)))
+    except ValueError:
+        raise StoryQaFailure(422, '원고 임베딩 입력 한도 초과') from None
+    except Exception:
+        raise StoryQaFailure(503, '로컬 원고 임베딩을 실행할 수 없습니다.') from None
+
+    ranked, used = [], set()
+    for ref, _ in sorted(scored, key=lambda pair: -pair[1]):
+        ref = _setting_ref(ref)
+        if ref not in used:
+            used.add(ref)
+            ranked.append(by_ref[ref])
+    candidates = iter(ranked)
+    filled = [item if item['ref'].startswith('manuscript:') else next(candidates) for item in order]
+    return filled + list(candidates)
+
+
+def _e5_input(encoder, kind: str, text: str) -> str:
+    """평가와 같이 접두어를 포함해 앞 512토큰, 본문 앞 1,800자만 쓴다."""
+    prefix, value = f'{kind}: ', text[:1800]
+    offsets = encoder.tokenizer.encode(prefix + value).offsets
+    if len(offsets) > 512:
+        end = max((end for _, end in offsets[:511]), default=len(prefix))  # 끝 특수 토큰 한 칸을 남긴다.
+        value = value[:max(0, end - len(prefix))]
+    return prefix + value
+
+
+# ponytail: 최대 4개 스냅샷을 메모리에만 보관한다. 재시작 시 재계산하고 대형 세계관은 느리다; 필요하면 카드 임베딩을 영속화한다.
+_WRITER_EMBEDDINGS: OrderedDict[tuple, list[array]] = OrderedDict()
+
+
+def _writer_embeddings(encoder, docs: list[tuple[str, str]]) -> list[array]:
+    key = (encoder, hashlib.sha256(json.dumps(docs, ensure_ascii=False).encode()).digest())
+    with _RECALL_LOCK:
+        cached = _WRITER_EMBEDDINGS.get(key)
+        if cached is not None:
+            _WRITER_EMBEDDINGS.move_to_end(key)
+            return cached
+    vectors = []
+    for start in range(0, len(docs), 16):
+        texts = [_e5_input(encoder, 'passage', text) for _, text in docs[start:start + 16]]
+        vectors.extend(array('f', vector) for vector in encoder.encode(texts))
+    with _RECALL_LOCK:
+        _WRITER_EMBEDDINGS[key] = vectors
+        _WRITER_EMBEDDINGS.move_to_end(key)
+        while len(_WRITER_EMBEDDINGS) > 4:
+            _WRITER_EMBEDDINGS.popitem(last=False)
+    return vectors
 
 
 def _latest_manuscript(rows: list, episode: int) -> dict | None:

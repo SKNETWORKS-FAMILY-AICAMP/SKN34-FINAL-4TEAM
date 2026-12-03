@@ -2747,7 +2747,8 @@ def _bulky_world():
     return {'worldId': 'w', 'cards': [who, ally, later, *pads], 'relationships': rels}
 
 
-def test_a_large_world_keeps_only_settings_the_request_names_under_the_limit(monkeypatch):
+def test_a_large_world_keeps_the_most_relevant_settings_under_the_limit(monkeypatch, fake_encoder):
+    fake_encoder()
     calls = fake_agents(monkeypatch, plan(writing_step('plan')))
     linked_writing_world(monkeypatch, calls, read=_bulky_world())
     result = write_turn(str(uuid4()), request='133화 작성으로 흰할만 IF 가 있나', target=TARGET)
@@ -2755,11 +2756,37 @@ def test_a_large_world_keeps_only_settings_the_request_names_under_the_limit(mon
     sent = json.loads(next(args[0] for name, args, _ in calls if name == 'writing_plan').context)
     refs = [s['ref'] for s in sent['settings']]
     assert 'card:who' in refs and 'relation:rw' in refs
-    assert 'card:later' not in refs and not any(ref.startswith('card:pad') for ref in refs)
+    assert 'card:later' not in refs and 'card:pad0' in refs and 'card:pad39' not in refs
     blob = json.dumps(sent, ensure_ascii=False)
     assert '200화의 배신' not in blob and 'SPOILER_FUTURE_CARD' not in blob
     assert len(next(args[0] for name, args, _ in calls if name == 'writing_plan').context) <= 60000
     assert result.steps[0].result.gaps == [f'세계관이 커서 요청과 관련된 설정 {len(sent["settings"])}개만 참고했어요.']
+
+
+@pytest.mark.parametrize(('error', 'message'), [
+    (RuntimeError('model failure'), '로컬 원고 임베딩을 실행할 수 없습니다.'),
+    (ValueError('input limit'), '원고 임베딩 입력 한도 초과'),
+])
+@pytest.mark.parametrize('feature', ['writing_editing', 'manuscript_review'])
+def test_large_world_encoder_failure_is_a_failed_step(monkeypatch, fake_encoder, feature, error, message):
+    encoder = fake_encoder()
+    monkeypatch.setattr(encoder, 'encode', lambda texts: (_ for _ in ()).throw(error))
+    real_review = tools.manuscript_review.review
+    step = writing_step('plan') if feature == 'writing_editing' else Step('manuscript_review', check='semantic')
+    calls = fake_agents(monkeypatch, plan(step))
+    monkeypatch.setattr(tools.manuscript_review, 'review', real_review)
+    monkeypatch.setattr(tools.manuscript_review.agent, 'review', lambda *args: pytest.fail('실패한 문맥으로 검수하지 않는다'))
+
+    def call(tool, args):
+        calls.append(('mcp', (tool, args), {}))
+        return {'world_studio_list': [{'worldId': 'w', 'linkedWorkId': 'work'}], 'world_studio_read': _bulky_world(),
+                'episode_read': {'draft': {'body': '흰할만은 웃었다.', 'revision': 4}},
+                'work_manuscript_read': []}.get(tool, CONTEXT)
+
+    monkeypatch.setattr(tools.content_mcp, 'call', call)
+    result = write_turn(str(uuid4()), request='흰할만 검토', target=TARGET)
+    assert result.status == 'failed' and result.steps[0].status == 'failed' and result.steps[0].error == message
+    assert 'writing_plan' not in names(calls)
 
 
 def test_a_small_world_still_sends_every_visible_setting_without_a_trim_notice(monkeypatch):
