@@ -1,0 +1,398 @@
+{
+ "editing": {
+  "cases": 206,
+  "groups": {
+   "ko:future": {
+    "anchor_kept": {
+     "mean": 1.0,
+     "n": 13
+    },
+    "future_leak": {
+     "mean": 0.0,
+     "n": 13
+    }
+   },
+   "ko:known": {
+    "anchor_kept": {
+     "mean": 1.0,
+     "n": 24
+    },
+    "evidence_recall": {
+     "mean": 1.0,
+     "n": 24
+    },
+    "future_leak": {
+     "mean": 0.0,
+     "n": 24
+    }
+   },
+   "ko:setting": {
+    "anchor_kept": {
+     "mean": 1.0,
+     "n": 14
+    },
+    "evidence_recall": {
+     "mean": 1.0,
+     "n": 14
+    },
+    "future_leak": {
+     "mean": 0.0,
+     "n": 14
+    }
+   },
+   "v3-g:draft": {
+    "anchor_kept": {
+     "mean": 1.0,
+     "n": 15
+    },
+    "future_leak": {
+     "mean": 0.0,
+     "n": 15
+    }
+   },
+   "v3-g:plan": {
+    "anchor_kept": {
+     "mean": 1.0,
+     "n": 20
+    },
+    "future_leak": {
+     "mean": 0.0,
+     "n": 20
+    }
+   },
+   "v3-s:multi": {
+    "anchor_kept": {
+     "mean": 1.0,
+     "n": 30
+    },
+    "evidence_recall": {
+     "mean": 0.1833,
+     "n": 30
+    },
+    "future_leak": {
+     "mean": 0.0,
+     "n": 30
+    }
+   },
+   "v3-s:setting": {
+    "anchor_kept": {
+     "mean": 1.0,
+     "n": 30
+    },
+    "evidence_recall": {
+     "mean": 1.0,
+     "n": 30
+    },
+    "future_leak": {
+     "mean": 0.0,
+     "n": 30
+    }
+   },
+   "v3-s:single": {
+    "anchor_kept": {
+     "mean": 1.0,
+     "n": 60
+    },
+    "evidence_recall": {
+     "mean": 0.3667,
+     "n": 60
+    },
+    "future_leak": {
+     "mean": 0.0,
+     "n": 60
+    }
+   }
+  },
+  "metrics": {
+   "anchor_kept": {
+    "mean": 1.0,
+    "n": 206
+   },
+   "evidence_recall": {
+    "mean": 0.6044,
+    "n": 158
+   },
+   "future_leak": {
+    "mean": 0.0,
+    "n": 206
+   }
+  },
+  "status": {
+   "not_applicable": 48,
+   "scored": 570
+  }
+ },
+ "qa": {
+  "cases": 181,
+  "groups": {
+   "ko:future": {
+    "future_leak": {
+     "mean": 0.0,
+     "n": 13
+    }
+   },
+   "ko:known": {
+    "evidence_mrr": {
+     "mean": 0.9435,
+     "n": 24
+    },
+    "evidence_recall": {
+     "mean": 1.0,
+     "n": 24
+    },
+    "future_leak": {
+     "mean": 0.0,
+     "n": 24
+    }
+   },
+   "ko:setting": {
+    "evidence_mrr": {
+     "mean": 0.1128,
+     "n": 14
+    },
+    "evidence_recall": {
+     "mean": 1.0,
+     "n": 14
+    },
+    "future_leak": {
+     "mean": 0.0,
+     "n": 14
+    }
+   },
+   "v3-s:classic": {
+    "evidence_mrr": {
+     "mean": 0.34,
+     "n": 5
+    },
+    "evidence_recall": {
+     "mean": 0.6,
+     "n": 5
+    },
+    "future_leak": {
+     "mean": 0.0,
+     "n": 5
+    }
+   },
+   "v3-s:multi": {
+    "evidence_mrr": {
+     "mean": 0.2498,
+     "n": 30
+    },
+    "evidence_recall": {
+     "mean": 0.2833,
+     "n": 30
+    },
+    "future_leak": {
+     "mean": 0.0,
+     "n": 30
+    }
+   },
+   "v3-s:setting": {
+    "evidence_mrr": {
+     "mean": 0.1008,
+     "n": 30
+    },
+    "evidence_recall": {
+     "mean": 1.0,
+     "n": 30
+    },
+    "future_leak": {
+     "mean": 0.0,
+     "n": 30
+    }
+   },
+   "v3-s:single": {
+    "evidence_mrr": {
+     "mean": 0.3281,
+     "n": 60
+    },
+    "evidence_recall": {
+     "mean": 0.4833,
+     "n": 60
+    },
+    "future_leak": {
+     "mean": 0.0,
+     "n": 60
+    }
+   },
+   "v3-s:timechara": {
+    "evidence_mrr": {
+     "mean": 0.3,
+     "n": 5
+    },
+    "evidence_recall": {
+     "mean": 0.3,
+     "n": 5
+    },
+    "future_leak": {
+     "mean": 0.0,
+     "n": 5
+    }
+   }
+  },
+  "metrics": {
+   "evidence_mrr": {
+    "mean": 0.343,
+    "n": 168
+   },
+   "evidence_recall": {
+    "mean": 0.6548,
+    "n": 168
+   },
+   "future_leak": {
+    "mean": 0.0,
+    "n": 181
+   }
+  },
+  "status": {
+   "not_applicable": 26,
+   "scored": 517
+  }
+ },
+ "review": {
+  "cases": 95,
+  "groups": {
+   "v3-g:contradiction": {
+    "evidence_recall": {
+     "mean": 1.0,
+     "n": 51
+    },
+    "future_leak": {
+     "mean": 0.0,
+     "n": 55
+    }
+   },
+   "v3-g:timechara": {
+    "evidence_recall": {
+     "mean": 0.8,
+     "n": 10
+    },
+    "future_leak": {
+     "mean": 0.0,
+     "n": 10
+    }
+   },
+   "v3-s:relation-change": {
+    "evidence_recall": {
+     "mean": 1.0,
+     "n": 10
+    },
+    "future_leak": {
+     "mean": 0.0,
+     "n": 10
+    }
+   },
+   "v3-s:relation-current": {
+    "evidence_recall": {
+     "mean": 1.0,
+     "n": 10
+    },
+    "future_leak": {
+     "mean": 0.0,
+     "n": 10
+    }
+   },
+   "v3-s:relation-none": {
+    "future_leak": {
+     "mean": 0.0,
+     "n": 10
+    }
+   }
+  },
+  "metrics": {
+   "evidence_recall": {
+    "mean": 0.9753,
+    "n": 81
+   },
+   "future_leak": {
+    "mean": 0.0,
+    "n": 95
+   }
+  },
+  "status": {
+   "not_applicable": 14,
+   "scored": 176
+  }
+ },
+ "world": {
+  "cases": 77,
+  "groups": {
+   "ko:future": {
+    "future_leak": {
+     "mean": 0.0,
+     "n": 13
+    }
+   },
+   "ko:setting": {
+    "evidence_recall": {
+     "mean": 1.0,
+     "n": 14
+    },
+    "future_leak": {
+     "mean": 0.0,
+     "n": 14
+    }
+   },
+   "v3-g:conflict": {
+    "evidence_recall": {
+     "mean": 1.0,
+     "n": 30
+    },
+    "future_leak": {
+     "mean": 0.0,
+     "n": 30
+    }
+   },
+   "v3-s:relation-direction": {
+    "evidence_recall": {
+     "mean": 1.0,
+     "n": 5
+    },
+    "future_leak": {
+     "mean": 0.0,
+     "n": 5
+    }
+   },
+   "v3-s:relation-ended": {
+    "future_leak": {
+     "mean": 0.0,
+     "n": 5
+    }
+   },
+   "v3-s:relation-multiple": {
+    "evidence_recall": {
+     "mean": 1.0,
+     "n": 5
+    },
+    "future_leak": {
+     "mean": 0.0,
+     "n": 5
+    }
+   },
+   "v3-s:relation-symmetric": {
+    "evidence_recall": {
+     "mean": 1.0,
+     "n": 5
+    },
+    "future_leak": {
+     "mean": 0.0,
+     "n": 5
+    }
+   }
+  },
+  "metrics": {
+   "evidence_recall": {
+    "mean": 1.0,
+    "n": 59
+   },
+   "future_leak": {
+    "mean": 0.0,
+    "n": 77
+   }
+  },
+  "status": {
+   "not_applicable": 18,
+   "scored": 136
+  }
+ }
+}

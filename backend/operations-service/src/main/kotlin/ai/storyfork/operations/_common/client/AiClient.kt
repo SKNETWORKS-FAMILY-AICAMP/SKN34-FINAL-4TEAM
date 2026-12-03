@@ -1,11 +1,14 @@
 package ai.storyfork.operations._common.client
 
 import java.util.UUID
+import tools.jackson.databind.JsonNode
 import org.springframework.http.MediaType
 import org.springframework.web.client.RestClient
 import org.springframework.web.client.body
 
 data class EvaluationStarted(val runName: String)
+
+data class WritingRunAccepted(val runId: String)
 
 data class LeakVerdict(val suspected: Boolean, val reason: String? = null)
 
@@ -41,6 +44,22 @@ class AiClient(private val http: RestClient) {
             http.post().uri("/internal/v1/optimizations").contentType(MediaType.APPLICATION_JSON)
                 .body(mapOf("prompt" to prompt, "version" to version, "maxMetricCalls" to maxMetricCalls)).retrieve().toBodilessEntity()
         }
+    }
+
+    /**
+     * Starts a writing evaluation (#1029): no role is the whole pipeline (P), a role is that role's G and S. The AI service records the run in Langfuse and queues it;
+     * its 409 (the same target is queued or running) keeps its status, every other failure is a 502.
+     */
+    fun startWritingEvaluation(role: String?): String = upstream(preserved = setOf(409)) {
+        http.post().uri("/internal/v1/writing-evaluations").contentType(MediaType.APPLICATION_JSON).body(mapOf("role" to role)).retrieve().body<WritingRunAccepted>()
+    }.runId
+
+    /** The writing evaluation runs as the AI service reads and aggregates them from Langfuse; operations relays them unchanged. */
+    fun writingEvaluations(): JsonNode = upstream { http.get().uri("/internal/v1/writing-evaluations").retrieve().body<JsonNode>() }
+
+    /** One run with its summary; an unknown run keeps the AI service's 404. */
+    fun writingEvaluation(runId: String): JsonNode = upstream(preserved = setOf(404)) {
+        http.get().uri("/internal/v1/writing-evaluations/{id}", runId).retrieve().body<JsonNode>()
     }
 
     /**

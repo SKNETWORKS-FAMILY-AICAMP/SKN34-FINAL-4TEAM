@@ -23,7 +23,8 @@ class LlmopsControllerTest {
     private val pipelines = mock(PipelineService::class.java)
     private val optimizations = mock(OptimizationService::class.java)
     private val datasets = mock(DatasetService::class.java)
-    private val controller = LlmopsController(traces, metrics, prompts, models, evaluations, leakChecks, settings, pipelines, optimizations, datasets)
+    private val writingEvaluations = mock(WritingEvaluationService::class.java)
+    private val controller = LlmopsController(traces, metrics, prompts, models, evaluations, leakChecks, settings, pipelines, optimizations, datasets, writingEvaluations)
     private val member = OperationsMember(UUID.randomUUID(), true)
     private val from = Instant.parse("2026-11-18T00:00:00Z")
     private val to = Instant.parse("2026-11-19T00:00:00Z")
@@ -120,5 +121,16 @@ class LlmopsControllerTest {
         assertSame(sets, controller.datasets(member))
         assertSame(page, controller.datasetItems(member, "simulation.act", 2, 50))
         assertSame(uploaded, controller.uploadDatasetItems(member, "simulation.act", file, true))
+    }
+
+    @Test
+    fun `writing evaluation routes pass the member, run id and role to the service`() {
+        controller.writingEvaluations(member)
+        controller.writingEvaluation(member, "writing-v3-20261127")
+        controller.startWritingEvaluation(member, WritingEvaluationRequest("qa"))
+
+        verify(writingEvaluations).list(member)
+        verify(writingEvaluations).detail(member, "writing-v3-20261127")
+        verify(writingEvaluations).start(member, WritingEvaluationRequest("qa"))
     }
 }

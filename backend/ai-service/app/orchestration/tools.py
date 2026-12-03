@@ -365,6 +365,18 @@ def _target(turn: dict, failure: type[Exception], message: str) -> dict:
     return target
 
 
+def qa_evidence(work_id: str, episode: int, request: str, scope: dict | None):
+    """Q&A가 모델에 보낼 근거: NovelBrain 문맥 `(설정, 원고, gaps, info)`과 거기서 고른 발췌(모델이 읽는 순서). 원고·설정이 예산을 넘으면 None.
+
+    NovelBrain 평가(N, `app/evaluation/writing/novelbrain.py`)가 같은 함수를 부른다. 세계관 형식 오류는 단계 실패(502)다.
+    """
+    try:
+        fitted = novelbrain_context(work_id, episode, request[:500], 60_000, scope=scope)
+    except ValueError:
+        raise StoryQaFailure(502, story_qa.BAD_WORLD) from None
+    return None if fitted is None else (fitted, _qa_excerpts(fitted[0], fitted[1], episode, request[:500]))
+
+
 @tool
 def ask_story_qa(request: Request, runtime: ToolRuntime) -> Command:
     """작품 질문(Story Context / Q&A): 작품의 원고·세계관 설정·인물 관계를 Content가 허용한 근거로 답한다. request는 질문이다."""
@@ -376,18 +388,13 @@ def ask_story_qa(request: Request, runtime: ToolRuntime) -> Command:
             # 원고·설정은 NovelBrain 한 함수가 고른다. 발행 회차가 없거나 근거가 없으면 모델을 부르지 않고 gaps만 남긴다.
             target = _target(turn, StoryQaFailure, NO_QA_TARGET)
             episode = target.get('baseEpisode') or target['episode']
-            try:
-                fitted = novelbrain_context(target['workId'], episode, request[:500], 60_000, scope=scope)
-            except ValueError:
-                raise StoryQaFailure(502, story_qa.BAD_WORLD) from None
-            if fitted is None:
+            if (found := qa_evidence(target['workId'], episode, request, scope)) is None:
                 return QaStepResult(claims=[], gaps=[NO_PUBLISHED], coverage=None)
-            settings, passages, gaps, info = fitted
+            (settings, _passages, gaps, info), picked = found
             if info['published'] == 0:
                 gaps = [NO_PUBLISHED, *gaps]
             if not info['world']:
                 gaps = [*gaps, story_qa.NO_WORLD]
-            picked = _qa_excerpts(settings, passages, episode, request[:500])
             sent_world = sum(item.kind != 'manuscript' for item in picked)
             visible = sum(bool((item.get('text') or '').strip()) for item in settings)
             if sent_world < visible and not any(gap.startswith('세계관이 커서') for gap in gaps):

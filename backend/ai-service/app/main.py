@@ -8,6 +8,7 @@ from app.comment_feedback.router import router as feedback_router
 from app.comment_feedback.service import load_classifier, load_primary
 from app import prompts, tracing
 from app.evaluation.router import router as evaluation_router
+from app.evaluation.writing.router import router as writing_evaluation_router
 from app.health.router import router as health_router
 from app.generation.router import router as generation_router
 from app.initial_world.router import router as initial_world_router
@@ -56,6 +57,7 @@ def create_app() -> FastAPI:
     application.include_router(health_router)
     application.include_router(images_router)
     application.include_router(evaluation_router)
+    application.include_router(writing_evaluation_router)
     application.include_router(generation_router)
     application.include_router(initial_world_router)
     application.include_router(jobs_router)

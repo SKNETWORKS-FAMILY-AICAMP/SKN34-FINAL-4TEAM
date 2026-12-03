@@ -50,3 +50,15 @@ def test_accepted_and_finished_are_observations_of_the_run_trace(spans):
     finished = [span for span in spans() if span.name == 'writing_eval.finished']
     assert {format(span.context.trace_id, '032x') for span in finished} == {store.trace_id(run['id']), store.trace_id('r2')}
     assert any(span.attributes.get('langfuse.observation.level') == 'ERROR' for span in finished)
+
+
+def test_parsed_copies_a_frozen_sdk_observation_with_its_json_text_restored():
+    from datetime import datetime, timezone
+
+    from langfuse.api.commons.types.observation_v2 import ObservationV2
+    raw = ObservationV2(id='o1', trace_id='t1', start_time=datetime.now(timezone.utc), project_id='p', type='SPAN', name=store.ACCEPTED,
+                        input='{"id": "r1"}', output='plain text')
+
+    got = store.parsed(raw)
+
+    assert got.input == {'id': 'r1'} and got.output == 'plain text' and raw.input == '{"id": "r1"}'

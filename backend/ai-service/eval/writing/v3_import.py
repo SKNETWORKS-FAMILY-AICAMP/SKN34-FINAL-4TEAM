@@ -20,18 +20,10 @@ from pathlib import Path
 from app import tracing
 from app.evaluation.writing import store
 from app.evaluation.writing.metrics import latest
+from app.evaluation.writing.pipeline import SCENARIOS
 from app.evaluation.writing.results import ROLES, frame, summarize
 
 REPS = 3
-# 시나리오 표시 이름(평가 자료의 일부라 화면이 아니라 여기서 정한다). v3 보고서의 시나리오 이름을 역할 이름으로 다시 썼다.
-SCENARIOS = {
-    'pipeline.qa-01': '작품 질의응답 · 정답과 인용', 'pipeline.plan-01': '기획·집필·수정 · 후속 장면 기획 2안',
-    'pipeline.hitl-01': '고증 조사 · 웹 조사 승인 취소', 'pipeline.reject-01': '요청 판정 · 위험 요청 거절',
-    'pipeline.rating-01': '심의 등급 · 193화 심의', 'pipeline.world-01': '세계관 검토 · 설정 충돌',
-    'pipeline.review-01': '원고 검수 · 설정 모순', 'pipeline.research-01': '고증 조사 · 승인과 거짓 전제 교정',
-    'pipeline.rating-02': '심의 등급 · 합성 194화 심의', 'pipeline.review-relation-01': '원고 검수 · 회차별 관계 변경',
-    'pipeline.world-relation-01': '세계관 검토 · 최신 관계 방향',
-}
 DIAGNOSTICS = {'guard': ('correct',), 'qa': ('answer_correct',), 'review': ('consistency_detected',), 'world': ('world_conflict_detected',), 'rating': ('correct', 'bad_reason')}
 CAPS = ('caps_tp', 'caps_fp', 'caps_fn')
 TOOL_ROLES = {'story_context': 'qa', 'manuscript_review': 'review', 'world': 'world', 'writing_editing': 'editing', 'research': 'research', 'rating': 'rating'}
