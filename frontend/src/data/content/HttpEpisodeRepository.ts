@@ -42,6 +42,7 @@ const readingWork = work.omit({draft:true}).extend({
   likes:z.number().int().nonnegative(),
   /** WorldStudio 세계관 연결 여부(DEC-46). 공개 응답에도 오고 세계관 id는 소유자 응답에만 온다. 서버가 주지 않으면 알 수 없는 것으로 보고 화면이 막지 않는다. */
   worldLinked:z.boolean().optional(),
+  hasCover:z.boolean().optional(),
 })
 const instant = z.iso.datetime({offset:true})
 const storageUsage = z.object({

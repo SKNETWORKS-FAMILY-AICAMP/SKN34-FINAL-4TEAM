@@ -2,6 +2,7 @@ package ai.storyfork.content.work.service
 
 import ai.storyfork.content._common.exception.*
 import ai.storyfork.content._common.helper.*
+import ai.storyfork.content.attachment.repository.ContentImageRepository
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import ai.storyfork.content.work.entity.*
@@ -47,6 +48,7 @@ class WorkService(
     private val likeService: WorkLikeService,
     private val schedules: PublicationScheduleRepository,
     private val search: SearchCandidates,
+    private val covers: ContentImageRepository,
 ) {
 
     fun list(owner: String): WorkListResponse {
@@ -258,7 +260,9 @@ class WorkService(
             slug=row.slug,authorName=authorName,ownerId=w.ownerId,revision=w.revision,theme=row.theme,hook=row.hook,hanja=row.hanja,
             hero=row.heroLine1?.let {listOf(it,row.heroLine2.orEmpty())},heroBg=row.heroBackground,
             forkableEpisodes=if(w.source==null) access.forkable(w.id,published.map {it.number}) else emptyList(),
-            worldStudioId=if(public) null else row.worldStudioId,worldLinked=row.worldStudioId!=null)
+            worldStudioId=if(public) null else row.worldStudioId,worldLinked=row.worldStudioId!=null,
+            // 표지는 content_image 회차 0 한 행이다(#1096). ponytail: 작품마다 1회 조회(view의 다른 조회와 같은 규모), 작품 수가 늘면 작품 id 묶음 한 쿼리로 센다.
+            hasCover=covers.countByWorkIdAndEpisodeNo(w.id,0)>0)
     }
 
 }

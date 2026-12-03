@@ -55,6 +55,7 @@ export type Work = {
   hook?: string
   summary?: string
   dir?: string
+  /** 표지 주소. 데모 작품은 data URL, 서버 작품은 표지가 있는 공개 작품의 공개 표지 주소(#1096)다. 없으면 기본 표지를 쓴다. */
   coverImg?: string | null
   private?: boolean
   hidden?: boolean

@@ -5,7 +5,7 @@ import type { ReadingWorkRecord, ReadingWorldRecord } from './HttpEpisodeReposit
 /**
  * Content 작품 응답을 화면의 Work로 바꾼다. 목록·검색·랭킹 카드가 같이 쓴다. likes(공개 좋아요 수)·views(최근 24시간 조회 수)는 공개 응답의
  * 서버 값이고 소유자 응답에서는 0이다. 서버에 없는 댓글 수·갱신 시각은 statisticsSupported:false로 화면이 표시하지 않게 한다.
- * 원작/Fork는 source 유무로 가른다.
+ * 원작/Fork는 source 유무로 가른다. 표지는 공개 작품이 표지를 가졌다고(`hasCover`) 알릴 때만 공개 표지 주소를 `coverImg`로 쓴다(#1096, 비공개 작품의 공개 주소는 404다).
  */
 export function mapReadingWork(row: ReadingWorkRecord, mine = false): Work {
   const episodes = [...row.episodes].sort((a, b) => a.number - b.number)
@@ -24,6 +24,7 @@ export function mapReadingWork(row: ReadingWorkRecord, mine = false): Work {
     kind: row.source ? '포크' : '원작', rights: '권리 진술 별도 확인', by: row.authorName,
     tags: row.source ? ['if'] : [], hash: (row.hashtags ?? []).map(t => '#' + t),
     statisticsSupported: false, likes: row.likes, views: row.views, cmts: 0, upd: 0,
+    coverImg: row.hasCover && row.visibility === 'public' ? `/api/v1/public/works/${encodeURIComponent(row.id)}/cover/content` : undefined,
     hook: row.hook, hanja: row.hanja ?? undefined, hero: row.hero ?? undefined, heroBg: row.heroBg ?? undefined,
     private: row.visibility !== 'public', forksAllowed: row.allowFork, allowForkPublication: row.allowForkPublication, forkAll: false, forkEps: row.forkableEpisodes, worldLinked: row.worldLinked,
     forkFrom: row.forkableEpisodes[0] ?? 0, parent: row.source?.workId, parentTitle: row.source?.title, parentDeleted: row.source?.deleted, forkAt: row.source?.episode, dir: row.source?.direction,

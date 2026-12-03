@@ -41,6 +41,11 @@ describe('canonical WorkRepository', () => {
     const { repository } = setup([record({ id: 'linked', worldLinked: true }), record({ id: 'unlinked', worldLinked: false }), record({ id: 'unknown' })])
     expect((await repository.listWorks()).map((w) => [w.id, w.worldLinked])).toEqual([['linked', true], ['unlinked', false], ['unknown', undefined]])
   })
+  it('owner rows get the public cover address too when public and hasCover; a private one keeps the default cover (#1096)', async () => {
+    const mine = { ownerId: 'verified-member', hasCover: true }
+    const { repository } = setup([], [record({ id: 'mine-public', ...mine }), record({ id: 'mine-private', visibility: 'private', ...mine })], true)
+    expect(Object.fromEntries((await repository.listWorks()).map((w) => [w.id, w.coverImg]))).toEqual({ 'mine-public': '/api/v1/public/works/mine-public/cover/content', 'mine-private': undefined })
+  })
   it('merges only verified owned API records and propagates failures without a fixture fallback', async () => {
     const { api, repository } = setup([record()], [record({ ownerId: 'verified-member' })], true)
     expect((await repository.listWorks()).filter(isMine)).toHaveLength(1)
