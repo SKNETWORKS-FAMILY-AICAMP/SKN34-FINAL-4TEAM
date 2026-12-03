@@ -141,6 +141,17 @@ class Neo4jRelationshipRepositoryTest {
     private fun List<Pair<String,Map<String,Any?>>>.writes()=filter { (query,params) -> "DELETE e" in query || "CREATE (a)-[e:RELATED" in query || "version" in params }
     @Suppress("UNCHECKED_CAST") private fun Map<String,Any?>.rows()=this["rows"] as List<Map<String,Any?>>
 
+    @Test fun `schema creates the world relationship index after the constraints only once`() {
+        scripted(listOf(stored(emptyList(),version=5,key="k",hash="h")))
+        repository.replace(world,4,"k","h",emptyList())
+        repository.bump(world,4,"k","h")
+        val order=inOrder(session)
+        order.verify(session).run("CREATE CONSTRAINT studiorelationshipworld_id IF NOT EXISTS FOR (n:StudioRelationshipWorld) REQUIRE n.id IS UNIQUE")
+        order.verify(session).run("CREATE CONSTRAINT studiocard_id IF NOT EXISTS FOR (n:StudioCard) REQUIRE n.id IS UNIQUE")
+        order.verify(session).run("CREATE INDEX related_world_id IF NOT EXISTS FOR ()-[e:RELATED]-() ON (e.worldId)")
+        verify(session,times(3)).run(anyString())
+    }
+
     @Test fun `replace writes only the changed relations at the saved episode and ends the ones left out`() {
         val kept=relation(a,b,"유지");val dropped=relation(b,c,"빠짐");val added=relation(a,c,"새 관계")
         val log=scripted(listOf(stored(listOf(edge(kept,1),edge(dropped,1)),key="old",hash="old-hash"),
