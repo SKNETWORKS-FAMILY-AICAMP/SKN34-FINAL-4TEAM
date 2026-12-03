@@ -11,6 +11,7 @@ from app.novelbrain.models import Card, Gap, RecallItem, RecallResult, Relation,
 from app.novelbrain.service import bm25_rank, context, filter_for_character, manuscript_passages, ppr, recall, rrf, seed_cards, tokenize
 from traced import named, shown
 
+
 KAEL = Card(id='kael', cardType='character', title='카엘', text='성문 수비대장이다.', soul='말투는 건조하고 짧다.', goal='리라의 오빠다.',
             episodes={1: '1화: 성문에서 리라를 만났다.', 3: '3화: 왕의 비밀을 알게 되었다.'}, revealFromEpisode=1)
 LIRA = Card(id='lira', cardType='character', title='리라', text='마법사 견습생이다.', soul='활달하게 말한다.',
@@ -734,10 +735,11 @@ def test_manuscript_search_ranks_the_named_paragraph_drops_later_episodes_and_re
     assert first == second and len(calls) == 2  # 같은 versionId 묶음은 한 번만 자르고, 판본이 바뀌면 다시 자른다
 
 
-def test_context_keeps_a_large_world_inside_the_budget_and_a_small_world_whole(monkeypatch):
+def test_context_keeps_a_large_world_inside_the_budget_and_a_small_world_whole(monkeypatch, fake_encoder):
     from app.content_mcp import service as content_mcp
     from app.novelbrain.service import episode_settings
 
+    fake_encoder()
     who = Card(id='who', cardType='character', title='흰할만', text='주인공.', episodes={1: '1화의 약속', 200: '200화의 배신'}, revealFromEpisode=1)
     ally = Card(id='ally', cardType='character', title='나루', text='흰할만의 동료', revealFromEpisode=1)
     later = Card(id='later', cardType='location', title='나중', text='SPOILER_FUTURE_CARD', revealFromEpisode=200)
@@ -808,10 +810,11 @@ def test_context_pins_the_latest_in_range_excerpt_when_search_fills_the_budget(m
     assert plain is not None and [item['text'] for item in plain[1]] == ['2화 문장']  # anchor가 없으면 검색 순서 그대로다
 
 
-def test_context_ranks_without_the_graph_but_keeps_relations(monkeypatch):
-    # 평가(docs/evaluation/retrieval.md): 그래프는 작가용 검색의 재현율을 더하지 않고 정답 순위만 민다 → context는 원고 발췌 + BM25만 합친다.
+def test_context_ranks_without_the_graph_but_keeps_relations(monkeypatch, fake_encoder):
+    # 작가 경로에는 그래프 대신 E5를 사용한다(DEC-63).
     from app.novelbrain import service
 
+    fake_encoder()
     monkeypatch.setattr(service, '_graph', lambda *args: (_ for _ in ()).throw(AssertionError('context는 PPR을 쓰지 않는다')))
     settings = service.episode_settings(WORLD, 2)
     order = service._ranked(WORLD, 2, '카엘', settings, [{'ref': 'manuscript:1:0', 'type': 'manuscript', 'title': '1화', 'text': '카엘이 왔다.', 'episode': 1}])
@@ -819,16 +822,175 @@ def test_context_ranks_without_the_graph_but_keeps_relations(monkeypatch):
     assert 'manuscript:1:0' in refs and any(r.startswith('relation:') for r in refs) and any(r.startswith('card:') for r in refs)
 
 
-def test_ranked_finds_a_relation_by_its_body_as_well_as_its_ends():
-    # 관계 문서는 'A의 관계명: B'와 관계 본문이다(#1056). 본문의 낱말로도, 양 끝 이름으로도 찾는다.
+def test_ranked_finds_a_relation_by_its_body_as_well_as_its_ends(fake_encoder):
+    # 관계 문서는 'A의 관계명: B'와 관계 본문이다(#1056).
     from app.novelbrain import service
 
+    encoder = fake_encoder()
     world = WorldSnapshot(worldId='w', episode=2, cards=[Card(id='a', cardType='character', title='카엘', text='기사.'),
                                                          Card(id='b', cardType='character', title='리라', text='마법사.')],
                           relations=[Relation(id='r', source='a', target='b', label='동료', direction='directed', body='비밀 계약을 맺었다.')])
     settings = service.episode_settings(world, 2)
-    assert [item['ref'] for item in service._ranked(world, 2, '계약', settings, [])] == ['relation:r']
+    assert 'relation:r' in [item['ref'] for item in service._ranked(world, 2, '계약', settings, [])]
     assert 'relation:r' in [item['ref'] for item in service._ranked(world, 2, '카엘 리라', settings, [])]
+    assert any('카엘의 동료: 리라\n비밀 계약을 맺었다.' in text for batch in encoder.calls for text in batch)
+
+
+def test_ranked_preserves_manuscript_slots_and_fills_other_slots_by_cosine(fake_encoder):
+    from app.novelbrain import service
+
+    def vector(text):
+        if text.startswith('query:') or 'best-relation' in text:
+            return [1.0, 0.0]
+        if 'next-card' in text:
+            return [3.0, 4.0]
+        if 'middle-card' in text:
+            return [1.0, 2.0]
+        return [0.0, 1.0]
+
+    fake_encoder(vector)
+    world = WorldSnapshot(worldId='cosine', episode=2, cards=[
+        Card(id='a', cardType='location', title='가', text='needle low-card'),
+        Card(id='b', cardType='location', title='나', text='needle next-card'),
+        Card(id='c', cardType='location', title='다', text='needle middle-card'),
+    ], relations=[Relation(id='r', source='a', target='b', label='needle', body='best-relation')])
+    passages = [{'ref': f'manuscript:{i}', 'type': 'manuscript', 'title': str(i), 'text': f'needle {i}', 'episode': 1}
+                for i in (1, 2)]
+    result = service._ranked(world, 2, 'needle', service.episode_settings(world, 2), passages)
+    assert [item['ref'] for item in result] == ['manuscript:1', 'relation:r', 'manuscript:2', 'card:b', 'card:c', 'card:a']
+
+
+def test_ranked_uses_the_best_character_document_once_and_excludes_future_data(fake_encoder):
+    from app.novelbrain import service
+
+    encoder = fake_encoder(lambda text: [1.0, 0.0] if text.startswith('query:') or 'soul-hit' in text else [0.0, 1.0])
+    world = WorldSnapshot(worldId='scope', episode=5, cards=[
+        Card(id='a', cardType='character', title='인물', text='identity', soul='soul-hit',
+             episodes={1: 'old-memory', 4: 'future-memory'}),
+        Card(id='b', cardType='location', title='장소', text='ordinary'),
+        Card(id='future', cardType='location', title='미래', text='future-card', revealFromEpisode=4),
+    ], relations=[Relation(id='future', source='a', target='future', label='future-relation')])
+    result = service._ranked(world, 2, '질문', service.episode_settings(world, 5), [])
+    assert [item['ref'] for item in result] == ['card:a', 'card:b']
+    assert all('future' not in item['text'] for item in result)
+    documents = [text for batch in encoder.calls for text in batch if text.startswith('passage:')]
+    assert any('soul-hit' in text for text in documents)
+    assert all('future' not in text for text in documents)
+
+
+def test_ranked_reuses_embeddings_and_invalidates_same_length_content_changes(fake_encoder):
+    from app.novelbrain import service
+
+    encoder = fake_encoder(lambda text: [1.0, 0.0] if text.startswith('query:') or 'good' in text else [0.0, 1.0])
+    world = WorldSnapshot(worldId='cache', episode=1, cards=[
+        Card(id='a', cardType='location', title='가', text='good'),
+        Card(id='b', cardType='location', title='나', text='poor'),
+    ], relations=[])
+    def ranked(snapshot):
+        return [item['ref'] for item in service._ranked(snapshot, 1, '질문', service.episode_settings(snapshot, 1), [])]
+
+    assert ranked(world) == ranked(world) == ['card:a', 'card:b']
+    assert sum(text.startswith('passage:') for batch in encoder.calls for text in batch) == 2
+    changed = with_card(with_card(world, 'a', text='poor'), 'b', text='good')
+    assert ranked(changed) == ['card:b', 'card:a']
+    assert sum(text.startswith('passage:') for batch in encoder.calls for text in batch) == 4
+
+
+@pytest.mark.parametrize(('error', 'status', 'message'), [
+    (RuntimeError('encoding failed'), 503, '로컬 원고 임베딩을 실행할 수 없습니다.'),
+    (ValueError('too long'), 422, '원고 임베딩 입력 한도 초과'),
+])
+def test_ranked_reports_encoder_failures(monkeypatch, fake_encoder, error, status, message):
+    from app.novelbrain import service
+    from app.story_qa.errors import StoryQaFailure
+
+    encoder = fake_encoder()
+    monkeypatch.setattr(encoder, 'encode', lambda texts: (_ for _ in ()).throw(error))
+    with pytest.raises(StoryQaFailure, match=message) as failure:
+        service._ranked(WORLD, 2, '질문', service.episode_settings(WORLD, 2), [])
+    assert failure.value.status == status
+
+
+def test_ranked_reports_missing_model_directory(monkeypatch):
+    from app.novelbrain import service
+    from app.story_qa import service as story_qa
+    from app.story_qa.errors import StoryQaFailure
+
+    monkeypatch.delenv('MANUSCRIPT_EMBEDDING_MODEL_DIR', raising=False)
+    story_qa.get_encoder.cache_clear()
+    with pytest.raises(StoryQaFailure, match='로컬 원고 임베딩을 실행할 수 없습니다.') as failure:
+        service._ranked(WORLD, 2, '질문', service.episode_settings(WORLD, 2), [])
+    assert failure.value.status == 503
+
+
+def test_ranked_truncates_long_inputs_before_encoding_without_changing_the_tokenizer(fake_encoder):
+    from app.novelbrain import service
+
+    encoder = fake_encoder()
+    world = WorldSnapshot(worldId='long', episode=1,
+                          cards=[Card(id='a', cardType='location', title='가', text='긴' * 2000)], relations=[])
+    service._ranked(world, 1, '질' * 2000, service.episode_settings(world, 1), [])
+    assert encoder.calls
+    assert all(len(encoder.tokenizer.encode(text).offsets) <= 512 for batch in encoder.calls for text in batch)
+
+
+def _small_cosine_world(*blank):
+    return WorldSnapshot(worldId='small', episode=2, cards=[
+        *blank,
+        Card(id='a', cardType='location', title='가', text='plain'),
+        Card(id='b', cardType='location', title='나', text='next'),
+        Card(id='c', cardType='location', title='다', text='best'),
+    ], relations=[Relation(id='r', source='a', target='b', label='동료', body='mid')])
+
+
+def _cosine_vector(text):
+    if text.startswith('query:') or 'best' in text:
+        return [1.0, 0.0]
+    if 'next' in text:
+        return [3.0, 4.0]
+    if 'mid' in text:
+        return [1.0, 2.0]
+    return [0.0, 1.0]
+
+
+def test_context_orders_settings_inside_the_budget_by_cosine_only_when_asked(monkeypatch, fake_encoder):
+    from app.content_mcp import service as content_mcp
+
+    encoder = fake_encoder(_cosine_vector)
+    rows = [{'number': 1, 'versionId': 'v1', 'title': '1화', 'body': 'needle 하나.\n\nneedle 둘.'}]
+    monkeypatch.setattr(content_mcp, 'call', lambda tool, args: rows if tool == 'work_manuscript_read' else [])
+    world = _small_cosine_world()
+    plain = context('small-work', 2, 'needle', 60_000, world=world, manuscripts='word')
+    assert [item['ref'] for item in plain[0]] == ['card:a', 'card:b', 'card:c', 'relation:r'] and encoder.calls == []
+    ranked = context('small-work', 2, 'needle', 60_000, world=world, manuscripts='word', rank_settings=True)
+    assert [item['ref'] for item in ranked[0]] == ['card:c', 'card:b', 'relation:r', 'card:a']
+    assert plain[1] and ranked[1] == plain[1] and ranked[2:] == plain[2:]  # 원고 발췌의 위치·순서와 gaps·info는 그대로다
+
+
+def test_context_rank_settings_keeps_settings_without_a_document_last(fake_encoder):
+    fake_encoder(_cosine_vector)
+    world = _small_cosine_world(Card(id='blank', cardType='location', title='빈 카드', text=''))
+    fitted = context('small-work', 2, 'needle', 60_000, world=world, manuscripts=None, rank_settings=True)
+    assert [item['ref'] for item in fitted[0]] == ['card:c', 'card:b', 'relation:r', 'card:a', 'card:blank']
+
+
+def test_context_rank_settings_embeds_each_document_once_across_questions_and_ranking_paths(fake_encoder):
+    encoder = fake_encoder(_cosine_vector)
+    world = _small_cosine_world()
+    context('small-work', 2, 'needle', 60_000, world=world, manuscripts=None, rank_settings=True)
+    context('small-work', 2, '다른 질문', 60_000, world=world, manuscripts=None, rank_settings=True)
+    novelbrain._ranked(world, 2, '또 다른 질문', novelbrain.episode_settings(world, 2), [])  # 예산을 넘을 때의 경로도 같은 문서·캐시를 쓴다
+    assert sum(text.startswith('passage:') for batch in encoder.calls for text in batch) == 4  # 카드 3 + 관계 1
+
+
+def test_context_rank_settings_needs_no_model_when_there_are_no_settings(monkeypatch):
+    from app.story_qa import service as story_qa
+
+    monkeypatch.delenv('MANUSCRIPT_EMBEDDING_MODEL_DIR', raising=False)
+    story_qa.get_encoder.cache_clear()
+    assert context('empty-work', 2, '질문', 60_000, world=None, manuscripts=None, rank_settings=True) == ([], [], [], {'published': 0, 'world': False})
+    blank = WorldSnapshot(worldId='blank', episode=2, cards=[Card(id='x', cardType='location', title='빈', text='')], relations=[])
+    assert [item['ref'] for item in context('empty-work', 2, '질문', 60_000, world=blank, manuscripts=None, rank_settings=True)[0]] == ['card:x']
 
 
 def test_context_adds_the_latest_episode_tail_when_search_misses_it(monkeypatch):
