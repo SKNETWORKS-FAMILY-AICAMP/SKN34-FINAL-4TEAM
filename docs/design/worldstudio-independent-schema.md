@@ -23,6 +23,7 @@
 - 기존 `StudioRelationship` 노드는 없앤다. 다른 세계관이 같은 관계 ID를 쓰지 못하게 막는 확인은 연결의 `relationId`·`worldId`로 한다.
 - 세계관 노드(`StudioRelationshipWorld`)의 CAS token·요청 key/hash·잠금(`mutex`)은 그대로 쓴다.
 - 세계관 노드의 `count`는 이 세계관의 `RELATED` 연결 수(종료 연결 포함)로 뜻을 바꿨다. 조회마다 실제 연결 수와 비교해 다르면 `RELATIONSHIP_VERSION_MISMATCH`(409)다. 아직 이전하지 않은 기존 세계관이 빈 관계 성공으로 보이지 않게 하는 점검이기도 하다.
+- 첫 관계 쓰기나 버전 갱신 때 `RELATED.worldId`에 `related_world_id` 인덱스를 멱등하게 만들어 세계관별 조회의 전체 관계 스캔을 줄인다(#1105).
 
 ### 회차 기준
 
