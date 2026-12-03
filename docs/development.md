@@ -68,7 +68,7 @@ Frontend는 Node 24·pnpm 11.22, Core는 JDK 21, AI는 Python 3.11 이상 3.15 �
 환경설정은 루트 `.env` 한 곳에서 관리합니다. `cp -n .env.example .env`로 준비하고 기존 파일은 덮어쓰지 않습니다.
 서비스별 `.env`는 만들지 않습니다. 기본 실행은 위의 Compose를 사용합니다.
 네이티브 개발은 각 서비스에 필요한 환경변수만 해당 터미널에 설정한 뒤 기본 명령을 실행합니다.
-AI의 원고 임베딩과 작가 설정·관계 검색에는 `MANUSCRIPT_EMBEDDING_MODEL_DIR`을 E5 모델 파일(`model_qint8_avx512_vnni.onnx`, `tokenizer.json`)이 있는 디렉터리로 지정하고 `uv run --locked --extra manuscript`로 실행해야 합니다. Docker 이미지는 모델과 패키지를 포함합니다. 모델이 없거나 실행에 실패하면 해당 검색은 오류로 끝납니다. 작가 설정·관계 검색은 작가 Q&A에서는 세계관 크기와 관계없이(설정이 있을 때), 집필·원고 검수·세계관 검토에서는 설정이 예산을 넘을 때만 모델을 씁니다.
+AI의 원고 임베딩과 작가 설정·관계 검색, 인물 시뮬레이션의 인물 회상(DEC-64)에는 `MANUSCRIPT_EMBEDDING_MODEL_DIR`을 E5 모델 파일(`model_qint8_avx512_vnni.onnx`, `tokenizer.json`)이 있는 디렉터리로 지정하고 `uv run --locked --extra manuscript`로 실행해야 합니다. Docker 이미지는 모델과 패키지를 포함합니다. 모델이 없거나 실행에 실패하면 해당 검색은 오류로 끝납니다. 작가 설정·관계 검색은 작가 Q&A에서는 세계관 크기와 관계없이(설정이 있을 때), 집필·원고 검수·세계관 검토에서는 설정이 예산을 넘을 때만 모델을 씁니다. 인물 회상은 인물 턴과 인물 시점 나레이션·독백마다 카드·관계 코사인에 모델을 쓰고(전지적 나레이션은 쓰지 않습니다) 모델이 없으면 그 턴이 오류로 끝납니다.
 
 ```bash
 (cd frontend && pnpm dev)

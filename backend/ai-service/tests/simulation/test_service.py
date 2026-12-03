@@ -526,7 +526,8 @@ def test_character_input_holds_only_that_characters_documents_up_to_the_base_epi
     assert set(service.character_view.__annotations__) >= {'plan', 'world', 'scene', 'actor'}  # 이전 인물의 입력·대화 상태를 받는 칸이 없다
 
 
-def test_real_novelbrain_filter_keeps_other_characters_private_documents_out_of_the_input(monkeypatch):
+def test_real_novelbrain_filter_keeps_other_characters_private_documents_out_of_the_input(monkeypatch, fake_encoder):
+    fake_encoder()  # 인물 회상은 카드·관계 E5 코사인을 쓴다(DEC-64)
     _, (kael, _, evidence) = view(monkeypatch)  # 실제 recall(3단계 시점·인물 필터)
     assert not any(mark in text(kael) for mark in ('LINA-SOUL', 'LINA-GOAL', 'LINA-EP0-SECRET', 'LINA-EP3', 'KAEL-EP5-FUTURE'))
     assert evidence and not any(e.ref.split('#')[-1] in ('soul', 'goal', 'ep00', 'ep03') and f'{LINA}' in e.ref for e in evidence)
