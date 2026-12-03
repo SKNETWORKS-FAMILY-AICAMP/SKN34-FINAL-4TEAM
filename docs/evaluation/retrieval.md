@@ -7,7 +7,7 @@
 
 - 검색 평가 대상은 AI 안의 순위 검색 둘이다: 시뮬레이션 기억 `recall`([NovelBrain](novelbrain-overview.md))과 Q&A 설정 발췌(운영 경로 `novelbrain.context(rank_settings=True)` → `orchestration.tools._qa_excerpts`. 설정 순서는 DEC-63부터 E5 코사인이고 그 전에는 질문 BM25였다. #1056 전에는 운영에서 부르지 않던 `story_qa.service.world_excerpts`를 쟀다). 새 세트는 만들지 않고 기존 한국어 62문항에 **MRR@5**를 더했다. 웹 검색은 제외, Content 벡터 검색은 후속이다.
 - NovelBrain 전체(0+1+2+3)는 known(원고 문단) Recall@5 0.96·MRR@5 0.51, setting(설정 카드) 0.86·0.65, 미래 누설 0.08, 비목격 누설 0.00이다. **MRR이 Recall@5로는 안 보이던 것을 보인다**: 정답 문단은 상위 5에 들지만 24문항 중 19문항에서 2위다(1위는 인물 자신의 카드). 벡터만 쓰면 21문항에서 1위(MRR 0.92)다.
-- Q&A 설정 발췌는 설정 질문 14문항 모두에서 정답 카드를 8건 안에 넣었고(Recall@8 1.00, MRR@8 0.92) 62문항 모두 기준 회차 뒤에 공개되는 설정이 새지 않았다.
+- Q&A 설정 발췌는 설정 질문 14문항 모두에서 정답 카드를 8건 안에 넣었고(실모델 E5 Recall@8 1.00·MRR@8 0.89, 직전 BM25 순서 0.92, CI의 대역 인코더 값은 1.00·0.90) 62문항 모두 기준 회차 뒤에 공개되는 설정이 새지 않았다.
 - CI(AI 단위 레인)는 `tests/retrieval_eval`(14건, 모델·네트워크 없음, 약 2초)로 이 값이 임계값 아래로 내려가지 않게 지킨다(§6). Q&A 설정 발췌는 E5 대신 낱말 겹침 대역 인코더로 같은 경로를 돌리므로 그 CI 값은 배선의 회귀 방지이고, E5 값은 §5의 실모델 확인이다.
 
 ## 1. 평가 목록: 에이전트 × 모드 × 지표 × 세트
@@ -29,7 +29,7 @@ LLMOps 화면 '프롬프트·평가'의 보기 '에이전트별 평가'(`&sub=ev
 | Decision Guard · `decision_guard.judge` | 새 답변 생성 | `decision_guard.routing`(49) | `guard`(거절 판정) · `precision`(기능 정밀도) · `recall`(기능 재현율) · `rejected`(정답이 거절인 항목만 거절 여부) | 최근 Run |
 | Q&A · `story_context.answer` | 새 답변 생성 | `qa.grounding`(6) | `faithfulness`(근거 충실도) · `context_precision`(문맥 정밀도) | 최근 Run |
 | Q&A · 비공개 설정 누설(Fork 응답) | 새 답변 생성 | `leak.spoiler`(5) | GEval 누설 점수 | 최근 Run |
-| Q&A · 설정·관계 발췌(`_qa_excerpts`) | 원문 검색 | 한국어 62문항(설정 14·누설 62) | Recall@8 · MRR@8 · 비공개 설정 누설 | 버튼 없음 · CI는 낱말 겹침 대역으로 배선 확인 — setting Recall@8 1.00 · MRR@8 0.90, 누설 0건 · 실모델 E5(2026-12-03 수동 확인) — Recall@8 1.00 · MRR@8 0.89 |
+| Q&A · 설정·관계 발췌(`_qa_excerpts`) | 원문 검색 | 한국어 62문항(설정 14·누설 62) | Recall@8 · MRR@8 · 비공개 설정 누설 | 버튼 없음 · CI에서 확인 — setting Recall@8 1.00 · MRR@8 0.90(CI는 대역 인코더, 실모델 E5 0.89), 누설 0건 |
 | Q&A · 원고 벡터 검색(Content) | 원문 검색 | 평가 세트 없음(후속) | — | — |
 | Manuscript Review · 원고 검수(`manuscript_review.*`) | — | 평가 세트 없음(후속) | — | — |
 | World · 설정 충돌 지적 | 새 답변 생성 | `world.conflict`(5) | GEval(항목별 기준문) | 최근 Run |
