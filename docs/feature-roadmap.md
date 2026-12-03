@@ -670,7 +670,7 @@
 <tr><td>대시보드 AI 요청·실패율·사용자/플랫폼 비용 요약 조회</td><td>✅</td></tr>
 <tr><td>대시보드 진행 중 작업·미확인 경고 수 조회</td><td>✅</td></tr>
 <tr><td>대시보드 서비스 지표 퍼널(전체 기간) 조회</td><td>✅ <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/654">PR #654</a></td></tr>
-<tr><td rowspan="40">LLMOps</td><td rowspan="9">40-A AI 호출 추적</td><td>AI 작업별 추적 기록 저장</td><td>✅</td><td rowspan="8"><a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/issues/54">#54</a></td></tr>
+<tr><td rowspan="41">LLMOps</td><td rowspan="9">40-A AI 호출 추적</td><td>AI 작업별 추적 기록 저장</td><td>✅</td><td rowspan="8"><a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/issues/54">#54</a></td></tr>
 <tr><td>AI 호출 기록 목록 조회</td><td>✅</td></tr>
 <tr><td>AI 호출 기록 상세 조회</td><td>✅</td></tr>
 <tr><td>요청 ID 기반 실행 단계 조회</td><td>✅</td></tr>
@@ -689,7 +689,7 @@
 <tr><td>프롬프트 버전별 실제 사용 모델 조회: 버전이 고른 모델, 없으면 AI 서비스가 그 프롬프트에 쓰는 기본 모델(AI 내부 조회, 못 받으면 알 수 없음) <small>(서버 응답·화면 표시 구현: 서버가 준 실제 모델이 우선이고 못 받을 때만 최근 사용 기록, 로컬 실스택 확인 2026-11-25: 인물 대사 gpt-6.1-terra·나머지 gpt-6-luna 표시)</small></td><td>✅</td><td><a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/issues/868">#868</a></td></tr>
 <tr><td>평가 세트가 있는 프롬프트(Q&A 답변·인물 대사·나레이션·회차 설정 추출)의 후보 등록에 회귀 평가 통과 조건</td><td>✅</td><td><a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/issues/787">#787</a> · <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/issues/824">#824</a></td></tr>
 <tr><td>인물 대사·나레이션 지시문 자동 개선(GEPA): 새 버전 저장(라벨 없음)과 게이트 세트 회귀 평가까지 자동, 후보 등록·서비스 반영은 수동</td><td>✅</td><td><a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/issues/823">#823</a></td></tr>
-<tr><td rowspan="8">40-C 회귀 평가</td><td>고정 평가 세트 관리 범위 확정</td><td>✅</td><td rowspan="5"><a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/issues/54">#54</a></td></tr>
+<tr><td rowspan="9">40-C 회귀 평가</td><td>고정 평가 세트 관리 범위 확정</td><td>✅</td><td rowspan="5"><a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/issues/54">#54</a></td></tr>
 <tr><td>회귀 평가 실행</td><td>✅</td></tr>
 <tr><td>회귀 평가 결과 조회</td><td>✅</td></tr>
 <tr><td>기존 버전과 평가 결과 비교</td><td>✅</td></tr>
@@ -697,6 +697,7 @@
 <tr><td>평가 상세의 문항별 결과(실패 로그) 조회</td><td>✅</td><td><a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/issues/823">#823</a></td></tr>
 <tr><td>에이전트별 평가 모드·세트·지표 표와 세트별 최근 Run 조회(원문 검색은 CI 고정 평가로 표시, 세트 없는 에이전트는 '평가 세트 없음(후속)')</td><td>✅</td><td><a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/issues/837">#837</a></td></tr>
 <tr><td>평가 데이터셋 목록·문항 조회·JSONL 업로드(Langfuse Dataset 연동): gate·pool(`optimize.<게이트>`, seed가 풀도 Dataset으로 등록)·general 세트에 문항을 더하고(새 세트 없음) 세트별 채점기 필수 칸·짝 세트 포함 중복 input 거절·풀 `split` 자동 배정, 저작권 확인·전부 아니면 무·500줄 2 MB·활동 기록. gate에 올리면 기준 Run이 무효가 되어 다음 평가가 production 버전을 먼저 평가(비용 두 배)하고 자동 개선은 풀을 Langfuse에서 읽음 <small>(서버 API·AI 기준 Run 무효화·풀 읽기와 화면(종류 표시·거르기, 서버와 같은 세트별 줄 검사, 올릴 때 안내, ③ 평가·⑤ 게이트의 기준 Run 무효 안내) 구현, 실스택 확인 전) · 로컬 실스택 확인 2026-11-25: 목록·문항 수·중복 input 전체 거절·seed 재실행 0개(정상 업로드 생성은 단위·CI만))</small></td><td>✅</td><td><a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/issues/857">#857</a> · <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/issues/868">#868</a></td></tr>
+<tr><td>집필 AI v3 평가 결과 계약(run·mode·role·case·rep·metric, Pandera 검증)·집계(G·N 역할별 지표, 공식 P 역할 동일 비중·누락 시 보류)와 2026-11-27 과거 결과 이관(검색 S는 NovelBrain N으로 대체해 옮기지 않음) <small>(로컬 단위 테스트·실제 원자료 재현 G 889/890·P 33/33·공식 56.98·통과 12/33 확인, 로컬 E2E에서 Langfuse 업로드·조회 확인)</small></td><td>✅</td><td><a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/issues/1028">#1028</a></td></tr>
 <tr><td rowspan="9">40-D 품질·비용 지표</td><td>AI 오류 지표 조회</td><td>✅</td><td><a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/issues/54">#54</a></td></tr>
 <tr><td>AI 시간 초과율 조회</td><td>✅</td><td><a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/issues/54">#54</a></td></tr>
 <tr><td>AI 비용 지표 조회</td><td>✅</td><td><a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/issues/54">#54</a></td></tr>
