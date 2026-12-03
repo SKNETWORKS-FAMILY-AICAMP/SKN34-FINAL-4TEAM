@@ -255,6 +255,7 @@
 /* NovelBrain(N) 열·묶음: 표 칸은 재현율 막대 위·누설 한 줄 아래, 펼친 행은 G 묶음 아래 점선으로 나눈다. 미래 누설은 낮을수록 좋아 0보다 크면 위험 색이다. */
 .adm .weval-nb { display: grid; gap: 2px; }
 .adm .weval-nb .weval-meter { grid-template-columns: 4.2em minmax(64px, 140px); }
+.adm .weval td > .weval-meter { grid-template-columns: 4.2em minmax(72px, 150px); }   /* N 열이 늘어 표 칸의 G-Eval 막대는 줄인다(1,070px 폭에서 실행 열이 잘림, E2E) */
 .adm .weval-leak { color: var(--danger); font-size: 12.5px; font-weight: 700; }
 .adm .weval-group { margin: 12px 0 8px; padding-top: 10px; border-top: 1px dashed var(--line2); color: var(--sub); font-size: 13px; }
 .adm .weval-group b { margin-right: 8px; color: var(--ink); font-size: 14px; }
