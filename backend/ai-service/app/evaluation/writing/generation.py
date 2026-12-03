@@ -149,14 +149,22 @@ def _qa(case, fx):
     return result | {'quotes': {e.id: e.quote for e in items}, 'gold_ids': gold}
 
 
+def _no_published(tool, args):
+    """G 검수 근거는 v3처럼 그 회차 세계관 설정뿐이다. #1055 뒤 Semantic이 Content에서 읽는 발행 원고는 없는 것으로 둔다(평가는 Content 권한이 없어 401)."""
+    if tool != 'work_manuscript_read':
+        raise RuntimeError(f'G 검수가 예상하지 못한 Content 호출: {tool}')
+    return []
+
+
 def _review(case, fx):
+    from app.content_mcp import service as content_mcp
     from app.manuscript_review import service
     from app.manuscript_review.models import ReviewRequest
     from app.novelbrain.models import Card, WorldSnapshot, world_snapshot
     from app.novelbrain.service import episode_settings
     if case.get('role') == 'review':   # 회차별 관계 고정 자료
         world = world_snapshot(_relation_snapshot(case, fx), case['episode'])
-        with patch.object(service, '_world', return_value=world):
+        with patch.object(service, '_world', return_value=world), patch.object(content_mcp, 'call', side_effect=_no_published):
             out = service._review(ReviewRequest(workId='evaluation', episode=case['episode'], check='semantic'), case['body'], 0)
         return out.model_dump(mode='json') | {'evidence': {r['ref']: r['text'] for r in episode_settings(world, case['episode'])}}
     if case.get('chara'):
@@ -170,7 +178,7 @@ def _review(case, fx):
         body, episode = case['body'], case['episode']
         request = ReviewRequest(workId='fixed-source', episode=episode, check=case['check'])
         read = world_snapshot(_hp_snapshot(fx, episode), episode) if request.check != 'mechanical' else None
-    with patch.object(service, '_world', return_value=read):
+    with patch.object(service, '_world', return_value=read), patch.object(content_mcp, 'call', side_effect=_no_published):
         result = service._review(request, body, 0)
     evidence = {r['ref']: r['text'] for r in episode_settings(read, episode)} if read else {}
     return {'findings': [f.model_dump() for f in result.findings], 'gaps': result.gaps, 'evidence': evidence}

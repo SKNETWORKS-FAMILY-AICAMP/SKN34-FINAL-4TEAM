@@ -130,3 +130,23 @@ def test_a_rating_without_a_verdict_counts_as_incorrect_like_v3(scored, monkeypa
     from app.rating.service import BAD_REASON
     got = rows_of('rating', {'id': 'r1', 'expect': 'general', 'title': '', 'body': ''}, {'verdict': None, 'error': BAD_REASON}, monkeypatch=monkeypatch)
     assert got[('correct', 'scored')] == 0 and got[('bad_reason', 'scored')] == 1   # v3 generate_v3.diagnose: score(...).get('correct', 0)
+
+
+def test_review_reads_only_the_fixed_world_and_no_published_manuscript_from_content(monkeypatch):
+    """v3 G 검수 근거는 그 회차 세계관 설정뿐이다. #1055 뒤 Semantic이 Content에서 발행 원고를 읽는데, 평가는 Content 권한이 없어(401) 모든 문항이 미채점이 됐다."""
+    from app.content_mcp import service as content_mcp
+    from app.manuscript_review import agent
+    from app.manuscript_review.models import ReviewResult
+
+    cards = [{'id': c, 'title': c, 'body': f'{c} 카드', 'cardType': 'character', 'areaCode': 'basic', 'lifecycle': 'active'} for c in ('a', 'b')]
+    rel = {'id': 'r1', 'sourceCardId': 'a', 'targetCardId': 'b', 'label': '스승', 'direction': 'directed', 'lifecycle': 'active'}
+    fx = Fixtures({'frozen/relations.json': {'review': {'worldId': 'w', 'name': 'w', 'description': '', 'cards': cards, 'history': {'1': [rel]}}}})
+    seen = []
+    monkeypatch.setattr(content_mcp, 'call', lambda tool, args: (_ for _ in ()).throw(AssertionError(f'Content 호출: {tool}')))
+    monkeypatch.setattr(agent, 'review', lambda check, draft, settings: seen.append([s['ref'] for s in settings])
+                        or (ReviewResult(findings=[], gaps=[]), {'model': 'm', 'providerResponseId': 'p', 'usage': None}))
+    case = {'id': 'review.relation-current-01', 'role': 'review', 'family': 'current', 'episode': 1, 'body': 'b는 a의 스승이다.', 'gold': [rel]}
+
+    out = generation._review(case, fx)
+
+    assert seen == [['card:a', 'card:b', 'relation:r1']] and set(out['evidence']) == {'card:a', 'card:b', 'relation:r1'}
