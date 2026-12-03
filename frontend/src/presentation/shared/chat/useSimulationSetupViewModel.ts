@@ -2,6 +2,7 @@ import { appContainer } from '../../../app/appContainer'
 import { beatCharacterIds, inheritedCharacters, planBeats, rankByLinks, worldCharacters } from '../../../domain/entities/characterSimulation'
 import type { WorldStudioUseCase } from '../../../domain/usecases/WorldStudioUseCase'
 import { useAsyncData } from '../useAsyncData'
+import { useCardImages } from '../useCardImages'
 
 /** 세계관 관리와 같은 대규모 기준(관계 수, #1038). */
 const LARGE_WORLD_RELATIONS = 3000
@@ -23,6 +24,22 @@ export function useWorldMissing(workId: string, linked: string | null | undefine
   const episodes = appContainer.resolve('episodeUseCase')
   // linked는 useLinkedWorld의 결과다(목록을 다시 읽지 않는다). 연결이 없다고 확인됐을 때만 Fork 상속을 묻는다
   return useAsyncData(async (signal) => linked === null && !(await episodes.inheritedWorld(workId, undefined, signal)), [episodes, workId, linked])
+}
+
+/**
+ * 무대 인물 줄의 프로필 이미지(#1098): 연결 세계관의 인물 카드 대표 이미지를 카드 id로 찾게 한다. 새로 고친 뒤에는 시작 양식의 인물이 없어 세계관에서 다시 읽는다.
+ * imageId는 가벼운 summary 카드에도 있어 그것으로 읽고(summary 없는 데모는 전체 읽기), 그림은 `useCardImages`가 imageId마다 한 번 읽는다. 읽지 못하면 imageIds가 없어 첫 글자 원이고 오류로 막지 않는다.
+ * ponytail: 연결한 세계관이 없는 Fork(이어받은 원작 세계관)와 운영자 열람은 읽지 않아 늘 첫 글자 원이다.
+ */
+export function useStageAvatars(workId: string) {
+  const worlds = appContainer.resolve('worldStudioUseCase')
+  const { data: worldId } = useLinkedWorld(workId)
+  const { data: imageIds } = useAsyncData(async (signal) => {
+    if (!worldId) return undefined
+    const { settings } = worlds.supportsLazyRelations ? (await worlds.readSummary(worldId, signal)).world : await worlds.read(worldId, signal)
+    return new Map(worldCharacters(settings).flatMap((character) => (character.imageId ? [[character.id, character.imageId] as const] : [])))
+  }, [worlds, worldId])
+  return { images: useCardImages(worlds, worldId ?? undefined), imageIds }
 }
 
 /**

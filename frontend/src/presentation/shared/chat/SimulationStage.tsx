@@ -1,13 +1,14 @@
 import { cloneElement, isValidElement, useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode, type Ref } from 'react'
 
 import {
-  beatLabel, checkKindLabel, checkSummary, evidenceLabel, monologueOwner, samePersonChosen, searchCharacters, SIM_BEATS_MAX, SIM_CHARACTERS_MAX, SIM_PREMISE_MAX,
+  beatLabel, checkKindLabel, checkSummary, evidenceLabel, monologueOwner, monologueOwnerId, samePersonChosen, searchCharacters, SIM_BEATS_MAX, SIM_CHARACTERS_MAX, SIM_PREMISE_MAX,
   type CharacterSimulation, type SimulationStart, type SimulationTurn,
 } from '../../../domain/entities/characterSimulation'
 import { SCENE_NOTE_MAX, SCENE_TEXT_MAX } from '../../../domain/entities/writingChat'
 import { PencilIcon, PlusIcon, TrashIcon } from '../icons'
 import { ManuscriptBody } from '../media/MediaPanel'
-import { useLinkedWorld, useSimulationSetupViewModel } from './useSimulationSetupViewModel'
+import { useCardImageUrl } from '../useCardImages'
+import { useLinkedWorld, useSimulationSetupViewModel, useStageAvatars } from './useSimulationSetupViewModel'
 import type { StageViewModel } from './useSimulationStageViewModel'
 import './chat.css'
 import './stage.css'
@@ -189,11 +190,24 @@ function Checks({ turn }: { turn: SimulationTurn }) {
   </details>
 }
 
+type StageAvatars = ReturnType<typeof useStageAvatars>
+
 /**
- * 대본 한 줄: 나레이션은 이탤릭·회색 지문 블록, 독백은 시점 인물 이름 + 속마음 표시의 이탤릭 블록, 인물은 이름 + 말풍선.
+ * 인물·독백 줄 앞의 동그란 프로필(#1098): 인물 카드의 대표 이미지이고, 이미지가 없거나 읽는 중·읽지 못했거나 데모면 이름 첫 글자 원이다.
+ * 이름이 바로 옆에 있어 둘 다 보조 기술에는 숨긴다(이미지 대체 글은 비운다).
+ */
+function Avatar({ avatars, characterId, name }: { avatars: StageAvatars; characterId: string | null; name: string }) {
+  const { url } = useCardImageUrl(avatars.images, characterId ? avatars.imageIds?.get(characterId) : undefined)
+  return url
+    ? <img className="stage-avatar" src={url} alt="" />
+    : <span className="stage-avatar" aria-hidden="true">{Array.from(name)[0]}</span>
+}
+
+/**
+ * 대본 한 줄: 나레이션은 이탤릭·회색 지문 블록, 독백은 시점 인물 이름 + 속마음 표시의 이탤릭 블록, 인물은 이름 + 말풍선이고 인물·독백 줄은 이름 앞에 프로필을 둔다.
  * 줄마다 수정·다시 말하기가 있다(작가가 고친 줄은 검사 결과가 없다).
  */
-function Turn({ turn, stage, workId, episode, lockId, track }: { turn: SimulationTurn; stage: StageViewModel; workId: string; episode: number; lockId: string; track: (delta: number) => void }) {
+function Turn({ turn, stage, workId, episode, lockId, track, avatars }: { turn: SimulationTurn; stage: StageViewModel; workId: string; episode: number; lockId: string; track: (delta: number) => void; avatars: StageAvatars }) {
   const nameId = useId()
   // 고치는 중인 글(null이면 읽는 중). 입력이 닫히면(취소·Esc·저장) 사라지는 입력 대신 이 줄의 수정 버튼에 초점을 돌려준다.
   const [draft, setDraft] = useState<string | null>(null)
@@ -215,6 +229,7 @@ function Turn({ turn, stage, workId, episode, lockId, track }: { turn: Simulatio
     if (draft !== null && await stage.edit(turn.index, draft)) close()
   }
   return <li className={`stage-turn${narration ? ' stage-narration' : monologue ? ' stage-monologue' : ''}`} data-kind={turn.kind}>
+    {!narration && <Avatar avatars={avatars} characterId={monologue ? monologueOwnerId(turn) : turn.characterId} name={owner} />}
     {narration
       ? <p className="stage-who" id={nameId}><span className="sr-only">나레이션</span>{edited}</p>
       : <p className="stage-who" id={nameId}>{owner}{monologue && <span className="stage-tag">속마음</span>}{edited}</p>}
@@ -262,6 +277,7 @@ function BeatRejection({ characterId, workId, plotLink }: { characterId: string 
 /** 진행 중이거나 끝난 장면: 대본(실시간 추가·자동 스크롤) → 진행 조작·끼어들기 → 원고 반영 또는 결과. */
 function Scene({ stage, sim, workId, episode, plotLink }: { stage: StageViewModel; sim: CharacterSimulation; workId: string; episode: number; plotLink: ReactNode }) {
   const id = useId()
+  const avatars = useStageAvatars(workId)
   const [note, setNote] = useState('')
   const script = useRef<HTMLDivElement>(null)
   const pinned = useRef(true)
@@ -287,13 +303,14 @@ function Scene({ stage, sim, workId, episode, plotLink }: { stage: StageViewMode
           ? <li key={`note-${i}`} className="stage-note"><b>작가 끼어들기</b> <span>{row.note.text}</span></li>
           : row.kind === 'pov'
             ? <li key={`pov-${i}`} className="stage-pov">{row.text}</li>
-            : <Turn key={`turn-${row.turn.index}`} turn={row.turn} stage={stage} workId={workId} episode={episode} lockId={lockId} track={track} />)}
+            : <Turn key={`turn-${row.turn.index}`} turn={row.turn} stage={stage} workId={workId} episode={episode} lockId={lockId} track={track} avatars={avatars} />)}
       </ol>
       {!!stage.drafts.length && <ol className="stage-drafts" aria-label="쓰는 중인 초안" aria-live="off" aria-busy="true">
         {stage.drafts.map((item) => {
           const narration = item.kind === 'narration'
           const monologue = item.kind === 'monologue'
           return <li key={item.index} className={`stage-draft${narration ? ' stage-narration' : monologue ? ' stage-monologue' : ''}`} data-kind={item.kind}>
+            {!narration && <Avatar avatars={avatars} characterId={item.characterId} name={item.speaker} />}
             <p className="stage-who">{narration ? <span className="sr-only">{item.speaker}</span> : <>{item.speaker}{monologue && <span className="stage-tag">속마음</span>}</>}</p>
             <div className="stage-bubble"><ManuscriptBody workId={workId} number={episode} body={item.prose} /></div>
             <p className="stage-draft-status">{item.statusText}</p>

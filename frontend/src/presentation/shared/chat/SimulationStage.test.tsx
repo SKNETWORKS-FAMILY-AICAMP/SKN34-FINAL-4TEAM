@@ -13,16 +13,16 @@ import { SimulationStage } from './SimulationStage'
 import { useSimulationStageViewModel } from './useSimulationStageViewModel'
 import { useWritingChatViewModel } from './useWritingChatViewModel'
 
-const { sessions, history, send, open, list, owned, readWorld, inherited } = vi.hoisted(() => ({
-  sessions: vi.fn(), history: vi.fn(), send: vi.fn(), open: vi.fn(), list: vi.fn(), owned: vi.fn(), readWorld: vi.fn(), inherited: vi.fn(),
+const { sessions, history, send, open, list, owned, readWorld, inherited, cardImage } = vi.hoisted(() => ({
+  sessions: vi.fn(), history: vi.fn(), send: vi.fn(), open: vi.fn(), list: vi.fn(), owned: vi.fn(), readWorld: vi.fn(), inherited: vi.fn(), cardImage: vi.fn(),
 }))
 // 채팅은 실제 WritingChatUseCase(장면 조작·시작 값 검증·정리) 위에 가짜 Repository를 얹어 와이어에 닿는 값을 본다.
-// 장면 계획(list)과 세계관(owned=내 세계관 목록, readWorld=카드 읽기, inherited=Fork가 이어받는 원작 세계관)은 대역 UseCase다.
+// 장면 계획(list)과 세계관(owned=내 세계관 목록, readWorld=카드 읽기, cardImage=카드 대표 이미지 읽기, inherited=Fork가 이어받는 원작 세계관)은 대역 UseCase다.
 vi.mock('../../../app/appContainer', async () => {
   const { WritingChatUseCase } = await import('../../../domain/usecases/WritingChatUseCase')
   const chat = new WritingChatUseCase({ sessions, history, send, open } as never)
   const plans = { list }
-  const worlds = { list: owned, read: readWorld }
+  const worlds = { list: owned, read: readWorld, supportsCardImages: true, cardImage }
   const episodes = { inheritedWorld: inherited }
   return { appContainer: { resolve: (key: string) => (key === 'storyPlanUseCase' ? plans : key === 'worldStudioUseCase' ? worlds : key === 'episodeUseCase' ? episodes : chat) } }
 })
@@ -128,7 +128,7 @@ beforeEach(() => {
     await next(input, onEvent)
   })
 })
-afterEach(() => { cleanup(); vi.resetAllMocks(); vi.restoreAllMocks() })
+afterEach(() => { cleanup(); vi.resetAllMocks(); vi.restoreAllMocks(); vi.unstubAllGlobals() })
 
 it('편집기 선택 글이 5,000자를 넘으면 무대 시작은 보내지 않고 그 이유를 보이며 직전 답을 답처럼 보이지 않는다(#639)', async () => {
   reload({ status: 'completed', steps: [], missingInputs: [], message: '직전 턴의 답' })
@@ -956,6 +956,51 @@ it('독백 줄은 시점 인물의 이름과 속마음 표시로 나레이션과
   await waitFor(() => expect(send).toHaveBeenCalledTimes(1))
   expect(resumes()[0]).toEqual({ approved: true, scene: { action: 'edit', turn: 1, text: '문이 열려도 끝은 아니다.' } })
   await waitFor(() => expect(within(lines()[1]).getByText('작가 수정')).toBeTruthy())
+})
+
+// ── 인물 줄 프로필(#1098) ──
+/** jsdom에는 URL.createObjectURL이 없어, 카드 이미지를 객체 주소로 바꾸는 읽기가 쓰는 대역이다. */
+const stubObjectUrl = () => vi.stubGlobal('URL', class extends URL { static createObjectURL = () => 'blob:avatar'; static revokeObjectURL = () => {} })
+const avatar = (li: Element) => li.querySelector('.stage-avatar')
+
+it('인물·독백 줄과 초안 줄은 이름 앞에 카드 대표 이미지를 동그란 프로필로 보이고, 이미지가 없는 인물은 이름 첫 글자 원이며 나레이션에는 없다', async () => {
+  stubObjectUrl()
+  readWorld.mockResolvedValue(world([{ ...card('c1', '카엘'), imageId: 'img-1' }, card('c2', '리안')]))
+  cardImage.mockResolvedValue(new Blob(['x'], { type: 'image/png' }))
+  const drafts = [draft({ index: 4 }), draft({ index: 5, kind: 'narration', characterId: null, characterName: null, prose: '문이', status: 'checking' })]
+  reload({ status: 'waiting', steps: [stepOf(scene(
+    [narrate(0), speak(1), speak(2, '리안', '"비켜."'), monologue(3, '속으로.', 'limited:c1', { characterId: null })], { drafts },
+  ))], missingInputs: [], awaitingScene: 'character_simulation' })
+  setup()
+  await waitFor(() => expect(lines()).toHaveLength(4))
+  const live = within(await box().findByRole('list', { name: '쓰는 중인 초안' })).getAllByRole('listitem')
+  await waitFor(() => expect(avatar(lines()[1])?.tagName).toBe('IMG'))
+  expect(avatar(lines()[0])).toBeNull() // 나레이션은 사진 없이 그대로
+  expect(avatar(live[1])).toBeNull()
+  const image = avatar(lines()[1]) as HTMLImageElement
+  expect([image.getAttribute('src'), image.getAttribute('alt')]).toEqual(['blob:avatar', '']) // 이름이 옆에 있어 대체 글은 비운다
+  expect(avatar(lines()[3])?.getAttribute('src')).toBe('blob:avatar') // 독백은 시점 인물(카엘)의 이미지
+  expect(avatar(live[0])?.getAttribute('src')).toBe('blob:avatar')
+  const initial = avatar(lines()[2])
+  expect([initial?.tagName, initial?.textContent, initial?.getAttribute('aria-hidden')]).toEqual(['SPAN', '리', 'true']) // 이미지 없는 인물
+  expect(cardImage).toHaveBeenCalledTimes(1) // 같은 이미지는 줄마다 읽지 않는다
+  expect(cardImage.mock.calls[0].slice(0, 2)).toEqual(['world-1', 'img-1'])
+})
+
+it.each([
+  ['카드 이미지를', () => cardImage.mockRejectedValue(new Error('network')), cardImage],
+  ['세계관 카드를', () => readWorld.mockRejectedValue(new Error('network')), readWorld],
+] as const)('%s 읽지 못해도 오류로 막지 않고 이름 첫 글자 원으로 둔다', async (_what, fail, tried) => {
+  stubObjectUrl()
+  readWorld.mockResolvedValue(world([{ ...card('c1', '카엘'), imageId: 'img-1' }]))
+  fail()
+  paused(narrate(0), speak(1))
+  setup()
+  await waitFor(() => expect(lines()).toHaveLength(2))
+  await waitFor(() => expect(tried).toHaveBeenCalled())
+  await pause()
+  expect([avatar(lines()[1])?.tagName, avatar(lines()[1])?.textContent]).toEqual(['SPAN', '카'])
+  expect(box().queryByRole('alert')).toBeNull()
 })
 
 it('나레이션 줄도 다시 말하기로 그 줄부터 다시 만들게 할 수 있다', async () => {

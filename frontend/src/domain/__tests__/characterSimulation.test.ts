@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { beatCharacterIds, beatRejection, characterNames, checkSummary, cleanSimulation, modeLabel, monologueOwner, inheritedCharacters, planBeats, povLabel, sceneLine, sceneProse, sceneRows, sceneSummary, simulationIssue, samePersonChosen, rankByLinks, searchCharacters, simulationSummary, statusLabel, stopReasonText, worldCharacters, type CharacterSimulation, type SimulationCharacter, type SimulationStart, type SimulationTurn } from '../entities/characterSimulation'
+import { beatCharacterIds, beatRejection, characterNames, checkSummary, cleanSimulation, modeLabel, monologueOwner, monologueOwnerId, inheritedCharacters, planBeats, povLabel, sceneLine, sceneProse, sceneRows, sceneSummary, simulationIssue, samePersonChosen, rankByLinks, searchCharacters, simulationSummary, statusLabel, stopReasonText, worldCharacters, type CharacterSimulation, type SimulationCharacter, type SimulationStart, type SimulationTurn } from '../entities/characterSimulation'
 import type { StudioSetting } from '../entities/studioWorld'
 
 const turn = (index: number, prose: string, checks: SimulationTurn['checks'] = []): SimulationTurn =>
@@ -134,6 +134,14 @@ describe('독백·시점(#58 무대)', () => {
     expect(monologueOwner(mono(1, '속으로.', 'limited:c2', { characterId: null, characterName: '나레이션' }), names)).toBe('리안')
     expect(monologueOwner(mono(1, '속으로.', 'first:c9', { characterId: null, characterName: '나레이션' }), names)).toBe('인물')
     expect(monologueOwner(mono(1, '속으로.', 'omniscient', { characterId: null, characterName: '나레이션' }), names)).toBe('인물')
+  })
+
+  // 프로필 이미지(#1098)는 이 주인 카드의 대표 이미지다: 이름과 같은 사람을 가리켜야 하므로 이름을 정하는 규칙과 같은 순서로 정한다.
+  it('독백 줄의 주인 인물 id는 그 줄이 가리키는 인물이 먼저이고, 없으면 시점 인물이며, 전지적이면 없다', () => {
+    expect(monologueOwnerId(mono(1, '속으로.', 'limited:c2'))).toBe('c1')
+    expect(monologueOwnerId(mono(1, '속으로.', 'limited:c2', { characterId: null }))).toBe('c2')
+    expect(monologueOwnerId(mono(1, '속으로.', 'first:c9', { characterId: null }))).toBe('c9')
+    expect(monologueOwnerId(mono(1, '속으로.', 'omniscient', { characterId: null }))).toBeNull()
   })
 
   it('독백 줄도 승인 때 초안 뒤에 붙는 장면 본문에 순서대로 들어간다', () => {
@@ -272,6 +280,16 @@ describe('연결 세계관의 인물 카드(시작 양식 후보)', () => {
     expect(samePersonChosen(candidates, ['k2'], candidates[0])).toBe(true)
     expect(samePersonChosen(candidates, ['k2'], candidates[2])).toBe(false)
     expect(inheritedCharacters(cards).every((c) => c.person === undefined)).toBe(true) // 이어받은 관계를 모르면 묶지 않는다
+  })
+
+  // #1098: 무대 인물 줄의 프로필 이미지는 인물 카드의 대표 이미지(imageId)다. 가벼운 카드(대규모 세계관)도 imageId를 실어 온다.
+  // 이어받은 원작 세계관(Fork)의 인물은 공개 카드 이미지를 읽는 길이 달라 후보에 달지 않는다(그 인물은 이름 첫 글자 원).
+  it('인물 카드의 대표 이미지 id를 후보에 달고(가벼운 카드도), 이미지 없는 카드와 이어받은 원작 세계관의 인물에는 달지 않는다', () => {
+    const lite = { ...card('c2', '리안', 'character'), lite: true as const, imageId: 'img-2' }
+    const candidates = worldCharacters([{ ...card('c1', '카엘', 'character'), imageId: 'img-1' }, lite, card('c3', '도윤', 'character')])
+    expect(candidates.map((c) => [c.id, c.imageId])).toEqual([['c1', 'img-1'], ['c2', 'img-2'], ['c3', undefined]])
+    expect('imageId' in candidates[2]).toBe(false) // 이미지가 없으면 키 자체가 없다(기존 후보 모양 그대로)
+    expect(inheritedCharacters([{ id: 'k1', title: '카엘', cardType: 'character', aliases: [] }]).some((c) => 'imageId' in c)).toBe(false)
   })
 
   it('인물 카드가 없으면 후보가 없다', () => {
