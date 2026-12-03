@@ -64,7 +64,7 @@ export const Art = memo(function Art({ theme, w, h, seed }: { theme: Theme; w: n
   return <svg viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="xMidYMid slice" aria-hidden="true">{els}</svg>
 })
 
-/** 작품 표지: 올린 표지(`coverImg`, 데모 작품만 가짐)가 있으면 그 표지, 없으면 기본 표지. 서버 작품은 목록·상세 응답에 표지 유무가 없어 늘 기본 표지다. */
+/** 작품 표지: 올린 표지(`coverImg`)가 있으면 그 표지, 없으면 기본 표지. 데모 작품은 data URL을, 서버 작품은 응답이 표지가 있다(`hasCover`)고 알린 공개 작품만 공개 표지 주소를 가진다(#1096). */
 export function CoverOf({ w }: { w: Work }) {
   return <img className="cimg" src={coverSrc(w.coverImg)} alt="" />
 }

@@ -2,6 +2,7 @@ package ai.storyfork.content.work
 
 import ai.storyfork.content._common.exception.ContentFailure
 import ai.storyfork.content.auth.client.exception.CoreAuthException
+import ai.storyfork.content.attachment.repository.ContentImageRepository
 import ai.storyfork.content.auth.service.CoreNicknameService
 import ai.storyfork.content.episode.repository.*
 import ai.storyfork.content.episode_version.service.EpisodeVersionService
@@ -65,6 +66,7 @@ class WorkSearchServiceTest {
     @Mock lateinit var nicknames: CoreNicknameService
     @Mock lateinit var likeService: WorkLikeService
     @Mock lateinit var schedules: PublicationScheduleRepository
+    @Mock lateinit var covers: ContentImageRepository
     // 색인이 없는 경로(null)가 기본이다(실제 객체를 감시). 색인이 있는 경우는 각 테스트가 doReturn으로 정한다.
     @Spy var search = SearchCandidates(null)
     @InjectMocks lateinit var service: WorkService
@@ -130,6 +132,18 @@ class WorkSearchServiceTest {
 
         assertEquals(listOf("new", "old"), items.map { it.id })
         assertEquals(listOf(0L, 4L), items.map { it.views })
+    }
+
+    @Test fun `hasCover is true only when the work has an episode zero image, in the public and the owner response alike`() {
+        work("with", "표지 있음", 1, owner = "owner-a")
+        work("without", "표지 없음", 2, owner = "owner-a")
+        `when`(works.findAllByOwnerIdOrderByCreatedAtDesc("owner-a")).thenReturn(rows.toList())
+        views(Triple("with", 2, 0), Triple("without", 1, 0))
+        `when`(covers.countByWorkIdAndEpisodeNo("with", 0)).thenReturn(1L)
+
+        val expected = mapOf("with" to true, "without" to false)
+        assertEquals(expected, service.publicList(null, null, null).items.associate { it.id to it.hasCover })
+        assertEquals(expected, service.list("owner-a").items.associate { it.id to it.hasCover })
     }
 
     @Test fun `search filters by field and view sort orders by recent views`() {

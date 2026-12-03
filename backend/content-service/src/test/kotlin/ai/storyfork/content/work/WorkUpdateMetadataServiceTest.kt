@@ -2,6 +2,7 @@ package ai.storyfork.content.work
 
 import ai.storyfork.content._common.exception.ContentFailure
 import ai.storyfork.content._common.helper.contentKey
+import ai.storyfork.content.attachment.repository.ContentImageRepository
 import ai.storyfork.content.episode.repository.*
 import ai.storyfork.content.episode_version.service.EpisodeVersionService
 import ai.storyfork.content.like.service.WorkLikeService
@@ -53,6 +54,7 @@ class WorkUpdateMetadataServiceTest {
     @Mock lateinit var nicknames: ai.storyfork.content.auth.service.CoreNicknameService
     @Mock lateinit var likeService: WorkLikeService
     @Mock lateinit var schedules: PublicationScheduleRepository
+    @Mock lateinit var covers: ContentImageRepository
     // 검색 색인이 없는 경로다(이 테스트는 검색을 보지 않는다).
     @Spy var search = SearchCandidates(null)
     @InjectMocks lateinit var service: WorkService
