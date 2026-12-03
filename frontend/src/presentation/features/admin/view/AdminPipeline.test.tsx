@@ -56,18 +56,18 @@ it('AI 파이프라인(전체)은 프롬프트·평가 쪽의 가장 왼쪽·기
   expect(screen.queryByRole('region', { name: '모델 단가' })).toBeNull()
 })
 
-it('노드는 캔버스 아래 버튼 목록(요청 흐름·단독 기능)으로도 있고 건수와 오류 수를 보이며, 오류가 있는 노드만 위험 표시를 단다', async () => {
+it('노드는 캔버스 아래 요청 흐름 버튼 목록으로도 있고 건수와 오류 수를 보이며, 오류가 있는 노드만 위험 표시를 단다. 전체에서는 단독 기능 줄을 두지 않는다(#1030)', async () => {
   renderPipeline()
   const flow = within(await screen.findByRole('group', { name: '요청 흐름' }))
-  const solo = within(screen.getByRole('group', { name: '단독 기능' }))
+  expect(screen.queryByRole('group', { name: '단독 기능' })).toBeNull()
   const nodeButtons = (group: ReturnType<typeof within>) => group.getAllByRole('button').filter((button: HTMLElement) => button.classList.contains('pipe-node'))
-  expect([nodeButtons(flow).length, nodeButtons(solo).length]).toEqual([13, 7])
+  expect(nodeButtons(flow).length).toBe(13)
   const guard = flow.getByRole('button', { name: /^Decision Guard/ })
   within(guard).getByText('104건 · 오류 1건')
   expect(guard.className).toContain('bad')
   expect(flow.getByRole('button', { name: /^집필 AI 요청/ }).className).not.toContain('bad')
   // 캔버스는 요약 이름만 가진 보조 그림이다(jsdom에서는 틀만 그린다).
-  await screen.findByRole('img', { name: '집필 AI 파이프라인: 노드 20개, 오류가 있는 노드 5개' })
+  await screen.findByRole('img', { name: /^집필 AI 파이프라인: 노드 13개/ })
 })
 
 it('노드를 고르면 기록 패널이 열려 제목으로 초점이 가고, 닫으면 눌렀던 노드 버튼으로 돌아온다', async () => {
@@ -178,7 +178,6 @@ it('프롬프트 보기는 그 노드의 프롬프트 상세(프롬프트 보기
 it('프롬프트가 연결된 노드는 노드 버튼 목록에 \'프롬프트 보기\'가 있다: 하나면 버튼, 여럿이면 목록 메뉴, 없으면 버튼이 없고, 고르면 그 프롬프트의 상세(개선 루프)를 연다(#857)', async () => {
   renderPipeline()
   const flow = within(await screen.findByRole('group', { name: '요청 흐름' }))
-  const solo = within(screen.getByRole('group', { name: '단독 기능' }))
   // 프롬프트가 없는 노드(요청·NovelBrain·MCP·승인 반영)에는 버튼이 없다.
   for (const label of ['집필 AI 요청', 'NovelBrain 기억 회상', 'Content MCP 도구', '작가 승인 반영']) expect(flow.queryByRole('button', { name: new RegExp(`^프롬프트 보기 · ${label}`) }), label).toBeNull()
   // 하나: 버튼(이름에 노드와 한국어 프롬프트 이름). 노드를 고르는 버튼과 따로다.
@@ -196,13 +195,6 @@ it('프롬프트가 연결된 노드는 노드 버튼 목록에 \'프롬프트 �
   const detail = await screen.findByLabelText('프롬프트 상세')
   await within(detail).findByRole('heading', { name: /^인물 시뮬레이션 · 인물 대사\(act\) character_simulation\.act$/ })
   expect(screen.queryByRole('region', { name: 'AI 파이프라인' })).toBeNull()
-  cleanup()
-  // 단독 기능 노드도 같다(한 프롬프트 노드는 버튼, 둘인 노드는 메뉴).
-  renderPipeline()
-  const soloNow = within(await screen.findByRole('group', { name: '단독 기능' }))
-  fireEvent.click(soloNow.getByRole('button', { name: '프롬프트 보기 · 전개 제안 · 이어쓰기 제안 · 다음 문단 제안(continue)' }))
-  await within(await screen.findByLabelText('프롬프트 상세')).findByRole('heading', { name: /다음 문단 제안\(continue\)/ })
-  expect(solo).toBeTruthy()
 })
 
 it('프롬프트 연결이 없는 노드의 기록 머리글은 프롬프트 없음이고, 있는 노드는 한국어 이름(작은 코드)을 / 로 이어 보인다(#857)', async () => {
@@ -249,7 +241,7 @@ it('워크플로우는 캔버스 위 선택 상자가 아니라 사이드바 하
   await screen.findByRole('group', { name: '요청 흐름' })
   expect(screen.queryByLabelText('워크플로우')).toBeNull()
   expect(await currentSub()).toEqual(['전체'])
-  screen.getByRole('img', { name: /^집필 AI 파이프라인: 노드 20개/ })
+  screen.getByRole('img', { name: /^집필 AI 파이프라인: 노드 13개/ })
   cleanup()
   renderPipeline('&flow=simulation')
   expect(await currentSub()).toEqual(['인물 시뮬레이션'])
@@ -272,7 +264,7 @@ it('하위 탭을 누르면 같은 자리에 그 흐름의 단계만 그리고(�
   expect(await currentSub()).toEqual(['인물 시뮬레이션'])
   fireEvent.click(subTab('전체'))
   await screen.findByRole('group', { name: '요청 흐름' })
-  screen.getByRole('img', { name: /^집필 AI 파이프라인: 노드 20개/ })
+  screen.getByRole('img', { name: /^집필 AI 파이프라인: 노드 13개/ })
   expect(await currentSub()).toEqual(['전체'])
 })
 
@@ -351,11 +343,7 @@ it('노드를 고르면 기록 패널 머리에 프롬프트 보기가 있고(�
   await screen.findByRole('group', { name: '인물 시뮬레이션 내부 흐름' })
   expect(await currentSub()).toEqual(['인물 시뮬레이션'])   // 사이드바 하위 탭과 같은 주소로 옮겨 간다
   expect(screen.queryByRole('region', { name: '인물 시뮬레이션 기록' })).toBeNull()   // 흐름을 바꾸면 고른 노드는 닫힌다
-  cleanup()
-  renderPipeline()
-  await pick('원고 설정 추출')
-  fireEvent.click(within(await panel('원고 설정 추출')).getByRole('button', { name: '내부 흐름 보기' }))
-  await screen.findByRole('group', { name: '원고 전처리 내부 흐름' })
+  // 원고 설정 추출은 단독 기능이라 전체에 그리지 않는다(#1030). 그 내부 흐름은 사이드바 하위 탭 주소(&flow=preprocessing)로 열고, '모든 워크플로우가 정의한 단계를…' 테스트가 확인한다.
 })
 
 it('조회 권한(llm)이 없으면(403) 파이프라인도 노드 기록도 다시 불러오기 없이 권한 안내만 보인다', async () => {

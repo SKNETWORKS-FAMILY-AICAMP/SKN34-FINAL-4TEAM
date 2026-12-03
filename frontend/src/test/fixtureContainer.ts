@@ -7,6 +7,7 @@ import { InMemoryCardCategoryRepository, InMemoryOperationsCardCategoryRepositor
 import { InMemoryEventRepository } from '../data/mock/InMemoryEventRepository'
 import { InMemoryGenreRepository, InMemoryOperationsGenreRepository } from '../data/mock/InMemoryGenreRepositories'
 import { InMemoryJobMonitorRepository, InMemoryLlmDatasetRepository, InMemoryLlmOpsRepository, InMemoryOperationsDashboardRepository } from '../data/mock/InMemoryLlmOpsRepositories'
+import { InMemoryWritingEvaluationRepository } from '../data/mock/InMemoryWritingEvaluationRepository'
 import { LlmDatasetUseCase } from '../domain/usecases/LlmDatasetUseCase'
 import { InMemoryNoticeRepository } from '../data/mock/InMemoryNoticeRepository'
 import { InMemoryOperationsCommentRepository } from '../data/mock/InMemoryOperationsCommentRepository'
@@ -50,6 +51,7 @@ export function createFixtureContainer() {
     llmDatasetRepository: asValue(datasetRepository),
     llmDatasetUseCase: asValue(new LlmDatasetUseCase(datasetRepository)),
     jobMonitorRepository: asValue(new InMemoryJobMonitorRepository()),
+    writingEvaluationRepository: asValue(new InMemoryWritingEvaluationRepository()),
     publicWorldRepository: asValue(new InMemoryPublicWorldRepository()),
     // 정본 작품이 없는 격리 컨테이너라 제보 목록은 비어 있고, 제보 화면을 확인하는 테스트는 저장소 메서드를 spyOn으로 바꾼다.
     feedbackReportRepository: asValue(mockupFeedbackReportRepository),

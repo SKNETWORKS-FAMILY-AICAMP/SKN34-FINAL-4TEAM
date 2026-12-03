@@ -13,6 +13,7 @@ import { PopMenu } from '../../../shared/PopMenu'
 import '../../../../styles/admin-pipeline.css'
 import type { LlmVM, VM } from './LlmOps'
 import { NodePromptLink } from './NodePromptLink'
+import { WritingPipelinePanel } from './WritingEvaluation'
 import { LiveState, Pager, Table } from './OperationsPanels'
 import { PromptName } from './PromptName'
 import { useAdminDetailFocus } from './useAdminDetailFocus'
@@ -32,11 +33,12 @@ export function AdminPipeline({ vm, l, workflow, onWorkflow }: { vm: VM; l: LlmV
   const server = l.pipeline.data
   const def = workflow === 'all' ? null : FLOW_DEFS[workflow]
   const name = PIPELINE_FLOWS.find(([key]) => key === workflow)?.[1] ?? ''
-  const nodes = server && (flowNodes(workflow, server) ?? server)
+  // 전체에서는 요청 흐름만 그린다(#1030): 단독 기능의 캔버스 아래 줄과 버튼 묶음을 뺀다. 데이터·내부 흐름 보기는 그대로다.
+  const nodes = server && (flowNodes(workflow, server) ?? server.filter((n) => !n.standalone))
   const parent = def ? server?.find((n) => n.id === def.node) : undefined
   // 흐름 화면의 선택은 그 흐름의 노드나 집계 노드(서버 노드)만 보인다: 주소만 바뀌어(뒤로 가기 등) 남은 다른 흐름의 선택은 그리지 않는다.
   const node = nodes?.find((n) => n.id === l.nodeId) ?? (parent?.id === l.nodeId ? parent : undefined)
-  const groups: [string, PipelineNode[]][] = !nodes ? [] : def ? [[`${name} 내부 흐름`, nodes]] : [['요청 흐름', nodes.filter((n) => !n.standalone)], ['단독 기능', nodes.filter((n) => n.standalone)]]
+  const groups: [string, PipelineNode[]][] = !nodes ? [] : [[def ? `${name} 내부 흐름` : '요청 흐름', nodes]]
   const root = useAdminDetailFocus(l.nodeId)
   return (
     <section ref={root} className="panel admin-operations admin-pipeline" aria-label="AI 파이프라인">
@@ -63,6 +65,7 @@ export function AdminPipeline({ vm, l, workflow, onWorkflow }: { vm: VM; l: LlmV
           </div>
         )
         : <p className="admin-empty">파이프라인 노드가 없어요.</p>)}
+      {!def && <WritingPipelinePanel vm={vm} l={l} workflow={workflow} />}
       <p className="admin-note">
         {def
           ? '점선 노드는 서버 고정 노드 목록에 없는 단계라 이름만 그려요(단계별 서버 노드는 예정). 눌러 보면 단계 설명을 볼 수 있고, 서버 노드와 이어진 단계는 기록을 볼 수 있어요.'

@@ -28,7 +28,7 @@ export const JOBS_FORBIDDEN = "실행 기록과 일정을 보려면 '정기 작�
 
 /** 운영 스케줄러가 실행할 수 있는 작업 종류(handler가 등록된 kind만 일정으로 받습니다). */
 export const JOB_KINDS: [string, string][] = [
-  ['llm_alert_check', 'LLM 경고 점검'], ['leak_sample_check', '정보 누설 표본 검사'], ['regression_eval', '회귀 평가'], ['alert_cleanup', '해결 경고 정리'],
+  ['llm_alert_check', 'LLM 경고 점검'], ['leak_sample_check', '정보 누설 표본 검사'], ['regression_eval', '회귀 평가'], ['alert_cleanup', '해결 경고 정리'], ['writing_eval', '집필 AI 평가(v3)'],
 ]
 export const JOB_STATUSES: [string, string][] = [['queued', '대기'], ['running', '실행 중'], ['succeeded', '성공'], ['failed', '실패'], ['cancelled', '취소']]
 const SOURCES = new Map([['operations-scheduler', '운영 스케줄러'], ['content-preprocessing', '원고 전처리'], ['ai-evaluation', 'AI 평가'], ['airflow', 'Airflow']])

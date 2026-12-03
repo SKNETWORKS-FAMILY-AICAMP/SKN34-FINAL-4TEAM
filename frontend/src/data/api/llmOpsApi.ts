@@ -16,6 +16,8 @@ import type { LlmOpsRepository } from '../../domain/repositories/LlmOpsRepositor
 import type { OperationsDashboardRepository } from '../../domain/repositories/OperationsDashboardRepository'
 import { MESSAGES, items, read, send, type ServerReason } from './operationsApi'
 
+import type { WritingEvaluationRepository } from '../../domain/repositories/WritingEvaluationRepository'
+import type { WritingRun, WritingRunDetail } from '../../domain/entities/writingEvaluation'
 const instant = z.string().datetime({ offset: true })
 /** 비어 올 수 있는 숫자. 비어 있음(null·생략)을 0으로 바꾸지 않습니다. */
 const num = z.number().nullish()
@@ -229,4 +231,34 @@ export class HttpJobMonitorRepository extends LlmOpsApi implements JobMonitorRep
   createSchedule(input: ScheduleInput) { return this.change('/jobs/schedules', 'POST', input) }
   updateSchedule(scheduleId: string, input: ScheduleInput) { return this.change(`/jobs/schedules/${id(scheduleId)}`, 'PUT', input) }
   cancelSchedule(scheduleId: string) { return this.change(`/jobs/schedules/${id(scheduleId)}`, 'DELETE') }
+}
+
+// 집필 AI v3 평가(#1029·#1030): 운영 서비스가 AI 응답을 그대로 옮긴다. 점수·분모는 서버 값이고 비어 온 값은 null이다(0으로 바꾸지 않는다).
+const writingRole = z.enum(['guard', 'main', 'qa', 'review', 'world', 'editing', 'research', 'rating'])
+const writingRun = z.object({
+  id: z.string(), label: z.string(), source: z.enum(['import', 'run']), modes: z.array(z.enum(['G', 'N', 'P'])), roles: z.array(writingRole),
+  startedAt: instant, status: z.enum(['queued', 'running', 'completed', 'failed']), finishedAt: instant.nullish().transform((v) => v ?? null),
+  error: text.transform((v) => v ?? null), model: text.transform((v) => v ?? null), judge: text.transform((v) => v ?? null), appCommit: text.transform((v) => v ?? null),
+  costUsd: num.transform((v) => v ?? null), costEstimated: z.boolean(),
+  prompts: z.record(z.string(), z.object({ source: z.enum(['langfuse', 'code']), versions: z.record(z.string(), z.number().nullable()), commit: text.transform((v) => v ?? null), files: z.record(z.string(), z.string()) })),
+})
+const writingMetric = z.object({ mode: z.enum(['G', 'N']), metric: z.string(), mean: z.number().nullable(), scored: z.number(), planned: z.number(), productFailures: z.number(), unscored: z.number(), notApplicable: z.number() })
+const writingObserved = z.object({ zeroRoles: z.array(writingRole), contract: z.boolean(), error: z.string().nullable(), http: z.number().nullable() })
+const writingPipeline = z.object({
+  official: z.number().nullable(), held: z.boolean(), roleScores: z.record(z.string(), z.number().nullable()), missing: z.array(z.object({ case: z.string(), rep: z.number(), role: writingRole })),
+  passed: z.number(), scored: z.number(), total: z.number(),
+  scenarios: z.array(z.object({ case: z.string(), label: z.string(), role: writingRole.nullable(), expected: z.string(),
+    reps: z.array(z.object({ rep: z.number(), passed: z.boolean().nullable(), traceId: z.string().nullable(), observed: writingObserved.nullable(), roles: z.array(writingRole) })) })),
+})
+const writingSummary = z.object({
+  counts: z.record(z.string(), z.object({ planned: z.number(), scored: z.number() })),
+  roles: z.array(z.object({ role: writingRole, metrics: z.array(writingMetric), p: z.number().nullish().transform((v) => v ?? null) })),
+  pipeline: writingPipeline.nullish().transform((v) => v ?? null),
+})
+const writingRunDetail = writingRun.extend({ summary: writingSummary.nullish().transform((v) => v ?? null) })
+
+export class HttpWritingEvaluationRepository extends LlmOpsApi implements WritingEvaluationRepository {
+  runs(): Promise<WritingRun[]> { return this.get('/llmops/writing-evaluations', items(writingRun)) }
+  run(runId: string): Promise<WritingRunDetail> { return this.get(`/llmops/writing-evaluations/${id(runId)}`, writingRunDetail) }
+  start(role: WritingRun['roles'][number] | null) { return this.change('/llmops/writing-evaluations', 'POST', { role }) }
 }
