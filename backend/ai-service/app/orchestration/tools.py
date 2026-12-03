@@ -30,7 +30,7 @@ from app.content_mcp import service as content_mcp
 from app.content_mcp.errors import ContentMcpFailure
 from app.intent.prompt import CAPABILITY_NAMES, FEATURES
 from app.novelbrain.models import world_snapshot
-from app.novelbrain.service import SETTINGS_TRIMMED, bm25_rank, context as novelbrain_context, episode_settings
+from app.novelbrain.service import SETTINGS_TRIMMED, context as novelbrain_context, episode_settings
 from app.rating import service as rating
 from app.rating.errors import RatingFailure
 from app.rating.models import RatingRequest
@@ -377,7 +377,7 @@ def ask_story_qa(request: Request, runtime: ToolRuntime) -> Command:
             target = _target(turn, StoryQaFailure, NO_QA_TARGET)
             episode = target.get('baseEpisode') or target['episode']
             try:
-                fitted = novelbrain_context(target['workId'], episode, request[:500], 60_000, scope=scope)
+                fitted = novelbrain_context(target['workId'], episode, request[:500], 60_000, scope=scope, rank_settings=True)
             except ValueError:
                 raise StoryQaFailure(502, story_qa.BAD_WORLD) from None
             if fitted is None:
@@ -387,7 +387,7 @@ def ask_story_qa(request: Request, runtime: ToolRuntime) -> Command:
                 gaps = [NO_PUBLISHED, *gaps]
             if not info['world']:
                 gaps = [*gaps, story_qa.NO_WORLD]
-            picked = _qa_excerpts(settings, passages, episode, request[:500])
+            picked = _qa_excerpts(settings, passages, episode)
             sent_world = sum(item.kind != 'manuscript' for item in picked)
             visible = sum(bool((item.get('text') or '').strip()) for item in settings)
             if sent_world < visible and not any(gap.startswith('세계관이 커서') for gap in gaps):
@@ -712,17 +712,14 @@ def _read_context(target: dict, query: str, include_settings: bool = True) -> di
     return content_mcp.call('work_context_read', args if include_settings else {**args, 'includeSettings': False})
 
 
-def _qa_excerpts(settings: list[dict], passages: list[dict], episode: int, query: str) -> list[Excerpt]:
-    """Q&A 입력 한도(원고 8 + 나머지 세계관, 최대 16). 설정은 질문 관련도 순으로 자른다. 인용은 발행 본문·설정 글의 그대로인 앞부분이다."""
+def _qa_excerpts(settings: list[dict], passages: list[dict], episode: int) -> list[Excerpt]:
+    """Q&A 입력 한도(원고 8 + 나머지 세계관, 최대 16). 설정은 `novelbrain.context(rank_settings=True)`가 준 E5 순서 그대로 자른다(DEC-63).
+    인용은 발행 본문·설정 글의 그대로인 앞부분이다."""
     found = []
     for item in passages:
         quote = item['text'][:QUOTE_LIMIT]
         if quote.strip() and len(found) < 8:
             found.append(Excerpt(id=item['ref'][:100], episode=item['episode'], quote=quote, title=(item['title'] or '')[:256], kind='manuscript'))
-    # 관계의 양 끝 이름은 제목('A → B')에만 있어 제목도 색인한다(#1056).
-    order = {ref: rank for rank, (ref, _) in enumerate(bm25_rank(query, [(item['ref'], f"{item.get('title') or ''}\n{item.get('text') or ''}")
-                                                                          for item in settings]))}
-    settings = sorted(settings, key=lambda item: (item['ref'] not in order, order.get(item['ref'], 0)))
     for item in settings:
         if len(found) >= 16:
             break

@@ -27,7 +27,7 @@
 
 - 실행 순서와 평가 표가 같다. 단계별 누적 점수와 함께 방식별 단독 점수를 평가에 낸다.
 - 위치: `backend/ai-service/app/novelbrain/`. 순수 함수(`ppr`·`bm25_rank`·`rrf`·`filter_for_character`)와 한 번의 조회 함수 `recall(...)`로 둔다. 평가 스크립트도 같은 순수 함수를 import한다.
-- 작가 문맥의 예산 초과 검색은 별도 경로다: 기존 BM25·원고 RRF의 원고 위치·순서를 보존하고 설정·관계 슬롯만 E5 코사인 순위로 채운다(DEC-63). 인물 `recall`은 이 벡터를 사용하지 않는다. 상세는 [작가 검색 계약](../writing-ai-architecture/07-retrieval-contract-and-mocks.md#qa-세계관-근거-490)이다.
+- 작가 문맥의 예산 초과 검색(작가 Q&A는 예산 안에서도)은 별도 경로다: 기존 BM25·원고 RRF의 원고 위치·순서를 보존하고 설정·관계 슬롯만 E5 코사인 순위로 채운다(DEC-63). 인물 `recall`은 이 벡터를 사용하지 않는다. 상세는 [작가 검색 계약](../writing-ai-architecture/07-retrieval-contract-and-mocks.md#qa-세계관-근거-490)이다.
 - 데이터 출처(AI는 DB에 직접 접속하지 않는다): 카드·관계·인물 문서는 Content MCP `world_studio_read(id, episode)`(작가 토큰, 소유자만), 원고 발췌는 기존 Retrieval 도구(`scopeToken`). 세계관 ID는 Content MCP의 작품·회차 세계관 조회 도구로 찾는다. 작품에 연결한 세계관이 없는 Fork는 원작 세계관을 읽기 전용으로 이어받아 `world_studio_read` 대신 MCP `work_inherited_world`로 읽는다([Fork 이어받기](#fork-이어받기-365)). Content 서버 변경은 필요할 때만 하며, 하면 이 문서에 추가한다.
   회차를 지정한 조회(`world_studio_read(id, episode)`)가 409(회차별 관계로 이전되지 않은 기존 세계관)를 돌려주면 시뮬레이션은 회차를 생략해 최신 관계로 다시 조회하지 않는다. 기준 회차와 다른 관계로 검색을 진행하지 않으려는 것이며, 그 Content 메시지 그대로 단계를 `failed`로 끝낸다(대체 조회·notice 없음).
 

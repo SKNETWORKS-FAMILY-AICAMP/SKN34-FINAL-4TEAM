@@ -1,6 +1,6 @@
 """NovelBrain 조회: 세계관 그래프(PPR) → 원고 발췌 → BM25 → RRF 합산 → 인물 시점 필터를 단계별로 쌓는다.
 
-인물 `recall`은 모델·DB를 부르지 않는다. 작가 `context`는 Content MCP·검색을 읽고, 설정 예산 초과 시 E5를 사용한다.
+인물 `recall`은 모델·DB를 부르지 않는다. 작가 `context`는 Content MCP·검색을 읽고, 설정이 예산을 넘거나 Q&A(`rank_settings`)일 때 E5를 사용한다.
 항목 ref 형식(필터가 이 형식을 읽는다):
 - `card:<id>`: 인물이 아닌 카드의 본문
 - `card:<id>#identity|soul|goal|ep<NN>`: 인물 카드의 IDENTITY(카드 본문)·SOUL·GOAL·회차별 기억(NN은 두 자리로 0을 채운 회차, `#ep00`은 이야기 시작 전부터 아는 것)
@@ -502,19 +502,21 @@ def manuscript_passages(work_id: str, episodes: list, episode: int, query: str) 
             for ref, _score in ranked]
 
 
+def _setting_docs(snapshot: WorldSnapshot, by_ref: dict) -> list[tuple[str, str]]:
+    """BM25와 E5가 같이 보는 문서: 카드(인물은 IDENTITY·SOUL·GOAL·회차별 기억을 따로)와 관계. `by_ref`에 있는 설정의 것만 남긴다."""
+    cards = {c.id: c for c in snapshot.cards}
+    docs = [(ref, f'{title} {text}') for ref, (title, text) in _documents(snapshot.cards).items()]
+    docs += [(f'relation:{r.id}', f'{relation_text(r, cards)}\n{r.body}') for r in snapshot.relations if r.source in cards and r.target in cards]
+    return [(ref, text) for ref, text in docs if _setting_ref(ref) in by_ref]
+
+
 def _ranked(snapshot: WorldSnapshot, episode: int, query: str, settings: list[dict], passages: list[dict]) -> list[dict]:
     """기존 원고 위치를 보존하고 나머지는 허용된 설정·관계의 E5 코사인 순위로 채운다(DEC-63)."""
-    from app.story_qa import service as story_qa
-    from app.story_qa.errors import StoryQaFailure
-
     snapshot = _as_of(snapshot, episode)
     allowed = {item['ref']: item for item in episode_settings(snapshot, episode)}
     by_ref = {item['ref']: allowed[item['ref']] for item in settings if item['ref'] in allowed}
     passages_by_ref = {item['ref']: item for item in passages if item['text'].strip()}
-    cards = {c.id: c for c in snapshot.cards}
-    docs = [(ref, f'{title} {text}') for ref, (title, text) in _documents(snapshot.cards).items()]
-    docs += [(f'relation:{r.id}', f'{relation_text(r, cards)}\n{r.body}') for r in snapshot.relations if r.source in cards and r.target in cards]
-    docs = [(ref, text) for ref, text in docs if _setting_ref(ref) in by_ref]
+    docs = _setting_docs(snapshot, by_ref)
     order, seen = [], set()
     for ref, _ in rrf([list(passages_by_ref), [ref for ref, _ in bm25_rank(query, docs)]]):
         ref = ref if ref.startswith('manuscript:') else _setting_ref(ref)
@@ -522,11 +524,28 @@ def _ranked(snapshot: WorldSnapshot, episode: int, query: str, settings: list[di
         if found is not None and ref not in seen:
             seen.add(ref)
             order.append(found)
+    candidates = iter(_by_cosine(query, docs, by_ref))
+    filled = [item if item['ref'].startswith('manuscript:') else next(candidates) for item in order]
+    return filled + list(candidates)
 
+
+def _by_relevance(snapshot: WorldSnapshot, query: str, settings: list[dict]) -> list[dict]:
+    """예산 안 설정 전부를 질문과의 E5 코사인 순으로 늘어놓는다. 문서가 없는(본문이 빈) 설정은 원래 순서로 뒤에 둔다."""
+    by_ref = {item['ref']: item for item in settings}
+    ranked = _by_cosine(query, _setting_docs(snapshot, by_ref), by_ref)
+    ranked_refs = {item['ref'] for item in ranked}
+    return ranked + [item for item in settings if item['ref'] not in ranked_refs]
+
+
+def _by_cosine(query: str, docs: list[tuple[str, str]], by_ref: dict) -> list[dict]:
+    """`docs`를 질문과의 E5 코사인 순으로 늘어놓고, 설정마다 한 번(인물은 가장 가까운 조각)씩 `by_ref`의 항목으로 돌려준다."""
+    from app.story_qa import service as story_qa
+    from app.story_qa.errors import StoryQaFailure
+
+    if not docs:
+        return []
     try:
         encoder = story_qa.get_encoder()
-        if not docs:
-            return order
         query_vector = encoder.encode([_e5_input(encoder, 'query', query)])[0]
         vectors = _writer_embeddings(encoder, docs)
         qnorm = math.sqrt(sum(value * value for value in query_vector))
@@ -538,16 +557,13 @@ def _ranked(snapshot: WorldSnapshot, episode: int, query: str, settings: list[di
         raise StoryQaFailure(422, '원고 임베딩 입력 한도 초과') from None
     except Exception:
         raise StoryQaFailure(503, '로컬 원고 임베딩을 실행할 수 없습니다.') from None
-
     ranked, used = [], set()
     for ref, _ in sorted(scored, key=lambda pair: -pair[1]):
         ref = _setting_ref(ref)
         if ref not in used:
             used.add(ref)
             ranked.append(by_ref[ref])
-    candidates = iter(ranked)
-    filled = [item if item['ref'].startswith('manuscript:') else next(candidates) for item in order]
-    return filled + list(candidates)
+    return ranked
 
 
 def _e5_input(encoder, kind: str, text: str) -> str:
@@ -560,7 +576,8 @@ def _e5_input(encoder, kind: str, text: str) -> str:
     return prefix + value
 
 
-# ponytail: 최대 4개 스냅샷을 메모리에만 보관한다. 재시작 시 재계산하고 대형 세계관은 느리다; 필요하면 카드 임베딩을 영속화한다.
+# ponytail: 최대 4개 스냅샷을 메모리에만 보관한다. 요청마다 질문 1회 인코딩과 순수 파이썬 코사인(문서 수×384)이 들고(Q&A는 예산 안에서도),
+# 재시작 시 문서 임베딩을 다시 계산하며 대형 세계관의 첫 요청은 느리다; 필요하면 카드 임베딩을 영속화하고 코사인을 numpy로 옮긴다.
 _WRITER_EMBEDDINGS: OrderedDict[tuple, list[array]] = OrderedDict()
 
 
@@ -632,7 +649,7 @@ def _search_manuscripts(scope: dict, query: str, episode: int):
 
 def context(work_id: str, episode: int, query: str, budget: int, world: dict | WorldSnapshot | None = _UNSET,
             measure: Callable[[list[dict], list[dict]], str] | None = None, scope: dict | None = None, *,
-            manuscripts: Literal['search', 'word'] | None = 'search', tail: bool = False,
+            manuscripts: Literal['search', 'word'] | None = 'search', tail: bool = False, rank_settings: bool = False,
             ) -> tuple[list[dict], list[dict], list[str], dict] | None:
     """세계관 설정과 발행 원고 발췌를 한 예산(글자 수) 안에 고른다. `(설정, 발췌, gaps, {published, world})`.
 
@@ -644,6 +661,8 @@ def context(work_id: str, episode: int, query: str, budget: int, world: dict | W
     - `word`(원고 검수): 질의어가 초안 전체라 토큰과 관계없이 발행 원고 낱말 검색(BM25)만 쓴다.
     - `None`(세계관 검토): 원고를 읽지도 찾지도 않는다.
     `tail`(집필)이면 기준 회차까지 가장 최근 발행 회차의 끝 1,000자(anchor)를 질의와 관계없이 넣는다.
+    `rank_settings`(Q&A)이면 설정이 예산 안이어도 질문과의 E5 코사인 순(DEC-63, 예산을 넘을 때의 설정 순서와 같다)으로 돌려준다.
+    Q&A는 발췌 상한(16건) 때문에 순서가 선택을 정한다. 다른 업무는 예산 안이면 설정을 전부 넣어 순서가 선택을 바꾸지 않으므로 E5를 부르지 않는다.
     """
     from app.content_mcp import service as content_mcp
 
@@ -679,7 +698,8 @@ def context(work_id: str, episode: int, query: str, budget: int, world: dict | W
         return len(json.dumps({'settings': chosen, 'excerpts': picked}, ensure_ascii=False, separators=(',', ':')))
 
     if size(settings, []) <= budget:
-        chosen, picked, trimmed = settings, [], False
+        chosen = _by_relevance(snapshot, query, settings) if rank_settings and settings else settings
+        picked, trimmed = [], False
         for item in passages:
             if size(chosen, picked + [item]) > budget:
                 break
