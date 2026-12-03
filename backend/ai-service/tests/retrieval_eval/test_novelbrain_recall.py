@@ -1,22 +1,27 @@
 """검색 품질 평가(#825): 고정 스냅샷으로 NovelBrain `_recall`의 단계별 순위가 임계값 아래로 내려가지 않는지 본다.
 
 스냅샷(`fixtures/`)은 한국어 62문항(저장소 샘플 3편)의 recall 입력을 `eval/novelbrain/ko.py snapshot`이 그대로 얼린 것이다: Content MCP 응답 모양의 세계관,
-질문마다 인물·기준 회차·질문·E5 상위 10 발췌(모델이 필요한 유일한 단계라 그 결과만 고정). 그래서 모델·네트워크 없이 PPR·BM25·RRF·인물 시점 필터만 결정적으로 돈다.
+질문마다 인물·기준 회차·질문·E5 상위 10 발췌(모델이 필요한 유일한 단계라 그 결과만 고정). 그래서 모델·네트워크 없이 PPR·BM25·RRF·인물 시점 필터만 결정적으로 돈다(인물 3단계의 카드·관계 코사인(DEC-64)만 낱말 겹침 대역 인코더다).
 단계별 수치는 `eval/novelbrain/results/ko-retrieval.json`과 같고, 임계값은 그 값을 소수 둘째 자리 아래로 내린 것이라 문항을 하나 잃으면(Recall 1/24·1/14, 누설 1/13) 깨진다.
 값을 올리는 변경은 임계값도 올린다. 고정 입력이 달라지는 변경(샘플·질문·인코더)은 `ko.py run`과 `ko.py snapshot`을 다시 돌려 둘을 함께 갱신한다.
+DEC-64: 인물 3단계의 known 임계값 둘(0.95·0.50)과 기록값(`results/ko-retrieval.json`의 s3)은 직전 구성의 측정값에서 나왔다. 새 구성의 측정값(0.875·0.392)이 그 아래라 사용자 결정 전까지 세 테스트가 실패한다(바꾸지 않았다).
 """
 
 import json
 from collections import Counter
 from pathlib import Path
 from statistics import mean
+from types import SimpleNamespace
 
 import pytest
 
 from app.novelbrain.models import world_snapshot
 from app.novelbrain.service import _recall
+from app.story_qa import service as story_qa
 from app.story_qa.models import Excerpt
 from eval.novelbrain.metrics import dedupe, recall_at_k, reciprocal_rank
+
+from .test_story_qa_excerpts import lexical_vector
 
 RESULTS = Path(__file__).resolve().parents[2] / 'eval/novelbrain/results/ko-retrieval.json'
 K, ALL = 5, 10 ** 6  # 지표는 상위 5 근거만 센다. 관계 항목은 근거가 아니라 빼야 하므로 순위 전체를 받아 같은 규칙으로 자른다.
@@ -47,10 +52,20 @@ def measure(worlds: dict, questions: list[dict], stage: int) -> dict:
     return out
 
 
+class LexicalEncoder:
+    """E5 대신 낱말 겹침 벡터(`lexical_vector`)를 내는 CI용 대역 인코더. 인물 3단계(DEC-64)의 카드·관계 코사인에만 쓰이고, 글자 하나를 토큰 하나로 센다."""
+    tokenizer = SimpleNamespace(encode=lambda text: SimpleNamespace(offsets=[(0, 0), *((i, i + 1) for i in range(len(text))), (0, 0)]))
+
+    def encode(self, texts):
+        return [lexical_vector(text) for text in texts]
+
+
 @pytest.fixture(scope='module')
 def measured(worlds, questions):
-    # 2단계는 필터 없는 나레이션 쪽, 3단계는 인물 턴 쪽(운영이 쓰는 두 단계)이다.
-    return {stage: measure(worlds, questions, stage) for stage in (2, 3)}
+    # 2단계는 필터 없는 나레이션 쪽(모델 없음), 3단계는 인물 턴 쪽(운영이 쓰는 두 단계)이다.
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(story_qa, 'get_encoder', lambda: LexicalEncoder())
+        return {stage: measure(worlds, questions, stage) for stage in (2, 3)}
 
 
 def test_snapshot_keeps_every_kind_of_question(questions):
