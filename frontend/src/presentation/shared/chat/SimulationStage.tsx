@@ -310,7 +310,7 @@ function Scene({ stage, sim, workId, episode, plotLink }: { stage: StageViewMode
           const narration = item.kind === 'narration'
           const monologue = item.kind === 'monologue'
           return <li key={item.index} className={`stage-draft${narration ? ' stage-narration' : monologue ? ' stage-monologue' : ''}`} data-kind={item.kind}>
-            {!narration && <Avatar avatars={avatars} characterId={item.characterId} name={item.speaker} />}
+            {!narration && <Avatar avatars={avatars} characterId={monologue ? monologueOwnerId(item) : item.characterId} name={item.speaker} />}
             <p className="stage-who">{narration ? <span className="sr-only">{item.speaker}</span> : <>{item.speaker}{monologue && <span className="stage-tag">속마음</span>}</>}</p>
             <div className="stage-bubble"><ManuscriptBody workId={workId} number={episode} body={item.prose} /></div>
             <p className="stage-draft-status">{item.statusText}</p>

@@ -73,7 +73,7 @@ export function useSimulationStageViewModel(chat: ChatViewModel) {
   const names = sim ? characterNames(sim, roster) : {}
   // 확정 턴 아래의 검사 전 글. 시도가 있으면 상태보다 다시 쓰기가 먼저다.
   const drafts = (sim?.drafts ?? []).map((item) => ({
-    index: item.index, kind: item.kind, prose: item.prose, characterId: item.characterId,
+    index: item.index, kind: item.kind, prose: item.prose, characterId: item.characterId, pov: item.pov,
     speaker: item.kind === 'narration' ? '나레이션' : item.characterName || (item.characterId && names[item.characterId]) || '인물',
     statusText: item.attempt > 0 ? '다시 쓰는 중' : item.status === 'checking' ? '검사 중' : '쓰는 중',
   }))

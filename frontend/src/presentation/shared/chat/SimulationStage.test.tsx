@@ -967,7 +967,10 @@ it('인물·독백 줄과 초안 줄은 이름 앞에 카드 대표 이미지를
   stubObjectUrl()
   readWorld.mockResolvedValue(world([{ ...card('c1', '카엘'), imageId: 'img-1' }, card('c2', '리안')]))
   cardImage.mockResolvedValue(new Blob(['x'], { type: 'image/png' }))
-  const drafts = [draft({ index: 4 }), draft({ index: 5, kind: 'narration', characterId: null, characterName: null, prose: '문이', status: 'checking' })]
+  const drafts = [
+    draft({ index: 4 }), draft({ index: 5, kind: 'narration', characterId: null, characterName: null, prose: '문이', status: 'checking' }),
+    draft({ index: 6, kind: 'monologue', characterId: null, characterName: null, pov: 'limited:c1', prose: '속으로' }), // 시점 인물만 가리키는 독백 초안
+  ]
   reload({ status: 'waiting', steps: [stepOf(scene(
     [narrate(0), speak(1), speak(2, '리안', '"비켜."'), monologue(3, '속으로.', 'limited:c1', { characterId: null })], { drafts },
   ))], missingInputs: [], awaitingScene: 'character_simulation' })
@@ -981,6 +984,7 @@ it('인물·독백 줄과 초안 줄은 이름 앞에 카드 대표 이미지를
   expect([image.getAttribute('src'), image.getAttribute('alt')]).toEqual(['blob:avatar', '']) // 이름이 옆에 있어 대체 글은 비운다
   expect(avatar(lines()[3])?.getAttribute('src')).toBe('blob:avatar') // 독백은 시점 인물(카엘)의 이미지
   expect(avatar(live[0])?.getAttribute('src')).toBe('blob:avatar')
+  expect(avatar(live[2])?.getAttribute('src')).toBe('blob:avatar') // 시점 인물만 있는 독백 초안도 확정된 독백 줄처럼 그 인물의 이미지
   const initial = avatar(lines()[2])
   expect([initial?.tagName, initial?.textContent, initial?.getAttribute('aria-hidden')]).toEqual(['SPAN', '리', 'true']) // 이미지 없는 인물
   expect(cardImage).toHaveBeenCalledTimes(1) // 같은 이미지는 줄마다 읽지 않는다

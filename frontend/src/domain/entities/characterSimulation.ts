@@ -97,7 +97,7 @@ export function characterNames(sim: Pick<CharacterSimulation, 'turns'>, known: R
 }
 
 // 시점 표지가 가리키는 인물 id(전지적이면 없다).
-const povCharacter = (pov: SimulationPov) => (pov === 'omniscient' ? null : pov.slice(pov.indexOf(':') + 1))
+const povCharacter = (pov: string) => (pov === 'omniscient' ? null : pov.slice(pov.indexOf(':') + 1))
 
 /** 시점 이름: 전지적 / ○○ 시점(3인칭) / ○○ 1인칭. 이름을 모르는 인물은 '인물'로 부른다. */
 export function povLabel(pov: SimulationPov, nameOf: (characterId: string) => string | undefined) {
@@ -106,8 +106,8 @@ export function povLabel(pov: SimulationPov, nameOf: (characterId: string) => st
   return pov.startsWith('first:') ? `${name} 1인칭` : `${name} 시점(3인칭)`
 }
 
-/** 독백 줄의 주인 인물 id: 그 줄이 가리키는 인물, 없으면 시점 인물이다(전지적이면 없다). */
-export const monologueOwnerId = (turn: SimulationTurn) => turn.characterId ?? povCharacter(turn.pov)
+/** 독백 줄의 주인 인물 id: 그 줄이 가리키는 인물, 없으면 시점 인물이다(전지적이면 없다). 확정 줄과 쓰는 중인 초안(시점이 글자로 온다)이 같이 쓴다. */
+export const monologueOwnerId = (line: { characterId: string | null; pov: string }) => line.characterId ?? povCharacter(line.pov)
 
 /** 독백 줄의 주인: 그 줄이 가리키는 인물, 없으면 시점 인물의 이름이다. 끝내 모르면 '인물'이다. */
 export function monologueOwner(turn: SimulationTurn, names: Record<string, string>) {
