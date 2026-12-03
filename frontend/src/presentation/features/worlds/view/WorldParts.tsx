@@ -3,14 +3,15 @@ import type { PublicWorldRef } from '../../../../domain/entities/publicWorld'
 import { coverSrc } from '../../../shared/cover'
 import { Go } from '../../../shared/Go'
 import { genreLabel } from '../../../shared/worldGenres'
+import { SkeletonCards } from '../../../shared/Skeleton'
 
 /** 공개 세계관 목록·상세·설정 카드 페이지(와 `/search` 세계관 탭)가 함께 쓰는 작은 표시 조각: 데모 안내, 불러오는 중·실패, 표지, 세계관 카드·링크, 정보 상자 행. 계보 줄은 개요 탭(`WorldOverview`)에 있다. */
 
 /** 메모리 데모(`--mode mockup`) 응답일 때만 그린다. 실제 모드에는 없다. */
 export const DemoNotice = () => <p className="muted small worlds-demo">데모 · 공개 세계관과 세계관 지도는 서버 연결 전이에요</p>
 
-/** 불러오는 중 안내. 실제 조회가 끝날 때까지만 보인다. */
-export const WorldLoading = ({ what }: { what: string }) => <p className="muted worlds-state" role="status">{what}을 불러오고 있어요.</p>
+/** 불러오는 중 안내: 카드 격자 자리의 스켈레톤 label도 같은 글자로 남긴다. 실제 조회가 끝날 때까지만 보인다. */
+export const WorldLoading = ({ what }: { what: string }) => <div className="worlds-state"><div className="grid6"><SkeletonCards count={6} label={`${what}을 불러오고 있어요.`} /></div></div>
 
 /** 조회 실패 안내와 다시 시도. 실제 조회 결과 그대로 알리고 빈 목록·찾을 수 없음으로 바꾸지 않는다. */
 export const LoadFailed = ({ what, onRetry }: { what: string; onRetry: () => void }) => (

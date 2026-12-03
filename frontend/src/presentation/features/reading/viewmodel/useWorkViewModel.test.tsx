@@ -7,6 +7,7 @@ import { Provider } from 'react-redux'
 import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import { appContainer } from '../../../../app/appContainer'
 import { createAppStore } from '../../../../app/store'
 import { useWorkViewModel } from './useWorkViewModel'
 
@@ -18,6 +19,40 @@ const wrap = () => {
 }
 
 describe('useWorkViewModel · 회차 목록', () => {
+  it('좋아요 되돌리기는 저장된 상태의 반대를 요청하고 실패를 알린다', async () => {
+    const reading = appContainer.resolve('readingUseCase')
+    const toggle = vi.spyOn(reading, 'toggleLike').mockResolvedValueOnce(true).mockRejectedValueOnce(new Error('되돌리기 실패'))
+    let action: (() => void | Promise<void>) | undefined
+    const messages: unknown[] = []
+    const listen = (event: Event) => { const detail = (event as CustomEvent).detail; messages.push(detail); if (typeof detail !== 'string') action = detail.action?.run }
+    window.addEventListener('sf-toast', listen)
+    try {
+      const { result } = renderHook(() => useWorkViewModel('postman', reading), { wrapper: wrap() })
+      await waitFor(() => expect(result.current.like).toBeTruthy())
+      await act(async () => { await result.current.toggleLike() })
+      expect(action).toBeDefined()
+      await act(async () => { await action?.() })
+      expect(toggle).toHaveBeenLastCalledWith(result.current.detail!.work.id, { canonical: result.current.detail!.work.canonical, liked: true })
+      expect(messages.at(-1)).toBe('되돌리기 실패')
+    } finally { window.removeEventListener('sf-toast', listen) }
+  })
+  it('관심 소설을 담은 뒤 되돌리기는 반대 상태를 저장한다', async () => {
+    const interest = appContainer.resolve('workInterestUseCase')
+    vi.spyOn(interest, 'isInterested').mockResolvedValue(false)
+    const set = vi.spyOn(interest, 'setInterested').mockResolvedValue(undefined)
+    let action: (() => void) | undefined
+    const listen = (event: Event) => { action = (event as CustomEvent<{ action?: { run: () => void } }>).detail.action?.run }
+    window.addEventListener('sf-toast', listen)
+    try {
+      const { result } = renderHook(() => useWorkViewModel('postman', undefined, interest), { wrapper: wrap() })
+      await waitFor(() => expect(result.current.interested).toBe(false))
+      await act(async () => { await result.current.toggleInterest() })
+      expect(set).toHaveBeenCalledWith(result.current.detail!.work.id, true)
+      expect(action).toBeDefined()
+      await act(async () => { await action?.() })
+      expect(set).toHaveBeenLastCalledWith(result.current.detail!.work.id, false)
+    } finally { window.removeEventListener('sf-toast', listen) }
+  })
   it('회차마다 공백을 뺀 글자 수를 주고 검색은 회차 번호·제목·본문에서 찾는다', async () => {
     const { result } = renderHook(() => useWorkViewModel('postman'), { wrapper: wrap() })
     await waitFor(() => expect(result.current.detail).toBeTruthy())
@@ -43,5 +78,18 @@ describe('useWorkViewModel · 회차 목록', () => {
     act(() => result.current.setSort('new'))
     expect(join.mock.contexts.filter((body) => bodies.has(body as string[]))).toEqual([])
     expect(result.current.episodes.map((x) => x.n)).toEqual([...result.current.episodes.map((x) => x.n)].sort((a, b) => b - a))
+  })
+
+  it('슬러그 주소의 읽은 회차는 본문을 받은 뒤 그 작품 id로 조회한다', async () => {
+    const useCase = appContainer.resolve('readingUseCase')
+    const body = useCase.workBody.bind(useCase)
+    vi.spyOn(useCase, 'workBody').mockImplementation(async (id, role) => {
+      const found = await body(id === 'old-slug' ? 'guunmong' : id, role)
+      return found && { ...found, work: { ...found.work, id: 'real-id' } }
+    })
+    const reads = vi.spyOn(useCase, 'workReads')
+    renderHook(() => useWorkViewModel('old-slug', useCase), { wrapper: wrap() })
+    await waitFor(() => expect(reads).toHaveBeenCalledWith('real-id', 'user'))
+    expect(reads).not.toHaveBeenCalledWith('old-slug', 'user')
   })
 })

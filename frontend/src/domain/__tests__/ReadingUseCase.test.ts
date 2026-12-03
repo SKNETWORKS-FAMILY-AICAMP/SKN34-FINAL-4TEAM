@@ -161,38 +161,36 @@ describe('ReadingUseCase.readerStats (작품 관리 개요의 독자 지표)', (
   })
 })
 
-describe('ReadingUseCase.getHome (목업 home())', () => {
+describe('홈 구획 (목업 home())', () => {
   it('원작 캐러셀, 최신 포크 순, 이어 읽기를 만든다', async () => {
-    const home = await fakes().useCase.getHome('user', '추천')
-    expect(home.filtered).toBeNull()
-    expect(home.originals.map((w) => w.id)).toEqual(['guunmong', 'starlight', 'postman', 'hong'])
-    expect(home.forkFeed.map((w) => w.id)).toEqual(['gate', 'crown', 'postif', 'cloud', 'seal', 'pardon', 'reply'])
-    expect(home.continueReading).toMatchObject({ work: { id: 'guunmong' }, episode: 2 })
-    expect(home.top10[0].id).toBe('guunmong')
+    const { useCase } = fakes()
+    expect(await useCase.homeFilter('추천')).toBeNull()
+    expect((await useCase.homeCatalog()).originals.map((w) => w.id)).toEqual(['guunmong', 'starlight', 'postman', 'hong'])
+    expect((await useCase.homeLine('fork')).items.map((w) => w.id)).toEqual(['gate', 'crown', 'postif', 'cloud', 'seal', 'pardon', 'reply'])
+    expect(await useCase.homeContinue('user')).toMatchObject({ work: { id: 'guunmong' }, episode: 2 })
+    expect((await useCase.homeLine('top10')).items[0].id).toBe('guunmong')
   })
 
   it('오늘의 발견은 갱신이 오래된 작품부터 보여 준다', async () => {
-    const home = await fakes().useCase.getHome(null, '추천')
-    const upd = home.discover.map((w) => w.upd)
+    const upd = (await fakes().useCase.homeCatalog()).discover.map((w) => w.upd)
     expect(upd).toEqual(upd.slice().sort((a, b) => b - a))
   })
 
   it('칩 필터는 공개 작품만 걸러 U02 결과를 만든다', async () => {
     const { works, useCase } = fakes()
     works.find((w) => w.id === 'hong')!.hidden = true
-    const home = await useCase.getHome(null, '📜 고전')
-    expect(home.filtered!.map((w) => w.id)).toEqual(['guunmong', 'gate', 'cloud', 'pardon'])
+    expect((await useCase.homeFilter('📜 고전'))!.works.map((w) => w.id)).toEqual(['guunmong', 'gate', 'cloud', 'pardon'])
   })
 
   it('필터의 포크 카드에 실제 공개 원작 제목과 기준 회차를 제공한다', async () => {
     const { works, useCase } = fakes()
-    const home = await useCase.getHome(null, '🛰 SF')
+    const filtered = await useCase.homeFilter('🛰 SF')
     for (const id of ['reply', 'postif']) {
       const fork = works.find((w) => w.id === id)!
       const parent = works.find((w) => w.id === fork.parent)!
-      expect(home.forkSources[id]).toEqual({ title: parent.title, episode: fork.forkAt })
+      expect(filtered!.forkSources[id]).toEqual({ title: parent.title, episode: fork.forkAt })
     }
-    expect(home.forkSources.postman).toBeUndefined()
+    expect(filtered!.forkSources.postman).toBeUndefined()
   })
 
   it('원작을 확인할 수 없거나 기준 회차가 없으면 포크 출처를 지어내지 않는다', async () => {
@@ -200,39 +198,38 @@ describe('ReadingUseCase.getHome (목업 home())', () => {
     works.find((w) => w.id === 'postman')!.private = true
     works.find((w) => w.id === 'gate')!.forkAt = undefined
     works.find((w) => w.id === 'crown')!.parent = 'missing'
-    const home = await useCase.getHome(null, '추천')
-    expect(home.forkSources.reply).toBeUndefined()
-    expect(home.forkSources.postif).toBeUndefined()
-    expect(home.forkSources.gate).toBeUndefined()
-    expect(home.forkSources.crown).toBeUndefined()
+    const { forkSources } = await useCase.homeCatalog()
+    expect(forkSources.reply).toBeUndefined()
+    expect(forkSources.postif).toBeUndefined()
+    expect(forkSources.gate).toBeUndefined()
+    expect(forkSources.crown).toBeUndefined()
   })
 
   it('숨긴 원작은 홈 원작 캐러셀과 급상승 목록에서 제외한다', async () => {
     const { works, useCase } = fakes()
     works.find((w) => w.id === 'starlight')!.hidden = true
-    const home = await useCase.getHome(null, '추천')
-    expect(home.originals.map((w) => w.id)).toEqual(['guunmong', 'postman', 'hong'])
-    expect(home.rising.map((w) => w.id)).not.toContain('starlight')
+    expect((await useCase.homeCatalog()).originals.map((w) => w.id)).toEqual(['guunmong', 'postman', 'hong'])
+    expect((await useCase.homeLine('rising')).items.map((w) => w.id)).not.toContain('starlight')
   })
 
   it('숨긴 회차는 이어 읽기에서 건너뛰고 본 포크를 기록한다', async () => {
     const { works, state, useCase } = fakes()
     works.find((w) => w.id === 'guunmong')!.eps[1].hidden = true
-    expect((await useCase.getHome('user', '추천')).continueReading?.work.id).toBe('starlight')
+    expect((await useCase.homeContinue('user'))?.work.id).toBe('starlight')
     await useCase.markSeen('gate')
     expect(state.seen.gate).toBe(true)
   })
 
   it('비회원은 서버 독서 기록을 읽지 않아 이어 읽기가 없다', async () => {
     const { server, useCase } = fakes()
-    expect((await useCase.getHome(null, '추천')).continueReading).toBeNull()
+    expect(await useCase.homeContinue(null)).toBeNull()
     expect(server.repository.list).not.toHaveBeenCalled()
   })
 
   it('서버 기록을 읽지 못하면 이어 읽기를 비워 숨기지 않고 홈 조회 실패로 알린다', async () => {
     const { server, useCase } = fakes()
     vi.mocked(server.repository.list).mockRejectedValueOnce(new Error('offline'))
-    await expect(useCase.getHome('user', '추천')).rejects.toThrow('offline')
+    await expect(useCase.homeContinue('user')).rejects.toThrow('offline')
   })
 })
 
@@ -314,7 +311,7 @@ describe('ReadingUseCase 상세·뷰어 (목업 work()·reader())', () => {
     await expect(r.recording).resolves.toBeUndefined()
     expect(server.repository.record).toHaveBeenCalledWith('starlight', 3)
     expect(server.current()[0]).toEqual({ workId: 'starlight', lastEpisode: 3, readEpisodes: [1, 3] })
-    expect((await useCase.getHome('user', '추천')).continueReading).toMatchObject({ work: { id: 'starlight' }, episode: 3 })
+    expect(await useCase.homeContinue('user')).toMatchObject({ work: { id: 'starlight' }, episode: 3 })
   })
 
   it('이전 회차를 다시 열면 이어 읽기 위치는 최댓값이 아니라 방금 연 회차다', async () => {

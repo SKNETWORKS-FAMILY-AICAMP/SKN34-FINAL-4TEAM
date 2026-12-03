@@ -74,27 +74,18 @@ def test_empty_draft_is_422_without_model_call(monkeypatch):
     assert seen == {}
 
 
-def test_review_passes_the_retrieval_scope_into_novelbrain(monkeypatch):
+def test_review_finds_published_passages_by_word_search_without_retrieval_or_the_latest_tail(monkeypatch):
+    # 검수 질의어는 초안 전체다. Elasticsearch는 질문 앞 500자만 쓰므로 검수는 낱말 검색(BM25)만 쓰고, 이어쓰기용 anchor도 붙이지 않는다(#1055).
     from app.retrieval import service as retrieval
-    from app.retrieval.models import RetrievalResult
 
-    fake_content(monkeypatch)
-    fake_agent(monkeypatch, finding(category='setting', refs=['card:seoyun']))
-    monkeypatch.setattr(retrieval, 'retrieve', lambda scope, question: RetrievalResult(
-        status='insufficient', excerpts=[], gaps=[], steps=[],
-        coverage={'expected': [], 'withVerifiedExcerpt': [], 'withoutVerifiedExcerpt': []}))
-    seen = []
-    real = service.novelbrain_context
-
-    def wrapped(*args, **kwargs):
-        seen.append(kwargs.get('scope'))
-        return real(*args, **kwargs)
-
-    monkeypatch.setattr(service, 'novelbrain_context', wrapped)
-    token = {'scopeToken': 'tok'}
-    service.review(semantic(), scope=token)
-    service.review_candidate(semantic(), {'body': '비가 왔다.', 'revision': 4}, {'text': '서윤은 웃엇다.'}, scope=token)
-    assert seen == [token, token]
+    fake_content(monkeypatch, manuscripts=[{'number': 1, 'versionId': 'v1', 'title': '1화', 'body': '서윤은 검을 들었다.'},
+                                           {'number': 2, 'versionId': 'v2', 'title': '2화', 'body': '바람만 분다.'}])
+    seen = fake_agent(monkeypatch, finding(category='setting', refs=['card:seoyun']))
+    monkeypatch.setattr(retrieval, 'retrieve', lambda *args, **kwargs: (_ for _ in ()).throw(AssertionError('검수는 검색하지 않는다')))
+    service.review(semantic())
+    service.review_candidate(semantic(), {'body': '비가 왔다.', 'revision': 4}, {'text': '서윤은 웃엇다.'})
+    texts = [s['text'] for s in seen['settings'] if s['ref'].startswith('manuscript:')]
+    assert texts == ['서윤은 검을 들었다.']
 
 
 def test_semantic_sends_settings_visible_at_the_episode(monkeypatch):
@@ -158,16 +149,17 @@ def _bulky_world():
     return {**WORLD, 'cards': [who, ally, later, *pads], 'relationships': rels}
 
 
-def test_a_large_world_review_sends_only_settings_named_in_the_draft_and_drops_other_evidence(monkeypatch):
+def test_a_large_world_review_limits_settings_and_drops_evidence_outside_the_budget(monkeypatch, fake_encoder):
     body = '흰할만은 웃었다.'
+    fake_encoder()
     fake_content(monkeypatch, body=body, world=_bulky_world())
     seen = fake_agent(monkeypatch,
                       finding(quote=body, category='setting', refs=['card:who']),
-                      finding(quote=body, category='setting', refs=['card:pad0']))
+                      finding(quote=body, category='setting', refs=['card:pad39']))
     result = service.review(semantic())
     refs = [s['ref'] for s in seen['settings']]
     assert 'card:who' in refs and 'relation:rw' in refs
-    assert 'card:later' not in refs and not any(ref.startswith('card:pad') for ref in refs)
+    assert 'card:later' not in refs and 'card:pad0' in refs and 'card:pad39' not in refs
     blob = json.dumps({'check': seen['check'], 'draft': seen['draft'], 'settings': seen['settings']}, ensure_ascii=False)
     assert len(blob) <= 60000 and '200화의 배신' not in blob and 'SPOILER_FUTURE_CARD' not in blob
     assert [f.evidenceRefs for f in result.findings] == [['card:who']]

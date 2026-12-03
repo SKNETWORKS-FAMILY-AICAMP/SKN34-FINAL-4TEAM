@@ -21,6 +21,8 @@ const LOAD_FAILED = '지난 검토 결과를 불러오지 못했어요'
 type Inputs = {
   /** `null`이면 서버 기능이 없는 데모다. */
   useCase: WorldReviewUseCase | null
+  /** 주소의 세계관 id. 있으면 저장본보다 먼저 마지막 검토를 읽는다. */
+  id?: string
   saved: StudioWorld | null
   editing: StudioWorld | null
   /** 저장하지 않은 변경(초안·관계 입력)이 있는지. 서버는 저장한 초안을 검토한다. */
@@ -33,13 +35,13 @@ type Inputs = {
 
 /**
  * 설정집 AI 검토([계약](../../../../../../docs/design/world-review-contract.md)): OpenAI 전송 동의 → 요청 → 결과(지적·수정안). 마지막 검토 결과는 서버가 세계관마다 하나 저장하므로(#555)
- * 세계관을 읽으면(`saved`가 생기면) 그 결과를 한 번 읽어 검토 직후와 같은 상태로 채운다. 저장된 검토가 없으면(404) 비어 있고, 읽지 못하면(그 밖의 실패) 시트에 알릴 문구만 남기며 화면 사용은 막지 않는다.
+ * 세계관 id가 있으면(`id` 또는 `saved`) 그 결과를 한 번 읽어 검토 직후와 같은 상태로 채운다. 저장된 검토가 없으면(404) 비어 있고, 읽지 못하면(그 밖의 실패) 시트에 알릴 문구만 남기며 화면 사용은 막지 않는다.
  * 게시판의 `AI 의견 N`·`보완 필요`와 편집 화면의 지적 목록이 같은 결과를 보도록 세계관 ViewModel이 하나만 갖고, 세계관이 바뀌면 지운다.
  * 요청은 서버가 저장한 초안을 읽어 검토하므로 저장하지 않은 변경이 있으면 이유와 함께 잠근다. 수정안은 작가가 `초안에 반영`을 눌러야 편집 초안의 그 칸만 바뀌고(세계관 저장 전에는 서버에 닿지 않는다),
  * 검토 때의 그 칸 글(응답의 `basis`)과 지금 글이 다르거나 칸이 없어졌으면 반영하지 않는다(`domain/entities/worldReview`). 지금 초안에 없는 카드만 가리킨 지적은 보이지 않는다.
  */
-export function useWorldReview({ useCase, saved, editing, unsaved, busy, patch }: Inputs) {
-  const worldId = saved?.id
+export function useWorldReview({ useCase, id, saved, editing, unsaved, busy, patch }: Inputs) {
+  const worldId = id || saved?.id
   const [consent, setConsent] = useState(false)
   const [running, setRunning] = useState(false)
   const [error, setError] = useState('')

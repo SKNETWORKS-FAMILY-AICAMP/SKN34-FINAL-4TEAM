@@ -119,7 +119,7 @@ function LiveRank({ ranked, basis }: { ranked: readonly PublicWorldSummary[]; ba
   )
 }
 
-type Listing = { worlds: readonly PublicWorldSummary[]; total: number; isLoading: boolean; isError: boolean; retry: () => void }
+type Listing = { worlds: readonly PublicWorldSummary[]; total: number; isLoading: boolean; isError: boolean; moreError: boolean; retry: () => void }
 
 /**
  * 홈의 필터 결과와 같은 격자. 장르 칩이면 그 장르 쿼리를 따로 읽으므로 이 목록의 불러오는 중·실패(다시 시도)를 여기서 알린다.
@@ -133,10 +133,11 @@ function WorldGrid({ title, list }: { title: string; list: Listing }) {
         <h2>{title}</h2>
         {!list.isLoading && !list.isError && <span className="muted small">{shown < list.total ? `최근 공개 ${shown}개 · 전체 ${list.total}개` : `${shown}개`}</span>}
       </div>
+      {list.moreError && <LoadFailed what="세계관 목록" onRetry={list.retry} />}
       {list.isLoading ? <WorldLoading what="세계관 목록" />
         : list.isError ? <LoadFailed what="세계관 목록" onRetry={list.retry} />
         : shown ? <div className="grid6">{list.worlds.map((w) => <WorldCard key={w.id} w={w} />)}</div>
-        : <p className="muted" role="status">이 장르의 공개 세계관이 아직 없어요.</p>}
+        : <div className="worlds-state"><p role="status">이 장르의 공개 세계관이 아직 없어요.</p><Go to="/worlds" className="btn sm">세계관 둘러보기</Go></div>}
     </section>
   )
 }
@@ -172,6 +173,7 @@ export function WorldsPage() {
           ) : (
             <>
               {!vm.demo && <p className="muted small worlds-demo">{member ? '설정 가져오기는 각 세계관 상세에서 할 수 있어요' : '로그인하면 각 세계관 상세에서 공개 설정을 내 세계관으로 가져올 수 있어요'}</p>}
+              {vm.moreError && <LoadFailed what="공개 세계관" onRetry={vm.retry} />}
               <div className="herow">
                 <WorldAtlasSection atlas={vm.atlas} lit={vm.lit} total={vm.total} onOpen={vm.openAtlasNode} />
                 {vm.rankBasis && <LiveRank ranked={vm.liveRank} basis={vm.rankBasis} />}

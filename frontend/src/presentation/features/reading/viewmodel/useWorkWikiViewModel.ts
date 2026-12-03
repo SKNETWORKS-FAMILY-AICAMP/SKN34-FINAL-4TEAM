@@ -12,16 +12,18 @@ import { worldCardWiki } from './worldCardWiki'
  */
 export function useWorkWikiViewModel(id: string, upto?: number, readingUseCase: ReadingUseCase = appContainer.resolve('readingUseCase')) {
   const role = useAppSelector((s) => s.session.role)
-  // ponytail: 연결된 세계관이 있어도 getWork가 기존 작품 설정을 먼저 읽는다(요청 한 번이 남는다). 작품 응답이 연결 여부를 알려 주면 그때 건너뛴다.
-  const { data, isError, retry } = useAsyncData(async () => {
-    const loaded = await readingUseCase.getWork(id, role, upto)
-    return { loaded, world: loaded && await readingUseCase.linkedWorldCards(loaded.work, upto) }
-  }, [readingUseCase, id, role, upto])
-  const { loaded, world } = data ?? {}
+  // 본문(작품 설정)을 먼저 읽고, 연결된 세계관 카드는 그 다음에 바꾼다. 카드 실패는 빈 위키로 숨기지 않는다.
+  const body = useAsyncData(() => readingUseCase.wikiWork(id, role, upto), [readingUseCase, id, upto])
+  const cards = useAsyncData(() => (body.data ? readingUseCase.linkedWorldCards(body.data.work, upto) : Promise.resolve(null)), [readingUseCase, body.data?.work.id, upto])
+  const pendingCards = !!body.data?.work.canonical && cards.data === undefined && !cards.isError
+  const isError = (body.isError && !body.data) || (!!body.data?.work.canonical && cards.isError && cards.data === undefined)
+  const retry = () => { body.retry(); cards.retry() }
+  const loaded = body.data === undefined || pendingCards || isError ? undefined : body.data
+  const world = cards.data
   useScreenId(loaded ? 'U45' : null)
   return {
     /** undefined: 불러오는 중, null: 없거나 볼 수 없는 작품 */
-    work: data && (loaded ? (world ? { ...loaded.work, wiki: worldCardWiki(world) } : loaded.work) : null),
+    work: loaded === undefined ? undefined : loaded ? (world ? { ...loaded.work, wiki: worldCardWiki(world) } : loaded.work) : null,
     /** 실제로 적용된 기준 회차. 연결된 세계관이 있으면 서버가 적용한 값(발행된 회차 안), 없으면 1~마지막 회차로 맞춘 값이다. */
     upto: world?.upto ?? loaded?.upto ?? 0,
     /** 연결된 세계관의 관계를 읽지 못했는지(연결이 없는 것과 구분해 알린다) */

@@ -31,10 +31,10 @@ class ResearchResponse(ResearchResult):
 # --- platform(#547): 다른 작가의 공개 세계관에서 참고 설정 찾기 ---
 
 
-class PlatformPick(BaseModel):
-    """1회차 모델 출력: 요청에 맞는 공개 세계관 id. service가 후보 목록에 있는 id인지 다시 확인한다."""
+class PlatformKeywords(BaseModel):
+    """1회차 모델 출력: 공개 카드 제목·별칭·태그 검색어."""
     model_config = ConfigDict(extra='forbid')
-    worldIds: list[str]
+    keywords: list[str]
 
 
 class Reference(BaseModel):

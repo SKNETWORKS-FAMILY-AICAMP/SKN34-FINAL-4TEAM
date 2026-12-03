@@ -27,6 +27,7 @@
 
 - 실행 순서와 평가 표가 같다. 단계별 누적 점수와 함께 방식별 단독 점수를 평가에 낸다.
 - 위치: `backend/ai-service/app/novelbrain/`. 순수 함수(`ppr`·`bm25_rank`·`rrf`·`filter_for_character`)와 한 번의 조회 함수 `recall(...)`로 둔다. 평가 스크립트도 같은 순수 함수를 import한다.
+- 작가 문맥의 예산 초과 검색(작가 Q&A는 예산 안에서도)은 별도 경로다: 기존 BM25·원고 RRF의 원고 위치·순서를 보존하고 설정·관계 슬롯만 E5 코사인 순위로 채운다(DEC-63). 인물 `recall`은 이 벡터를 사용하지 않는다. 상세는 [작가 검색 계약](../writing-ai-architecture/07-retrieval-contract-and-mocks.md#qa-세계관-근거-490)이다.
 - 데이터 출처(AI는 DB에 직접 접속하지 않는다): 카드·관계·인물 문서는 Content MCP `world_studio_read(id, episode)`(작가 토큰, 소유자만), 원고 발췌는 기존 Retrieval 도구(`scopeToken`). 세계관 ID는 Content MCP의 작품·회차 세계관 조회 도구로 찾는다. 작품에 연결한 세계관이 없는 Fork는 원작 세계관을 읽기 전용으로 이어받아 `world_studio_read` 대신 MCP `work_inherited_world`로 읽는다([Fork 이어받기](#fork-이어받기-365)). Content 서버 변경은 필요할 때만 하며, 하면 이 문서에 추가한다.
   회차를 지정한 조회(`world_studio_read(id, episode)`)가 409(회차별 관계로 이전되지 않은 기존 세계관)를 돌려주면 시뮬레이션은 회차를 생략해 최신 관계로 다시 조회하지 않는다. 기준 회차와 다른 관계로 검색을 진행하지 않으려는 것이며, 그 Content 메시지 그대로 단계를 `failed`로 끝낸다(대체 조회·notice 없음).
 
@@ -64,6 +65,8 @@ def recall(world: WorldSnapshot, character_id: str | None, episode: int, query: 
  → 종료(흐름: 마지막 비트 완료, IF: 장면 완결 → 마무리 나레이션 / 작가의 stop) → 승인 대기(awaitingApproval) → 승인 시 회차 초안 반영
 ```
 
+- **턴 겹침(#1052):** 모델 검사가 도는 동안 다음 턴의 연출·생성을 먼저 시작한다. 대화 안(pausing)도 겹친다. pausing은 턴마다 승인하는 뜻이 아니라 장면이 멈출 때 작가를 기다리는 뜻이고, 장면이 멈추면(pending, interrupt 직전) 미리 만든 턴은 장면과 step에 넣지 않고 버린다. 연출 입력은 검사 전의 그 턴 내용이고, 검사가 통과하고 통과 뒤 규칙도 그 결정을 받아들이며 장면이 이어서 진행되면 미리 만든 턴을 이어서 검사한다. 검사가 실패하거나 통과 뒤 규칙(마무리·비트 전환)이 그 결정을 받아들이지 않으면 미리 만든 턴은 버린다. 실패하면 그 턴만 피드백을 붙여 최대 2회 다시 쓰고, 다시 쓰는 동안은 겹치지 않는다. 통과한 턴만 장면 결과와 step에 올린다. 버린 턴의 모델 사용량도 장부에 남긴다. 겹치지 않는 경우: 다시 말하기, 끼어들기 메모, 마무리(`end`), 대사 12턴·전체 40턴 한도에 닿는 턴, 연출이 턴 없이 끝내는 경우, AI 자율 연재(`overlap=False`. 보는 사람이 없어 버린 턴의 모델 호출은 크레딧만 남는다). 진행 중 검사(`asyncio.Task`)는 체크포인트 상태가 아니라 요청의 `SceneContext`에만 두고, 재개 때는 겹침 없이 시작한다.
+- **실시간 초안(#1052 B안, 2026-12-01):** 검사 전 글을 진행 스트림의 장면 결과 `drafts`로 보낸다. 저장·체크포인트·원고 반영 대상이 아니다. 항목은 `index`(확정되면 들어갈 턴 번호)·`kind`·`characterId`·`characterName`·`pov`·`prose`(부분일 수 있음)·`attempt`(0=첫 생성, 1~2=다시 쓰기)·`status`(`writing`|`checking`)다. 생성 중은 `writing`, 검사 중은 `checking`이고, 겹치면 최대 2개(검사 중인 턴과 다음 턴의 생성)를 index 오름차순으로 보낸다. 통과한 턴은 같은 step에서 초안이 빠지고 `turns`에 들어가고, 검사 실패로 다시 쓰면 같은 index의 `attempt`가 오르며 `prose`가 처음부터 쌓이고, 버린 다음 턴은 초안에서 빠진다. 장면이 끝나면 빈 배열이다. 간격은 300ms 이하이고 마지막 글은 항상 보낸다. 스트림 writer가 없으면 초안을 만들지 않고 결과도 지금과 같다.
 - 턴 한도로 멈춘 장면은 종료가 아니다. `stopped`(`stopReason: turn_limit`, 단계 `failed`)로 작가를 기다리고(`awaitingScene`), 작가가 줄을 고치거나 `stop`(장면 끝내기)해야 `completed`가 되어 그때부터 승인 대기로 이어진다. 멈춘 상태 자체는 승인·반영 대상이 아니고 부분 장면을 완료로 꾸미지 않는다.
 
 - 위치: `backend/ai-service/app/simulation/`(장면 에이전트·도구·연출·검사·프롬프트)와 `app/orchestration/`의 `character_simulation` 노드 연결. 실행 틀·연출·무대는 아래 절을 본다.
@@ -112,7 +115,7 @@ def recall(world: WorldSnapshot, character_id: str | None, episode: int, query: 
 
 - `running`은 첫 턴 전, `paused`는 턴 사이 대기, `completed`는 장면 끝, `stopped`·`failed`는 멈춘 부분 결과(`stopReason` 코드: `check_failed`·`beat_rejected`·`turn_limit`·`call_limit`, 호출 실패는 null)다. 사람이 읽는 이유 문장은 `stopReason`이 아니라 단계의 `error`다. 나레이션·독백은 검사 결과(`checks`)를 내보이지 않는다.
 - `notice`는 실패는 아니지만 작가가 알아야 할 진행 조건이다. Content가 원고 검색을 쓸 수 없다고 503으로 답하면(Elasticsearch·임베딩 장애 등, 원고 색인은 끄는 플래그 없이 항상 켜져 있어 '꺼진' 상태는 없다) 원고 발췌 없이 세계관 설정(NovelBrain 0·2·3단계)만으로 진행하고 이 필드에 이유를 채우며(한 번 붙으면 장면이 끝날 때까지 남는다), 그 밖의 검색 오류(403·404·409·422·기타 5xx, 우리 쪽 설정·연결 실패)는 그대로 단계 실패다.
-- 화면은 `turns[].prose`를 종류별로 그리고(나레이션 지문 블록·독백 줄·인물 말풍선) `checks`·`evidence`는 접어서 보인다.
+- 화면은 `turns[].prose`를 종류별로 그리고(나레이션 지문 블록·독백 줄·인물 말풍선) `checks`·`evidence`는 접어서 보인다. 인물·독백 줄은 이름 앞에 그 인물 카드의 대표 이미지(`imageId`, #401)를 동그란 프로필로 보이고, 이미지가 없거나 읽는 중·읽지 못함·데모면 이름 첫 글자 원으로 대신한다(나레이션은 프로필 없이 그대로, 읽지 못해도 오류 알림은 없다, #1098). 이미지는 이 작품에 연결한 내 세계관의 카드를 기존 소유자 카드 이미지 읽기로 읽고, 연결한 세계관이 없는 Fork(이어받은 원작 세계관은 공개 카드 이미지 경로가 달라)와 운영자 열람은 첫 글자 원이다.
 - 승인 시 반영 본문은 `turns[].prose`(나레이션·독백 포함)를 순서대로 빈 줄로 이은 텍스트이며, 기존 `content_mcp.apply_writing`의 Text 경로(초안 뒤에 잇기)를 쓴다.
 
 ## 실행 틀: LangChain `create_agent` + 미들웨어 (#362, 사용자 결정 2026-11-14)
@@ -165,7 +168,7 @@ def recall(world: WorldSnapshot, character_id: str | None, episode: int, query: 
 
 ## 무대(Stage): 턴마다 멈추는 실행 (2026-11-14 사용자 결정)
 
-- 화면: 집필실 중앙의 무대 패널(모달 아님)이 장면을 실시간으로 보여 준다. 나레이션은 지문 블록, 독백은 시점 인물의 속마음 줄, 대사는 인물 말풍선이다. 채팅에는 "시뮬레이션 진행 중 · N턴" 한 줄과 무대 열기 링크만 남는다. 서버→화면은 기존 SSE, 화면→서버는 기존 resume 요청이다(새 WebSocket 없음).
+- 화면: 집필실 중앙의 무대 패널(모달 아님)이 장면을 실시간으로 보여 준다. 나레이션은 지문 블록, 독백은 시점 인물의 속마음 줄, 대사는 인물 말풍선이다. 인물·독백 줄(쓰는 중인 초안 줄 포함)은 이름 앞에 그 인물 카드의 대표 이미지를 동그란 프로필로 보이고, 이미지가 없거나 읽지 못하면 이름 첫 글자 원이다(나레이션은 프로필 없음, #1098). 채팅에는 "시뮬레이션 진행 중 · N턴" 한 줄과 무대 열기 링크만 남는다. 서버→화면은 기존 SSE, 화면→서버는 기존 resume 요청이다(새 WebSocket 없음).
 - 턴마다 멈춤: 에이전트가 한 턴을 쓰면 `interrupt({steps, awaitingScene: 'character_simulation'})`로 멈추고 장면은 에이전트 상태에 남는다. 화면은 자동 재생 중이면 `waiting`(awaitingScene)을 받자마자 `resume.scene={action:'next'}`를 보내고 일시정지면 보내지 않는다. 장면이 멈춤(`stopped`)·실패(`failed`)면 별도 오류가 없어도 자동으로 보내지 않고, 작가가 줄을 고치거나 재생을 눌러야 `next`(재시도)를 보낸다. 매 턴이 별도 HTTP 요청이고 각 요청의 SSE가 그 턴의 `step`(누적 결과)을 흘린다.
 
 ### 장면 조작 `resume.scene`

@@ -35,6 +35,17 @@ export type SimulationTurn = {
   /** 작가가 직접 고친 줄이다(고친 뒤 검사 결과는 비어 있다). */
   editedByAuthor: boolean
 }
+/** 검사 전 초안. 스트림으로만 오고 저장·원고 반영 대상이 아니다. */
+export type SimulationDraft = {
+  index: number
+  kind: SimulationTurnKind
+  characterId: string | null
+  characterName: string | null
+  pov: string
+  prose: string
+  attempt: number
+  status: 'writing' | 'checking'
+}
 /** 작가의 끼어들기 기록. afterTurn은 그 메모를 남긴 직전의 턴 번호다(첫 턴 전이면 0 미만). */
 export type SimulationNote = { afterTurn: number; text: string }
 export type CharacterSimulation = {
@@ -43,6 +54,8 @@ export type CharacterSimulation = {
   premise?: string | null
   beats: SimulationBeat[]
   turns: SimulationTurn[]
+  /** 없으면 빈 배열로 읽는다. 확정된 index는 빠지고 turns로 들어간다. */
+  drafts?: SimulationDraft[]
   notes: SimulationNote[]
   status: SimulationStatus
   /** 멈춘·실패한 이유의 코드값(check_failed·beat_rejected·turn_limit·call_limit). 사람이 읽을 문장은 단계 error이고 코드는 stopReasonText가 문구로 바꾼다. */
@@ -84,7 +97,7 @@ export function characterNames(sim: Pick<CharacterSimulation, 'turns'>, known: R
 }
 
 // 시점 표지가 가리키는 인물 id(전지적이면 없다).
-const povCharacter = (pov: SimulationPov) => (pov === 'omniscient' ? null : pov.slice(pov.indexOf(':') + 1))
+const povCharacter = (pov: string) => (pov === 'omniscient' ? null : pov.slice(pov.indexOf(':') + 1))
 
 /** 시점 이름: 전지적 / ○○ 시점(3인칭) / ○○ 1인칭. 이름을 모르는 인물은 '인물'로 부른다. */
 export function povLabel(pov: SimulationPov, nameOf: (characterId: string) => string | undefined) {
@@ -93,9 +106,12 @@ export function povLabel(pov: SimulationPov, nameOf: (characterId: string) => st
   return pov.startsWith('first:') ? `${name} 1인칭` : `${name} 시점(3인칭)`
 }
 
+/** 독백 줄의 주인 인물 id: 그 줄이 가리키는 인물, 없으면 시점 인물이다(전지적이면 없다). 확정 줄과 쓰는 중인 초안(시점이 글자로 온다)이 같이 쓴다. */
+export const monologueOwnerId = (line: { characterId: string | null; pov: string }) => line.characterId ?? povCharacter(line.pov)
+
 /** 독백 줄의 주인: 그 줄이 가리키는 인물, 없으면 시점 인물의 이름이다. 끝내 모르면 '인물'이다. */
 export function monologueOwner(turn: SimulationTurn, names: Record<string, string>) {
-  const id = turn.characterId ?? povCharacter(turn.pov)
+  const id = monologueOwnerId(turn)
   return (id && names[id]) || (turn.characterId ? turn.characterName : '인물')
 }
 
@@ -172,7 +188,7 @@ export function planBeats(plans: (Pick<StoryPlan, 'kind' | 'episodeNumber' | 'ti
  * 시작 양식의 인물 후보. id는 연결 WorldStudio의 인물 카드 id다. person은 「동일 인물」의 다른 이름 카드일 때의 본체 카드 id다(#485).
  * missing은 비어 있는 필수 인물 문서의 파일 이름(IDENTITY.md·SOUL.md)이다. 하나라도 있으면 참여 인물로 고를 수 없다(#357, GOAL.md는 선택이라 세지 않는다).
  */
-export type SimulationCharacter = { id: string; name: string; aliases: string[]; missing: string[]; person?: string; /** 이 인물 카드에 이어진 관계 수(서버 summary의 relationshipDegrees). 모르면 없다. */ links?: number }
+export type SimulationCharacter = { id: string; name: string; aliases: string[]; missing: string[]; person?: string; /** 이 인물 카드에 이어진 관계 수(서버 summary의 relationshipDegrees). 모르면 없다. */ links?: number; /** 인물 카드의 대표 이미지 id(#1098, 무대 인물 줄의 프로필). 연결 세계관 카드만 갖고 이미지가 없으면 없다. */ imageId?: string }
 
 // 제목이 '나레이터'로 시작하는 카드(나레이터 — 작품명)는 인물이 아니라 서술 문체 지침이다. 서버(simulation/service.py NARRATOR_CARD)와 같은 규칙: NFC → trim → 시작 일치.
 const isNarratorCard = (title: string) => title.normalize('NFC').trim().startsWith('나레이터')
@@ -191,7 +207,7 @@ export const worldCharacters = (settings: StudioSetting[]): SimulationCharacter[
       const body = identityBodyOf(settings, setting.item.id)
       // 본문을 아직 받지 않은 가벼운 카드(대규모 세계관, #1038)는 문서를 몰라 잠그지 않고 서버 시작 검증에 맡긴다.
       const missing = setting.lite ? [] : missingCharacterDocs(body ? { ...setting, characterDocs: body.characterDocs } : setting).map(characterDocName)
-      return { id: setting.item.id, name: setting.item.title.trim(), aliases: setting.aliases ?? [], missing, ...(bodies.has(setting.item.id) && { person: bodies.get(setting.item.id) }) }
+      return { id: setting.item.id, name: setting.item.title.trim(), aliases: setting.aliases ?? [], missing, ...(bodies.has(setting.item.id) && { person: bodies.get(setting.item.id) }), ...(setting.imageId && { imageId: setting.imageId }) }
     })
 }
 
@@ -215,6 +231,7 @@ export const samePersonChosen = (characters: SimulationCharacter[], ids: string[
  * Fork가 이어받은 원작 세계관의 인물 후보(#365). 서버가 공개 카드·Fork 기준 회차로 이미 거른 카드에서 [worldCharacters]와 같은 규칙으로 고른다.
  * 서버는 같은 카드 집합으로 characterIds를 검증하므로 이 카드 id를 그대로 보낸다. 이어받은 세계관의 「동일 인물」 쌍([identity])으로 다른 이름 카드에 본체 카드 id를 단다(#485).
  * SOUL.md·GOAL.md는 작가용이라 이어받지 않고 서버도 이어받은 인물은 IDENTITY.md(카드 본문, 확정 버전에서 늘 있다)만 보므로 비어 있는 문서로 막지 않는다(#357).
+ * ponytail: 이어받은 인물에는 imageId가 없다(#1098, 공개 카드 이미지는 읽는 길이 달라 무대 프로필은 첫 글자 원). 보이려면 이어받은 카드 응답에 imageId를 싣고 공개 주소로 읽는다.
  */
 export const inheritedCharacters = (cards: InheritedCard[], identity: InheritedIdentity[] = []): SimulationCharacter[] => {
   const bodies = new Map(identity.map(({ sourceCardId, targetCardId }) => [sourceCardId, targetCardId]))

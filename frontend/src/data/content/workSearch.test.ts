@@ -65,6 +65,12 @@ describe('공개 작품 검색 (GET /api/v1/public/works)', () => {
     expect(w.author).toBe('윤서하')
   })
 
+  it('hasCover가 true인 공개 작품만 공개 표지 주소를 쓰고, 표지가 없거나 값이 없거나 비공개면 기본 표지로 둔다 (#1096)', async () => {
+    const rows = [dto({ id: 'a b', hasCover: true }), dto({ id: 'none', hasCover: false }), dto({ id: 'unknown' }), dto({ id: 'closed', visibility: 'private', hasCover: true })]
+    const found = await new HttpEpisodeRepository(vi.fn().mockResolvedValue(Response.json(rows))).search({ q: '', f: 'all', sort: 'latest' })
+    expect(found.map((w) => [w.id, w.coverImg])).toEqual([['a b', '/api/v1/public/works/a%20b/cover/content'], ['none', undefined], ['unknown', undefined], ['closed', undefined]])
+  })
+
   it('빈 검색어는 보내지 않아 기존 공개 목록과 같은 요청이 된다', async () => {
     const fetcher = vi.fn().mockResolvedValue(Response.json([]))
     await expect(new HttpEpisodeRepository(fetcher).search({ q: '', f: 'all', sort: 'latest' })).resolves.toEqual([])

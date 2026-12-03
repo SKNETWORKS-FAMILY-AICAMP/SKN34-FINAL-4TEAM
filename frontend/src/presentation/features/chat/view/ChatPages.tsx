@@ -5,6 +5,7 @@ import { SORTS } from '../../../../domain/entities/work'
 import { CoverOf } from '../../../shared/art'
 import { ago, kfmt } from '../../../shared/format'
 import { Go } from '../../../shared/Go'
+import { LockIcon } from '../../../shared/icons'
 import { Portrait } from '../../../shared/Portrait'
 import { useScreenId } from '../../../shared/screenIds'
 import { Footer, Gnb } from '../../../shared/shell/Gnb'
@@ -119,7 +120,7 @@ function ChatRoom({ wid, cn }: { wid: string; cn?: string }) {
             <div className="chlog" id="chlog" ref={log} role="log" aria-live="polite" aria-label={`${cur.n} 대화 기록`} tabIndex={0}>{d.log.map((m, i) => m[0] === '나'
               ? <div className="me" key={i}><span className="sr-only">나</span><p>{m[1]}</p></div>
               : <div className="they" key={i}><i className="pt"><Portrait name={cur.n} size={36} /></i><div><span className="sr-only">{cur.n}</span><p>{m[1]}</p>{m[2] && <span className="ev">{m[2]}</span>}</div></div>)}</div>
-            <div className="chq" role="group" aria-label="추천 질문">{d.questions.map((x, i) => <button type="button" key={i} onClick={() => vm.ask({ q: i })}>{x[0] > d.base ? '🔒 ' : ''}{x[1]}</button>)}</div>
+            <div className="chq" role="group" aria-label="추천 질문">{d.questions.map((x, i) => <button type="button" key={i} className="inline-flex items-center gap-1" onClick={() => vm.ask({ q: i })}>{x[0] > d.base && <LockIcon />}{x[1]}</button>)}</div>
             <AskForm key={d.key} name={cur.n} error={vm.askError} onAsk={(text) => vm.ask({ text })} />
             {d.forkAt && <div className="chfork"><span>대화하다 떠오른 전개가 있나요?</span><Go to={`/fork/${wid}?at=${d.forkAt}`} className="btn sm">✎ {d.forkAt}화에서 포크하기</Go></div>}
           </> : <p className="muted">대화할 수 있는 인물이 없어요.</p>}</section>

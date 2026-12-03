@@ -204,6 +204,7 @@ export function useWorldStudioViewModel(
     return { world: await useCase.read(id, signal, at), large: false, degrees: null }
   }, [useCase])
   const generation = useRef(0)
+  const listStamp = useRef(0)
   const mutation = useRef<AbortController | null>(null)
   const cardAbort = useRef<AbortController | null>(null)
   const loadingCard = useRef('')
@@ -216,6 +217,7 @@ export function useWorldStudioViewModel(
     cardEpoch.current += 1
   }
   const install = (w: StudioWorld) => {
+    listStamp.current += 1
     relationCache.current = new Map()
     dropCards()
     setCardWave((n) => n + 1)
@@ -231,6 +233,7 @@ export function useWorldStudioViewModel(
     if (restoring) return
     const controller = new AbortController()
     const current = ++generation.current
+    const stamp = ++listStamp.current
     setCardUndo(null)
     setSaved(null)
     setEditing(null)
@@ -243,25 +246,30 @@ export function useWorldStudioViewModel(
     setError('')
     setMessage('')
     setBusy(true)
-    Promise.all([
-      useCase.list(controller.signal),
-      worldId ? loadWorld(worldId, controller.signal) : Promise.resolve(null),
-    ]).then(([ws, opened]) => {
-      if (generation.current !== current) return
+    const alive = () => generation.current === current && !controller.signal.aborted
+    useCase.list(controller.signal).then((ws) => {
+      if (generation.current !== current || listStamp.current !== stamp) return
       setWorlds(ws)
-      if (opened) {
+    }).catch((e: unknown) => {
+      if (!alive() || worldId) return
+      setError(e instanceof Error ? e.message : '세계관을 읽지 못했어요.')
+    }).finally(() => {
+      if (!worldId && generation.current === current) setBusy(false)
+    })
+    if (worldId) {
+      loadWorld(worldId, controller.signal).then((opened) => {
+        if (generation.current !== current) return
         setLargeWorld(opened.large)
         setRelationDegrees(degreeMap(opened.large, opened.degrees))
         setSaved(opened.world)
         setEditing(structuredClone(opened.world))
-      }
-    }).catch((e) => {
-      if (generation.current === current && !controller.signal.aborted) {
+      }).catch((e: unknown) => {
+        if (!alive()) return
         setError(e instanceof Error ? e.message : '세계관을 읽지 못했어요.')
-      }
-    }).finally(() => {
-      if (generation.current === current) setBusy(false)
-    })
+      }).finally(() => {
+        if (generation.current === current) setBusy(false)
+      })
+    }
     return () => {
       controller.abort()
       dropCards()
@@ -374,7 +382,7 @@ export function useWorldStudioViewModel(
     }
   }
   // 설정집 AI 검토(#394): 게시판의 상태 칸과 편집 화면의 지적 목록이 같은 결과를 보도록 여기서 하나만 만든다.
-  const review = useWorldReview({ useCase: reviewUseCase, saved, editing, unsaved: dirty || relationDirty, busy: busy || reviewBusy, patch })
+  const review = useWorldReview({ useCase: reviewUseCase, id: worldId || undefined, saved, editing, unsaved: dirty || relationDirty, busy: busy || reviewBusy, patch })
   // 인물 문서 '원고로 채우기 제안'(#847): 편집 화면의 문서 탭이 쓰는 제안 하나를 여기서 갖는다(같은 UseCase·동의 규칙).
   const docFill = useDocFill({ useCase: reviewUseCase, saved, unsaved: dirty || relationDirty, busy: busy || reviewBusy })
   const reload = async(expected?:{resultDraftRevision:number|null;createdCardIds:string[];createdRelationshipIds:string[]})=>{if(dirty||relationDirty)throw new Error('작성 중인 입력을 먼저 저장해 주세요.');const current=generation.current;const opened=await loadWorld(worldId);if(current!==generation.current)throw new Error('다른 세계관으로 이동했어요.');const w=opened.world;if(expected&&(expected.resultDraftRevision===null||w.version<expected.resultDraftRevision||[...expected.createdCardIds,...expected.createdRelationshipIds].some(id=>!w.settings.some(s=>s.item.id===id))))throw new Error('반영된 설정 재조회를 확인하지 못했어요. 같은 요청으로 다시 확인해 주세요.');setLargeWorld(opened.large);setRelationDegrees(degreeMap(opened.large, opened.degrees));install(w);setEpisode(null);setRelationKey(v=>v+1);return w}

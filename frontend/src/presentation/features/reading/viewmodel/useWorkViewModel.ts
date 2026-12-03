@@ -21,11 +21,17 @@ export function useWorkViewModel(id: string, readingUseCase: ReadingUseCase = ap
   const epSort = useAppSelector((s) => s.ui.epSort)
   const dispatch = useAppDispatch()
   const navigate = useNavigate()
-  const { data, isError, retry } = useAsyncData(() => readingUseCase.getWork(id, role), [readingUseCase, id, role])
+  const { data, isError, retry } = useAsyncData(() => readingUseCase.workBody(id, role), [readingUseCase, id])
+  const workId = data?.work.id
+  const likeState = useAsyncData(() => (data?.work ? readingUseCase.workLike(data.work, role) : Promise.resolve(null)), [readingUseCase, data?.work.id, data?.work.likes, data?.work.canonical])
+  // 주소가 슬러그여도 본문의 작품 id로 읽은 회차를 찾는다. 본문 전에는 묻지 않는다.
+  const readsState = useAsyncData(() => (workId ? readingUseCase.workReads(workId, role) : Promise.resolve(undefined)), [readingUseCase, workId])
+  const forkState = useAsyncData(() => readingUseCase.workForks(id, role), [readingUseCase, id])
+  const needsCatalog = data?.forks === null
+  const relations = useAsyncData(() => (needsCatalog && workId ? readingUseCase.workRelations(workId) : Promise.resolve(null)), [readingUseCase, needsCatalog, workId])
   const [query, setQuery] = useState('')
   const [reporting, setReporting] = useState(false)
   // 관심 작품(기능 21-B)은 좋아요와 별개다. 비회원은 서버를 부르지 않고(버튼은 로그인 링크), 회원은 서버의 관심 목록으로 상태를 안다.
-  const workId = data?.work.id
   const interest = useAsyncData(() => (role && workId ? interestUseCase.isInterested(workId) : Promise.resolve(false)), [interestUseCase, workId])
   const [interestPending, setInterestPending] = useState(false)
   // 회차별 누적 조회 수는 공개 상세 응답에만 있어 따로 읽습니다. 읽지 못하면 0회로 채우지 않고 수를 감춥니다.
@@ -52,9 +58,35 @@ export function useWorkViewModel(id: string, readingUseCase: ReadingUseCase = ap
   const inherited = data?.work.snap?.eps.length ?? 0
   const episodes = ordered.map(({ e, n, chars, text }) => ({ e, n, chars, views: views.data && n > inherited ? (views.data[n] ?? 0) : e.views, match: !v || text.includes(v) }))
 
+  const setInterest = async (work: string, on: boolean, undo = false) => {
+    setInterestPending(true)
+    try {
+      await interestUseCase.setInterested(work, on)
+      dispatch(sessionActions.dataChanged())
+      toast(on ? '관심 소설에 담았어요' : '관심 소설에서 뺐어요', undo ? undefined : { action: { label: '되돌리기', run: () => setInterest(work, !on, true) } })
+    } catch (error) {
+      toast(error instanceof Error ? error.message : '관심 작품을 바꾸지 못했어요.')
+    } finally { setInterestPending(false) }
+  }
+  const setLike = async (work: { id: string; canonical?: boolean }, liked: boolean, undo = false) => {
+    setLiking(true)
+    try {
+      const on = await readingUseCase.toggleLike(work.id, { canonical: work.canonical, liked })
+      dispatch(sessionActions.dataChanged())
+      toast(on ? (work.canonical ? '좋아요를 눌렀어요' : '이 창에서만 좋아요를 눌렀어요 · 계정에 저장되지 않아요') : '좋아요를 취소했어요', undo ? undefined : { action: { label: '되돌리기', run: () => setLike(work, on, true) } })
+    } catch (error) {
+      if (error instanceof SessionExpired) { dispatch(sessionActions.logout()); toast('세션이 만료됐어요. 다시 로그인해 주세요.') }
+      else toast(error instanceof Error && error.message ? error.message : '좋아요를 처리하지 못했어요. 잠시 후 다시 시도해 주세요.')
+    } finally { setLiking(false) }
+  }
+
   return {
-    /** undefined: 불러오는 중, null: 없거나 볼 수 없는 작품 */
+    /** undefined: 불러오는 중, null: 없거나 볼 수 없는 작품. 좋아요·읽은 회차·포크 허용은 본문과 따로 온다. */
     detail: data, isError, retry,
+    relations: relations.data, relationsFailed: needsCatalog && relations.isError && !relations.data, retryRelations: relations.retry,
+    like: likeState.data, likePending: liking || likeState.isLoading, likeFailed: likeState.isError && !likeState.data, retryLike: likeState.retry,
+    reads: readsState.data, readsFailed: readsState.isError && !readsState.data, retryReads: readsState.retry,
+    forkGate: forkState.data, forkGateFailed: forkState.isError && !forkState.data, retryForks: forkState.retry,
     episodes,
     noMatch: episodes.length > 0 && !episodes.some((x) => x.match),
     query,
@@ -70,36 +102,20 @@ export function useWorkViewModel(id: string, readingUseCase: ReadingUseCase = ap
     toggleInterest: async () => {
       if (!workId || interestPending) return
       if (interest.data === undefined) { interest.retry(); toast('관심 상태를 다시 확인하고 있어요. 잠시 뒤 다시 눌러 주세요.'); return }
-      const on = !interest.data
-      setInterestPending(true)
-      try {
-        await interestUseCase.setInterested(workId, on)
-        dispatch(sessionActions.dataChanged())
-        toast(on ? '관심 소설에 담았어요' : '관심 소설에서 뺐어요')
-      } catch (error) {
-        toast(error instanceof Error ? error.message : '관심 작품을 바꾸지 못했어요.')
-      } finally { setInterestPending(false) }
+      await setInterest(workId, !interest.data)
     },
     /** 비회원이 관심 등록을 누르면 로그인 후 이 작품으로 돌아오도록 안내를 남깁니다. 이동은 로그인 링크가 맡습니다. */
     requireLogin: () => { dispatch(sessionActions.requireLogin({ next: `/work/${id}`, msg: '관심 소설은 로그인한 뒤 담을 수 있어요.', role: 'user' })) },
-    likePending: liking,
     /**
      * 서버 작품은 회원의 좋아요를 Content에 보내고 결과를 다시 조회해 보입니다(낙관적 갱신 없음). 비로그인은 로그인 안내 후 이 작품으로
      * 돌아오게 하고, 실패는 안내 문구로 알립니다. 데모 작품은 기존처럼 이 창의 메모리 관심 소설에 담습니다.
      */
     toggleLike: async () => {
-      if (!data || liking) return
-      const { work, liked } = data
+      if (!data || !likeState.data || liking) return
+      const { work } = data
+      const { liked } = likeState.data
       if (work.canonical && !role) { goLogin('좋아요는 로그인한 회원만 누를 수 있어요.'); return }
-      setLiking(true)
-      try {
-        const on = await readingUseCase.toggleLike(work.id, { canonical: work.canonical, liked })
-        dispatch(sessionActions.dataChanged())
-        toast(on ? (work.canonical ? '좋아요를 눌렀어요' : '이 창에서만 좋아요를 눌렀어요 · 계정에 저장되지 않아요') : '좋아요를 취소했어요')
-      } catch (error) {
-        if (error instanceof SessionExpired) { dispatch(sessionActions.logout()); toast('세션이 만료됐어요. 다시 로그인해 주세요.') }
-        else toast(error instanceof Error && error.message ? error.message : '좋아요를 처리하지 못했어요. 잠시 후 다시 시도해 주세요.')
-      } finally { setLiking(false) }
+      await setLike(work, liked)
     },
     /** 현재 소설 상세 주소를 공유합니다(클립보드 복사, 못 하면 공유 창, 그것도 안 되면 주소를 보여 줍니다). */
     share: () => shareLink(window.location.href),

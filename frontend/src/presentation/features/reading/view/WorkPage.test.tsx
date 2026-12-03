@@ -91,8 +91,8 @@ it('소설 상세 상단은 세계관 효과와 모션이 켜져 있어도 작�
 it('소설 상세의 제목은 단계를 건너뛰지 않는다', async () => {
   renderApp('/work/postman', createAppStore({ role: 'user' }))
   await screen.findByRole('heading', { name: '회색 도시의 우편배달부', level: 1 })
-  // 오른쪽 포크 안내 상자의 제목은 h1 바로 아래 구역 제목이다(화면 읽기 프로그램의 제목 이동이 끊기지 않게).
-  expect(screen.getByRole('heading', { name: '이 소설, 다르게 쓰고 싶다면' }).tagName).toBe('H2')
+  // 포크 허용 회차는 세계관 목록을 따로 읽으므로, 그 제목은 본문 뒤에 그 구획이 준비되면 나타난다.
+  expect((await screen.findByRole('heading', { name: '이 소설, 다르게 쓰고 싶다면' })).tagName).toBe('H2')
   const levels = screen.getAllByRole('heading').map((h) => Number(h.tagName.slice(1)))
   expect(levels.filter((level, i) => i > 0 && level > levels[i - 1] + 1)).toEqual([])
 })
@@ -326,7 +326,7 @@ it('서버 작품 소식은 서버가 준 순서 그대로 분류·한국시간 
     await screen.findByText('소식 a')
     expect(s.repo.list).toHaveBeenCalledWith('guunmong', expect.any(AbortSignal))
     expect(shownNotices()).toEqual(['소식 a', '소식 b', '소식 c'])
-    expect(noticeItem('소식 a').getByText('📌 고정')).toBeTruthy()
+    expect(noticeItem('소식 a').getByText('고정')).toBeTruthy()
     expect(noticeItem('소식 a').getByText('이벤트')).toBeTruthy()
     expect(noticeItem('소식 b').getByText('휴재')).toBeTruthy()
     expect(noticeItem('소식 c').getByText('안내')).toBeTruthy()
@@ -894,4 +894,23 @@ it('다음 회차 탭이 있으면 소설 상세 탭의 방향키·Home·End가 
     fireEvent.keyDown(tab('소식'), { key: 'Home' })
     expect(document.activeElement).toBe(tab('회차'))
   } finally { server.restore() }
+})
+it('좁은 화면 하단 고정 읽기 줄: 히어로 읽기 시작이 화면 밖이면 같은 주소의 버튼을 보이고 보이면 숨긴다', async () => {
+  let report!: (entries: { isIntersecting: boolean }[]) => void
+  const observe = vi.fn()
+  const disconnect = vi.fn()
+  vi.stubGlobal('IntersectionObserver', class { constructor(callback: typeof report) { report = callback } observe = observe; disconnect = disconnect })
+  try {
+    renderApp('/work/postman', createAppStore({ role: 'user' }))
+    const start = await screen.findByRole('link', { name: '읽기 시작' })
+    expect(document.querySelector('[data-read-start]')).toBe(start)
+    expect(observe).toHaveBeenCalledWith(start)
+    expect(document.querySelector('.read-fixed-bar')).toBeNull() // 원래 버튼이 보이는 동안은 그리지 않는다
+    await act(async () => report([{ isIntersecting: false }]))
+    const fixed = document.querySelector<HTMLElement>('.read-fixed-bar a')!
+    expect(fixed.textContent).toMatch(/^▶ \d화 이어 읽기$/)
+    expect(fixed.getAttribute('href')).toBe(start.getAttribute('href'))
+    await act(async () => report([{ isIntersecting: true }]))
+    expect(document.querySelector('.read-fixed-bar')).toBeNull()
+  } finally { vi.unstubAllGlobals() }
 })

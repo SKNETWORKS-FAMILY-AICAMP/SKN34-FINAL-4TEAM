@@ -87,7 +87,7 @@ describe('회차 뷰어 · 문장 키보드 접근', () => {
     focus(s[1])
     expect(fireEvent.keyDown(s[1], { key: 'Enter' })).toBe(false)
     const menu = screen.getByRole('dialog', { name: '문장 작업' })
-    expect(document.activeElement).toBe(within(menu).getByRole('button', { name: '💬 댓글 달기' }))
+    expect(document.activeElement).toBe(within(menu).getByRole('button', { name: '댓글 달기' }))
     expect(s[1].classList.contains('sel')).toBe(true)
     fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
     expect(screen.queryByRole('dialog')).toBeNull()
@@ -102,7 +102,7 @@ describe('회차 뷰어 · 문장 키보드 접근', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
     fireEvent.keyUp(s[2], { key: ' ' })
     const menu = screen.getByRole('dialog', { name: '문장 작업' })
-    expect(document.activeElement).toBe(within(menu).getByRole('button', { name: '💬 댓글 달기' }))
+    expect(document.activeElement).toBe(within(menu).getByRole('button', { name: '댓글 달기' }))
   })
 
   it('마우스로 다른 문장을 고르면 메뉴가 그 문장 쪽으로 옮겨 오고 첫 버튼에 포커스가 간다', async () => {
@@ -112,7 +112,7 @@ describe('회차 뷰어 · 문장 키보드 접근', () => {
     focus(s[2])
     fireEvent.click(s[2])
     expect(screen.getByRole('dialog', { name: '문장 작업' })).toBe(menu)
-    expect(document.activeElement).toBe(within(menu).getByRole('button', { name: '💬 댓글 달기' }))
+    expect(document.activeElement).toBe(within(menu).getByRole('button', { name: '댓글 달기' }))
   })
 
   it('바깥을 누르면 문장 메뉴가 닫히고 메뉴 안이나 문장을 누르면 닫히지 않는다', async () => {
@@ -145,8 +145,8 @@ describe('회차 뷰어 · 문장 키보드 접근', () => {
   })
 
   it.each([
-    ['💬 댓글 달기', '문장에 댓글 달기'],
-    ['✉ 피드백 보내기', '피드백 보내기'],
+    ['댓글 달기', '문장에 댓글 달기'],
+    ['피드백 보내기', '피드백 보내기'],
   ])('%s 시트를 닫으면 포커스가 고른 문장으로 돌아온다', async (button, dialog) => {
     const s = await openReader()
     fireEvent.click(s[2])

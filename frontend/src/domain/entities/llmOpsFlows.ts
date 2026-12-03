@@ -78,13 +78,13 @@ export const FLOW_DEFS: Record<FlowKey, FlowDef> = {
   },
   research: {
     node: 'research',
-    caption: '조사 종류(task)에 따라 웹 조사(LLM 1회) 또는 공개 세계관 참고(세계관 고르기 → 참고 카드 고르기, LLM 2회)로 갈라져요.',
+    caption: '조사 종류(task)에 따라 웹 조사(LLM 1회) 또는 공개 세계관 참고(검색어 만들기 → 참고 카드 고르기, LLM 2회)로 갈라져요.',
     steps: [
-      step('research:ask', '조사 종류 고르기', ['research:web', 'research:list'], false, '메인 에이전트가 ask_research 도구를 task=web 또는 platform으로 부른다.'),
+      step('research:ask', '조사 종류 고르기', ['research:web', 'research:keywords'], false, '메인 에이전트가 ask_research 도구를 task=web 또는 platform으로 부른다.'),
       step('research:web', '웹 조사', [], true, '작가가 동의한 질문·짧은 맥락만 웹 검색으로 확인하고 출처 URL을 단다. 실제 검색 결과에 없는 URL은 근거로 쓰지 않는다(외부 전송).', ['web_research.search']),
-      step('research:list', '공개 세계관 목록 읽기', ['research:pick'], false, 'Content MCP로 다른 작가가 공개한 세계관 요약을 읽는다(내 세계관은 빼고, 쓰기 도구는 부르지 않는다).'),
-      step('research:pick', '참고할 세계관 고르기', ['research:read'], true, '요청에 도움이 될 세계관을 최대 3개 고른다. 목록에 없는 세계관을 고르면 실패한다.', ['research.pick']),
-      step('research:read', '세계관 상세 읽기', ['research:refer'], false, '고른 세계관의 설정 카드를 읽는다(카드 본문은 장당·전체 글자 상한으로 자른다).'),
+      step('research:keywords', '검색어 만들기', ['research:search'], true, '카드 제목·별칭·태그에 나올 검색어를 1~5개 만든다.', ['research.platform_keywords']),
+      step('research:search', '공개 카드 검색', ['research:read'], false, '검색어마다 공개 카드를 검색하고 내 세계관과 중복 카드는 뺀다.'),
+      step('research:read', '일치 카드 읽기', ['research:refer'], false, '일치 카드가 많은 세계관 최대 3개에서 카드 최대 20장씩 본문만 읽는다(카드 본문은 장당·전체 글자 상한으로 자른다).'),
       step('research:refer', '참고 카드 고르기', [], true, '읽은 카드 가운데 참고할 카드와 참고 방법을 고른다. 읽지 않은 카드를 인용하면 실패한다.', ['research.refer']),
     ],
   },

@@ -52,9 +52,8 @@ describe('canonical works never enter legacy aggregate mutations',()=>{
     const {db,w,works,feedback,worlds}=setup()
     db.reviewQueue.push({id:'q',w:w.id,n:null,type:'신고',text:'내용',quote:'',status:'비공개 조치',who:'독자'})
     const uc=new LibraryUseCase(works,worlds,feedback,new InMemoryWorkInterestRepository(),new InMemoryReadingRecordRepository(db))
-    const result=await uc.getWrite()
-    expect(result.mine.some(row=>row.work.canonical)).toBe(false)
-    expect(result.appeals).toEqual([])
+    expect((await uc.getDemoWorks()).some(row=>row.work.canonical)).toBe(false)
+    expect(await uc.getAppeals()).toEqual([])
   })
   it('does not claim to submit a canonical operational appeal',async()=>{
     const {db,w,works,feedback,worlds}=setup()

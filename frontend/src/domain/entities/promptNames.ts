@@ -20,7 +20,7 @@ export const PROMPT_NAMES = new Map<string, string>([
   ['world_review.impact', 'World · 설정 변경 영향 분석(impact)'],
   ['world_review.fill', 'World · 인물 문서 채우기(fill)'],
   ['web_research.search', 'Research · 웹 고증 검색(search)'],
-  ['research.pick', 'Research · 참고 세계관 고르기(pick)'],
+  ['research.platform_keywords', 'Research · 카드 검색어 만들기(platform_keywords)'],
   ['research.refer', 'Research · 참고 설정 카드 찾기(refer)'],
   ['rating.assess', 'Rating · 회차 심의(assess)'],
   ['character_simulation.plan', '인물 시뮬레이션 · 시뮬레이션 계획(plan)'],

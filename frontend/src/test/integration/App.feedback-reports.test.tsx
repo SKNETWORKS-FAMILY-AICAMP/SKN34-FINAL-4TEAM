@@ -90,7 +90,7 @@ describe('실제 작품 제보 화면 (기능 23)', () => {
     await screen.findByRole('heading', { name: '돌다리 위의 팔선녀' })
     const first = document.querySelector<HTMLElement>('#text [data-s]')!
     fireEvent.click(first)
-    fireEvent.click(within(screen.getByRole('dialog', { name: '문장 작업' })).getByRole('button', { name: '✉ 피드백 보내기' }))
+    fireEvent.click(within(screen.getByRole('dialog', { name: '문장 작업' })).getByRole('button', { name: '피드백 보내기' }))
     await screen.findByLabelText('피드백 유형')
     return first.textContent!
   }
@@ -191,9 +191,9 @@ describe('실제 작품 제보 화면 (기능 23)', () => {
       fireEvent.click(document.querySelector<HTMLElement>('#text [data-s]')!)
       const popup = within(screen.getByRole('dialog', { name: '문장 작업' }))
       // 회원 전용인 세 동작은 같은 규칙으로 '로그인하고 …'라고 알린다.
-      expect(popup.getAllByRole('button').map((b) => b.textContent)).toEqual(['💬 로그인하고 댓글 달기', '✉ 로그인하고 피드백 보내기', '✎ 로그인하고 수정 제안'])
-      expect(popup.queryByRole('button', { name: '✉ 피드백 보내기' })).toBeNull()
-      fireEvent.click(popup.getByRole('button', { name: '✉ 로그인하고 피드백 보내기' }))
+      expect(popup.getAllByRole('button')).toEqual(['로그인하고 댓글 달기', '로그인하고 피드백 보내기', '✎ 로그인하고 수정 제안'].map((name) => popup.getByRole('button', { name })))
+      expect(popup.queryByRole('button', { name: '피드백 보내기' })).toBeNull()
+      fireEvent.click(popup.getByRole('button', { name: '로그인하고 피드백 보내기' }))
       await screen.findByText('피드백은 로그인한 회원만 보낼 수 있어요.')
       expect(store.getState().session).toMatchObject({ role: null, next: '/read/guunmong/2', loginMsg: '피드백은 로그인한 회원만 보낼 수 있어요.' })
       expect(screen.queryByRole('dialog')).toBeNull()
@@ -425,10 +425,10 @@ describe('실제 작품 제보 화면 (기능 23)', () => {
       await appContainer.resolve('feedbackRepository').addInbox({ id: 'demo-1', rid: 'r-demo', w: 'starlight', n: 1, pi: 0, type: '질문', who: '독자', text: '데모 제보', baseText: '', status: '작가 검토 대기', ai: { cls: '제안', why: '안내', ev: '문장' } })
       // 데모 목록 조회만 붙잡아 두고, 그동안 실제 제보 목록이 먼저 그려져 답변을 쓰는 상황을 만든다.
       const inboxUseCase = appContainer.resolve('inboxUseCase')
-      const original = inboxUseCase.list.bind(inboxUseCase)
+      const original = inboxUseCase.listItems.bind(inboxUseCase)
       let release!: () => void
       const gate = new Promise<void>((resolve) => { release = resolve })
-      vi.spyOn(inboxUseCase, 'list').mockImplementation(async (selected) => { await gate; return original(selected) })
+      vi.spyOn(inboxUseCase, 'listItems').mockImplementation(async () => { await gate; return original() })
       try {
         render(<Provider store={user()}><MemoryRouter initialEntries={['/inbox']}><InboxPage /></MemoryRouter></Provider>)
         await screen.findByRole('heading', { name: '독자 제보 2' })

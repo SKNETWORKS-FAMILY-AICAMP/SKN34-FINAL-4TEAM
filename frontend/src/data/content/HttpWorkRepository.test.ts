@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import * as auth from '../api/auth'
 import { HttpWorkRepository } from './HttpWorkRepository'
 import { HttpEpisodeRepository, type ReadingWorkRecord } from './HttpEpisodeRepository'
 import { ForkUseCase } from '../../domain/usecases/ForkUseCase'
@@ -39,6 +40,11 @@ describe('canonical WorkRepository', () => {
   it('carries only whether a world is linked (worldLinked) so the Fork button can be locked; a missing value stays unknown', async () => {
     const { repository } = setup([record({ id: 'linked', worldLinked: true }), record({ id: 'unlinked', worldLinked: false }), record({ id: 'unknown' })])
     expect((await repository.listWorks()).map((w) => [w.id, w.worldLinked])).toEqual([['linked', true], ['unlinked', false], ['unknown', undefined]])
+  })
+  it('owner rows get the public cover address too when public and hasCover; a private one keeps the default cover (#1096)', async () => {
+    const mine = { ownerId: 'verified-member', hasCover: true }
+    const { repository } = setup([], [record({ id: 'mine-public', ...mine }), record({ id: 'mine-private', visibility: 'private', ...mine })], true)
+    expect(Object.fromEntries((await repository.listWorks()).map((w) => [w.id, w.coverImg]))).toEqual({ 'mine-public': '/api/v1/public/works/mine-public/cover/content', 'mine-private': undefined })
   })
   it('merges only verified owned API records and propagates failures without a fixture fallback', async () => {
     const { api, repository } = setup([record()], [record({ ownerId: 'verified-member' })], true)
@@ -102,8 +108,8 @@ describe('canonical WorkRepository', () => {
       ? { workId: 'work-uuid', worldId: 'world-uuid', upto: 2, cards: [], relationships: [], relationshipStatus: 'current' }
       : [record({ allowForkPublication })]))
     const repository = new HttpWorkRepository(new HttpEpisodeRepository(fetcher), () => false)
-    const form = await new ForkUseCase(repository).getForm('work-uuid', 2)
-    expect(form?.work.allowForkPublication).toBe(allowForkPublication)
+    const outline = await new ForkUseCase(repository).forkOutline('work-uuid', 2)
+    expect(outline?.work.allowForkPublication).toBe(allowForkPublication)
   })
   it('keeps the source title and deleted flag from the transport so a deleted original is shown as deleted', async () => {
     const forked = record({ source: { workId: 'parent-uuid', title: '부모', episode: 1, version: 1, direction: '분기', deleted: true },
@@ -167,9 +173,11 @@ it('uses the server allowlist and reports the actual preview basis when the sele
     episodes: [{ number: 3, version: 1, versionId: 'v3', title: '3화', body: '본문', inherited: false }],
   })])
   api.readingWorld.mockResolvedValue({ workId: 'work-uuid', episode: 3, documents: [] })
-  const form = await new ForkUseCase(repository).getForm('work-uuid', 1)
-  expect(form?.forkList).toEqual([3])
-  expect(form?.basisEpisode).toBe(3)
+  const forks = new ForkUseCase(repository)
+  const outline = await forks.forkOutline('work-uuid', 1)
+  expect(outline?.forkList).toEqual([3])
+  expect(outline?.basisEpisode).toBe(3)
+  await forks.forkPreview(outline!.work, outline!.basisEpisode!)
   expect(api.readingWorld).toHaveBeenCalledWith('work-uuid', 3)
 })
 
@@ -177,12 +185,14 @@ it('포크 미리보기: 연결된 세계관이면 기준 회차의 독자 설�
   const card = (id: string, title: string, cardType: string, revealFromEpisode: number) => ({ id, title, text: title, cardType, aliases: [], tags: [], revealFromEpisode, imageId: null })
   const served = { workId: 'work-uuid', worldId: crypto.randomUUID(), upto: 2, cards: [card('c1', '리안', 'character', 1), card('c2', '봉인', 'rule', 2)], relationships: [], relationshipStatus: 'current' }
   const fetcher = vi.fn(async (path: RequestInfo | URL) => Response.json(String(path).includes('/world-cards') ? served : [record()]))
-  const form = await new ForkUseCase(new HttpWorkRepository(new HttpEpisodeRepository(fetcher), () => false)).getForm('work-uuid', 2)
+  const forks = new ForkUseCase(new HttpWorkRepository(new HttpEpisodeRepository(fetcher), () => false))
+  const outline = await forks.forkOutline('work-uuid', 2)
+  const work = await forks.forkPreview(outline!.work, 2)
   const urls = fetcher.mock.calls.map(([path]) => String(path))
   expect(urls).toContain('/api/v1/public/works/work-uuid/world-cards?upto=2')
   expect(urls.some((url) => url.includes('/world?'))).toBe(false)
-  expect(form?.work.rules).toEqual(['봉인'])
-  expect(form?.work.cast.map((c) => c.n)).toEqual(['리안'])
+  expect(work.rules).toEqual(['봉인'])
+  expect(work.cast.map((c) => c.n)).toEqual(['리안'])
 })
 
 describe('연결된 세계관의 독자 공개 카드 (DEC-46)', () => {
@@ -262,5 +272,58 @@ describe('연결된 세계관의 독자 공개 카드 (DEC-46)', () => {
     await expect(repositoryOf(served({ workId: 'another-work' })).repository.readWorldCards('work-uuid')).rejects.toThrow('작품')
     await expect(repositoryOf(served({ cards: [{ ...cards[0], cardType: '' }] })).repository.readWorldCards('work-uuid')).rejects.toThrow('서버 응답 형식')
     await expect(repositoryOf({ detail: '작품을 찾을 수 없어요.' }, 404).repository.readWorldCards('work-uuid')).rejects.toThrow('작품을 찾을 수 없어요.')
+  })
+})
+
+describe('작품 목록 진행 중 요청과 공개 1건', () => {
+  it('같은 로그인에서 동시에 두 번 물으면 fetch는 한 번이고, 끝나면 다시 묻고, 로그인이 바뀌면 공유하지 않는다', async () => {
+    let version = 1
+    vi.spyOn(auth, 'authVersion').mockImplementation(() => version)
+    vi.spyOn(auth, 'assertAuthVersion').mockImplementation((current) => { if (current !== version) throw new Error('Request cancelled') })
+    let release!: (rows: ReadingWorkRecord[]) => void
+    const first = new Promise<ReadingWorkRecord[]>((resolve) => { release = resolve })
+    const readingList = vi.fn(() => first)
+    const repository = new HttpWorkRepository({ readingList } as unknown as HttpEpisodeRepository, () => false)
+    const pending = [repository.listWorks(), repository.listWorks()]
+    expect(readingList).toHaveBeenCalledTimes(1)
+    release([record()])
+    await expect(Promise.all(pending)).resolves.toHaveLength(2)
+    readingList.mockResolvedValue([record({ id: 'next' })])
+    await expect(repository.listWorks()).resolves.toMatchObject([{ id: 'next' }])
+    expect(readingList).toHaveBeenCalledTimes(2)
+    readingList.mockRejectedValueOnce(new Error('offline'))
+    await expect(repository.listWorks()).rejects.toThrow('offline')
+    readingList.mockResolvedValue([record()])
+    await expect(repository.listWorks()).resolves.toHaveLength(1)
+    let releaseOther!: (rows: ReadingWorkRecord[]) => void
+    const second = new Promise<ReadingWorkRecord[]>((resolve) => { releaseOther = resolve })
+    readingList.mockImplementation(() => second)
+    const shared = repository.listWorks()
+    version = 2
+    const switched = repository.listWorks()
+    expect(readingList).toHaveBeenCalledTimes(6)
+    releaseOther([record({ id: 'after-login' })])
+    await expect(shared).rejects.toThrow('Request cancelled')
+    await expect(switched).resolves.toMatchObject([{ id: 'after-login' }])
+    vi.restoreAllMocks()
+  })
+
+  it('공개 작품 1건은 목록과 같은 모양으로 읽고, 없거나 비공개(404)면 undefined, 그 밖은 던진다', async () => {
+    const fetcher = vi.fn(async () => Response.json(record()))
+    const repository = new HttpWorkRepository(new HttpEpisodeRepository(fetcher), () => false)
+    const work = await repository.readPublicWork('work-uuid')
+    expect(fetcher).toHaveBeenCalledWith('/api/v1/public/works/work-uuid', expect.objectContaining({ method: 'GET' }))
+    expect(work?.id).toBe('work-uuid')
+    expect(isMine(work!)).toBe(false)
+    vi.spyOn(auth, 'authenticatedUserId').mockReturnValue('member-1')
+    fetcher.mockResolvedValueOnce(Response.json(record({ ownerId: 'member-1' })))
+    expect(isMine((await repository.readPublicWork('work-uuid'))!)).toBe(true)
+    fetcher.mockResolvedValueOnce(Response.json({ detail: '작품을 찾을 수 없어요.' }, { status: 404 }))
+    await expect(repository.readPublicWork('missing')).resolves.toBeUndefined()
+    fetcher.mockResolvedValueOnce(new Response(null, { status: 404 }))
+    await expect(repository.readPublicWork('missing')).resolves.toBeUndefined()
+    fetcher.mockResolvedValueOnce(Response.json({ detail: '서버 오류' }, { status: 500 }))
+    await expect(repository.readPublicWork('work-uuid')).rejects.toThrow('서버 오류')
+    vi.restoreAllMocks()
   })
 })

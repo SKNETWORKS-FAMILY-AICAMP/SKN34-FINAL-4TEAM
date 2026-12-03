@@ -100,7 +100,7 @@ describe('회차 뷰어 · 원고 기본 서식', () => {
     await open(['## 1장 *새벽*', '> 그가 말했다.'])
     for (const [k, quote] of [[0, '1장 *새벽*'], [1, '그가 말했다.']] as const) {
       fireEvent.click(sentences()[k])
-      fireEvent.click(within(screen.getByRole('dialog', { name: '문장 작업' })).getByRole('button', { name: '💬 댓글 달기' }))
+      fireEvent.click(within(screen.getByRole('dialog', { name: '문장 작업' })).getByRole('button', { name: '댓글 달기' }))
       const dialog = screen.getByRole('dialog', { name: '문장에 댓글 달기' })
       expect(dialog.querySelector('.quote')!.textContent).toBe(quote)
       fireEvent.click(within(dialog).getByRole('button', { name: '닫기' }))

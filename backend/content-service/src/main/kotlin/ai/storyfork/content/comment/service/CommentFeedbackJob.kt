@@ -34,7 +34,8 @@ class CommentFeedbackJob(private val store: CommentFeedbackStore, private val ai
             jobs.forEach { store.fail(it,"AI_CONNECTION_OR_TIMEOUT",true) }
             return
         } catch (error: RuntimeException) {
-            jobs.forEach { store.fail(it,"AI_INVALID_RESPONSE",false) }
+            if (jobs.size == 1) store.fail(jobs.single(),"AI_INVALID_RESPONSE",false)
+            else jobs.forEach(store::retryIndividually)
             return
         }
         jobs.forEach { store.complete(it,prediction.getValue(it.id)) }

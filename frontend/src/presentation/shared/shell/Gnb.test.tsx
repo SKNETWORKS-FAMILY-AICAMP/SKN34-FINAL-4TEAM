@@ -13,7 +13,9 @@ afterEach(() => { cleanup(); vi.restoreAllMocks() })
 
 /** 읽지 않은 알림 수는 상단바가 읽는 배지 UseCase 대역으로, 메뉴의 보유 크레딧은 읽는 중에 머무는 대역으로 대신해 실제 요청을 보내지 않는다. */
 function renderGnb(role: Role = 'user', unread = 0) {
-  vi.spyOn(appContainer.resolve('shellUseCase'), 'getBadges').mockResolvedValue({ unread, pending: 0 })
+  const shell = appContainer.resolve('shellUseCase')
+  vi.spyOn(shell, 'unreadCount').mockResolvedValue(unread)
+  vi.spyOn(shell, 'pendingCount').mockResolvedValue(0)
   vi.spyOn(appContainer.resolve('creditLedgerUseCase'), 'balance').mockReturnValue(new Promise(() => {}))
   render(<Provider store={createAppStore({ role }, { theme: 'light' })}><MemoryRouter><Gnb /></MemoryRouter></Provider>)
 }
@@ -62,6 +64,15 @@ it('상단바에는 다크 모드 버튼이 없다 — 테마는 계정 메뉴�
   renderGnb()
   expect(screen.queryByRole('button', { name: /모드로/ })).toBeNull()
   expect(document.querySelector('.gnb .thm')).toBeNull()
+})
+
+it('처리할 독자 제보 수가 늦어도 읽지 않은 알림 배지는 보인다', async () => {
+  const shell = appContainer.resolve('shellUseCase')
+  vi.spyOn(shell, 'unreadCount').mockResolvedValue(2)
+  vi.spyOn(shell, 'pendingCount').mockReturnValue(new Promise(() => {}))
+  render(<Provider store={createAppStore({ role: 'user' })}><MemoryRouter><Gnb /></MemoryRouter></Provider>)
+  expect(await screen.findByRole('link', { name: '알림함, 읽지 않은 알림 2건' })).toBeTruthy()
+  expect(screen.getByRole('link', { name: /내 서재/ }).querySelector('.nb')).toBeNull()
 })
 
 it('600px 이하에서 CSS가 숨기는 검색 버튼·알림 링크에는 구분용 클래스(.search·.gnb-noti)가 있다', () => {

@@ -1,5 +1,6 @@
 package ai.storyfork.content.work.controller
 
+import ai.storyfork.content._common.exception.ContentFailure
 import ai.storyfork.content.work.service.WorkWorldService
 import ai.storyfork.content.work.service.dto.WorkWorldLinkRequest
 import ai.storyfork.content.work.service.dto.WorkWorldLinkResponse
@@ -20,8 +21,12 @@ class WorkWorldController(private val service: WorkWorldService) {
      * 이미 다른 작품에 연결된 세계관이면 409 `WORLD_ALREADY_LINKED`다. 같은 요청을 다시 보내도 결과가 같다.
      */
     @PutMapping("/works/{id}/world-studio")
-    fun link(@PathVariable id: String, principal: Principal, @RequestBody data: WorkWorldLinkRequest): WorkWorldLinkResponse =
-        service.link(id, principal.name, data.worldId)
+    fun link(@PathVariable id: String, principal: Principal, @RequestBody data: WorkWorldLinkRequest): WorkWorldLinkResponse {
+        if (!data.onlyIfUnlinked) return service.link(id, principal.name, data.worldId)
+        val world = data.worldId ?: throw ContentFailure(422, "연결할 세계관을 선택해 주세요.")
+        if (!service.linkIfUnlinked(id, principal.name, world)) throw ContentFailure(409, "다른 세계관이 연결됐어요.", "WORLD_LINK_CHANGED")
+        return WorkWorldLinkResponse(id, world)
+    }
 
     /**
      * 공개 작품의 독자 설정 위키다. 익명 조회를 허용한다. 연결된 세계관의 확정 버전 카드 중 유효 공개 회차(DEC-53: 공개 회차 값, 없고 공개면 1화)가 `upto`(1 이상, 생략하면 마지막 발행 회차,

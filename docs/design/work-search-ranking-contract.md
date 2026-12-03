@@ -61,6 +61,12 @@ CREATE INDEX work_view_viewed_at ON work_view (viewed_at);
 소설 상세(`/work/:id`)는 목록 응답에 이 필드가 없어 상세를 따로 읽어(`ReadingUseCase.episodeViews` → `WorkSearchRepository.episodeViews`, 익명 GET) 자체 회차에 눈 아이콘과 조회 수로 보여 준다.
 기록 없는 자체 회차는 0이고, Fork의 상속 회차(원작 몫)는 이 작품에 기록하지 않으므로 수를 보이지 않으며, 읽지 못하면 0으로 채우지 않고 수를 감춘다.
 
+### 작품 표지 유무 (#1096)
+
+`WorkResponse`에 `hasCover: Boolean`(작품 표지 `content_image` 회차 0 행이 있는지, 기본 false)을 더한다. 소유자·공개 응답(목록·검색·랭킹·상세) 모두 `WorkService.view`가 작품마다 한 번
+`countByWorkIdAndEpisodeNo(작품, 0) > 0`으로 확인해 채우고(`view`의 다른 조회와 같은 규모다), 기존 필드·응답 구조와 표지 바이트 API(`GET /api/v1/public/works/{id}/cover/content`, 공개 작품이 아니거나 표지가 없으면 404)는 바꾸지 않는다.
+표지 주소는 싣지 않는다(공개 표지 API의 주소가 작품 id로 정해져 있다). 확인이 실패하면 `false`로 숨기지 않고 응답이 실패한다.
+
 ## Frontend
 
 - `domain/repositories`에 검색·랭킹·조회 기록 계약을 두고 `data`에 HTTP 구현(Zod 검증)을 둔다. `ReadingUseCase`가 이 저장소로
@@ -75,6 +81,9 @@ CREATE INDEX work_view_viewed_at ON work_view (viewed_at);
 - 검색 범위는 전체·제목·작가·태그·장르다. 결과 카드는 `/work/:id`로 연결한다. 공개 목록·검색·랭킹은 같은 `WorkResponse`를 한 매퍼
   (`mapReadingWork`, 작가=`authorName`)로 `Work`에 옮기고 샘플 이관의 작품 상세·열람은 같은 서버 목록에서 id로 작품을 찾으므로
   카드의 id가 실제 작품 상세로 열린다.
+- 카드·상세의 표지: `mapReadingWork`가 `hasCover`가 true이고 `visibility`가 `public`인 서버 작품에만 `/api/v1/public/works/{id}/cover/content`를 `Work.coverImg`로 넣어
+  공용 `CoverOf`·`Cov`가 홈·랭킹·탐색·검색 카드와 소설 상세에서 `<img>`로 읽는다. `hasCover`가 false이거나 없거나 비공개이면 `coverImg`를 비워 요청 없이 기본 표지(`/default-work-cover.svg`)를 쓴다(공개 주소는 비공개 작품에 404다).
+  소유자 서재·집필실의 표지 읽기·올리기(`MediaRepository`)는 `coverImg`를 쓰지 않아 그대로다. 운영이 제한한 작품은 공개 목록에서 빠지지만 작가 본인 목록에는 남아 `hasCover`가 true인데 공개 주소가 404일 수 있다(그 작가 화면의 카드에서만, 한계).
 - 서버에 없는 댓글 수·갱신 시각은 카드 `Work`에 `statisticsSupported: false`를 달아 `/search`·`/rank` 카드가 표시하지 않는다
   (조회 수는 서버 값이라 표시). `Work.likes`는 서버의 공개 좋아요 수이며 카드·목록은 같은 표시 묶음으로 감추고 소설 상세(`/work/:id`)가
   보여 준다. 메모리 데모 작품은 그대로 표시한다.

@@ -28,18 +28,17 @@ export class ForkUseCase {
     return withWorldCards(work, cards)
   }
 
-  /** 포크 폼(U09). 원작이 없으면 null, 이미 포크했으면 existing */
-  async getForm(id: string, episode?: number) {
+  /** 포크 폼 틀. 작품 목록으로 작품·기존 포크·허용 회차를 고르고, 회차 미리보기는 부르지 않는다. */
+  async forkOutline(id: string, episode?: number) {
     const { works, work, list } = await this.load(id)
     if (!work) return null
-    const at=episode && list.includes(episode)?episode:list[0]
-    return {
-      work: work.canonical && at ? await this.preview(work, at) : work,
-      forkList: list,
-      basisEpisode: at ?? 0,
-      existing: works.find((w) => w.parent === work.id && isMine(w)) ?? null,
-      historyConsentNeeded: !work.canonical && !work.worldIds && !work.ruleFrom,
-    }
+    const at = episode && list.includes(episode) ? episode : list[0]
+    return { work, forkList: list, basisEpisode: at ?? 0, existing: works.find((w) => w.parent === work.id && isMine(w)) ?? null, historyConsentNeeded: !work.canonical && !work.worldIds && !work.ruleFrom }
+  }
+
+  /** 고른 기준 회차의 설정 미리보기. 작품 목록을 다시 받지 않는다. */
+  forkPreview(work: Work, at: number) {
+    return this.preview(work, at)
   }
 
   async startFork(id: string, at: number, input: ForkInput): Promise<{ error: string } | { id: string }> {

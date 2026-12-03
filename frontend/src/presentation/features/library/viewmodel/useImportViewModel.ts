@@ -38,7 +38,7 @@ export function useImportViewModel(libraryUseCase: LibraryUseCase = appContainer
   return {
     myWorlds: data?.mine ?? [],
     step, done: step >= 5, running: step >= 0 && step < 5,
-    picked: imp.picked, pick: () => dispatch(importActions.set({ picked: true })),
+    picked: imp.picked, sample: libraryUseCase.importSample, pick: () => dispatch(importActions.pick(libraryUseCase.importSample)),
     kind: imp.kind, setKind: (kind: string) => dispatch(importActions.set({ kind })),
     ok: imp.ok, setOk: (ok: boolean) => dispatch(importActions.set({ ok })),
     world: imp.worldId, setWorld: (worldId: string) => dispatch(importActions.set({ worldId })),

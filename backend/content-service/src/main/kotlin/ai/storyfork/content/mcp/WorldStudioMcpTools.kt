@@ -1,5 +1,6 @@
 package ai.storyfork.content.mcp
 
+import ai.storyfork.content._common.exception.ContentFailure
 import ai.storyfork.content.work.service.WorkWorldService
 import ai.storyfork.content.world.controller.WorldStudioExceptionHandler
 import ai.storyfork.content.world.domain.WorldConflict
@@ -129,11 +130,43 @@ class WorldStudioMcpTools(
     ): PublicWorldPageResponse = mcpTool { publicWorlds.list(genre, null, page, size) }
 
     @McpTool(
-        name = "world_studio_public_read",
-        description = "공개 세계관 하나를 조회한다(GET /api/v1/public/world-studios/{id}). 인증이 필요 없고 마지막 확정 버전에서 연결된 소설이 없으면 지우지 않은 카드 모두를, 연결됐으면 기준 회차(연결된 공개 소설의 발행된 마지막 회차) 이하로 공개된 카드를 보이는 카드로 하고, 그 카드끼리의 그 시점(연결이 없으면 최신) 관계(관계마다 기준 회차까지의 변화 history 포함)만 돌려주며 비공개·확정 버전 없음·없는 세계관은 404다.",
+        name = "world_studio_public_card_search",
+        description = "공개 세계관의 보이는 카드 중 제목·별칭·태그(본문 제외)에 q가 들어 있는 카드를 조회한다(GET /api/v1/public/world-studios/cards와 같은 결과). 인증이 필요 없고 q 없음·값 오류는 422다.",
         annotations = McpTool.McpAnnotations(readOnlyHint = true),
     )
-    fun publicRead(@McpToolParam(description = "세계관 ID(UUID)") id: String): PublicWorldResponse = mcpTool { publicWorlds.detail(uuidArg(id)).forAi() }
+    fun publicCardSearch(
+        @McpToolParam(description = "카드 제목·별칭·태그 검색어. 없거나 공백이면 422", required = false) q: String?,
+        @McpToolParam(description = "쪽 번호(0부터)", required = false) page: String?,
+        @McpToolParam(description = "쪽 크기(1~100, 기본 24)", required = false) size: String?,
+    ): PublicWorldCardSearchResponse = mcpTool { publicWorlds.cards(q, page, size) }
+
+    @McpTool(
+        name = "world_studio_public_read",
+        description = "공개 세계관 하나를 조회한다(GET /api/v1/public/world-studios/{id}). 인증이 필요 없고 마지막 확정 버전에서 연결된 소설이 없으면 지우지 않은 카드 모두를, 연결됐으면 기준 회차(연결된 공개 소설의 발행된 마지막 회차) 이하로 공개된 카드를 보이는 카드로 하고, 그 카드끼리의 그 시점(연결이 없으면 최신) 관계(관계마다 기준 회차까지의 변화 history 포함)만 돌려주며 비공개·확정 버전 없음·없는 세계관은 404다. cardIds를 주면 보이는 카드 중 해당 ID와 그 카드끼리의 관계만 남긴다.",
+        annotations = McpTool.McpAnnotations(readOnlyHint = true),
+    )
+    fun publicRead(
+        @McpToolParam(description = "세계관 ID(UUID)") id: String,
+        @McpToolParam(description = "카드 UUID 1~50개를 쉼표로 연결. 생략하면 전체", required = false) cardIds: String?,
+    ): PublicWorldResponse = mcpTool {
+        val ids = cardIds?.let { value ->
+            val parts = value.split(",")
+            if (parts.size !in 1..50) throw ContentFailure(422, "cardIds 값을 확인해 주세요.")
+            parts.map { part ->
+                val text = part.trim()
+                val id = try { UUID.fromString(text) } catch (_: IllegalArgumentException) { throw ContentFailure(422, "cardIds 값을 확인해 주세요.") }
+                if (!id.toString().equals(text, ignoreCase = true)) throw ContentFailure(422, "cardIds 값을 확인해 주세요.")
+                id
+            }.toSet()
+        }
+        val world = publicWorlds.detail(uuidArg(id)).forAi()
+        if (ids == null) world else {
+            // ponytail: 내부는 세계관 전체를 읽고 응답만 줄인다. 더 커지면 서비스 쿼리로 옮긴다.
+            val cards = world.cards.filter { it.id in ids }
+            val shown = cards.map { it.id }.toSet()
+            world.copy(cards = cards, relationships = world.relationships.filter { it.sourceCardId in shown && it.targetCardId in shown })
+        }
+    }
 
     @McpTool(
         name = "world_analysis_create",

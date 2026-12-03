@@ -11,6 +11,7 @@ import {
 import { epsOf } from '../../../../domain/entities/work'
 import { toast } from '../../../shared/events'
 import { Go } from '../../../shared/Go'
+import { LockIcon, SearchIcon } from '../../../shared/icons'
 import { resizeImg } from '../../../shared/resizeImg'
 import type { useStudioViewModel } from '../viewmodel/useStudioViewModel'
 import { FormSheet } from './StudioSheets'
@@ -530,7 +531,7 @@ export function WikiView({ vm }: { vm: VM }) {
             vm.goWiki(search)
           }}
         >
-          <span aria-hidden='true'>🔍</span>
+          <SearchIcon />
           <input
             name='q'
             value={search}
@@ -583,7 +584,7 @@ export function WikiView({ vm }: { vm: VM }) {
                 {c.lock
                   ? (
                     <>
-                      <small title='기본 분류'>🔒</small>
+                      <small title='기본 분류' aria-label='기본 분류'><LockIcon /></small>
                     </>
                   )
                   : null}

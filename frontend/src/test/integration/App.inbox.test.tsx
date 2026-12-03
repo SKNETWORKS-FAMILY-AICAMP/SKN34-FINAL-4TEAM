@@ -257,7 +257,7 @@ describe('독자 피드백함 (U20)', () => {
     await waitFor(() => expect(screen.queryByRole('link', { name: /처리할 독자 제보/ })).toBeNull())
     cleanup()
     renderAt('/content?view=reports')
-    const rep = await screen.findByText('🤖 작가 답변: 의도한 복선이에요')
+    const rep = await screen.findByText('작가 답변: 의도한 복선이에요')
     within(rep.closest('.rp') as HTMLElement).getByText('처리 완료')
   })
 
@@ -312,7 +312,7 @@ describe('목업 캐릭터챗 (U27)', () => {
     await screen.findByText('소승 성진이라 합니다. 무엇이 궁금하십니까?')
     fireEvent.click(screen.getByRole('button', { name: '용궁에서 왜 술을 마셨어요?' }))
     await screen.findByText('근거 · 1화')
-    fireEvent.click(screen.getByRole('button', { name: '🔒 스승님께 벌을 받고 어떤 마음이었어요?' }))
+    fireEvent.click(screen.getByRole('button', { name: '스승님께 벌을 받고 어떤 마음이었어요?' }))
     await screen.findByText('그건 아직 말할 수 없어요. 3화를 읽고 다시 물어봐 주세요.')
     fireEvent.click(screen.getByRole('button', { name: '보내기' }))
     await toastIs('물어볼 내용을 입력해 주세요')

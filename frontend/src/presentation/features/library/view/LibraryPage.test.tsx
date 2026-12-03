@@ -53,7 +53,6 @@ it('삭제 완료는 내가 쓰는 소설 탭이 열린 뒤 한 번 안내한다
   })
   try {
     renderLibrary({ pathname: '/lib', search: '?tab=write', state: { deletedWorkTitle: '삭제한 작품' } })
-    expect(notify).not.toHaveBeenCalled()
     await screen.findByRole('heading', { name: '새로 시작하기' })
     await waitFor(() => expect(notify).toHaveBeenCalledExactlyOnceWith('「삭제한 작품」 작품을 삭제했어요.'))
     fireEvent.click(tab('읽는 중'))
@@ -64,12 +63,26 @@ it('삭제 완료는 내가 쓰는 소설 탭이 열린 뒤 한 번 안내한다
   } finally { notify.mockRestore() }
 })
 
+it('데모 작품이 없으면 비공개 조치 재검토를 불러오는 안내를 보이지 않는다', async () => {
+  const demo = vi.spyOn(appContainer.resolve('libraryUseCase'), 'getDemoWorks').mockResolvedValue([])
+  const appeals = vi.spyOn(appContainer.resolve('libraryUseCase'), 'getAppeals').mockReturnValue(new Promise(() => {}))
+  try {
+    renderLibrary('/lib?tab=write')
+    await screen.findByRole('heading', { name: '새로 시작하기' })
+    expect(screen.queryByRole('region', { name: '데모 작품' })).toBeNull()
+    expect(screen.queryByText(/비공개 조치 재검토/)).toBeNull()
+  } finally {
+    demo.mockRestore()
+    appeals.mockRestore()
+  }
+})
+
 it('서재를 불러오지 못해도 이미 끝난 작품 삭제는 안내한다', async () => {
-  const load = vi.spyOn(appContainer.resolve('libraryUseCase'), 'getWrite').mockRejectedValue(new Error('offline'))
+  const load = vi.spyOn(appContainer.resolve('libraryUseCase'), 'getDemoWorks').mockRejectedValue(new Error('offline'))
   const notify = vi.spyOn(events, 'toast')
   try {
     renderLibrary({ pathname: '/lib', search: '?tab=write', state: { deletedWorkTitle: '삭제한 작품' } })
-    await screen.findByRole('button', { name: '다시 불러오기' })
+    await screen.findByRole('button', { name: '데모 작품 다시 불러오기' })
     await waitFor(() => expect(notify).toHaveBeenCalledExactlyOnceWith('「삭제한 작품」 작품을 삭제했어요.'))
   } finally {
     notify.mockRestore()
@@ -131,6 +144,15 @@ it('서버가 없는 목업 빌드는 읽기 기록도 이 창에서만 유지�
     const note = await screen.findByText(/읽기 기록과 관심 소설은 이 창에서만 유지돼요/)
     expect(note.textContent).not.toContain('계정에 저장돼요')
   } finally { vi.unstubAllEnvs() }
+})
+
+it('관심 소설이 늦어도 제목·탭·이어 읽기는 보인다', async () => {
+  vi.spyOn(appContainer.resolve('libraryUseCase'), 'getLikedWorks').mockReturnValue(new Promise(() => {}))
+  renderLibrary()
+  expect(screen.getByRole('heading', { level: 1, name: '내 서재' })).toBeTruthy()
+  expect(tab('읽는 중').getAttribute('aria-current')).toBe('page')
+  expect(await screen.findByRole('link', { name: '▶ 2화 이어 읽기' })).toBeTruthy()
+  expect(screen.getByRole('status').textContent).toMatch(/관심 소설/)
 })
 
 it('이어 읽기 목록의 기록 삭제 버튼은 그 작품의 기록만 지우고 목록에서 뺀다', async () => {

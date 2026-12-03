@@ -1,13 +1,15 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 
+import { HOME_CHIP_ALL } from '../../../../domain/entities/genre'
 import { avatarOf, epsOf, type Work } from '../../../../domain/entities/work'
 import { Cov, CoverOf, Tags } from '../../../shared/art'
 import { ago, asOf, kfmt } from '../../../shared/format'
 import { Go } from '../../../shared/Go'
-import { ContentLoadState } from '../../../shared/ContentLoadState'
+import { Eye, Like } from '../../../shared/icons'
+import { SkeletonCards } from '../../../shared/Skeleton'
 import { Footer, Gnb } from '../../../shared/shell/Gnb'
 import { useDocumentTitle } from '../../../shared/useDocumentTitle'
-import { useHeroViewModel, useHomeViewModel } from '../viewmodel/useHomeViewModel'
+import { useHeroViewModel, useHomeCatalog, useHomeContinue, useHomeLine, useHomeSeen, useHomeViewModel } from '../viewmodel/useHomeViewModel'
 
 const Chev = ({ d }: { d: string }) => <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d={d} fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" /></svg>
 const LEFT = 'M15 5l-7 7 7 7'
@@ -116,13 +118,13 @@ const LineFailed = ({ message, retry }: { message: string; retry: () => void }) 
   <div className="muted small"><p role="alert">{message}</p><button type="button" className="btn sm" onClick={retry}>다시 불러오기</button></div>
 )
 
-/** 순위 목록 상태: 서버 실패는 빈 목록으로 숨기지 않고 다시 불러오게 하며, 집계 결과가 없으면 빈 상태 문구를 보입니다. */
-function RankState({ failed, failure = '순위를 불러오지 못했어요.', retry, list, empty, children }: { failed: boolean; failure?: string; retry: () => void; list: Work[]; empty: string; children: ReactNode }) {
+/** 순위 목록 상태: 서버 실패는 빈 목록으로 숨기지 않고 다시 불러오게 하며, 집계 결과가 없으면 빈 상태 문구와 갈 곳 하나를 보입니다. */
+function RankState({ failed, failure = '순위를 불러오지 못했어요.', retry, list, empty, emptyAction, children }: { failed: boolean; failure?: string; retry: () => void; list: Work[]; empty: string; emptyAction?: ReactNode; children: ReactNode }) {
   if (failed) return <LineFailed message={failure} retry={retry} />
-  return list.length ? children : <p className="muted small">{empty}</p>
+  return list.length ? children : <p className="muted small">{empty}{emptyAction}</p>
 }
 
-function Top10({ list, works, failed, retry, ranked, computedAt }: { list: Work[]; works: Work[]; failed: boolean; retry: () => void; ranked: boolean; computedAt: Date | null }) {
+function Top10({ list, parents, failed, retry, ranked, computedAt }: { list: Work[]; parents: Record<string, string>; failed: boolean; retry: () => void; ranked: boolean; computedAt: Date | null }) {
   return (
     <aside className="t10" aria-label={ranked ? '실시간 인기 TOP10' : '공개 소설 목록'}>
       <div className="t10h"><h2>{ranked ? '실시간 인기' : '공개 소설'}</h2>{ranked && <span className="live" title="최근 24시간 조회 수 순">24시간 조회</span>}<Go to="/rank" className="more">더보기 ›</Go></div>
@@ -135,7 +137,7 @@ function Top10({ list, works, failed, retry, ranked, computedAt }: { list: Work[
                 <span className={`n ${ranked && i < 3 ? 'md md' + (i + 1) : ''}`}>{i + 1}</span>
                 <span className="tx">
                   <b>{w.parent && <i className="ift">포크</i>}{w.parent ? shortTitle(w) : w.title}</b>
-                  <small>{w.author}{w.parent && ` · ${works.find((p) => p.id === w.parent)?.title ?? '원작'} ${w.forkAt}화에서`}</small>
+                  <small>{w.author}{w.parent && ` · ${parents[w.id] || w.parentTitle || '원작'} ${w.forkAt}화에서`}</small>
                 </span>
               </Go>
             </li>
@@ -150,20 +152,14 @@ const BookCard = ({ w, label, sub, source }: { w: Work; label?: string; sub?: st
   <Go to={`/work/${w.id}`} className="bk prox"><Cov w={w} likes /><h3 className="hk">{label || w.title}</h3>{sub && <small>{sub}</small>}{source && <small className="fork-source">{source.title} · {source.episode}화에서 분기</small>}</Go>
 )
 
-/** 목업 home(): U01 홈 · U02 필터 결과 */
+/** 목업 home(): U01 홈 · U02 필터 결과. 칩과 제목은 바로 보이고, 구획은 각자 필요한 조회만 기다린다. */
 export function HomePage() {
   const vm = useHomeViewModel()
   useDocumentTitle('원작을 나만의 이야기로')
-  const shelf = useRef<HTMLDivElement>(null)
-  const loading = vm.isLoading
-  const h = vm.home
-  // 동작 줄이기 설정이면 바로 옮긴다. 선반 CSS가 scroll-behavior: smooth라 'auto'가 아니라 'instant'여야 한다.
-  const scrollShelf = (d: number) => shelf.current?.scrollBy({ left: d * shelf.current.clientWidth * 0.8, behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' })
-
   return (
     <>
       <Gnb on="home" />
-      <main className={`wrap ${loading ? 'loading' : ''}`} id="main" tabIndex={-1}>
+      <main className="wrap" id="main" tabIndex={-1}>
         {/* main#main은 본문 랜드마크이고 #home은 기존 CSS·테스트 선택자를 유지하는 래퍼입니다. */}
         <div id="home">
           <h1 className="sr-only">STORYFORK</h1>
@@ -171,86 +167,145 @@ export function HomePage() {
             {vm.chips.map((c) => <button type="button" key={c} className={vm.chip === c ? 'on' : ''} aria-pressed={vm.chip === c} onClick={() => vm.selectChip(c)}>{c}</button>)}
           </div>
           {vm.chipsFailed && <LineFailed message="장르 칩을 불러오지 못했어요." retry={vm.retryChips} />}
-          {!h && <ContentLoadState failed={vm.isError} retry={vm.retry} />}
-          {h && h.works.length===0 && <p role="status" className="panel">아직 공개된 소설이 없어요.</p>}
-          {h && h.filtered && (
-            <section className="sec">
-              <div className="sec-h"><h2>{vm.chip}</h2><span className="muted small">{h.filtered.length}편</span></div>
-              <div className="grid6">
-                {h.filtered.length ? h.filtered.map((w) => <BookCard key={w.id} w={w} label={shortTitle(w)} sub={[w.author, w.genre].filter(Boolean).join(' · ')} source={h.forkSources[w.id]} />) : <p className="muted">아직 소설이 없어요.</p>}
-              </div>
-            </section>
-          )}
-          {h && !h.filtered && (
-            <>
-              {h.continueReading && (() => {
-                const { work: lw, episode: ln } = h.continueReading
-                const eps = epsOf(lw)
-                return (
-                  <Go to={`/read/${lw.id}/${ln}`} className="cont">
-                    <div className="th"><CoverOf w={lw} /></div>
-                    <div><h2>▶ 이어 읽기</h2><b>{lw.title} · {ln}화 {eps[ln - 1].t}</b><div className="bar"><i style={{ width: `${ln / eps.length * 100}%` }} /></div></div>
-                    <span className="go">{ln}화 이어 읽기</span>
-                  </Go>
-                )
-              })()}
-              <section className="sec" style={{ marginTop: 28 }}>
-                <div className="sec-h"><h2>다르게 이어진 포크 소설</h2><span className="muted small">원작의 한 회차에서 포크됐어요</span><Go to="/rank?t=if" className="more">전체 보기 ›</Go></div>
-                <div className="rings">
-                  <Go to="/rank?t=orig" className="ring add"><div className="o">＋</div><b>나도 쓰기</b><small>원작을 골라 포크하기</small></Go>
-                  {h.forkFeed.map((w) => (
-                    <Go key={w.id} to={`/work/${w.id}`} className={`ring ${h.seen[w.id] ? 'seen' : ''} prox`} onClick={() => vm.markSeen(w.id)}>
-                      <div className="o"><span><CoverOf w={w} /></span></div>
-                      <b>{w.title.split(': ')[1] || w.title}</b><small>{w.author}{!w.canonical && ` · ${ago(w.upd)}`}</small>
-                    </Go>
-                  ))}
-                </div>
-                {h.forkFeedFailed && <LineFailed message="포크 소설을 불러오지 못했어요." retry={vm.retry} />}
-              </section>
-              <div className="herow"><HomeHero works={h.originals} /><Top10 list={h.top10} works={h.works} failed={h.rankingFailed} retry={vm.retry} ranked={h.ranked} computedAt={h.rankingComputedAt} /></div>
-              <section className="sec">
-                <div className="tri">
-                  <div><h2>{h.ranked ? '24시간 인기 급상승' : '이야기의 시작, 원작 소설'}</h2><RankState failed={h.rankingFailed} retry={vm.retry} list={h.rising} empty={h.ranked ? '최근 24시간 동안 조회가 늘어난 소설이 아직 없어요.' : '아직 공개된 원작이 없어요.'}>{h.rising.map((w, i) => (
-                    <Go key={w.id} to={`/work/${w.id}`} className="rk"><span className={`n ${h.ranked && i < 3 ? 'top' : ''}`}>{h.ranked ? ['1st', '2nd', '3rd'][i] || i + 1 + 'th' : i + 1}</span><span className="th"><CoverOf w={w} /></span><b>{w.title}</b>{(h.ranked || w.statisticsSupported !== false) && <em>👁 {kfmt(w.views)}</em>}</Go>
-                  ))}</RankState></div>
-                  <div><h2>{h.serverRanking ? '방금 업데이트' : '함께 읽을 소설'}</h2><RankState failed={h.freshFailed} failure="업데이트 소식을 불러오지 못했어요." retry={vm.retry} list={h.fresh} empty="아직 업데이트된 소설이 없어요.">{h.fresh.map((w) => (
-                    <Go key={w.id} to={`/work/${w.id}`} className="rk" style={{ gridTemplateColumns: '38px minmax(0,1fr) auto' }}><span className="th"><CoverOf w={w} /></span><b>{w.title}</b><em>{freshLabel(w, h.serverRanking)}</em></Go>
-                  ))}</RankState></div>
-                </div>
-              </section>
-              <section className="sec">
-                <div className="sec-h"><h2>오늘, 스토리포크의 발견</h2></div>
-                <div className="shelf">
-                  <button type="button" className="arr l" aria-label="이전" onClick={() => scrollShelf(-1)}><Chev d={LEFT} /></button>
-                  <div className="row" id="shelf" ref={shelf}>
-                    {h.discover.map((w) => {
-                      const label = w.hook?.trim() || w.dir?.trim()
-                      return <BookCard key={w.id} w={w} label={label} sub={label ? shortTitle(w) : undefined} />
-                    })}
-                  </div>
-                  <button type="button" className="arr r" aria-label="다음" onClick={() => scrollShelf(1)}><Chev d={RIGHT} /></button>
-                </div>
-              </section>
-              <section className="sec">
-                <div className="sec-h"><h2>{h.serverRanking ? '이번 주 인기 무료 소설' : '원작부터 읽어 보세요'}</h2></div>
-                <RankState failed={h.weeklyFailed} failure="이번 주 인기 소설을 불러오지 못했어요." retry={vm.retry} list={h.weekly} empty={h.serverRanking ? '이번 주에 좋아요를 받은 소설이 아직 없어요.' : '아직 공개된 원작이 없어요.'}>
-                  <div className="wk">{h.weekly.map((w) => (
-                    <Go key={w.id} to={`/work/${w.id}`} className="wc prox">
-                      <div>
-                        <div className="tgs"><Tags w={w} /></div>
-                        <h3>{w.title}</h3><p>{w.summary}</p>
-                        <div className="ft"><i style={{ background: avatarOf(w.author) }} />{w.author}{w.statisticsSupported!==false && <span>👁 {kfmt(w.views)} · ♥ {kfmt(w.likes)}</span>}</div>
-                      </div>
-                      <Cov w={w} />
-                    </Go>
-                  ))}</div>
-                </RankState>
-              </section>
-            </>
-          )}
+          {vm.chip !== HOME_CHIP_ALL && (vm.filter || vm.filterLoading || vm.filterFailed) ? (
+            <FilterSection chip={vm.chip} works={vm.filter?.works} sources={vm.filter?.forkSources} loading={vm.filterLoading} failed={vm.filterFailed} retry={vm.retryFilter} />
+          ) : <RecommendHome markSeen={vm.markSeen} />}
         </div>
       </main>
       <Footer />
     </>
   )
+}
+
+function FilterSection({ chip, works, sources, loading, failed, retry }: { chip: string; works?: Work[]; sources?: Record<string, { title: string; episode: number }>; loading: boolean; failed: boolean; retry: () => void }) {
+  if (failed) return <LineFailed message="소설을 불러오지 못했어요." retry={retry} />
+  if (loading || works === undefined) return (
+    <section className="sec">
+      <div className="sec-h"><h2>{chip}</h2></div>
+      <div className="grid6"><SkeletonCards count={6} label="소설을 불러오고 있어요" /></div>
+    </section>
+  )
+  return (
+    <section className="sec">
+      <div className="sec-h"><h2>{chip}</h2><span className="muted small">{works.length}편</span></div>
+      <div className="grid6">
+        {works.length ? works.map((w) => <BookCard key={w.id} w={w} label={shortTitle(w)} sub={[w.author, w.genre].filter(Boolean).join(' · ')} source={sources?.[w.id]} />) : <p className="muted" style={{ gridColumn: '1 / -1' }}>아직 소설이 없어요. <Go to="/rank" className="server-link">소설 둘러보기</Go></p>}
+      </div>
+    </section>
+  )
+}
+
+/** 추천 칩의 구획. 순위 줄은 순위만, 목록이 필요한 줄은 목록만 기다린다. */
+function RecommendHome({ markSeen }: { markSeen: (id: string) => void }) {
+  const catalog = useHomeCatalog()
+  const fork = useHomeLine('fork')
+  const seen = useHomeSeen()
+  const top10 = useHomeLine('top10')
+  const rising = useHomeLine('rising')
+  const fresh = useHomeLine('fresh')
+  const weekly = useHomeLine('weekly')
+  const cont = useHomeContinue()
+  const shelf = useRef<HTMLDivElement>(null)
+  const scrollShelf = (d: number) => shelf.current?.scrollBy({ left: d * shelf.current.clientWidth * 0.8, behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' })
+  const resume = cont.data
+  return (
+    <>
+      {resume && (() => {
+        const eps = epsOf(resume.work)
+        return (
+          <Go to={`/read/${resume.work.id}/${resume.episode}`} className="cont">
+            <div className="th"><CoverOf w={resume.work} /></div>
+            <div><h2>▶ 이어 읽기</h2><b>{resume.work.title} · {resume.episode}화 {eps[resume.episode - 1].t}</b><div className="bar"><i style={{ width: `${resume.episode / eps.length * 100}%` }} /></div></div>
+            <span className="go">{resume.episode}화 이어 읽기</span>
+          </Go>
+        )
+      })()}
+      {cont.isError && <LineFailed message="이어 읽기를 불러오지 못했어요." retry={cont.retry} />}
+      {(fork.data || fork.isError) && (
+        <section className="sec" style={{ marginTop: 28 }}>
+          <div className="sec-h"><h2>다르게 이어진 포크 소설</h2><span className="muted small">원작의 한 회차에서 포크됐어요</span><Go to="/rank?t=if" className="more">전체 보기 ›</Go></div>
+          <div className="rings">
+            <Go to="/rank?t=orig" className="ring add"><div className="o">＋</div><b>나도 쓰기</b><small>원작을 골라 포크하기</small></Go>
+            {(fork.data?.items ?? []).map((w) => (
+              <Go key={w.id} to={`/work/${w.id}`} className={`ring ${seen.data?.[w.id] ? 'seen' : ''} prox`} onClick={() => markSeen(w.id)}>
+                <div className="o"><span><CoverOf w={w} /></span></div>
+                <b>{w.title.split(': ')[1] || w.title}</b><small>{w.author}{!w.canonical && ` · ${ago(w.upd)}`}</small>
+              </Go>
+            ))}
+          </div>
+          {(fork.data?.failed || fork.isError) && <LineFailed message="포크 소설을 불러오지 못했어요." retry={fork.retry} />}
+          {seen.isError && <LineFailed message="본 포크를 불러오지 못했어요." retry={seen.retry} />}
+        </section>
+      )}
+      {!fork.data && !fork.isError && (
+        <section className="sec" style={{ marginTop: 28 }}>
+          <div className="sec-h"><h2>다르게 이어진 포크 소설</h2><span className="muted small">원작의 한 회차에서 포크됐어요</span><Go to="/rank?t=if" className="more">전체 보기 ›</Go></div>
+          <div className="rings"><SkeletonCards count={3} label="포크 소설을 불러오고 있어요" /></div>
+        </section>
+      )}
+      <div className="herow">
+        {catalog.data && !catalog.data.empty && <HomeHero works={catalog.data.originals} />}
+        {catalog.data?.empty && <div role="status" className="panel"><p>아직 공개된 소설이 없어요.</p><Go to="/rank" className="btn sm">소설 둘러보기</Go></div>}
+        {catalog.isError && !catalog.data && <LineFailed message="소설 목록을 불러오지 못했어요." retry={catalog.retry} />}
+        {top10.data && <Top10 list={top10.data.items} parents={top10.data.parents} failed={top10.data.failed} retry={top10.retry} ranked={top10.data.ranked} computedAt={top10.data.failed ? null : top10.data.computedAt} />}
+        {top10.isError && !top10.data && <LineFailed message="순위를 불러오지 못했어요." retry={top10.retry} />}
+      </div>
+      <section className="sec">
+        <div className="tri">
+          <LineBlock line={rising.data} error={rising.isError && !rising.data} retry={rising.retry} title={(line) => line.ranked ? '24시간 인기 급상승' : '이야기의 시작, 원작 소설'} empty={(line) => line.ranked ? '최근 24시간 동안 조회가 늘어난 소설이 아직 없어요.' : '아직 공개된 원작이 없어요.'}>
+            {(line) => line.items.map((w, i) => (
+              <Go key={w.id} to={`/work/${w.id}`} className="rk"><span className={`n ${line.ranked && i < 3 ? 'top' : ''}`}>{line.ranked ? ['1st', '2nd', '3rd'][i] || i + 1 + 'th' : i + 1}</span><span className="th"><CoverOf w={w} /></span><b>{w.title}</b>{(line.ranked || w.statisticsSupported !== false) && <em className="inline-flex items-center gap-1"><Eye />{kfmt(w.views)}</em>}</Go>
+            ))}
+          </LineBlock>
+          <LineBlock line={fresh.data} error={fresh.isError && !fresh.data} retry={fresh.retry} failure="업데이트 소식을 불러오지 못했어요." title={(line) => line.server ? '방금 업데이트' : '함께 읽을 소설'} empty={() => '아직 업데이트된 소설이 없어요.'}>
+            {(line) => line.items.map((w) => (
+              <Go key={w.id} to={`/work/${w.id}`} className="rk" style={{ gridTemplateColumns: '38px minmax(0,1fr) auto' }}><span className="th"><CoverOf w={w} /></span><b>{w.title}</b><em>{freshLabel(w, line.server)}</em></Go>
+            ))}
+          </LineBlock>
+        </div>
+      </section>
+      {(catalog.data || catalog.isLoading || (catalog.isError && !catalog.data)) && (
+        <section className="sec">
+          <div className="sec-h"><h2>오늘, 스토리포크의 발견</h2></div>
+          {catalog.isLoading ? <div className="shelf"><div className="row"><SkeletonCards count={5} label="소설을 불러오고 있어요" /></div></div>
+          : catalog.isError && !catalog.data ? <LineFailed message="소설 목록을 불러오지 못했어요." retry={catalog.retry} /> : (
+            <div className="shelf">
+              <button type="button" className="arr l" aria-label="이전" onClick={() => scrollShelf(-1)}><Chev d={LEFT} /></button>
+              <div className="row" id="shelf" ref={shelf}>
+                {catalog.data?.discover.map((w) => {
+                  const label = w.hook?.trim() || w.dir?.trim()
+                  return <BookCard key={w.id} w={w} label={label} sub={label ? shortTitle(w) : undefined} />
+                })}
+              </div>
+              <button type="button" className="arr r" aria-label="다음" onClick={() => scrollShelf(1)}><Chev d={RIGHT} /></button>
+            </div>
+          )}
+        </section>
+      )}
+      <section className="sec">
+        <LineBlock line={weekly.data} error={weekly.isError && !weekly.data} retry={weekly.retry} failure="이번 주 인기 소설을 불러오지 못했어요." title={(line) => line.server ? '이번 주 인기 무료 소설' : '원작부터 읽어 보세요'} empty={(line) => line.server ? '이번 주에 좋아요를 받은 소설이 아직 없어요.' : '아직 공개된 원작이 없어요.'} headingRow>
+          {(line) => (
+            <div className="wk">{line.items.map((w) => (
+              <Go key={w.id} to={`/work/${w.id}`} className="wc prox">
+                <div>
+                  <div className="tgs"><Tags w={w} /></div>
+                  <h3>{w.title}</h3><p>{w.summary}</p>
+                  <div className="ft"><i style={{ background: avatarOf(w.author) }} />{w.author}{w.statisticsSupported !== false && <span className="inline-flex items-center gap-1"><Eye />{kfmt(w.views)} · <Like />{kfmt(w.likes)}</span>}</div>
+                </div>
+                <Cov w={w} />
+              </Go>
+            ))}</div>
+          )}
+        </LineBlock>
+      </section>
+    </>
+  )
+}
+
+type HomeLine = { items: Work[]; failed: boolean; server: boolean; ranked: boolean }
+function LineBlock<T extends HomeLine>({ line, error, retry, failure, title, empty, headingRow, children }: { line: T | undefined; error: boolean; retry: () => void; failure?: string; title: (line: T) => string; empty: (line: T) => string; headingRow?: boolean; children: (line: T) => ReactNode }) {
+  if (!line && !error) return null
+  if (!line) return <div><LineFailed message={failure ?? '순위를 불러오지 못했어요.'} retry={retry} /></div>
+  const head = headingRow ? <div className="sec-h"><h2>{title(line)}</h2></div> : <h2>{title(line)}</h2>
+  return <div>{head}<RankState failed={line.failed} failure={failure} retry={retry} list={line.items} empty={empty(line)} emptyAction={<Go to="/rank" className="btn sm more">소설 둘러보기</Go>}>{children(line)}</RankState></div>
 }

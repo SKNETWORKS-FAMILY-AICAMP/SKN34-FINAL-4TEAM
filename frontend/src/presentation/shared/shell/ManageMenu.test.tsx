@@ -10,7 +10,11 @@ import { createAppStore } from '../../../app/store'
 import { ManageMenu } from './ManageMenu'
 
 // 알림 수는 상단바(Gnb)와 같은 useGnbViewModel이 읽는다. 기본은 0건으로 대신해 실제 요청을 보내지 않는다.
-beforeEach(() => { vi.spyOn(appContainer.resolve('shellUseCase'), 'getBadges').mockResolvedValue({ unread: 0, pending: 0 }) })
+beforeEach(() => {
+  const shell = appContainer.resolve('shellUseCase')
+  vi.spyOn(shell, 'unreadCount').mockResolvedValue(0)
+  vi.spyOn(shell, 'pendingCount').mockResolvedValue(0)
+})
 afterEach(() => { cleanup(); vi.restoreAllMocks() })
 
 function open(isOpen = true, tools: ReactNode = <button type="button">도구 하나</button>) {
@@ -93,7 +97,7 @@ it('접힌 동안 본문은 hidden이고 토글은 펼치기이며, 돌아가기
 })
 
 it('알림 링크는 상단바와 같은 이름에 읽지 않은 알림 수를 붙인다', async () => {
-  vi.spyOn(appContainer.resolve('shellUseCase'), 'getBadges').mockResolvedValue({ unread: 3, pending: 0 })
+  vi.spyOn(appContainer.resolve('shellUseCase'), 'unreadCount').mockResolvedValue(3)
   open()
   const link = await screen.findByRole('link', { name: '알림함, 읽지 않은 알림 3건' })
   expect(link.getAttribute('href')).toBe('/notifications')

@@ -6,12 +6,12 @@ import { avatarOf, epsOf, FORK_WORLD_REQUIRED, forkNeedsWorld, hiddenSourceEpiso
 import { qs } from '../../../shared/format'
 import { Go } from '../../../shared/Go'
 import { ContentLoadState } from '../../../shared/ContentLoadState'
-import { BackChev } from '../../../shared/icons'
+import { BackChev, Bubble, MailIcon, PointerIcon, Share } from '../../../shared/icons'
 import { ManuscriptText, StoredImage } from '../../../shared/media/MediaPanel'
 import { useDocumentTitle } from '../../../shared/useDocumentTitle'
 import { useFeedbackViewModel } from '../viewmodel/useFeedbackViewModel'
 import { POP_GUTTER, popLeft } from '../viewmodel/sentencePop'
-import { useReaderViewModel } from '../viewmodel/useReaderViewModel'
+import { useEpisodeForks, useReaderViewModel } from '../viewmodel/useReaderViewModel'
 import { Amb } from './Amb'
 import { EpisodeComments } from './EpisodeComments'
 import { EpisodeFeedbackReports } from './EpisodeFeedbackReports'
@@ -150,7 +150,7 @@ export function ReaderPage() {
         <div className="in">
           <Go to={`/work/${id}`} className="back rback" aria-label="소설 목록으로"><BackChev /><span>목록</span></Go>
           <div className="t"><b>{w.title}</b><small>{r.n}화 · {e.t}{w.parent && r.n <= (w.forkAt ?? 0) ? ' · 원작 스냅샷' : ''}</small></div>
-          <button type="button" className="rib" aria-label="공유" onClick={vm.share}>↗</button>
+          <button type="button" className="rib" aria-label="공유" onClick={vm.share}><Share size={18} /></button>
           {w.canonical && <Go to={`/work/${id}/wiki?upto=${r.n}`} className="rib" aria-label="설정 위키 보기" title="이 회차까지 공개된 설정 위키">설정</Go>}
           {/* 회차 신고(결정 D)는 서버 작품만 운영 신고 API에 연결돼 있어 데모 작품에는 두지 않는다. */}
           {w.canonical && <button type="button" className="rib" aria-label="회차 신고" onClick={() => vm.openSheet({ kind: 'report' })}>신고</button>}
@@ -161,7 +161,7 @@ export function ReaderPage() {
       <main className="page" id="main" tabIndex={-1}>
         <h1 className="sr-only">{w.title} {r.n}화</h1>
         <div className="chap"><small>{chapLabel(w.theme, r.n)}</small><h2>{e.t}</h2><div className="orn">{ORN[w.theme]}</div>{!w.canonical && <div className="reading"><i />지금 {30 + ((r.n * 37) % 90)}명이 함께 읽는 중 <span className="demo">데모</span></div>}</div>
-        <div className="hint">{w.canonical?'☝ 문장을 누르면 댓글을 남길 수 있어요.':'☝ 문장을 누르면 댓글이나 피드백을 보낼 수 있어요. 소설 전체 신고는 상세 화면에서 할 수 있어요.'}</div>
+        <div className="hint"><PointerIcon /><span>{w.canonical?'문장을 누르면 댓글을 남길 수 있어요.':'문장을 누르면 댓글이나 피드백을 보낼 수 있어요. 소설 전체 신고는 상세 화면에서 할 수 있어요.'}</span></div>
         <span id="sentence-help" className="sr-only">{w.canonical?'댓글 달기 열기':'댓글·피드백 열기'}</span>
         <div className="text" id="text">
           {hiddenSourceEpisode(w, r.n, e.p) && <p className="muted">원작이 삭제돼 분기 전 회차 본문은 볼 수 없어요. {(w.forkAt ?? 0) + 1}화부터 이 포크 소설이 이어져요.</p>}
@@ -190,19 +190,7 @@ export function ReaderPage() {
           {r.next ? (
             <Go to={`/read/${id}/${r.next}`} className="tcard nextc"><div><small>다음 화</small><b>{r.next}화 {eps[r.next - 1].t}</b></div><span style={{ fontSize: 22 }}>›</span></Go>
           ) : <div className="tcard nextc"><div><small>마지막 회차예요</small><b>다음 화를 기다려 주세요</b></div></div>}
-          {r.canFork && (
-            <div className="tcard ifend">
-              <h3>여기서 포크해 볼까요?</h3>
-              <p>{w.canonical ? `${r.n}화의 공개된 원고·설정을 기준으로 분기해요.` : `${r.n}화가 끝난 시점의 세계관과 인물을 복사해서 나만의 다음 화를 쓸 수 있어요.`} 원작은 바뀌지 않아요.{r.forks.length > 0 && ` 이미 ${r.forks.length}편이 포크됐어요.`}</p>
-              <div className="acts">
-                {noWorld
-                  ? <button type="button" className="tbtn pri" id="forkHere" disabled aria-describedby="fork-world-note">✎ {r.n}화에서 포크하기</button>
-                  : <Go to={qs('/writing-policy', { method: 'fork', work: id, at: String(r.n) })} className="tbtn pri" id="forkHere">✎ {r.n}화에서 포크하기</Go>}
-                {r.forks.map((f) => <Go key={f.id} to={`/work/${f.id}`} className="tbtn">「{f.title.split(': ')[1] || f.title}」 읽기</Go>)}
-              </div>
-              {noWorld && <p id="fork-world-note" className="small muted">{FORK_WORLD_REQUIRED}</p>}
-            </div>
-          )}
+          <EpisodeForkCard id={id} n={r.n} canonical={!!w.canonical} noWorld={noWorld} />
           {w.canonical && <EpisodeComments key={`${w.id}/${r.n}`} workId={w.id} n={r.n} quoted={vm.sheet?.kind === 'comment' ? vm.sentences[vm.sheet.k] : undefined} onCloseSheet={closeSheet} />}
           {w.canonical && <EpisodeFeedbackReports key={`${w.id}/${r.n}/reports`} workId={w.id} n={r.n} refresh={reportsRefresh} loggedIn={vm.loggedIn} />}
           {!w.canonical && <section className="tcard cms">
@@ -243,9 +231,9 @@ export function ReaderPage() {
       </nav>
       {selected && vm.selected?.pop && (
         <SentencePop at={vm.selected} onDismiss={dismissPop}>
-          <button type="button" onClick={() => vm.openSheet({ kind: 'comment', k: vm.selected?.k ?? 0 })}>{`💬 ${login}댓글 달기`}</button>
+          <button type="button" className="inline-flex items-center gap-1" onClick={() => vm.openSheet({ kind: 'comment', k: vm.selected?.k ?? 0 })}><Bubble size={16} /> {login}댓글 달기</button>
           {/* 정본 작품은 댓글·피드백(제보)·수정 제안만 서버에 연결돼 있어 문장 공유(데모) 동작은 열지 않습니다. */}
-          <button type="button" onClick={() => vm.openSheet({ kind: 'feedback', k: vm.selected?.k ?? 0 })}>{`✉ ${login}피드백 보내기`}</button>
+          <button type="button" className="inline-flex items-center gap-1" onClick={() => vm.openSheet({ kind: 'feedback', k: vm.selected?.k ?? 0 })}><MailIcon /> {login}피드백 보내기</button>
           {w.canonical && <button type="button" onClick={() => vm.openSheet({ kind: 'suggest', k: vm.selected?.k ?? 0 })}>{`✎ ${login}수정 제안`}</button>}
           {!w.canonical && <button type="button" onClick={() => { dismissPop(true); vm.shareSentence() }}>⧉ 문장 공유</button>}
         </SentencePop>
@@ -256,6 +244,27 @@ export function ReaderPage() {
         onAdded={() => setTimeout(() => document.querySelector('.cm:last-of-type')?.scrollIntoView?.({ block: 'center' }), 60)} />}
       {vm.sheet?.kind === 'feedback' && <FeedbackSheet workId={id} n={r.n} sentence={vm.sentences[vm.sheet.k]} canonical={w.canonical} onSent={() => setReportsRefresh((v) => v + 1)} onClose={closeSheet} />}
       {w.canonical && vm.sheet?.kind === 'suggest' && <EditSuggestionSheet workId={id} n={r.n} sentence={vm.sentences[vm.sheet.k]} onClose={closeSheet} />}
+    </div>
+  )
+}
+
+/** 회차 끝의 포크 카드. 본문이 나온 뒤 세계관 목록만 기다린다. */
+function EpisodeForkCard({ id, n, canonical, noWorld }: { id: string; n: number; canonical: boolean; noWorld: boolean }) {
+  const card = useEpisodeForks(id, n)
+  if (card.isError && !card.data) return <p role="alert">포크 정보를 불러오지 못했어요. <button type="button" className="btn sm" onClick={card.retry}>다시 불러오기</button></p>
+  if (!card.data?.canFork) return null
+  const forks = card.data.forks
+  return (
+    <div className="tcard ifend">
+      <h3>여기서 포크해 볼까요?</h3>
+      <p>{canonical ? `${n}화의 공개된 원고·설정을 기준으로 분기해요.` : `${n}화가 끝난 시점의 세계관과 인물을 복사해서 나만의 다음 화를 쓸 수 있어요.`} 원작은 바뀌지 않아요.{forks.length > 0 && ` 이미 ${forks.length}편이 포크됐어요.`}</p>
+      <div className="acts">
+        {noWorld
+          ? <button type="button" className="tbtn pri" id="forkHere" disabled aria-describedby="fork-world-note">✎ {n}화에서 포크하기</button>
+          : <Go to={qs('/writing-policy', { method: 'fork', work: id, at: String(n) })} className="tbtn pri" id="forkHere">✎ {n}화에서 포크하기</Go>}
+        {forks.map((f) => <Go key={f.id} to={`/work/${f.id}`} className="tbtn">「{f.title.split(': ')[1] || f.title}」 읽기</Go>)}
+      </div>
+      {noWorld && <p id="fork-world-note" className="small muted">{FORK_WORLD_REQUIRED}</p>}
     </div>
   )
 }

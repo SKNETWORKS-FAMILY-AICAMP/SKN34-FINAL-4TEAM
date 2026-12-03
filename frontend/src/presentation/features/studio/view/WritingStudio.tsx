@@ -4,9 +4,7 @@ import { useWritingPlanNavigation } from '../viewmodel/useWritingPlanNavigation'
 import { Suspense,useEffect,useEffectEvent,useId,useRef,useState,type ReactNode } from 'react'
 import { useLocation,useNavigate,useSearchParams } from 'react-router'
 import { useWritingViewModel } from '../viewmodel/useWritingViewModel'
-import { appContainer } from '../../../../app/appContainer'
-import type { EpisodeUseCase } from '../../../../domain/usecases/EpisodeUseCase'
-import { useAsyncData } from '../../../shared/useAsyncData'
+import { useStudioWritingMode } from '../viewmodel/useStudioWritingMode'
 import { useOperatorViewOnly } from '../viewmodel/useOperatorViewOnly'
 import { useSerialLock } from '../../../shared/useSerialLock'
 import { SERIAL_LOCK_NOTICE, serialEpisodeLocked, serialNewEpisodeLocked } from '../../../../domain/entities/aiSerial'
@@ -176,9 +174,8 @@ export function WritingStudio({id,episode}:{id:string;episode?:number}) {
   // 고급 패널은 숨겨도 마운트를 유지해 계획 입력과 원고를 함께 보존한다.
   const [mode,setMode]=useState<'basic'|'advanced'>('basic')
   // 채팅이 본문 폭을 줄이지 않게, 창이 1200px 이하면 접은 채로 시작한다(세계관 작업실의 기본값과 같은 방식).
-  const api=appContainer.resolve<EpisodeUseCase>('episodeUseCase')
   const mockup=import.meta.env.MODE==='mockup'
-  const settings=useAsyncData((signal)=>mockup?Promise.resolve(null):api.workSettings(id,signal),[id,api,mockup])
+  const settings=useStudioWritingMode(id)
   const [chatOverride,setChatOpen]=useState<boolean|null>(null)
   const [wide]=useState(()=>!window.matchMedia?.('(max-width: 1200px)').matches)
   const chatOpen=chatOverride??(wide&&(mockup||settings.isError||settings.data?.current.writingMode===null||settings.data?.current.writingMode==='assisted'))

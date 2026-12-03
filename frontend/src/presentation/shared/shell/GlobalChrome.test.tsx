@@ -317,6 +317,33 @@ it('같은 문구의 알림이 다시 오면 한 번 비웠다가 다시 넣어 
   } finally { vi.useRealTimers() }
 })
 
+it('되돌리기 같은 동작이 붙은 토스트는 키보드로 닿고, 6초 이상 머물며, 마우스를 올리거나 초점이 들어가 있는 동안은 사라지지 않는다', () => {
+  vi.useFakeTimers()
+  try {
+    renderChrome()
+    const run = vi.fn()
+    act(() => { toast('관심 소설에 담았어요', { action: { label: '되돌리기', run } }) })
+    const undo = screen.getByRole('button', { name: '되돌리기' })
+    expect(undo.tabIndex).toBe(0)
+    act(() => { vi.advanceTimersByTime(5999) })
+    expect(toastNode().hidden).toBe(false)
+    act(() => { undo.focus() })
+    act(() => { vi.advanceTimersByTime(20000) })
+    expect(toastNode().hidden).toBe(false)
+    act(() => { undo.blur() })
+    act(() => { vi.advanceTimersByTime(6000) })
+    expect(toastNode().hidden).toBe(true)
+    act(() => { toast('관심 소설에 담았어요', { action: { label: '되돌리기', run } }) })
+    act(() => { vi.advanceTimersByTime(60) })
+    fireEvent.mouseEnter(toastNode())
+    act(() => { vi.advanceTimersByTime(20000) })
+    expect(toastNode().hidden).toBe(false)
+    fireEvent.click(screen.getByRole('button', { name: '되돌리기' }))
+    expect(run).toHaveBeenCalledTimes(1)
+    expect(toastNode().hidden).toBe(true)
+  } finally { vi.useRealTimers() }
+})
+
 it('토스트는 글자 수에 비례한 시간만큼 머문 뒤 비우고, 그 사이 새 알림이 오면 시간을 새로 잰다', () => {
   vi.useFakeTimers()
   try {

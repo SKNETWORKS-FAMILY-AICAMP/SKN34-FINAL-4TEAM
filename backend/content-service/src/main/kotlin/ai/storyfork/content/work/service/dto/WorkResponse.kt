@@ -31,6 +31,8 @@ data class WorkResponse(
     val worldStudioId: java.util.UUID? = null,
     /** WorldStudio 세계관이 연결돼 있는지(DEC-46). 공개 응답에도 싣고(세계관 id는 숨긴다) 화면이 포크 버튼을 잠그는 데 쓴다. Fork는 연결된 원작에서만 만들 수 있다. */
     val worldLinked: Boolean = false,
+    /** 작품 표지(content_image 회차 0)가 있는지(#1096). 있으면 공개 작품은 `GET /api/v1/public/works/{id}/cover/content`로 표지를 읽고, 없으면 화면이 기본 표지를 쓴다. */
+    val hasCover: Boolean = false,
     /** summary 상세만 true. 기본 GET·공개 상세는 null이라 빠진다(#1038). */
     @JsonInclude(JsonInclude.Include.NON_NULL) val episodesLite: Boolean? = null,
 )

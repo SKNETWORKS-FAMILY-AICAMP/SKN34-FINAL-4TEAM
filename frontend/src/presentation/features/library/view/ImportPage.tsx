@@ -1,4 +1,4 @@
-import { IMPORT, parseImportEvent } from '../../../../domain/usecases/LibraryUseCase'
+import { parseImportEvent } from '../../../../domain/usecases/LibraryUseCase'
 import { Go } from '../../../shared/Go'
 import { BackChev } from '../../../shared/icons'
 import { Footer, Gnb } from '../../../shared/shell/Gnb'
@@ -26,7 +26,7 @@ export function ImportPage() {
         <div className="imp">
           <div className="panel"><b>1. 소설 올리기</b>
             <p className="small muted">가져오기 대상: TXT 또는 DRM이 없는 EPUB. 원고 이미지도 보존 대상이에요. 파일 크기·수 제한은 미정이며 이 화면은 실제 파일을 업로드하지 않아요.</p>
-            <button type="button" className="drop" style={{ marginTop: 10 }} onClick={vm.pick}>예시 소설 선택 · 실제 파일 업로드는 연결되지 않은 데모{vm.picked ? <b>✓ {IMPORT.file} · {IMPORT.size}</b> : <b style={{ color: 'var(--faint)' }}>눌러서 예시 소설 선택</b>}</button>
+            <button type="button" className="drop" style={{ marginTop: 10 }} onClick={vm.pick}>예시 소설 선택 · 실제 파일 업로드는 연결되지 않은 데모{vm.picked ? <b>✓ {vm.sample.file} · {vm.sample.size}</b> : <b style={{ color: 'var(--faint)' }}>눌러서 예시 소설 선택</b>}</button>
             <label className="field">연결할 내 세계관<select className="inp" id="importWorld" value={vm.world} onChange={(e) => vm.setWorld(e.target.value)}><option value="">세계관을 선택해 주세요</option>{vm.myWorlds.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</select></label>
             <Go to="/new" className="btn sm">새 소설 만들기에서 세계관 만들기</Go>
             <div className="field" style={{ marginTop: 12 }}>어떤 소설인가요?<div className="seg" id="ikind" role="group" aria-label="어떤 소설인가요?">{['자체 창작', '다른 사람 소설'].map((x) => <button type="button" key={x} className={vm.kind === x ? 'on' : ''} aria-pressed={vm.kind === x} onClick={() => vm.setKind(x)}>{x}</button>)}</div></div>
