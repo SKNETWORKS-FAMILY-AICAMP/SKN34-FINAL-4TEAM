@@ -12,7 +12,7 @@
 | `SKN34-final-4Team_WBS.xlsx` | 일정·작업 분해 | 2026-12-04 최신화(진행률·실제 진행 작업 8.10~8.18 추가, 개발현황 시트 갱신) |
 | `SKN34-final-4Team_화면설계서.pdf` | 화면 구성·흐름 | |
 | `SKN34-final-4Team_시스템 구상도` (.pdf / .hwpx) | 시스템 구상도 | |
-| `SKN34-final-4Team_AI 시스템 아키텍처` (.pdf / .hwpx) | AI 시스템 아키텍처 | 설계 세부는 [writing-ai-architecture](../writing-ai-architecture/02-ai-architecture.md) |
+| `SKN34-final-4Team_AI 시스템 아키텍처` (.pdf / .hwpx) | AI 시스템 아키텍처 | PDF는 v2.0 (2026-12-04, 16쪽, 그림 5개, 구현 기준 개정). .hwpx는 v1.0 초안. 설계 세부는 [writing-ai-architecture](../writing-ai-architecture/02-ai-architecture.md) |
 | `SKN34-final-4Team_수집데이터보고서.pdf` | 수집 데이터 보고서(출처·규모·수집 방법·저장 위치·품질·라이선스) | v2.0 (2026-12-04, 13쪽, 그림 2개) |
 | `SKN34-final-4Team_데이터전처리결과서.pdf` | 데이터 전처리 결과서(평가 데이터·서비스 원고·독자 댓글 전처리) | v2.0 (2026-12-04, 18쪽, 그림 4개) |
 | `SKN34-final-4Team_벡터DB_GraphDB_구축결과서.pdf` | 벡터DB(Elasticsearch 원고 색인)·GraphDB(Neo4j 회차별 관계) 구축 결과서 | v2.0 (2026-12-04, 15쪽, 그림 5개). 검토 초안 v1.0(2026-11-13)을 구현 기준으로 개정 |
