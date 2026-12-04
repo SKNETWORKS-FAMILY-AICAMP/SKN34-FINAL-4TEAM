@@ -848,30 +848,17 @@
 - 기존 04 세계관 생성은 작품·회차 없이 작성 가능한 독립 세계관 계약도 검토한다. 같은 생성 기능을 별도 행으로 중복 추가하지 않는다.
 - PR #86 확인 head: `618b0f9f60e9ec3361838962dba6166677fe9db5` (문서 설계 제안). PR #91 확인 head: `7429af0d051c35ff6f7441eac063030945987617` (미병합 구현 Draft). 확인 기준은 2026-11-04이며 병합·운영 검증 완료로 해석하지 않는다.
 
-### 초기 세계관 AI 전처리 저장 구조 — PR #225
+### 초기 세계관 AI 전처리(직접 입력 설정 → 후보 검토) — PR #304로 병합(2026-11-11)
 
-- 진행 중·미병합: 분석 snapshot, 후보, 검토 이력, 반영 ID 예약의 PostgreSQL/JPA 저장 구조. [범위와 후속 조건](design/initial-world-analysis-storage.md).
-- #219 계약 의존. AI 실행·공개 API·실제 초안 반영·검토 UI는 미구현이며 전체 기능 완료로 체크하지 않는다. #223 디자인과 분리.
+아래 Draft PR 11개(#219 #225 #235 #262 #266 #270 #284 #285 #286 #288 #289)를 [PR #304](https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/304)로 합쳐 병합했다. 저장된 초안 분석 → AI 후보(원문 근거 포함) → 작가 승인·수정·보류·거절 → 승인 후보 선택 반영 → 별도 확정 버전 흐름이 서비스에 구현돼 있다. 실모델 품질·개발 서버 E2E는 PR 기준 미검증이다.
 
-### 초기 세계관 AI 추출 5-B — 진행 중·미병합
-
-내부 추출 API·Responses 호출·7종 후보/근거 검증을 구현한다. [범위와 검증 한계](design/initial-world-ai-extraction.md). 제공사 대역 검증이며 실제 모델 품질·Content 연결·저장·승인은 미완료이므로 상위 추출 기능의 완료 표시는 유지한다. #219·#225·#235에 의존하며 #122 회차 추출과 분리한다.
-
-### 초기 세계관 분석 실행·저장 5-C — PR #266
-
-진행 중·Draft·미병합: 소유자 분석 요청, 입력 snapshot/상태 저장, 트랜잭션 밖 AI 호출, Output 재검증, 후보 원자 저장 및 조회. [실행 계약·의존성·실패 복구](design/initial-world-analysis-execution.md). 실제 모델 품질·승인/반영은 미검증·미구현이며 상위 기능 완료로 표시하지 않는다.
-
-### 초기 세계관 후보 검토 6-A — PR #270
-
-Draft·미병합: approve/edit/hold/reject 결정 누적, 작가 수정본·AI 근거 분리, 멱등성·순번 충돌·stale 검증 및 이력 재조회. [검토 계약과 6-B 경계](design/initial-world-candidate-review.md). 승인 후보 초안 반영·UI는 아직 미구현이며 상위 기능 완료로 표시하지 않는다.
-
-### 초기 세계관 승인 후보 초안 반영 6-B — PR #284
-
-Draft·미병합: 최신 승인 검증·UUID/payload 예약, replace:false 추가, 기존 Neo4j 현재 상태 CAS와 카드/revision/receipt 원자 완료, 동일 key 장애 복구. [반영 계약·검증·한계](design/initial-world-approved-application.md). UI·확정 버전·과거 관계 복원은 별도이며 상위 기능 전체 완료로 표시하지 않는다.
-
-- 초기 세계관 7-A: AI 추가 카드·관계 DTO/metadata 왕복 어댑터 구현(Draft, 미병합). 후보 검토 UI는 후속.
-
-- 초기 세계관 7-B: 실제 Content 분석·후보 검토·초안 반영 UI 구현(Draft, 미병합). 유료 모델 품질/실제 배포 수용은 미검증.
+- 저장 구조(PR #225): 분석 snapshot, 후보, 검토 이력, 반영 ID 예약의 PostgreSQL/JPA 저장 구조. [범위](design/initial-world-analysis-storage.md).
+- AI 추출 5-B: 내부 추출 API·Responses 호출·7종 후보/근거 검증. [범위와 검증 한계](design/initial-world-ai-extraction.md). #122 회차 추출과 분리한다.
+- 분석 실행·저장 5-C(PR #266): 소유자 분석 요청, 입력 snapshot/상태 저장, 트랜잭션 밖 AI 호출, Output 재검증, 후보 원자 저장 및 조회. [실행 계약](design/initial-world-analysis-execution.md).
+- 후보 검토 6-A(PR #270): approve/edit/hold/reject 결정 누적, 작가 수정본·AI 근거 분리, 멱등성·순번 충돌·stale 검증 및 이력 재조회. [검토 계약](design/initial-world-candidate-review.md).
+- 승인 후보 초안 반영 6-B(PR #284): 최신 승인 검증·UUID/payload 예약, replace:false 추가, 카드/revision/receipt 원자 완료, 동일 key 장애 복구. [반영 계약](design/initial-world-approved-application.md). 과거 관계 복원은 별도다.
+- 7-A(PR #285): AI 추가 카드·관계 DTO/metadata 왕복 어댑터.
+- 7-B(PR #286): Content 분석·후보 검토·초안 반영 화면.
 
 - WorldStudio 8단계: 명시적 확정 버전 생성·목록·읽기 전용 상세 UI(Draft, 미병합). 과거 관계/복원/발행은 제외.
 
