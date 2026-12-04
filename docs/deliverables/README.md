@@ -6,19 +6,19 @@
 
 | 파일 | 내용 | 비고 |
 |---|---|---|
-| `SKN34-final-4Team_기획서.pdf` | 프로젝트 기획서 | 최신 v1.8 (2026-12-04). 원본은 `plan/index.html`(A4 HTML), PDF는 브라우저 인쇄로 만든다 |
-| `SKN34-final-4Team_요구사항정의서.xlsx` | 요구사항 원본 | 2026-12-04 최신화(기능 145개, 구현 상태는 기능표 기준). Markdown 색인은 [requirements.md](../requirements.md) |
-| `SKN34-final-4Team_LLM활용소프트웨어` (.pdf / .docx) | LLM 활용 소프트웨어 문서 | PDF는 v2.1 (2026-12-04, 16쪽, 그림 3개). .docx 원문 v1.0(2026-11-20)을 바탕으로 바뀐 구현 문장을 고치고 보완 내용을 본문에 통합 |
-| `SKN34-final-4Team_멀티에이전트테스트계획및결과보고서` (.pdf / .docx) | 멀티 에이전트 테스트 계획 및 결과 보고서 | PDF는 v2.1 (2026-12-04, 11쪽). .docx 원문 v1.0(2026-11-27, 실측값)을 유지하고 측정 시점·채점기 영향 보완을 본문에 통합 |
-| `SKN34-final-4Team_서비스테스트계획및결과보고서.pdf` | 서비스 테스트 계획 및 결과 보고서 | v2.0 (2026-12-04, 19쪽, 그림 1개). 12월 2일 main 전 서비스 CI 실행 기준. 팀 v1.1(시연 환경 점검·집필실 QA 포함)을 유지하고 UC-29~31 추적을 더함 |
-| `SKN34-final-4Team_WBS.xlsx` | 일정·작업 분해 | 2026-12-04 최신화(진행률·실제 진행 작업 8.10~8.18 추가, 개발현황 시트 갱신) |
+| `SKN34-final-4Team_기획서.pdf` | 프로젝트 기획서 | 최신 v1.9 (2026-12-05, 30쪽). 원본은 `plan/index.html`(A4 HTML), PDF는 브라우저 인쇄로 만든다 |
+| `SKN34-final-4Team_요구사항정의서.xlsx` | 요구사항 원본 | 2026-12-05 최신화(기능 145개, 구현 상태는 기능표 기준). Markdown 색인은 [requirements.md](../requirements.md) |
+| `SKN34-final-4Team_LLM활용소프트웨어` (.pdf / .docx) | LLM 활용 소프트웨어 문서 | PDF는 v2.2 (2026-12-05, 16쪽, 그림 3개). .docx 원문 v1.0(2026-11-20)을 바탕으로 바뀐 구현 문장을 고침 |
+| `SKN34-final-4Team_멀티에이전트테스트계획및결과보고서` (.pdf / .docx) | 멀티 에이전트 테스트 계획 및 결과 보고서 | PDF는 v2.2 (2026-12-05, 11쪽). .docx 원문 v1.0(2026-11-27, 실측값)을 유지 |
+| `SKN34-final-4Team_서비스테스트계획및결과보고서.pdf` | 서비스 테스트 계획 및 결과 보고서 | v2.1 (2026-12-05, 19쪽, 그림 1개). 팀 v1.1(시연 환경 점검·집필실 QA 포함)을 유지하고 UC-29~31 추적을 더함 |
+| `SKN34-final-4Team_WBS.xlsx` | 일정·작업 분해 | 2026-12-05 최신화(진행률, 8장 실제 진행 작업 날짜, 개발현황 시트 갱신) |
 | `SKN34-final-4Team_화면설계서.pdf` | 화면 구성·흐름 | |
-| `SKN34-final-4Team_시스템 구성도` (.pdf / .hwpx) | 시스템 구성도 | PDF는 v2.0 (2026-12-04, 14쪽, 그림 4개, 현재 구현 기준 개정과 Ⅲ장 현재 구현 구성 추가). .hwpx는 v1.1(2026-11-05) |
-| `SKN34-final-4Team_AI 시스템 아키텍처` (.pdf / .hwpx) | AI 시스템 아키텍처 | PDF는 v2.0 (2026-12-04, 16쪽, 그림 5개, 구현 기준 개정). .hwpx는 v1.0 초안. 설계 세부는 [writing-ai-architecture](../writing-ai-architecture/02-ai-architecture.md) |
-| `SKN34-final-4Team_수집데이터보고서.pdf` | 수집 데이터 보고서(출처·규모·수집 방법·저장 위치·품질·라이선스) | v2.0 (2026-12-04, 13쪽, 그림 2개) |
-| `SKN34-final-4Team_데이터전처리결과서.pdf` | 데이터 전처리 결과서(평가 데이터·서비스 원고·독자 댓글 전처리) | v2.0 (2026-12-04, 18쪽, 그림 4개) |
-| `SKN34-final-4Team_벡터DB_GraphDB_구축결과서.pdf` | 벡터DB(Elasticsearch 원고 색인)·GraphDB(Neo4j 회차별 관계) 구축 결과서 | v2.0 (2026-12-04, 15쪽, 그림 5개). 검토 초안 v1.0(2026-11-13)을 구현 기준으로 개정 |
-| `SKN34-final-4Team_LLM연동웹애플리케이션.pdf` | 개발된 LLM 연동 웹 애플리케이션(8주차) | 2026-12-04 작성(16쪽, develop a9ab4ea 기준). 원본은 `llm-web-app/index.html`(A4 HTML), PDF는 브라우저 인쇄로 만든다 |
+| `SKN34-final-4Team_시스템 구성도` (.pdf / .hwpx) | 시스템 구성도 | PDF는 v2.1 (2026-12-05, 14쪽, 그림 4개). .hwpx는 v1.1(2026-11-05) |
+| `SKN34-final-4Team_AI 시스템 아키텍처` (.pdf / .hwpx) | AI 시스템 아키텍처 | PDF는 v2.1 (2026-12-05, 16쪽, 그림 5개). .hwpx는 v1.0 초안. 설계 세부는 [writing-ai-architecture](../writing-ai-architecture/02-ai-architecture.md) |
+| `SKN34-final-4Team_수집데이터보고서.pdf` | 수집 데이터 보고서(출처·규모·수집 방법·저장 위치·품질·라이선스) | v2.1 (2026-12-05, 13쪽, 그림 2개) |
+| `SKN34-final-4Team_데이터전처리결과서.pdf` | 데이터 전처리 결과서(평가 데이터·서비스 원고·독자 댓글 전처리) | v2.1 (2026-12-05, 17쪽, 그림 4개) |
+| `SKN34-final-4Team_벡터DB_GraphDB_구축결과서.pdf` | 벡터DB(Elasticsearch 원고 색인)·GraphDB(Neo4j 회차별 관계) 구축 결과서 | v2.1 (2026-12-05, 14쪽, 그림 5개). 검토 초안 v1.0(2026-11-13)을 구현에 맞게 개정 |
+| `SKN34-final-4Team_LLM연동웹애플리케이션.pdf` | 개발된 LLM 연동 웹 애플리케이션(8주차) | v1.2 (2026-12-05, 16쪽). 원본은 `llm-web-app/index.html`(A4 HTML), PDF는 브라우저 인쇄로 만든다 |
 
 ## 중간발표 자료
 
