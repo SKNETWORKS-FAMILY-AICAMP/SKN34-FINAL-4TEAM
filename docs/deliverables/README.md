@@ -13,6 +13,7 @@
 | `SKN34-final-4Team_화면설계서.pdf` | 화면 구성·흐름 | |
 | `SKN34-final-4Team_시스템 구상도` (.pdf / .hwpx) | 시스템 구상도 | |
 | `SKN34-final-4Team_AI 시스템 아키텍처` (.pdf / .hwpx) | AI 시스템 아키텍처 | 설계 세부는 [writing-ai-architecture](../writing-ai-architecture/02-ai-architecture.md) |
+| `SKN34-final-4Team_LLM연동웹애플리케이션.pdf` | 개발된 LLM 연동 웹 애플리케이션(8주차) | 2026-12-04 작성(16쪽, develop a9ab4ea 기준). 원본은 `llm-web-app/index.html`(A4 HTML), PDF는 브라우저 인쇄로 만든다 |
 
 ## 중간발표 자료
 
