@@ -5,7 +5,7 @@
 > 원본 기획 산출물(기획서·요구사항 정의서·WBS 등)은 [`docs/deliverables/`](../deliverables)에 있습니다. 최신 기능·서비스 기준은 Markdown 요구사항 색인·유스케이스·DEC-41을 따릅니다.
 
 > **문서 상태: 기획 기반 초안 v7 · DEC-41 서비스 책임 동기화 — 부분 구현·분리 전**
-> [유스케이스 문서](../usecase.md)의 UC-01~28을 상세화한 과거 기획 명세입니다. 최신 결정과 충돌하는 사전조건·흐름은 현행 목표 업무 계약이 아니며 구현이나 정책 확정을 뜻하지 않습니다. 정해지지 않은 값(형식, 한도, 요금, 상태 코드)은 `미정`으로 남깁니다. 상태 전이·처리 연쇄·서비스 호출은 [보조 다이어그램](../diagrams/README.md)을, UI 프로토타입과의 차이는 [UI 프로토타입 대응](../prototype-alignment.md)을 함께 봅니다.
+> [유스케이스 문서](../usecase.md)의 UC-01~31을 상세화한 과거 기획 명세입니다. 최신 결정과 충돌하는 사전조건·흐름은 현행 목표 업무 계약이 아니며 구현이나 정책 확정을 뜻하지 않습니다. 정해지지 않은 값(형식, 한도, 요금, 상태 코드)은 `미정`으로 남깁니다. 상태 전이·처리 연쇄·서비스 호출은 [보조 다이어그램](../diagrams/README.md)을, UI 프로토타입과의 차이는 [UI 프로토타입 대응](../prototype-alignment.md)을 함께 봅니다.
 >
 > **최신 MVP 방향:** [설계 문서](../design/design.md#mvp-범위)와 [DEC-26~40](../design/decisions.md#결정-목록)을 우선합니다. 서비스 목표는 [DEC-41의 Core·콘텐츠·운영·AI 분리](../design/service-boundaries.md)입니다. 현재는 인증·콘텐츠·첨부가 `core-api`에 함께 있고 AI는 Python/FastAPI로 실행하며 콘텐츠·운영의 별도 앱 분리는 미완료입니다. 각 UC는 전체 목표 명세이지 미구현·구현 완료를 일괄 판정하는 목록이 아닙니다([현재 구현](../architecture.md#현재-구현)). 설정/원고 원문·버전·체크포인트·Fork는 PostgreSQL, 관계 저장·조회는 그래프 DB를 쓰며 `pg_git`은 MVP 미적용입니다. 설정 항목은 기본 비공개이며 회차별 공개 범위를 적용합니다(DEC-36). 아래 과거 BR-04·BR-10 등의 공개·댓글식 이력·RDB 단독 복사·자동 반영·AI 조회 경로 중 최신 결정과 충돌하는 문구는 **과거 기획**이지 현행 MVP 계약이 아닙니다. 사용자 권한·미발행 원고·인물별 인지 경계는 유지합니다.
 >
@@ -117,6 +117,9 @@ LLMOps는 운영 영역이며 Langfuse는 기존 MVP 이후 도입 시점을 유
 | [UC-26](./UC-26.md) | [F-LLM-01](../requirements.md#f-llm-01)~[05](../requirements.md#f-llm-05) | 근거 없음 · 팀 결정 · UI 프로토타입 A05 | 간트 8.3·8.8 |
 | [UC-27](./UC-27.md) | [F-NTF-01](../requirements.md#f-ntf-01)·[02](../requirements.md#f-ntf-02) | 근거 없음 · 팀 결정 | 간트 8.4 |
 | [UC-28](./UC-28.md) | [F-JOB-01](../requirements.md#f-job-01)·[02](../requirements.md#f-job-02) | 근거 없음 · 팀 결정 | 간트 8.4 |
+| [UC-29](./UC-29.md) | [F-OPS-07](../requirements.md#f-ops-07)~[09](../requirements.md#f-ops-09) | 근거 없음 · DEC-41 | 간트 8.16 |
+| [UC-30](./UC-30.md) | [F-OPS-10](../requirements.md#f-ops-10)~[14](../requirements.md#f-ops-14) | 근거 없음 · DEC-41·56 | 간트 8.16 |
+| [UC-31](./UC-31.md) | [F-MOB-01](../requirements.md#f-mob-01)·[02](../requirements.md#f-mob-02) | 근거 없음 · #943 | 간트 8.17 |
 
 WBS 연결은 작업 제목 기준의 관련성이며 담당·일정 확정이 아닙니다. v6 추가 작업(Gitea·검색·스케줄러·LLMOps 등)은 WBS 간트 8절에 담당·일정 미정으로 추가했습니다. Gitea 작업(8.1)은 MVP에서 제외됐고(DEC-27), 콘텐츠 변경은 PostgreSQL의 버전 이력 방향으로 다룹니다. 댓글식 갱신 기록은 확정하지 않았습니다.
 
