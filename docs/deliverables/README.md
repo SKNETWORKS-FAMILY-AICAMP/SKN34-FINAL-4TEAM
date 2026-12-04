@@ -15,7 +15,7 @@
 | `SKN34-final-4Team_AI 시스템 아키텍처` (.pdf / .hwpx) | AI 시스템 아키텍처 | 설계 세부는 [writing-ai-architecture](../writing-ai-architecture/02-ai-architecture.md) |
 | `SKN34-final-4Team_수집데이터보고서.pdf` | 수집 데이터 보고서(출처·규모·수집 방법·저장 위치·품질·라이선스) | v2.0 (2026-12-04, 13쪽, 그림 2개) |
 | `SKN34-final-4Team_데이터전처리결과서.pdf` | 데이터 전처리 결과서(평가 데이터·서비스 원고·독자 댓글 전처리) | v2.0 (2026-12-04, 18쪽, 그림 4개) |
-| `SKN34-final-4Team_벡터DB_GraphDB_구축결과서.pdf` | 벡터DB(Elasticsearch 원고 색인)·GraphDB(Neo4j 회차별 관계) 구축 결과서 | v1.0 (2026-12-04, 15쪽). 검토 초안 v0.1(2026-11-13)을 구현 기준으로 개정 |
+| `SKN34-final-4Team_벡터DB_GraphDB_구축결과서.pdf` | 벡터DB(Elasticsearch 원고 색인)·GraphDB(Neo4j 회차별 관계) 구축 결과서 | v2.0 (2026-12-04, 15쪽, 그림 5개). 검토 초안 v1.0(2026-11-13)을 구현 기준으로 개정 |
 | `SKN34-final-4Team_LLM연동웹애플리케이션.pdf` | 개발된 LLM 연동 웹 애플리케이션(8주차) | 2026-12-04 작성(16쪽, develop a9ab4ea 기준). 원본은 `llm-web-app/index.html`(A4 HTML), PDF는 브라우저 인쇄로 만든다 |
 
 ## 중간발표 자료
