@@ -8,7 +8,8 @@
 |---|---|---|
 | `SKN34-final-4Team_기획서.pdf` | 프로젝트 기획서 | 최신 v1.8 (2026-12-04). 원본은 `plan/index.html`(A4 HTML), PDF는 브라우저 인쇄로 만든다 |
 | `SKN34-final-4Team_요구사항정의서.xlsx` | 요구사항 원본 | 2026-12-04 최신화(기능 145개, 구현 상태는 기능표 기준). Markdown 색인은 [requirements.md](../requirements.md) |
-| `SKN34-final-4Team_LLM활용소프트웨어.docx` | LLM 활용 소프트웨어 문서 | |
+| `SKN34-final-4Team_LLM활용소프트웨어` (.pdf / .docx) | LLM 활용 소프트웨어 문서 | PDF는 v2.0 (2026-12-04, 18쪽, 그림 3개). .docx 원문 v1.0(2026-11-20)을 유지하고 현재 구현 보완을 덧붙임 |
+| `SKN34-final-4Team_멀티에이전트테스트계획및결과보고서` (.pdf / .docx) | 멀티 에이전트 테스트 계획 및 결과 보고서 | PDF는 v2.0 (2026-12-04, 11쪽). .docx 원문 v1.0(2026-11-27, 실측값)을 유지하고 측정 시점·채점기 영향 보완을 덧붙임 |
 | `SKN34-final-4Team_WBS.xlsx` | 일정·작업 분해 | 2026-12-04 최신화(진행률·실제 진행 작업 8.10~8.18 추가, 개발현황 시트 갱신) |
 | `SKN34-final-4Team_화면설계서.pdf` | 화면 구성·흐름 | |
 | `SKN34-final-4Team_시스템 구상도` (.pdf / .hwpx) | 시스템 구상도 | |
