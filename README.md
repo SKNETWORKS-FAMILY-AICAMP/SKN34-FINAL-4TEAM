@@ -19,7 +19,7 @@ STORYFORK는 작가와 독자가 함께 이야기를 확장하는 창작 플랫�
 회차에서 이야기를 분기(Fork)하여 독립적인 전개와 결말을 창작하는 것을 목표로 합니다.
 AI는 창작 방향을 대신 확정하는 주체가 아니라, 사용자의 선택·집필·검토를 돕는 도구입니다.
 
-기획 기준은 **「SKN34 4Team 프로젝트 기획서」 v1.4**([PDF](<docs/deliverables/SKN34-final-4Team_기획서.pdf>))이며, 최신 MVP 결정은 [결정 기록](docs/design/decisions.md#결정-목록)을 따릅니다. 충돌하는 과거 유스케이스 세부 정책은 현행 계약이 아닙니다.
+기획 기준은 **「SKN34 4Team 프로젝트 기획서」 v1.7**([PDF](<docs/deliverables/SKN34-final-4Team_기획서.pdf>))이며, 최신 MVP 결정은 [결정 기록](docs/design/decisions.md#결정-목록)을 따릅니다. 충돌하는 과거 유스케이스 세부 정책은 현행 계약이 아닙니다.
 
 ### 2.2 해결하려는 문제
 
