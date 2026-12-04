@@ -6,7 +6,7 @@
 
 | 파일 | 내용 | 비고 |
 |---|---|---|
-| `SKN34-final-4Team_기획서` (.pdf / .hwpx) | 프로젝트 기획서 | 개정 이력상 최신 v1.6 (2026-11-10) |
+| `SKN34-final-4Team_기획서.pdf` | 프로젝트 기획서 | 최신 v1.7 (2026-12-04). 원본은 `plan/index.html`(A4 HTML), PDF는 브라우저 인쇄로 만든다 |
 | `SKN34-final-4Team_요구사항정의서.xlsx` | 요구사항 원본 | Markdown 색인은 [requirements.md](../requirements.md) |
 | `SKN34-final-4Team_LLM활용소프트웨어.docx` | LLM 활용 소프트웨어 문서 | |
 | `SKN34-final-4Team_WBS.xlsx` | 일정·작업 분해 | 마지막 수정 2026-10-30 |
