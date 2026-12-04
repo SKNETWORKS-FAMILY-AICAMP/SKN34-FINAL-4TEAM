@@ -15,6 +15,9 @@
 | `SKN34-final-4Team_화면설계서.pdf` | 화면 구성·흐름 | |
 | `SKN34-final-4Team_시스템 구성도` (.pdf / .hwpx) | 시스템 구성도 | PDF는 v2.1 (2026-12-05, 14쪽, 그림 4개). .hwpx는 v1.1(2026-11-05) |
 | `SKN34-final-4Team_AI 시스템 아키텍처` (.pdf / .hwpx) | AI 시스템 아키텍처 | PDF는 v2.1 (2026-12-05, 16쪽, 그림 5개). .hwpx는 v1.0 초안. 설계 세부는 [writing-ai-architecture](../writing-ai-architecture/02-ai-architecture.md) |
+| `SKN34-final-4Team_DB설계문서.pdf` | 데이터베이스·저장소 설계서 | 2026-12-04, 52쪽 |
+| `SKN34-final-4Team_머신러닝딥러닝학습결과서.pdf` | 머신러닝/딥러닝 학습결과서(댓글 피드백 분류 모델) | 2026-11-13, 14쪽 |
+| `SKN34-final-4Team_학습한MLDL모델설명서.pdf` | 학습한 ML/DL 모델 설명서 | 2026-11-13, 9쪽 |
 | `SKN34-final-4Team_수집데이터보고서.pdf` | 수집 데이터 보고서(출처·규모·수집 방법·저장 위치·품질·라이선스) | v2.1 (2026-12-05, 13쪽, 그림 2개) |
 | `SKN34-final-4Team_데이터전처리결과서.pdf` | 데이터 전처리 결과서(평가 데이터·서비스 원고·독자 댓글 전처리) | v2.1 (2026-12-05, 17쪽, 그림 4개) |
 | `SKN34-final-4Team_벡터DB_GraphDB_구축결과서.pdf` | 벡터DB(Elasticsearch 원고 색인)·GraphDB(Neo4j 회차별 관계) 구축 결과서 | v2.1 (2026-12-05, 14쪽, 그림 5개). 검토 초안 v1.0(2026-11-13)을 구현에 맞게 개정 |
@@ -27,6 +30,15 @@
 | 파일 | 내용 | 작성일 |
 |---|---|---|
 | `STORYFORK_중간발표_29장_발표자대본반영_v36.pptx` | **최종본.** 29장, 발표자 대본 반영 | 2026-11-06 |
+
+## 최종발표 자료
+
+| 파일 | 내용 | 작성일 |
+|---|---|---|
+| `STORYFORK_최종발표.pdf` | **최종본.** 48장 | 2026-12-04 |
+| `STORYFORK_최종발표_11.30.pptx` | 이전 편집본 | 2026-11-30 |
+
+시연영상은 용량이 커서 저장소에 두지 않고 [Drive](https://drive.google.com/file/d/1wUPTyXFCQdynlYYfNwHFk6zvrYvEuAHw/view)에 둡니다.
 
 ## 발표 보조 자료
 
