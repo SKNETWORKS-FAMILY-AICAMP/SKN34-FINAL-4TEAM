@@ -10,7 +10,7 @@
 
 | 문서 | 확인할 내용 |
 |---|---|
-| [기획서](<deliverables/SKN34-final-4Team_기획서.pdf>) | 기획 기준 v1.7(원본은 [plan/index.html](deliverables/plan/index.html)): 문제 정의, 사용자, 핵심 기능, 비용·권리 방향 |
+| [기획서](<deliverables/SKN34-final-4Team_기획서.pdf>) | 기획 기준 v1.8(원본은 [plan/index.html](deliverables/plan/index.html)): 문제 정의, 사용자, 핵심 기능, 비용·권리 방향 |
 | [요구사항 정의서](<deliverables/SKN34-final-4Team_요구사항정의서.xlsx>) · [기능 ID 색인](requirements.md) | 원본 요구사항과 Markdown으로 옮긴 기능 ID 색인 |
 | [WBS](deliverables/SKN34-final-4Team_WBS.xlsx) | 일정·작업 분해 |
 | [화면 설계서](<deliverables/SKN34-final-4Team_화면설계서.pdf>) | 화면 구성·흐름 |
