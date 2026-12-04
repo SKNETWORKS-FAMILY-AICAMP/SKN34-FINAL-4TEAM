@@ -7,7 +7,7 @@
 | 파일 | 내용 | 비고 |
 |---|---|---|
 | `SKN34-final-4Team_기획서.pdf` | 프로젝트 기획서 | 최신 v1.8 (2026-12-04). 원본은 `plan/index.html`(A4 HTML), PDF는 브라우저 인쇄로 만든다 |
-| `SKN34-final-4Team_요구사항정의서.xlsx` | 요구사항 원본 | Markdown 색인은 [requirements.md](../requirements.md) |
+| `SKN34-final-4Team_요구사항정의서.xlsx` | 요구사항 원본 | 2026-12-04 최신화(기능 145개, 구현 상태는 기능표 기준). Markdown 색인은 [requirements.md](../requirements.md) |
 | `SKN34-final-4Team_LLM활용소프트웨어.docx` | LLM 활용 소프트웨어 문서 | |
 | `SKN34-final-4Team_WBS.xlsx` | 일정·작업 분해 | 마지막 수정 2026-10-30 |
 | `SKN34-final-4Team_화면설계서.pdf` | 화면 구성·흐름 | |
