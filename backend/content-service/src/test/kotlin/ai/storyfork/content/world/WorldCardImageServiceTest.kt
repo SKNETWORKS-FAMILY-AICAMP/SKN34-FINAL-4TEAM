@@ -95,9 +95,22 @@ class WorldCardImageServiceTest {
         owned()
         `when`(images.countOfOwner(owner)).thenReturn(499L)
         service.put(id, owner, png)
-        verify(images).countOfOwner(owner)
+        verify(images, times(2)).countOfOwner(owner) // 업로드 전과 행 기록 직전에 한 번씩 센다.
         verify(storage).upload(anyString(), any(AttachmentObjectPayload::class.java) ?: empty)
         verify(images).save(any(SettingCardImage::class.java) ?: blank)
+    }
+
+    @Test fun `an upload that reaches the limit while its object was being stored records no row and removes the object`() {
+        owned()
+        // 객체를 올리는 사이 같은 회원의 다른 업로드가 먼저 기록돼 저장 직전에는 한도에 닿았다.
+        `when`(images.countOfOwner(owner)).thenReturn(499L, 500L)
+        val failure = assertThrows(ContentFailure::class.java) { service.put(id, owner, png) }
+        assertEquals(409, failure.status)
+        assertEquals("WORLD_CARD_IMAGE_LIMIT", failure.code)
+        val key = ArgumentCaptor.forClass(String::class.java)
+        verify(storage).upload(key.capture() ?: "", any(AttachmentObjectPayload::class.java) ?: empty)
+        verify(storage).delete(key.value)
+        verify(images, never()).save(any(SettingCardImage::class.java) ?: blank)
     }
 
     @Test fun `a failed upload records no row and keeps the storage failure's status`() {

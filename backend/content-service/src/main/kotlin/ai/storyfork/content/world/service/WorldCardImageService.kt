@@ -32,24 +32,32 @@ class WorldCardImageService(
 ) {
     private val transaction = TransactionTemplate(manager)
     private fun <T : Any> tx(action: () -> T): T = transaction.execute { action() }
+    // ponytail: 이 프로세스 안에서만 한도 재확인과 행 기록을 한 줄로 세운다(개수·저장 두 문장뿐인 짧은 구간). Content 인스턴스가 여럿이면 Postgres advisory lock으로 바꾼다.
+    private val saveLock = Any()
+    private fun full() = ContentFailure(409, "설정 카드 이미지는 최대 ${MAX_IMAGES_PER_OWNER}개까지 올릴 수 있어요.", "WORLD_CARD_IMAGE_LIMIT")
 
     /**
      * 이미지를 저장하고 새 ID를 돌려준다. 소유 세계관인지 먼저 확인하고(잠금은 짧은 트랜잭션뿐) 객체를 저장한 **뒤에** DB 행을 만든다.
      * 행이 먼저면 카드가 가리킬 수 있는데 바이트가 없는 이미지가 생길 수 있다.
      * 회원이 모든 세계관에 올린 이미지 수가 [MAX_IMAGES_PER_OWNER]이면 409다(NV-12). 올린 이미지는 지우지 않으므로 늘어나는 양만 막는다.
      * ponytail: DB 기록이 실패하면 객체가 객체 저장소에 남는다(어떤 행도 가리키지 않는다). 정리는 운영자 몫이고 보상 트랜잭션은 두지 않는다.
-     * ponytail: 한도 확인과 행 기록이 다른 트랜잭션이라 같은 회원의 동시 업로드는 한도를 조금 넘을 수 있다(세계관 잠금은 세계관 하나만 직렬화한다).
+     * 같은 회원의 동시 업로드가 둘 다 첫 확인을 지날 수 있어(세계관 잠금은 세계관 하나만 직렬화한다) 행을 기록하기 직전에 잠금 안에서 다시 세고, 넘치면 올린 객체를 지우고 409다.
      */
     fun put(worldId: UUID, subject: UUID, image: WorldCoverFile): WorldCardImageResponse {
         tx {
             worlds.lockAccessible(worldId, subject) ?: throw WorldNotFound()
-            if (images.countOfOwner(subject) >= MAX_IMAGES_PER_OWNER)
-                throw ContentFailure(409, "설정 카드 이미지는 최대 ${MAX_IMAGES_PER_OWNER}개까지 올릴 수 있어요.", "WORLD_CARD_IMAGE_LIMIT")
+            if (images.countOfOwner(subject) >= MAX_IMAGES_PER_OWNER) throw full()
         }
         val id = UUID.randomUUID()
         val key = "world-card-images/$id"
         coverStorage { storage.upload(key, AttachmentObjectPayload(image.bytes, image.contentType)) }
-        transaction.executeWithoutResult { images.save(SettingCardImage(id, worldId, key, image.contentType)) }
+        val saved = synchronized(saveLock) {
+            tx { (images.countOfOwner(subject) < MAX_IMAGES_PER_OWNER).also { if (it) images.save(SettingCardImage(id, worldId, key, image.contentType)) } }
+        }
+        if (!saved) {
+            runCatching { storage.delete(key) } // 정리 실패는 위 ponytail처럼 운영자 몫이다.
+            throw full()
+        }
         return WorldCardImageResponse(id, image.contentType)
     }
 
