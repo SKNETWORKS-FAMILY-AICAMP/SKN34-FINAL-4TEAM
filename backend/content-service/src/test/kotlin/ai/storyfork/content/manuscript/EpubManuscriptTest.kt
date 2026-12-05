@@ -241,6 +241,18 @@ class EpubManuscriptTest {
         }
     }
 
+    @Test fun `a long run of DOCTYPE openers without a terminator is preprocessed in linear time`() {
+        // '>'도 '['도 없는 128 KiB다. 압축하면 1 KB라 업로드 한도에 걸리지 않고, 시작 위치마다 끝까지 다시 훑으면 수 초가 걸린다.
+        val container = "<!DOCTYPE".repeat(128 * 1024 / 9).toByteArray()
+        val bytes = epub(listOf("ch1.xhtml" to xhtml("<p>x</p>")), extra = mapOf("META-INF/container.xml" to container))
+        EpubManuscript.parse(epub(listOf("warm.xhtml" to xhtml("<p>x</p>"))))
+        val started = System.nanoTime()
+        val failure = failure(bytes)
+        val millis = (System.nanoTime() - started) / 1_000_000
+        assertEquals(422, failure.status)
+        assertTrue(millis < 500, "took $millis ms")
+    }
+
     @Test fun `a malformed chapter is reported on its own episode and propagates when merged`() {
         val manuscript = EpubManuscript.parse(epub(listOf("a.xhtml" to xhtml("<p>정상</p>"), "b.xhtml" to "<html><body><p>닫지 않음</body>", "c.xhtml" to xhtml("<p>뒤</p>"))))
         assertEquals(listOf(null, "이 장을 읽지 못했어요.", null), manuscript.episodes.map { it.error })
