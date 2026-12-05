@@ -20,11 +20,12 @@ describe('가입 API', () => {
       method: 'POST', credentials: 'same-origin', body: JSON.stringify({ token: 'token', password: 'password123' }),
     }))
   })
-  it('가입 요청이 409로 거절되면 이미 쓰는 이메일 오류로 알리고, 다른 거절은 일반 실패다', async () => {
+  // 이미 가입된 이메일도 서버가 202로 받으므로(회원 여부 비노출) 가입 요청의 409·400은 이메일 중복 안내가 아닌 일반 실패다.
+  it('가입 요청의 409·400은 이미 쓰는 이메일 오류가 아니라 일반 실패다', async () => {
     const fetch = vi.fn().mockResolvedValueOnce(Response.json({ csrfToken: 'csrf' })).mockResolvedValueOnce(new Response(null, { status: 409 })).mockResolvedValueOnce(Response.json({ csrfToken: 'csrf' })).mockResolvedValueOnce(new Response(null, { status: 400 }))
     vi.stubGlobal('fetch', fetch)
-    await expect(signup({ email: 'a@example.com', nickname: '독자', password: 'password' })).rejects.toBeInstanceOf(DuplicateEmail)
-    await expect(signup({ email: 'a@example.com', nickname: '독자', password: 'password' })).rejects.not.toBeInstanceOf(DuplicateEmail)
+    await expect(signup({ email: 'a@example.com', nickname: '독자', password: 'password' })).rejects.toThrow('Request failed')
+    await expect(signup({ email: 'a@example.com', nickname: '독자', password: 'password' })).rejects.toThrow('Request failed')
     expect(fetch).toHaveBeenCalledTimes(4)
   })
   it('이메일 확인이 409로 거절되면 이미 가입된 이메일 오류로 알리고, 다른 거절은 일반 실패다', async () => {

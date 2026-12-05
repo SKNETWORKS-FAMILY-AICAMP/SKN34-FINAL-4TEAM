@@ -1,4 +1,4 @@
-/** 가입·이메일 확인 요청이 이미 쓰는 이메일이라 409로 거절됨(UC-22 E1: 가입은 수정할 항목을, E7: 이메일 확인은 로그인을 안내). */
+/** 이메일 확인이 이미 쓰는 이메일이라 409로 거절됨(UC-22 E7: 로그인을 안내). 가입 요청은 가입된 이메일도 202라 이 오류를 쓰지 않는다. */
 export class DuplicateEmail extends Error {}
 
 export interface SignupRepository {

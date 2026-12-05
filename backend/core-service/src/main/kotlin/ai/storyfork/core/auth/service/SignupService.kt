@@ -56,7 +56,14 @@ class SignupService(
         repeat(2) { attempt ->
             try {
                 transactions.executeWithoutResult {
-                    if (members.existsByEmail(address)) throw AuthException(AuthException.Reason.CONFLICT)
+                    if (members.existsByEmail(address)) {
+                        // 가입된 주소도 새 주소와 같은 202로 답한다(응답으로 회원 여부를 알리지 않는다). 계정·토큰은 만들지 않고 안내 메일만 보낸다.
+                        send(address, "STORYFORK 이미 가입된 이메일입니다",
+                            "이 이메일 주소는 이미 STORYFORK에 가입되어 있어 새 계정을 만들지 않았습니다.\n" +
+                                "로그인: $publicOrigin/login\n비밀번호 찾기: $publicOrigin/auth/forgot-password\n" +
+                                "가입을 요청하신 적이 없다면 이 메일은 무시하셔도 됩니다.")
+                        return@executeWithoutResult
+                    }
                     val challenge = challenges.lockByEmail(address)
                     val expires = Instant.now().plusSeconds(86400)
                     if (challenge == null) {
@@ -106,12 +113,15 @@ class SignupService(
         }
     }
 
-    private fun send(address: String, token: String) {
+    private fun send(address: String, token: String) =
+        send(address, "STORYFORK email verification", "$publicOrigin/auth/verify-email#token=$token")
+
+    private fun send(address: String, subject: String, text: String) {
         val message = SimpleMailMessage().apply {
             from = mailFrom
             setTo(address)
-            subject = "STORYFORK email verification"
-            text = "$publicOrigin/auth/verify-email#token=$token"
+            this.subject = subject
+            this.text = text
         }
         try {
             mail.send(message)

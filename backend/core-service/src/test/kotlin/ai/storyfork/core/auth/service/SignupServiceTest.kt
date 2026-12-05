@@ -4,14 +4,26 @@ import ai.storyfork.core.auth.config.AuthSecurityConfig
 import ai.storyfork.core.auth.helper.AuthTokenHelper
 import ai.storyfork.core.auth.repository.MemberRepository
 import ai.storyfork.core.auth.repository.SignupChallengeRepository
+import ai.storyfork.core.auth.service.dto.SignupRequest
 import ai.storyfork.core.credit.service.CreditService
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Test
+import org.mockito.Mockito.`when`
 import org.mockito.Mockito.mock
+import org.mockito.Mockito.mockingDetails
+import org.mockito.Mockito.verify
+import org.mockito.Mockito.verifyNoInteractions
+import org.mockito.Mockito.verifyNoMoreInteractions
+import org.springframework.mail.MailSendException
+import org.springframework.mail.SimpleMailMessage
 import org.springframework.mail.javamail.JavaMailSender
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder
+import org.springframework.transaction.PlatformTransactionManager
+import org.springframework.transaction.TransactionStatus
+import org.springframework.transaction.support.SimpleTransactionStatus
 import org.springframework.transaction.support.TransactionTemplate
 
 class SignupServiceTest {
@@ -36,5 +48,46 @@ class SignupServiceTest {
         assertTrue(passwords.matches("correct horse battery staple", encoded))
         assertFalse(passwords.matches("wrong password", encoded))
         assertTrue(AuthTokenHelper().newToken().length >= 32)
+    }
+
+    // getTransaction만 status를 돌려준다(전부 돌려주면 commit/rollback이 WrongTypeOfReturnValue를 던진다).
+    private val transactionManager = mock(PlatformTransactionManager::class.java) { call ->
+        if (call.method.returnType == TransactionStatus::class.java) SimpleTransactionStatus() else null
+    }
+
+    private fun serviceWith(members: MemberRepository, challenges: SignupChallengeRepository, mail: JavaMailSender) =
+        SignupService(members, challenges, AuthSecurityConfig().passwordEncoder(), AuthTokenHelper(),
+            TransactionTemplate(transactionManager), mail, mock(CreditService::class.java), "https://storyfork.example", "dev@example.invalid")
+
+    @Test
+    fun `already registered email is accepted like a new one and only gets a notice mail without a token`() {
+        val members = mock(MemberRepository::class.java)
+        val challenges = mock(SignupChallengeRepository::class.java)
+        val mail = mock(JavaMailSender::class.java)
+        `when`(members.existsByEmail("member@example.com")).thenReturn(true)
+
+        serviceWith(members, challenges, mail).signup(SignupRequest(" Member@Example.com ", "password-123", "닉네임"))
+
+        verify(members).existsByEmail("member@example.com")
+        verifyNoMoreInteractions(members) // 새 회원을 만들지 않는다
+        verifyNoInteractions(challenges) // 인증 토큰도 남기지 않는다
+        val sent = mockingDetails(mail).invocations.single().arguments.single() as SimpleMailMessage
+        assertEquals(listOf("member@example.com"), sent.to?.toList())
+        assertFalse(sent.text.orEmpty().contains("token="))
+        assertTrue(sent.text.orEmpty().contains("https://storyfork.example/auth/forgot-password"))
+    }
+
+    @Test
+    fun `notice mail failure for a registered email is the same 503 as for a new address`() {
+        val members = mock(MemberRepository::class.java)
+        `when`(members.existsByEmail("member@example.com")).thenReturn(true)
+        val brokenMail = mock(JavaMailSender::class.java) { throw MailSendException("smtp down") }
+
+        val failure = assertThrows(AuthException::class.java) {
+            serviceWith(members, mock(SignupChallengeRepository::class.java), brokenMail)
+                .signup(SignupRequest("member@example.com", "password-123", "닉네임"))
+        }
+
+        assertEquals(AuthException.Reason.UNAVAILABLE, failure.reason)
     }
 }

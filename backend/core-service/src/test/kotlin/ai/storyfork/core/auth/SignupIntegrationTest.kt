@@ -239,9 +239,15 @@ class SignupIntegrationTest {
         verifyToken(firstToken, "first-password").andExpect(status().isBadRequest())
         verifyToken(latestToken, "latest-password").andExpect(status().isNoContent())
         assertEquals("Latest", jdbc.queryForObject("select nickname from auth_member", String::class.java))
+        // 이미 가입한 이메일도 202다(회원 여부 비노출). 새 회원·가입 후보는 만들지 않고 인증 링크 없는 안내 메일만 나간다.
         mvc.perform(securedPost("/api/v1/auth/signup").contentType(MediaType.APPLICATION_JSON)
-            .content("""{"email":"replace@example.invalid","password":"latest-password","nickname":"Latest"}"""))
-            .andExpect(status().isConflict())
+            .content("""{"email":"replace@example.invalid","password":"other-password","nickname":"Other"}"""))
+            .andExpect(status().isAccepted())
+        assertEquals(1, jdbc.queryForObject("select count(*) from auth_member", Int::class.java))
+        assertEquals(0, jdbc.queryForObject("select count(*) from auth_signup_challenge", Int::class.java))
+        assertEquals("Latest", jdbc.queryForObject("select nickname from auth_member", String::class.java))
+        verify(mail, times(4)).send(messages.capture())
+        assertFalse(requireNotNull(messages.value.text).contains("token="))
     }
 
     @Test
