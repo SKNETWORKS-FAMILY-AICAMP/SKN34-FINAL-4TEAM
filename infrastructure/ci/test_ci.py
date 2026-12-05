@@ -939,6 +939,28 @@ class ConfigurationTest(unittest.TestCase):
                 timeout = re.search(r'^\s*proxy_read_timeout\s+(\d+)s;', read(path), re.M)
                 self.assertTrue(timeout and int(timeout.group(1)) > 75, 'proxy must wait beyond the 75s generation deadline')
 
+    def test_web_nginx_limits_anonymous_auth_attempts_per_forwarded_client(self):
+        # NV-14: 로그인·가입·확인 메일 재발송·비밀번호 찾기·재설정만 센다. web 컨테이너의 $remote_addr는 앞단(Docker 게이트웨이)이라
+        # 모두 같은 값이므로 키는 앞단이 붙이는 X-Forwarded-For의 마지막 값이다(앞쪽 값은 클라이언트가 채울 수 있다).
+        text = read('frontend/nginx.conf')
+        head, server = text.split('server {', 1)
+        self.assertRegex(head, r'limit_req_zone \$auth_limit_key zone=auth:\d+m rate=10r/m;')
+        self.assertIn('limit_req zone=auth burst=5 nodelay;', server)
+        self.assertIn('limit_req_status 429;', server)
+        key = re.search(r'map "\$uri\|\$http_x_forwarded_for" \$auth_limit_key \{\s*"~([^"]+)" \$1;\s*default "";\s*\}', head)
+        self.assertTrue(key, 'the auth limit key map must be defined before the server block')
+        pattern = re.compile(key[1])
+        for name in ['login', 'signup', 'resend-verification', 'forgot-password', 'reset-password']:
+            route = '/api/v1/auth/' + name
+            with self.subTest(route=route):
+                self.assertEqual('2.2.2.2', pattern.match(route + '|1.1.1.1, 2.2.2.2')[1])
+                self.assertEqual('9.9.9.9', pattern.match(route + '|9.9.9.9')[1])
+                self.assertEqual('1.1.1.1', pattern.match(route + '|6.6.6.6, 1.1.1.1 ')[1])
+                self.assertIsNone(pattern.match(route + '|'), 'a request without a forwarded address is not counted')
+        for route in ['/api/v1/auth/refresh', '/api/v1/auth/csrf', '/api/v1/auth/verify-email', '/api/v1/auth/login/x', '/api/v1/works']:
+            with self.subTest(route=route):
+                self.assertIsNone(pattern.match(route + '|1.1.1.1'))
+
     def test_world_studio_graph_public_routes_stay_content_owned(self):
         for path in ['frontend/nginx.conf', 'infrastructure/nginx.dev.conf']:
             text = (ci.ROOT / path).read_text()

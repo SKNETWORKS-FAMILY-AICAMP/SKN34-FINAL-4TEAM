@@ -154,6 +154,7 @@ prod의 필수 URL은 demo가 덮어쓰기 전에도 검사하므로 `CORE_DATAB
 - 이미지는 `:main`이 게시되지 않은 동안 `:develop` 태그를 임시로 썼습니다. 서버의 prod 파일만 `sed -i 's/:main$/:develop/' docker-compose.prod.yaml`로 바꿨고 저장소에는 반영하지 않았습니다. 아래 main CD가 처음 성공하면 서버의 compose 파일을 저장소 파일로 덮어써 `:main`을 씁니다.
 - demo 파일의 모든 서비스에는 `restart: unless-stopped`가 있어 서버 재부팅 뒤 스스로 올라옵니다. 그래도 `web`이 옛 주소를 잡을 수 있으니 재부팅 뒤에는 `restart web`을 한 번 합니다.
 - 프런트엔드는 S3 + CloudFront이고 `/api/*`만 EC2(80 → 호스트 nginx → web 컨테이너 `127.0.0.1:WEB_PORT`)로 보냅니다. 딥링크 새로고침은 CloudFront Function이 `index.html`로 연결합니다. CloudFront Free 요금제는 오리진 응답 시간 제한이 콘솔에서 최대 120초로 보여, 120초를 넘는 AI 요청은 504가 날 수 있습니다. 11/30 측정에서 집필 AI "이어서 한 문단"은 약 28초, "1,500자 장면"은 약 30초였고, 80초가 넘는 요청은 아직 재지 못했습니다.
+- web nginx는 로그인·가입·확인 메일 재발송·비밀번호 찾기·재설정을 `X-Forwarded-For`의 마지막 값별로 분당 10회(burst 5) 제한하고 넘으면 429를 돌려줍니다(NV-14, [프런트엔드 README](../frontend/README.md)). 호스트 nginx가 이 헤더를 어떻게 넘기는지는 저장소 밖이라 확인하지 못했습니다. 실제 클라이언트 주소가 마지막 값이면 사용자별로, CloudFront 엣지 주소가 마지막 값이면 엣지별로 세어 여러 사용자가 한도를 나눠 쓰므로, 시연 중 429가 잦으면 호스트 nginx의 헤더 전달이나 `frontend/nginx.conf`의 `rate`를 조정합니다.
 - 인증 메일을 개인 Gmail 주소로 SES에서 보내면 스팸함으로 분류됩니다(도메인 인증 전).
 
 #### 수동 배포 절차
