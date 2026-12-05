@@ -465,4 +465,3 @@ phase,calls
 ```
 
 CSV의 `item_verdicts.csv`에서 KISA 항목은 번호(K01부터 K49까지)와 유형만 적었다. 항목 이름은 `SECURITY.md` 4.6에 있다. `runs.csv`와 `findings.csv`의 확정 수는 감사 기록 기준이다(2차 6건 = 조치 완료 3건 + 남은 확정 2건 + 범위 제외 1건). `criteria_scores.csv`, `criteria_scores_loose.csv`, `kisa_groups.csv`, `item_verdicts.csv`는 조치 커밋 `05012264a`를 반영한 값이고, 감사 대상 커밋 기준 값은 `criteria_scores_by_state.csv`에 있다. `controls_present`는 통제 있음(적용 + 부분), `applied_pct`는 엄격 점수다.
-
