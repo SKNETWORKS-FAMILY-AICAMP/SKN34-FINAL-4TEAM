@@ -114,4 +114,13 @@ class NoticeEventServiceTest {
     fun `a world event keeps no episode even if one is sent`() {
         assertEquals(null, created(message("content.mcp.world-changed", "world", detail = NoticeDetail("용의 땅", 2))).targetEpisode)
     }
+
+    @Test
+    fun `a comment moderation notice goes to the reader so it keeps no episode to open but still names it in the summary`() {
+        listOf("content.operator.comment-hidden", "content.operator.comment-restored").forEach { code ->
+            val request = created(message(code, "work", detail = NoticeDetail("별의 숲", 2)))
+            assertEquals(null, request.targetEpisode)
+            assertEquals(true, request.summary.contains("2화"))
+        }
+    }
 }

@@ -22,6 +22,8 @@ export class ShellUseCase {
   }
 
   listNotifications(cursor?: string | null, signal?: AbortSignal) { return this.notificationRepository.list(cursor, signal) }
+  listNoticeGroups(signal?: AbortSignal) { return this.notificationRepository.groups(signal) }
+  listNoticeGroupItems(group: Parameters<NotificationRepository['groupItems']>[0], signal?: AbortSignal) { return this.notificationRepository.groupItems(group, signal) }
   getNotification(id: string, signal?: AbortSignal) { return this.notificationRepository.get(id, signal) }
   getPrefs(signal?: AbortSignal) { return this.notificationRepository.getPrefs(signal) }
   markRead(id: string) { return this.notificationRepository.markRead(id) }

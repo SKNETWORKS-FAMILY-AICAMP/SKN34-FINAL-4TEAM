@@ -12,6 +12,10 @@
 .notice-row { display: flex; align-items: center; gap: 8px; }
 /* 전역 .ibx는 width:100%·아래 여백 10px의 블록이다. 줄 안에서는 남는 폭만 차지하고 간격은 목록의 gap이 맡는다. */
 .notice-row .ibx { flex: 1; min-width: 0; margin-bottom: 0; }
+/* 전체·묶어 보기 전환과 펼친 묶음 안의 알림(들여써서 묶음에 속함을 보인다). */
+.notice-views { display: flex; gap: 8px; margin-bottom: 12px; }
+.notice-views .btn[aria-pressed='true'] { font-weight: 750; }
+.notice-sub { margin: 8px 0 0 16px; padding-left: 12px; border-left: 2px solid var(--line, currentColor); }
 /* 조작 실패 안내: 실패한 줄·버튼 바로 아래에 둔다. */
 .notice-failure { margin-top: 6px; }
 

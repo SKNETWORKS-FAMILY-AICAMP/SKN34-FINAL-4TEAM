@@ -142,7 +142,7 @@ prod의 필수 URL은 demo가 덮어쓰기 전에도 검사하므로 `CORE_DATAB
 | `MANUSCRIPT_INDEX_URL` | prod가 요구하는 값이며 demo가 `http://elasticsearch:9200`으로 덮어씁니다. 아무 값이나 있으면 됩니다 |
 | `NEO4J_PASSWORD`·`CORE_RABBITMQ_PASSWORD` | 새로 켜는 Neo4j·RabbitMQ 자격 |
 | `AWS_ACCESS_KEY_ID`·`AWS_SECRET_ACCESS_KEY` | MinIO 루트 자격(AWS 계정 키가 아니라 서버에서 만든 임의 값) |
-| `OPENAI_API_KEY` | 비면 `up`이 멈춥니다. 크레딧 잔액이 0이면 OpenAI가 429(`insufficient_quota`)로 거절하고 채팅에 "AI 제공사 요청 한도를 넘었습니다"가 나옵니다 |
+| `OPENAI_API_KEY` | 비면 `up`이 멈춥니다. 크레딧 잔액이 0이면 OpenAI가 429(`type: insufficient_quota`, `code: credit_balance_exhausted`)로 거절합니다. ai-service는 `code`가 `insufficient_quota`일 때만 크레딧 부족 문구를 써서, 채팅에는 "AI 제공사 요청 한도를 넘었습니다"가 나옵니다(12/2 시연 서버에서 확인) |
 
 다음 값은 비어도 앱은 뜨지만 집필 AI 채팅만 실패합니다(실제 시연 서버에서 확인).
 
@@ -151,14 +151,14 @@ prod의 필수 URL은 demo가 덮어쓰기 전에도 검사하므로 `CORE_DATAB
 | `OPENAI_MODEL` | 채팅에 "집필 AI 모델 설정이 필요합니다". develop 서버 기본값은 `gpt-5.6-luna` |
 
 - **core-service·content-service를 다시 만든 뒤에는 `web`도 `restart`합니다.** web의 nginx가 시작할 때 upstream 주소를 해석해 두므로 옛 주소를 유지하면 `/api`가 502입니다(이번에 겪은 문제).
-- 이미지는 `:main`이 게시되지 않은 동안 `:develop` 태그를 임시로 썼습니다. 서버의 prod 파일만 `sed -i 's/:main$/:develop/' docker-compose.prod.yaml`로 바꿨고 저장소에는 반영하지 않았습니다(저장소 파일을 그대로 쓰면 아래 `pull`이 `:main`을 찾다가 실패합니다).
+- 이미지는 `:main`이 게시되지 않은 동안 `:develop` 태그를 임시로 썼습니다. 서버의 prod 파일만 `sed -i 's/:main$/:develop/' docker-compose.prod.yaml`로 바꿨고 저장소에는 반영하지 않았습니다. 아래 main CD가 처음 성공하면 서버의 compose 파일을 저장소 파일로 덮어써 `:main`을 씁니다.
 - demo 파일의 모든 서비스에는 `restart: unless-stopped`가 있어 서버 재부팅 뒤 스스로 올라옵니다. 그래도 `web`이 옛 주소를 잡을 수 있으니 재부팅 뒤에는 `restart web`을 한 번 합니다.
-- 프런트엔드는 S3 + CloudFront이고 `/api/*`만 EC2(80 → 호스트 nginx → web 컨테이너 `127.0.0.1:WEB_PORT`)로 보냅니다. 딥링크 새로고침은 CloudFront Function이 `index.html`로 연결합니다. CloudFront Free 요금제는 오리진 응답 시간 제한이 콘솔에서 최대 120초로 보여, 120초를 넘는 AI 요청은 504가 날 수 있습니다(미확인: 실제 AI 생성 시간은 아직 측정하지 못했습니다).
+- 프런트엔드는 S3 + CloudFront이고 `/api/*`만 EC2(80 → 호스트 nginx → web 컨테이너 `127.0.0.1:WEB_PORT`)로 보냅니다. 딥링크 새로고침은 CloudFront Function이 `index.html`로 연결합니다. CloudFront Free 요금제는 오리진 응답 시간 제한이 콘솔에서 최대 120초로 보여, 120초를 넘는 AI 요청은 504가 날 수 있습니다. 11/30 측정에서 집필 AI "이어서 한 문단"은 약 28초, "1,500자 장면"은 약 30초였고, 80초가 넘는 요청은 아직 재지 못했습니다.
 - 인증 메일을 개인 Gmail 주소로 SES에서 보내면 스팸함으로 분류됩니다(도메인 인증 전).
 
 #### 수동 배포 절차
 
-main 이미지 게시와 CD 자동화는 팀 결정 전이라 아직 없습니다. 그때까지 AWS CLI 없이 다음 순서로 갱신합니다(실제 시연 서버를 만들 때 쓴 방식입니다). 버킷 이름·배포 ID 같은 값은 담당자가 AWS 콘솔에서 확인합니다.
+아래 main CD가 설정되기 전이거나 CD가 실패했을 때 AWS CLI 없이 쓰는 절차입니다(실제 시연 서버를 만들 때 쓴 방식입니다). 버킷 이름·배포 ID 같은 값은 담당자가 AWS 콘솔에서 확인합니다.
 
 1. **서버 앱 갱신** (EC2에 SSH 접속한 뒤 `~/storyfork`에서):
 
@@ -179,7 +179,32 @@ main 이미지 게시와 CD 자동화는 팀 결정 전이라 아직 없습니�
    curl.exe -s -o NUL -w "API: %{http_code}\n" https://<CloudFront 도메인>/api/v1/public/genres
    ```
 
-CD로 자동화하려면 GitHub Actions용 AWS 자격(최소 권한 IAM)과 `main` 이미지 게시가 먼저 필요합니다. 둘 다 이 문서 범위 밖이며 팀 확인 항목입니다.
+#### main 자동 배포(CD)
+
+main CI가 성공하면 [CD](../.github/workflows/publish-images.yml)가 이미지를 `:main`으로 게시하고 `deploy-demo` job이 시연 서버를 갱신합니다. develop은 지금처럼 개발 서버로만 갑니다.
+
+1. AWS 로그인(OIDC 역할)을 먼저 해서, 역할·변수가 잘못됐으면 서버를 건드리기 전에 멈춥니다.
+2. 서버(SSH): 이번 커밋의 compose 파일 다섯 개를 `DEMO_DEPLOY_DIR`에 덮어쓰고(서버 `.env`는 건드리지 않음) 바뀐 `:main` 앱 이미지만 받은 뒤 build-tree 라벨을 확인합니다(develop 배포와 같은 규칙). 그다음 web·Core·Content·Operations를 멈추고(새 migration 전에 옛 writer 중지, develop 배포와 같음) `up -d --wait`(600초), `ai-eval-seed` 시작, `restart web` 순서로 올립니다. develop 배포의 E5 모델 실행 확인과 빌드 캐시 정리는 하지 않습니다.
+3. 프런트: 같은 run의 web tree 이미지에서 `/usr/share/nginx/html`을 꺼내 `index.html`을 뺀 나머지를 S3에 `sync`하고, 마지막에 `index.html`을 `no-cache`로 올린 뒤 CloudFront `/*`를 무효화합니다. 이전 빌드의 `assets/`는 지우지 않습니다. web 이미지는 `VITE_CORE_API_BASE_URL=/`로 빌드돼 같은 도메인의 `/api`를 씁니다.
+
+| 위치 | 이름 | 값 |
+|---|---|---|
+| Environment | `production-cd` | allowed deployment branches에 `main`(자동 `workflow_run`은 기본 브랜치 ref로 돌므로 기본 브랜치를 main으로 바꾼 뒤 사용) |
+| Environment variable | `DEMO_DEPLOY_DIR` | 서버의 compose·`.env` 폴더 절대 경로(예: `/home/ubuntu/storyfork`) |
+| Environment secret | `DEMO_SSH_HOST` | EC2 Elastic IP(사용자는 `ubuntu`, 포트 22) |
+| Environment secret | `DEMO_S3_BUCKET` / `DEMO_CLOUDFRONT_ID` | 프런트 버킷 이름 / CloudFront 배포 ID |
+| Environment secret | `DEMO_AWS_ROLE_ARN` | 아래 배포 역할 ARN |
+| Environment secret | `DEMO_SSH_PRIVATE_KEY` / `DEMO_SSH_KNOWN_HOSTS` | CD 전용 SSH 키 / 서버에서 지문을 확인한 host key |
+
+저장소가 공개라 Actions 실행 로그도 보입니다. 비밀은 아니지만 서버 IP·버킷·배포 ID·역할 ARN은 로그에 남지 않도록 변수가 아니라 시크릿에 둡니다(시크릿 값은 로그에서 `***`로 가려집니다). 오류 메시지의 assumed-role ARN에 들어가는 계정 ID는 AWS 로그인 단계의 `mask-aws-account-id: true`로 가립니다. 시크릿은 PR 머지 전에 만들어 둡니다(없으면 빈 값이 되어 AWS 로그인 단계에서 멈춥니다). 시크릿으로 배포가 성공하면 같은 이름의 옛 environment variable 네 개는 지웁니다(설정 화면에 값이 그대로 보이고 두 곳의 값이 어긋날 수 있습니다). 이 변경 전에 실행된 배포 로그에는 값이 남아 있으므로 해당 run의 로그를 지웁니다.
+
+AWS 쪽 전제(서울 계정 IAM, 12/1 생성):
+
+- GitHub OIDC ID 제공업체 `token.actions.githubusercontent.com`(대상 `sts.amazonaws.com`).
+- 배포 역할 `storyfork-demo-github-deploy`: 신뢰 정책의 `token.actions.githubusercontent.com:sub`에 `deploy-demo`가 보내는 값을 정확히 넣습니다. 이 저장소는 GitHub가 조직·저장소 이름 뒤에 고유 ID를 붙여 `repo:SKNETWORKS-FAMILY-AICAMP@<조직 ID>/SKN34-FINAL-4TEAM@<저장소 ID>:environment:production-cd` 형식으로 보냅니다. ID 없는 `repo:<조직>/<저장소>:environment:production-cd`만 넣으면 `Not authorized to perform sts:AssumeRoleWithWebIdentity`로 거절됩니다(12/2 첫 배포에서 겪음). 실제 값은 CloudTrail 이벤트 기록에서 `AssumeRoleWithWebIdentity` 이벤트의 `userIdentity.userName`으로 확인합니다. 인라인 정책은 프런트 버킷의 `ListBucket`·`GetObject`·`PutObject`·`DeleteObject`와 해당 배포의 `CreateInvalidation`·`GetInvalidation`뿐입니다. EC2 갱신은 SSH라 AWS 권한을 주지 않습니다.
+- EC2 보안 그룹이 GitHub Actions 러너에서 22번 포트로 들어오는 접속을 허용해야 합니다. 러너 IP가 고정되지 않아 시연 기간에는 0.0.0.0/0을 열고 키 인증만 받습니다. 시연 후 정리할 때 닫습니다.
+
+`workflow_run`은 기본 브랜치의 워크플로 정의와 ref로 실행됩니다. 그래서 기본 브랜치를 main으로 바꾸고 이 변경이 main에 있어야 main CI가 CD를 시작하고, `production-cd`의 브랜치 제한(main)도 통과합니다. 기본 브랜치가 develop인 동안에는 이 job이 environment 단계에서 거절됩니다. 댓글 분석 모델 준비(`prepare_feedback_release.sh`·feedback compose)는 Hugging Face 읽기 토큰을 받은 뒤 이 job에 더합니다. 모바일 CD는 main 전환 여부가 정해지지 않아 develop만 받습니다.
 
 ## 로컬 설정 첨부 저장소 (#87)
 
@@ -321,10 +346,10 @@ docker volume rm $(docker volume ls -q -f name=storyfork-local_langfuse-)
 [CI](../.github/workflows/ci.yml)와 [CD](../.github/workflows/publish-images.yml) 두 workflow에 모바일 빌드용 [Mobile CD](../.github/workflows/mobile-cd.yml)를 더해 세 workflow를 사용합니다. CD와 Mobile CD는 CI 성공 뒤 `workflow_run`으로 시작합니다. 별도 deploy workflow는 없습니다.
 
 - CI는 변경 선택 → 서비스별 job(빌드 → 단위 → 통합)·설정 병렬 → 선택 HTTP 시스템 → `Required CI`입니다. 서비스마다 job 하나(`Service / <서비스>`)가 한 러너에서 순서대로 실행하고, 단위가 실패하면 통합을 돌리지 않습니다.
-- 자동 CD publish는 신뢰된 같은 저장소 develop의 성공한 push/수동 CI만 받습니다. PR·fork·main·실패·취소 CI는 게시/배포 권한이 없습니다.
-- 수동 **CD → Run workflow → develop**은 해당 커밋의 이미지를 게시합니다(이미 게시된 빌드 tree는 건너뜁니다). 이 수동 경로가 CI 재검증을 대신하지는 않습니다. 다른 ref는 생략합니다.
-- deploy는 publish 성공만 요구하며 별도 활성화·승인 변수는 없습니다. GitHub environment 승인과 Tailscale·SSH host key 검증을 유지합니다.
-- packages write는 publish, packages read/id-token write는 deploy에만 부여합니다. `storyfork-develop-cd` concurrency로 직렬화하고 실행 중 취소하지 않습니다.
+- 자동 CD publish는 신뢰된 같은 저장소 develop·main의 성공한 push/수동 CI만 받습니다. PR·fork·다른 브랜치·실패·취소 CI는 게시/배포 권한이 없습니다. develop은 개발 서버(`deploy`), main은 시연 서버(`deploy-demo`, [main 자동 배포](#main-자동-배포cd))로 갑니다.
+- 수동 **CD → Run workflow → develop 또는 main**은 해당 커밋의 이미지를 게시하고 그 브랜치의 서버에 배포합니다(이미 게시된 빌드 tree는 건너뜁니다). 이 수동 경로가 CI 재검증을 대신하지는 않습니다. 다른 ref는 생략합니다.
+- deploy·deploy-demo는 publish 성공과 브랜치(develop·main)만 요구하며 별도 활성화·승인 변수는 없습니다. GitHub environment 승인과 Tailscale·SSH host key 검증을 유지합니다.
+- packages write는 publish, packages read/id-token write는 deploy·deploy-demo에만 부여합니다. 브랜치별 concurrency(`storyfork-develop-cd`·`storyfork-main-cd`)로 직렬화하고 실행 중 취소하지 않습니다.
 - 모바일은 별도 [Mobile CD](../.github/workflows/mobile-cd.yml)가 같은 조건(같은 저장소 develop의 성공한 push/수동 CI, 수동은 develop ref)에서 시작합니다. 마지막 릴리스(태그 `mobile-ios-latest`의 커밋, 태그가 없으면 대상 커밋의 첫 부모)와 비교해 `mobile/`이 달라졌을 때만(수동은 항상) macOS 러너에서 서명 없는 iOS 시뮬레이터용 `.app`을 만들어 prerelease `mobile-ios-latest`의 `STORYFORK-ios-simulator.zip`을 교체한 뒤 태그를 그 커밋으로 옮깁니다(중간에 실패하면 태그가 옛 커밋에 남아 다음 실행이 다시 싣습니다. 릴리스가 아직 없을 때만 태그를 먼저 만듭니다). 이미지·서버 배포와 무관하고, `contents: write`는 release job에만 부여하며 `storyfork-mobile-ios-cd` concurrency로 직렬화하고 취소하지 않습니다. 서버 주소는 선택 저장소 변수 `MOBILE_API_BASE_URL`(없으면 앱 기본값)이고 받는 법은 [모바일 README](../mobile/README.md#시뮬레이터용-빌드-받기-mobile-cd)입니다.
 
 자동 `workflow_run`은 기본 브랜치 main, 수동은 develop ref를 사용하므로 `develop-cd` environment의 allowed deployment branches에 둘을 허용하고 승인 정책을 유지해야 합니다. 소스 파일만으로 실제 GitHub 설정·branch protection·게시·배포가 완료되지 않습니다.
@@ -338,7 +363,7 @@ docker volume rm $(docker volume ls -q -f name=storyfork-local_langfuse-)
 - `ghcr.io/sknetworks-family-aicamp/storyfork-content-service`
 - `ghcr.io/sknetworks-family-aicamp/storyfork-ai-service`
 
-서비스 빌드 컨텍스트의 git tree가 이미 게시돼 있으면 그 서비스는 다시 빌드하지 않습니다(규칙은 [개발 서버 자동 배포(CD)](#개발-서버-자동-배포cd)). 새로 빌드한 이미지는 `tree-<tree>`·`sha-<전체 SHA>` 태그와 라벨 `io.storyfork.build-tree`로 게시하고, 모든 tree 이미지를 게시한 뒤에만 `develop` 태그를 각 서비스의 tree 이미지로 맞춥니다. publish는 대상 SHA가 현재 develop HEAD가 아니면 게시하지 않습니다. deploy는 앱 `develop` 이미지의 `build-tree` 라벨이 모두 이 run의 서비스별 tree와 같지 않으면(혼합 커밋·더 새 커밋 포함) 앱을 멈추기 전에 중단합니다. 같은 CD run에서 실패한 job만 재실행할 수 있습니다. 별도 run ID/artifact 증거 체계는 추가하지 않습니다.
+서비스 빌드 컨텍스트의 git tree가 이미 게시돼 있으면 그 서비스는 다시 빌드하지 않습니다(규칙은 [개발 서버 자동 배포(CD)](#개발-서버-자동-배포cd)). 새로 빌드한 이미지는 `tree-<tree>`·`sha-<전체 SHA>` 태그와 라벨 `io.storyfork.build-tree`로 게시하고, 모든 tree 이미지를 게시한 뒤에만 브랜치 태그(`develop` 또는 `main`)를 각 서비스의 tree 이미지로 맞춥니다. publish는 대상 SHA가 그 브랜치의 현재 HEAD가 아니면 게시하지 않습니다. deploy는 앱 `develop` 이미지의 `build-tree` 라벨이 모두 이 run의 서비스별 tree와 같지 않으면(혼합 커밋·더 새 커밋 포함) 앱을 멈추기 전에 중단합니다. 같은 CD run에서 실패한 job만 재실행할 수 있습니다. 별도 run ID/artifact 증거 체계는 추가하지 않습니다.
 
 Langfuse는 공식 이미지(`docker.langfuse.com/langfuse/langfuse`·`langfuse-worker`, ClickHouse·PostgreSQL·Redis)와 이미 게시하는 `storyfork-minio`를 그대로 쓰므로 게시 목록은 바뀌지 않습니다. 배포는 이 이미지들을 서버에 없을 때만 받고(`up --pull missing`) build-tree 비교 대상은 앱 이미지뿐입니다.
 

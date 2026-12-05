@@ -166,53 +166,58 @@ class DevelopDeploymentTest(unittest.TestCase):
         workflow = (ROOT / ".github/workflows/publish-images.yml").read_text(encoding="utf-8")
         self.assertIn('COMPOSE_LANGFUSE_YAML "$(< infrastructure/docker-compose.langfuse.yaml)"', workflow)
 
-    def test_publish_requires_target_to_be_current_develop_head(self):
+    def test_publish_requires_target_to_be_current_branch_head(self):
+        # develop·main 모두 대상 SHA가 그 브랜치의 현재 HEAD일 때만 게시한다(늦게 끝난 옛 CI가 태그를 되돌리지 않게).
         workflow = (ROOT / ".github/workflows/publish-images.yml").read_text(encoding="utf-8")
         publish = workflow.split("  publish:", 1)[1].split("\n  deploy:", 1)[0]
-        check = publish.index('gh api "repos/$GITHUB_REPOSITORY/commits/develop" --jq .sha')
+        self.assertIn("BRANCH: ${{ github.event.workflow_run.head_branch || github.ref_name }}", publish)
+        check = publish.index('gh api "repos/$GITHUB_REPOSITORY/commits/$BRANCH" --jq .sha')
         self.assertIn('[[ "$head" == "$TARGET_SHA" ]]', publish)
         self.assertLess(check, publish.index("docker build"))
 
     def test_publish_builds_only_services_whose_build_context_tree_is_not_published(self):
         # publish의 이미지 단계를 fake git tree와 Docker로 실행한다. 앞의 세 서비스는 tree 태그가 레지스트리에 이미 있다.
+        # 빌드 규칙은 브랜치와 무관하고, 마지막에 붙이는 브랜치 태그만 develop 또는 main으로 달라진다.
         workflow = (ROOT / ".github/workflows/publish-images.yml").read_text(encoding="utf-8")
         script = textwrap.dedent(workflow.split("        id: images\n        run: |\n", 1)[1].split("\n\n  deploy:", 1)[0])
         contexts = ["frontend" if service == "web" else "backend/" + service for service in SERVICES]
         sha, trees = "a" * 40, TREES
-        with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory)
-            git = path / "git"
-            git.write_text('#!/bin/bash\n[[ "$1" == rev-parse ]] || exit 1\ncase "$2" in\n'
-                + ''.join(f'  {sha}:{context}) echo {trees[service]} ;;\n' for service, context in zip(SERVICES, contexts))
-                + '  *) exit 1 ;;\nesac\n', encoding="utf-8")
-            git.chmod(0o755)
-            (path / "published").write_text("".join(f"{APP}{service}:tree-{trees[service]}\n" for service in ("core-service", "content-service", "operations-service")))
-            docker = path / "docker"
-            docker.write_text('#!/bin/bash\n'
-                'echo "$*" >> "$TEST_COMMANDS"\n'
-                '[[ "$1" != login ]] || cat >/dev/null\n'
-                # MinIO는 이미 게시돼 있고, 앱 이미지는 published에 적힌 tree 태그만 레지스트리에 있다.
-                '[[ "$1 $2" != "manifest inspect" ]] || [[ "$3" == *storyfork-minio:* ]] || grep -qxF "$3" "$TEST_PUBLISHED"\n', encoding="utf-8")
-            docker.chmod(0o755)
-            env = dict(os.environ, TARGET_SHA=sha, GH_TOKEN="fake-token", GITHUB_ACTOR="test", GITHUB_SERVER_URL="https://github.com", GITHUB_REPOSITORY="owner/repo",
-                GITHUB_OUTPUT=str(path / "output"), TEST_COMMANDS=str(path / "commands"), TEST_PUBLISHED=str(path / "published"), TEST_BIN=str(path))
-            result = subprocess.run([shutil.which("bash"), "-se"], input='export PATH="$TEST_BIN:$PATH"\n' + script, cwd=ROOT, env=env, capture_output=True, text=True)
-            self.assertEqual(0, result.returncode, result.stderr)
-            commands = (path / "commands").read_text().splitlines()
-            output = (path / "output").read_text()
-        built = {line.split()[-1]: line for line in commands if line.startswith("buildx build ")}
-        self.assertEqual({"frontend", "backend/ai-service"}, set(built))
-        for service, context in (("web", "frontend"), ("ai-service", "backend/ai-service")):
-            for expected in (f"--label io.storyfork.build-tree={trees[service]}", f"--label org.opencontainers.image.revision={sha}",
-                             f"--tag {APP}{service}:tree-{trees[service]}", f"--tag {APP}{service}:sha-{sha}",
-                             # CI system job(compose.test.yaml)이 쓰는 같은 scope의 레이어 캐시를 읽고, 이어지는 docker push를 위해 이미지를 데몬에 올린다.
-                             f"--cache-from type=gha,scope={service}", "--load"):
-                self.assertIn(expected, built[context])
-        pushes = [line for line in commands if line.startswith("push ")]
-        self.assertCountEqual([f"push {APP}{service}:{tag}" for service in ("web", "ai-service") for tag in (f"tree-{trees[service]}", f"sha-{sha}")], pushes)
-        # develop은 모든 tree 이미지를 게시한 뒤에만, 새로 빌드하지 않은 서비스까지 각자의 tree 이미지로 맞춘다
-        # (이미 게시된 tree로 되돌린 커밋이면 develop이 다른 tree를 가리키고 있다).
-        aliases = [line for line in commands if line.startswith("buildx imagetools create")]
-        self.assertCountEqual([f"buildx imagetools create --tag {APP}{service}:develop {APP}{service}:tree-{trees[service]}" for service in SERVICES], aliases)
-        self.assertLess(max(commands.index(line) for line in pushes), min(commands.index(line) for line in aliases))
-        self.assertEqual(trees, dict(pair.split("=") for pair in output.split("trees=", 1)[1].split()))
+        for branch in ("develop", "main"):
+            with self.subTest(branch=branch), tempfile.TemporaryDirectory() as directory:
+                path = Path(directory)
+                git = path / "git"
+                git.write_text('#!/bin/bash\n[[ "$1" == rev-parse ]] || exit 1\ncase "$2" in\n'
+                    + ''.join(f'  {sha}:{context}) echo {trees[service]} ;;\n' for service, context in zip(SERVICES, contexts))
+                    + '  *) exit 1 ;;\nesac\n', encoding="utf-8")
+                git.chmod(0o755)
+                (path / "published").write_text("".join(f"{APP}{service}:tree-{trees[service]}\n" for service in ("core-service", "content-service", "operations-service")))
+                docker = path / "docker"
+                docker.write_text('#!/bin/bash\n'
+                    'echo "$*" >> "$TEST_COMMANDS"\n'
+                    '[[ "$1" != login ]] || cat >/dev/null\n'
+                    # MinIO는 이미 게시돼 있고, 앱 이미지는 published에 적힌 tree 태그만 레지스트리에 있다.
+                    '[[ "$1 $2" != "manifest inspect" ]] || [[ "$3" == *storyfork-minio:* ]] || grep -qxF "$3" "$TEST_PUBLISHED"\n', encoding="utf-8")
+                docker.chmod(0o755)
+                env = dict(os.environ, TARGET_SHA=sha, BRANCH=branch, GH_TOKEN="fake-token", GITHUB_ACTOR="test", GITHUB_SERVER_URL="https://github.com", GITHUB_REPOSITORY="owner/repo",
+                    GITHUB_OUTPUT=str(path / "output"), TEST_COMMANDS=str(path / "commands"), TEST_PUBLISHED=str(path / "published"), TEST_BIN=str(path))
+                result = subprocess.run([shutil.which("bash"), "-se"], input='export PATH="$TEST_BIN:$PATH"\n' + script, cwd=ROOT, env=env, capture_output=True, text=True)
+                self.assertEqual(0, result.returncode, result.stderr)
+                commands = (path / "commands").read_text().splitlines()
+                output = dict(line.split("=", 1) for line in (path / "output").read_text().splitlines())
+                built = {line.split()[-1]: line for line in commands if line.startswith("buildx build ")}
+                self.assertEqual({"frontend", "backend/ai-service"}, set(built))
+                for service, context in (("web", "frontend"), ("ai-service", "backend/ai-service")):
+                    for expected in (f"--label io.storyfork.build-tree={trees[service]}", f"--label org.opencontainers.image.revision={sha}",
+                                     f"--tag {APP}{service}:tree-{trees[service]}", f"--tag {APP}{service}:sha-{sha}",
+                                     # CI system job(compose.test.yaml)이 쓰는 같은 scope의 레이어 캐시를 읽고, 이어지는 docker push를 위해 이미지를 데몬에 올린다.
+                                     f"--cache-from type=gha,scope={service}", "--load"):
+                        self.assertIn(expected, built[context])
+                pushes = [line for line in commands if line.startswith("push ")]
+                self.assertCountEqual([f"push {APP}{service}:{tag}" for service in ("web", "ai-service") for tag in (f"tree-{trees[service]}", f"sha-{sha}")], pushes)
+                # 브랜치 태그는 모든 tree 이미지를 게시한 뒤에만, 새로 빌드하지 않은 서비스까지 각자의 tree 이미지로 맞춘다
+                # (이미 게시된 tree로 되돌린 커밋이면 브랜치 태그가 다른 tree를 가리키고 있다).
+                aliases = [line for line in commands if line.startswith("buildx imagetools create")]
+                self.assertCountEqual([f"buildx imagetools create --tag {APP}{service}:{branch} {APP}{service}:tree-{trees[service]}" for service in SERVICES], aliases)
+                self.assertLess(max(commands.index(line) for line in pushes), min(commands.index(line) for line in aliases))
+                self.assertEqual(trees, dict(pair.split("=") for pair in output["trees"].split()))
+                self.assertEqual(branch, output["branch"])

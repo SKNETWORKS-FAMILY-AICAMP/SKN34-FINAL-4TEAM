@@ -32,6 +32,8 @@ const demoUnsupported = () => Promise.reject(new Error('데모에서는 지원�
 
 export const mockupNotificationRepository: NotificationRepository = {
   list: async () => ({ items: [], nextCursor: null }),
+  groups: async () => [],
+  groupItems: async () => [],
   unreadCount: async () => 0,
   get: demoUnsupported,
   markRead: async () => {},

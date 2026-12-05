@@ -1,5 +1,5 @@
 # Production-server image selection; combine with docker-compose.yaml.
-# main images must be published separately: the current CD workflow publishes develop only.
+# main images are published by the CD workflow after a successful main CI (#919); develop images go to the dev server only.
 # External DB/SMTP, HTTPS ingress and operational approval are prerequisites, not provisioned here.
 name: storyfork-production
 

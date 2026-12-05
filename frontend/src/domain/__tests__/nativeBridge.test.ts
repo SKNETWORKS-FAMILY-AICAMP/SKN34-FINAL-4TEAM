@@ -30,3 +30,9 @@ it('모바일 앱(mobile/src/bridge.test.ts의 같은 JSON)이 검증하는 형�
   )
   expect(JSON.stringify(logoutMessage)).toBe('{"type":"storyfork.logout"}')
 })
+
+it('회차가 있는 알림은 targetEpisode도 싣고, 없으면 키를 만들지 않는다(#941)', () => {
+  const { items } = notificationsMessage('u1', [n({ targetEpisode: 3 }), n({ id: 'n2', targetEpisode: null })])
+  expect(items[0].targetEpisode).toBe(3)
+  expect('targetEpisode' in items[1]).toBe(false)
+})

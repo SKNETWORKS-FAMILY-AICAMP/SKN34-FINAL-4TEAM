@@ -35,7 +35,7 @@ class NoticeOutboxIntegrationTest {
         return id
     }
     private fun enqueue(recipient: UUID, work: String = "work-1"): UUID =
-        TransactionTemplate(transactionManager).execute { outbox.enqueue(NoticeEventType.WORLD_CHANGED, recipient, work) }
+        TransactionTemplate(transactionManager).execute { outbox.enqueue(NoticeEventType.EPISODE_PUBLISHED, recipient, work) }
     private fun sent(id: UUID) = jdbc.queryForObject("select sent_at is not null from notification_outbox where id = ?", Boolean::class.java, id) == true
     private fun relay(publisher: NoticeEventPublisher) = NoticeOutboxRelay(outbox, publisher, true)
 
@@ -50,7 +50,7 @@ class NoticeOutboxIntegrationTest {
 
     @Test
     fun `enqueue refuses to run without a surrounding business transaction`() {
-        assertThrows(IllegalTransactionStateException::class.java) { outbox.enqueue(NoticeEventType.WORLD_CHANGED, member(), "work-1") }
+        assertThrows(IllegalTransactionStateException::class.java) { outbox.enqueue(NoticeEventType.EPISODE_PUBLISHED, member(), "work-1") }
     }
 
     @Test
@@ -58,7 +58,7 @@ class NoticeOutboxIntegrationTest {
         val me = member(); var id: UUID? = null
         assertThrows(IllegalStateException::class.java) {
             TransactionTemplate(transactionManager).executeWithoutResult {
-                id = outbox.enqueue(NoticeEventType.WORLD_CHANGED, me, "work-1")
+                id = outbox.enqueue(NoticeEventType.EPISODE_PUBLISHED, me, "work-1")
                 throw IllegalStateException("business rule failed")
             }
         }
@@ -73,7 +73,7 @@ class NoticeOutboxIntegrationTest {
         relay { published += it }.relayOnce()
 
         val message = published.single { it.eventId == id.toString() }
-        assertEquals(1, message.schemaVersion); assertEquals("content.world.changed", message.type)
+        assertEquals(1, message.schemaVersion); assertEquals("content.episode.published", message.type)
         assertEquals(me.toString(), message.recipientId); assertEquals("work", message.target?.type); assertEquals("work-42", message.target?.id)
         assertTrue(sent(id))
         assertEquals(NoticeEventResult.CREATED, events.handle(message))
