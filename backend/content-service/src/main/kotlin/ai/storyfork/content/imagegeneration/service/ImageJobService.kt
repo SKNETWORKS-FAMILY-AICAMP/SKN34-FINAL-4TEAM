@@ -21,6 +21,9 @@ import org.springframework.transaction.support.TransactionTemplate
 import org.springframework.scheduling.annotation.Scheduled
 import tools.jackson.databind.json.JsonMapper
 
+/** 회원 한 명이 접수·대기·실행 중으로 둘 수 있는 이미지 작업 수. 공유 큐(동시성 1)를 한 회원이 채우지 못하게 한다(NV-04). */
+private const val MAX_ACTIVE_JOBS=3
+
 /** 작업·권한의 정본. 원격 호출은 잠금 밖에서 실행한다. */
 @Service
 class ImageJobService(private val jobs:ImageJobRepository,private val client:ImageJobClient,
@@ -28,6 +31,8 @@ class ImageJobService(private val jobs:ImageJobRepository,private val client:Ima
  private val mapper:JsonMapper,@Qualifier("contentTransactions") private val tx:TransactionTemplate,
  private val references:ImageReferences) {
  private val log=LoggerFactory.getLogger(javaClass)
+ // ponytail: 이 프로세스 안에서만 접수 전체의 한도 확인과 저장을 한 줄로 세운다(DB 두 번뿐인 짧은 구간). Content 인스턴스가 여럿이면 Postgres advisory lock으로 바꾼다.
+ private val submitLock=Any()
  private fun <T:Any> transaction(action:()->T):T= requireNotNull(tx.execute { action() })
  private fun missing():Nothing=throw ContentFailure(404,"이미지 작업을 찾을 수 없어요.")
  private fun locked(id:UUID)=jobs.lock(id) ?: missing()
@@ -73,7 +78,12 @@ class ImageJobService(private val jobs:ImageJobRepository,private val client:Ima
    else -> "v1"
   }
   val snapshot=reference?.let { mapper.writeValueAsString(ReferencedImageRequest(r,uploadHash ?: digest(it.bytes),it.mediaType)) } ?: json
-  val job=try { transaction { jobs.saveAndFlush(ImageJob(owner=owner,requestKey=requestKey,input=snapshot,inputHash=hash,templateVersion=version)) } }
+  val job=try { synchronized(submitLock) {
+   // 같은 회원이 동시에 보낸 요청이 한도 확인을 함께 통과하지 못하게 확인과 저장을 같은 잠금 안에서 한다.
+   if(transaction { jobs.countByOwnerAndStatusIn(owner,listOf("accepted","queued","running")) }>=MAX_ACTIVE_JOBS)
+    throw ContentFailure(429,"이미지를 만드는 작업이 너무 많아요. 진행 중인 작업이 끝난 뒤 다시 시도해 주세요.")
+   transaction { jobs.saveAndFlush(ImageJob(owner=owner,requestKey=requestKey,input=snapshot,inputHash=hash,templateVersion=version)) }
+  } }
   catch(e:DataIntegrityViolationException) { return existing() ?: throw e }
   val temporary=reference!=null && r.reference?.mode!="preset"
   try {
