@@ -13,14 +13,14 @@
 ### 저장
 `episode.restricted boolean NOT NULL DEFAULT false`(V46)이고 `episode_current` 뷰가 끝에 `restricted`를 더한다: **자기 회차의 값 OR 물려받은 원작 회차의 값**
 (체크포인트가 가리키는 원작 회차). 상속 회차의 제한을 따로 저장하지 않으므로 원작 회차를 풀면 그 회차를 물려받은 Fork 회차도 같이 풀린다.
-`published_version_id`·`publication_status`는 그대로라 작가 쪽(집필·저장·발행·회차 목록)은 영향이 없다.
+`published_version_id`·`publication_status`는 그대로라 원작 작가의 집필·저장·발행·회차 목록은 영향이 없다.
 
 ### 독자 경로(제한 회차는 404이거나 목록에서 빠진다)
 
 | 경로 | 동작 |
 |---|---|
 | 독자용 회차 목록·본문·이미지·Story Context | `WorkAccessResult.readerEpisodes`(독자 회차 판정 한 곳)가 제한 회차를 뺀다. 공개 작품 상세의 `episodes`·`forkableEpisodes`, 공개 이미지, 독자용 Context가 이 목록을 쓴다 |
-| Q&A 범위 | 독자(`owner` 없음)의 범위에서 뺀다. 작가 범위는 그대로 |
+| Q&A 범위 | 독자(`owner` 없음)의 범위에서 뺀다. 원작 작가 범위는 그대로이고 제한된 상속 회차는 Fork 소유자의 범위에서도 뺀다 |
 | 조회수 기록·독서 기록 | 404, 저장하지 않는다 |
 | 댓글 | 목록·작성·수정·삭제·좋아요 404, 작품 전체 댓글 목록에서도 그 회차의 댓글을 뺀다 |
 | 수정 제안 등록·회차 제보(등록·회차별 목록·조회) | 404 |
@@ -28,12 +28,12 @@
 | 공개 세계관·독자 설정 위키의 기준 회차 | 발행된 마지막 회차를 셀 때 제한 회차를 뺀다(`PublicWorldService`의 상세·이미지 기준과 목록 쿼리 `WorkRepository.lastPublishedOfPublicWorks`, `WorkWorldService.readerBasis`가 같은 값). 마지막 회차가 제한이면 기준이 내려가 그 회차 뒤에 공개되는 카드는 다시 숨는다 |
 | AI 자율 연재 독자 게시판([계약](ai-serial-contract.md)) | 게시판의 대상 회차나 그 앞의 마지막 발행 회차가 제한이면 `serial-board`는 board 없음·빈 선택지/제안 글(종합 문장은 그 게시판이 발행한 회차가 제한일 때만 숨김), 투표·제안·추천 쓰기는 404다. 일정 점검은 그 게시판의 실행을 건너뛴다(제한이 풀리면 재개, 게시판 데이터는 그대로) |
 
-단건 확인은 `EpisodeCurrentEntity.readerVersionId`(발행본이 있고 제한이 아닐 때만 값이 있음) 한 곳을 쓴다. 작가 쪽은 `publishedVersionId`를 그대로 쓴다.
+단건 확인은 `EpisodeCurrentEntity.readerVersionId`(발행본이 있고 제한이 아닐 때만 값이 있음) 한 곳을 쓴다. 작가 쪽은 `publishedVersionId`를 그대로 쓰되 제한된 상속 회차의 본문은 가린다.
 작가용 작품 응답의 `PublishedEpisodeResponse`에는 `restricted`가 실리고(독자용 응답에는 제한 회차가 목록에서 빠져 있다) 작가용 회차 응답에는 제한 표시가 없다.
 
 ### Fork
 - 원작 회차를 제한하면 이미 만든 Fork의 상속 회차도 독자에게 숨는다(뷰가 계산).
-- 제한된 회차를 **기준 회차**로 새 Fork를 만들면 409 `EPISODE_RESTRICTED`다(발행되지 않은 기준은 기존대로 422, 정책상 불가는 403). 기준 앞의 제한 회차는 번호가 비지 않게 그대로 복사하고 뷰가 독자에게 숨긴다.
+- 제한된 회차를 **기준 회차**로 새 Fork를 만들면 409 `EPISODE_RESTRICTED`다(발행되지 않은 기준은 기존대로 422, 정책상 불가는 403). 기준 앞의 제한 회차는 번호가 비지 않게 그대로 복사한다. 독자에게는 숨기고 Fork 소유자의 작품·회차·MCP·문맥 응답에서는 번호와 제목은 두고 본문을 비우며, 이미지와 Q&A 검색 근거도 내보내지 않는다. 자율 연재 요약을 만들거나 문맥에 싣지 않고, 원고 검색 색인에서는 다음 정기 대조 때 제외한다. 원작 작가는 그대로 읽는다.
 
 ### 내부 API
 ```text

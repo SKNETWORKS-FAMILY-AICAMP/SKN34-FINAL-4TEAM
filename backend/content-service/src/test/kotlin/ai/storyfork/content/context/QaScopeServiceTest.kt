@@ -78,6 +78,14 @@ class QaScopeServiceTest {
         assertEquals(listOf(QaEpisodeRef(1, "w1"), QaEpisodeRef(2, "w2")), service.resolve("work", owner.toString(), request(episode = 2, version = "w2")).episodes)
     }
 
+    @Test fun `a fork owner's scope excludes restricted inherited episodes`() {
+        `when`(access.own("fork", owner.toString())).thenReturn(work("fork", SourceResponse("original", "원작", 2, 1, "")))
+        published("fork", PublishedEpisodeResponse(1, 1, "o1", "제한", "", inherited = true, restricted = true),
+            PublishedEpisodeResponse(2, 1, "o2", "기준", "기준 본문", inherited = true))
+        assertEquals(listOf(QaEpisodeRef(2, "o2")), service.resolve("fork", owner.toString(), request(version = "o2")).episodes)
+        assertEquals(422, failure { service.resolve("fork", owner.toString(), request(episode = 1, version = "o1")) }.status)
+    }
+
     @Test fun `an unpublished or missing basis episode is out of range`() {
         ownWork()
         assertEquals(422, failure { service.resolve("work", owner.toString(), request(episode = 4, version = "w4")) }.status)

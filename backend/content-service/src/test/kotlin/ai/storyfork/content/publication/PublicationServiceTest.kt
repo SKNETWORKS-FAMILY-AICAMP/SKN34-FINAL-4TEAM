@@ -124,6 +124,21 @@ class PublicationServiceTest {
         assertEquals(listOf(1,2),items.map {it.number})
         assertEquals(listOf(false,true),items.map {it.restricted})
     }
+    @Test fun `a restricted episode before the fork basis is hidden from the fork owner but not the original author`() {
+        val original=EpisodeCurrentEntity(id="origin",sequence=1,publishedVersionId="origin-version",restricted=true)
+        val inherited=EpisodeCurrentEntity(id="copy",sequence=1,publishedVersionId="copy-version",inherited=true,restricted=true)
+        val basis=EpisodeCurrentEntity(id="basis",sequence=2,publishedVersionId="basis-version",inherited=true)
+        `when`(current.findAllByWorkIdOrderBySequence("original")).thenReturn(listOf(original))
+        `when`(current.findAllByWorkIdOrderBySequence("fork")).thenReturn(listOf(inherited,basis))
+        `when`(versions.findAllById(listOf("origin-version"))).thenReturn(listOf(EpisodeVersionEntity(id="origin-version",title="1화",content="제한 본문")))
+        `when`(versions.findAllById(listOf("copy-version","basis-version"))).thenReturn(listOf(
+            EpisodeVersionEntity(id="copy-version",title="1화",content="제한 본문"),
+            EpisodeVersionEntity(id="basis-version",title="2화",content="기준 본문")))
+        assertEquals("제한 본문",service.publishedEpisodes("original").items.single().body)
+        val fork=service.publishedEpisodes("fork").items
+        assertEquals(listOf("", "기준 본문"),fork.map { it.body })
+        assertEquals(listOf("1화", "2화"),fork.map { it.title })
+    }
     @Test fun `restricted work cannot be republished`() {
         prepare("suspended")
         `when`(access.own("w","owner")).thenReturn(work.copy(restricted=true))

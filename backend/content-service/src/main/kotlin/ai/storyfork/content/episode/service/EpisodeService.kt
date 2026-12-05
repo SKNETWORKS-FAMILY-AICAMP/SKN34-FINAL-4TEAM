@@ -11,6 +11,7 @@ import ai.storyfork.content.work.repository.*
 import ai.storyfork.content.episode.entity.*
 import ai.storyfork.content.episode.repository.*
 import ai.storyfork.content.episode.domain.listed
+import ai.storyfork.content.episode.domain.restrictedInherited
 import ai.storyfork.content.episode.service.dto.*
 import ai.storyfork.content.episode_version.repository.*
 import ai.storyfork.content.episode_version.service.dto.*
@@ -180,9 +181,10 @@ class EpisodeService(
         return rows.mapNotNull { row ->
             val draft=draftById[row.id];val p=published[row.publishedVersionId]
             val floor=entities[row.id]?.draftRevisionFloor ?: -1
+            val hidden=restrictedInherited(row.inherited,row.restricted)
             if(draft==null && p==null && saved[row.id].isNullOrEmpty() && floor<0) null else EpisodeResponse(row.sequence,
-                DraftResponse(draft?.title ?: p?.title ?: saved[row.id]?.lastOrNull()?.title ?: "새 회차",draft?.content ?: if(floor<0) p?.content.orEmpty() else "",draft?.editRevision ?: maxOf(0,floor),draft?.authorNote ?: if(floor<0) p?.authorNote.orEmpty() else ""),
-                saved[row.id].orEmpty().map { VersionResponse(it.contentVersionId,it.title,it.content,it.revisionNo,row.sequence,it.createdAt.toString(),it.authorNote) },
+                DraftResponse(draft?.title ?: p?.title ?: saved[row.id]?.lastOrNull()?.title ?: "새 회차",if(hidden) "" else draft?.content ?: if(floor<0) p?.content.orEmpty() else "",draft?.editRevision ?: maxOf(0,floor),draft?.authorNote ?: if(floor<0) p?.authorNote.orEmpty() else ""),
+                saved[row.id].orEmpty().map { VersionResponse(it.contentVersionId,it.title,if(hidden) "" else it.content,it.revisionNo,row.sequence,it.createdAt.toString(),it.authorNote) },
                 p?.contentVersionId,row.inherited,draft?.updatedAt?.toString(),hasDraft=draft!=null,publicationStatus=row.publicationStatus,
                 checkpoints=checkpointLog[row.id].orEmpty().map { EpisodeCheckpointResponse(versionById.getValue(it.episodeVersionId).contentVersionId,it.occurredAt.toString(),it.episodeVersionId==row.publishedVersionId) })
         }

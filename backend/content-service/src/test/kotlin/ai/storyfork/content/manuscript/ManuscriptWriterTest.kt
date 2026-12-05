@@ -87,6 +87,19 @@ class ManuscriptWriterTest {
         assertEquals("$IMAGE_PLACEHOLDER\n$IMAGE_PLACEHOLDER\n끝", episode.text)
     }
 
+    @Test fun `repeated image markers read each image once and share one EPUB entry`() {
+        val missing = "22222222-2222-2222-2222-222222222222"
+        val body = (List(5) { "[[image:$first]]" } + List(3) { "[[image:$missing]]" }).joinToString("\n")
+        val reads = mutableListOf<String>()
+        val files = entries(epub(listOf(ExportChapter(1, "그림", body))) { _, id ->
+            reads += id
+            if (id == first) ParsedImage(EpubFixture.png, "image/png", "그림") else null
+        })
+        assertEquals(listOf(first, missing), reads)
+        assertEquals(listOf("OEBPS/images/image1.png"), files.keys.filter { "/images/" in it })
+        assertEquals(5, Regex("<img src=\"images/image1.png\" alt=\"그림\"/>").findAll(String(files.getValue("OEBPS/chapter1.xhtml"))).count())
+    }
+
     @Test fun `characters XML cannot hold are removed and blank lines are not exported as paragraphs`() {
         val book = EpubManuscript.parse(epub(listOf(ExportChapter(1, "a\u0000b\u0008", "x\u0008y\n\n   \n\uD800z\n  들여쓰기  ")), image = { _, _ -> null }))
         assertEquals("ab", book.episodes.single().title)
@@ -159,10 +172,10 @@ class ManuscriptWriterTest {
         assertEquals(markup(
             "<h1>제목</h1>",
             "<p>## 앞 조각</p>", img(1), "<p># 뒤 조각</p>",
-            "<p>---</p>", img(2), "<p>&gt; 뒤 조각</p>",
-            "<p>\\# 앞</p>", img(3), "<p>***</p>",
-            "<p><strong>굵게</strong></p>", img(4), "<p><em>기울임</em></p>",
-            "<blockquote>", "<p>온전한 인용</p>", "</blockquote>", img(5), "<h2>온전한 소제목</h2>",
+            "<p>---</p>", img(1), "<p>&gt; 뒤 조각</p>",
+            "<p>\\# 앞</p>", img(1), "<p>***</p>",
+            "<p><strong>굵게</strong></p>", img(1), "<p><em>기울임</em></p>",
+            "<blockquote>", "<p>온전한 인용</p>", "</blockquote>", img(1), "<h2>온전한 소제목</h2>",
         ), chapterBody(body))
     }
 

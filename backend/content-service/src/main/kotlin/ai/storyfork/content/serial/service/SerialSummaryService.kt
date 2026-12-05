@@ -1,6 +1,7 @@
 package ai.storyfork.content.serial.service
 
 import ai.storyfork.content.episode.repository.EpisodeCurrentRepository
+import ai.storyfork.content.episode.domain.restrictedInherited
 import ai.storyfork.content.episode_version.repository.EpisodeVersionRepository
 import ai.storyfork.content.serial.entity.SerialEpisodeSummaryEntity
 import ai.storyfork.content.serial.repository.AiSerialRepository
@@ -35,7 +36,7 @@ class SerialSummaryService(
     fun targets(limit: Int): List<SummaryTarget> {
         val queues = serialRepo.findAllByEnabledTrue().mapNotNull { setting ->
             val work = works.findById(setting.workId).orElse(null)?.takeIf { it.deletedAt == null } ?: return@mapNotNull null
-            val rows = current.findAllByWorkIdOrderBySequence(work.id).filter { it.publishedVersionId != null }
+            val rows = current.findAllByWorkIdOrderBySequence(work.id).filter { it.publishedVersionId != null && !restrictedInherited(it.inherited, it.restricted) }
             if (rows.isEmpty()) return@mapNotNull null
             val made = summaryRepo.findAllByEpisodeIdIn(rows.map { it.id }).associate { it.episodeId to it.versionId }
             work to ArrayDeque(rows.filter { made[it.id] != it.publishedVersionId })
@@ -67,7 +68,7 @@ class SerialSummaryService(
 
     /** 문맥에 실을 수 있는 요약이다: 지금 발행 버전으로 만든 요약만, 회차 번호별로. 요약이 아직 없거나 발행 버전이 바뀐 회차는 빠진다. */
     fun stored(workId: String): Map<Int, String> {
-        val rows = current.findAllByWorkIdOrderBySequence(workId).filter { it.publishedVersionId != null }
+        val rows = current.findAllByWorkIdOrderBySequence(workId).filter { it.publishedVersionId != null && !restrictedInherited(it.inherited, it.restricted) }
         if (rows.isEmpty()) return emptyMap()
         val made = summaryRepo.findAllByEpisodeIdIn(rows.map { it.id }).associateBy { it.episodeId }
         return rows.mapNotNull { row -> made[row.id]?.takeIf { it.versionId == row.publishedVersionId }?.let { row.sequence to it.summary } }.toMap()
