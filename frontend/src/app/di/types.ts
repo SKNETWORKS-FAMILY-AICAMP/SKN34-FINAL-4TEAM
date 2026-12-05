@@ -105,7 +105,6 @@ export type AppCradle = {
   episodeRepository: EpisodeRepository
   episodeCommentUseCase: import('../../domain/usecases/EpisodeCommentUseCase').EpisodeCommentUseCase
   multiCommentFeedback: typeof import('../../data/content/commentFeedback').multiCommentFeedback
-  commentFeedback: typeof import('../../data/content/commentFeedback').commentFeedback
   episodeCommentRepository: import('../../domain/repositories/EpisodeCommentRepository').EpisodeCommentRepository
   workNoticeUseCase: import('../../domain/usecases/WorkNoticeUseCase').WorkNoticeUseCase
   workNoticeRepository: import('../../domain/repositories/WorkNoticeRepository').WorkNoticeRepository

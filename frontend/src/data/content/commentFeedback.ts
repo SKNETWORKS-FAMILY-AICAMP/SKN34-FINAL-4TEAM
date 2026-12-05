@@ -9,12 +9,6 @@ const inbox = z.object({
   items: z.array(z.object({ id: z.string(), episodeNumber: z.number().int().positive(), body: z.string() })),
 })
 
-export function commentFeedback(work: string, episode: number | null, offset: number, size: number, signal?: AbortSignal) {
-  const query = new URLSearchParams({ offset: String(offset), size: String(size) })
-  if (episode !== null) query.set('episode', String(episode))
-  return api.request(`/works/${encodeURIComponent(work)}/comment-feedback?${query}`, inbox, 'GET', undefined, signal)
-}
-
 const multiInbox = inbox.extend({
   completed: z.number().int().nonnegative(), feedback: z.number().int().nonnegative(),
   legacy: z.number().int().nonnegative(), unclassified: z.number().int().nonnegative(),
