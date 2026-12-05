@@ -814,11 +814,11 @@
 <tr><td>로컬 web·API·DB·Mailpit 포트의 loopback 바인딩</td><td>✅ <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/143">PR #143</a></td></tr>
 <tr><td>로컬·개발 서버의 프로젝트별 DB volume 격리</td><td>✅ <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/143">PR #143</a></td></tr>
 <tr><td>개발 서버의 네 앱을 게시된 develop 이미지로 선택</td><td>✅ <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/143">PR #143</a></td></tr>
-<tr><td>로컬·개발 서버의 내부 PostgreSQL 연결</td><td>✅ <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/143">PR #143</a></td></tr>
+<tr><td>로컬·개발 서버의 내부 PostgreSQL 연결</td><td>✅ <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/143">PR #143</a> <small>(서비스별 DB 분리 설정은 기동·hosted CI 검증 대기)</small></td></tr>
 <tr><td>로컬·개발 서버의 내부 Mailpit SMTP 연결</td><td>✅ <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/143">PR #143</a></td></tr>
 <tr><td>개발 CD의 내부 DB 전환 미승인 시 실행 차단</td><td>✅ <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/143">PR #143</a></td></tr>
 <tr><td>운영 준비 구성의 네 앱을 main runtime 이미지로 선택</td><td>✅ <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/143">PR #143</a></td></tr>
-<tr><td>운영 준비 구성의 외부 PostgreSQL 연결 입력 분리</td><td>✅ <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/143">PR #143</a></td></tr>
+<tr><td>운영 준비 구성의 외부 PostgreSQL 연결 입력 분리</td><td>✅ <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/143">PR #143</a> <small>(서비스별 인스턴스 설정은 실제 연결 검증 대기)</small></td></tr>
 <tr><td>운영 준비 구성의 외부 SMTP 연결 입력 분리</td><td>✅ <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/143">PR #143</a></td></tr>
 <tr><td>운영 필수 PROD 설정 누락 시 Compose 구성 실패</td><td>✅ <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/143">PR #143</a></td></tr>
 <tr><td>운영 쿠키의 Secure 강제</td><td>✅ <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/143">PR #143</a></td></tr>

@@ -529,8 +529,9 @@ class ComposeSplitTest(unittest.TestCase):
             self.assertIn(f'image: ghcr.io/sknetworks-family-aicamp/storyfork-{service}:main', source)
         for forbidden in ('build:', 'volumes:', '  postgres:', '  mailpit:', 'env_file:', ':develop', 'PROD_'):
             self.assertNotIn(forbidden, source)
-        # Same variable names as local/dev; the server's own .env supplies values and blanks fail config.
-        for variable in ('DATABASE_URL', 'DATABASE_USER', 'DATABASE_PASSWORD',
+        # Production receives a separate external JDBC address for each owner.
+        for variable in ('CORE_DATABASE_URL', 'CONTENT_DATABASE_URL', 'OPERATIONS_DATABASE_URL',
+                         'DATABASE_USER', 'DATABASE_PASSWORD',
                          'CORE_SMTP_HOST', 'CORE_SMTP_PORT', 'AUTH_PUBLIC_ORIGIN', 'AUTH_MAIL_FROM',
                          'AUTH_JWT_SECRET', 'CONTENT_CORE_AUTH_TOKEN', 'INTERNAL_TOKEN', 'OPERATIONS_SERVICE_TOKEN',
                          'WEB_PORT'):
@@ -552,7 +553,9 @@ class ComposeSplitTest(unittest.TestCase):
         for service in ('  neo4j:', '  rabbitmq:'):
             self.assertIn(service, dev)
         self.assertEqual(3, dev.count('ports: !reset []'))
-        self.assertIn('DATABASE_URL: jdbc:postgresql://postgres:5432/storyfork', dev)
+        for service, database in (('core-api', 'storyfork_core'), ('content-service', 'storyfork_content'),
+                                  ('operations-service', 'storyfork_operation')):
+            self.assertIn(f'DATABASE_URL: jdbc:postgresql://postgres:5432/{database}', service_block(dev, service))
         self.assertIn('CORE_SMTP_HOST: mailpit', dev)
         self.assertNotIn('${DATABASE_URL', dev)
         self.assertIn('  core-postgres:', dev)
@@ -560,6 +563,47 @@ class ComposeSplitTest(unittest.TestCase):
         workflow = (ci.ROOT / '.github/workflows/publish-images.yml').read_text()
         self.assertIn('COMPOSE_LOCAL_YAML', workflow)
         self.assertIn("if: ${{ needs.publish.result == 'success' }}", workflow)
+
+    def test_database_topology_is_isolated_for_local_dev_demo_and_ci(self):
+        base = read('infrastructure/docker-compose.yaml')
+        local = read('infrastructure/docker-compose.local.yaml')
+        dev = read('infrastructure/docker-compose.dev.yaml')
+        prod = read('infrastructure/docker-compose.prod.yaml')
+        demo = read('infrastructure/docker-compose.demo.yaml')
+        ci_overlay = read('infrastructure/ci/compose.test.yaml')
+        for database in ('storyfork_core', 'storyfork_content', 'storyfork_operation', 'storyfork_ai', 'langfuse'):
+            self.assertIn(f'CREATE DATABASE {database};', base)
+        self.assertIn('target: /docker-entrypoint-initdb.d/01-databases.sql', service_block(local, 'postgres'))
+        self.assertIn('service: postgres', service_block(dev, 'postgres'))
+        for source in (local, dev):
+            self.assertIn('postgres:\n        condition: service_healthy', service_block(source, 'ai-service'))
+        instance = service_block(demo, 'postgres')
+        self.assertIn('service: postgres', instance)
+        self.assertIn('restart: unless-stopped', instance)
+        self.assertIn('ports: !reset []', instance)
+        self.assertNotIn('configs: !reset', instance)
+        self.assertIn('  core-postgres:', demo)
+        for service, owner, database in (('core-api', 'CORE', 'storyfork_core'),
+                                         ('content-service', 'CONTENT', 'storyfork_content'),
+                                         ('operations-service', 'OPERATIONS', 'storyfork_operation')):
+            for source in (local, dev):
+                self.assertIn(f'DATABASE_URL: jdbc:postgresql://postgres:5432/{database}', service_block(source, service))
+            self.assertIn(f'DATABASE_URL: ${{{owner}_DATABASE_URL:?', service_block(prod, service))
+            self.assertIn(f'DATABASE_URL: jdbc:postgresql://postgres:5432/{database}', service_block(demo, service))
+            self.assertIn('postgres:\n        condition: service_healthy', service_block(demo, service))
+            self.assertNotIn('DATABASE_URL:', service_block(ci_overlay, service))
+        self.assertNotIn('  postgres-core:', demo)
+        self.assertNotIn('  postgres-content:', demo)
+        self.assertNotIn('  postgres-operations:', demo)
+        self.assertIn('@postgres:5432/storyfork_ai', service_block(demo, 'ai-worker'))
+        for service in ('ai-service', 'ai-jobs-worker'):
+            self.assertIn('environment: *demo-ai-db', service_block(demo, service))
+        self.assertIn('postgres:\n        condition: service_healthy', service_block(demo, 'ai-service'))
+        self.assertIn('@postgres:5432/langfuse', service_block(demo, 'langfuse-web'))
+        self.assertIn('environment: *demo-langfuse-db', service_block(demo, 'langfuse-worker'))
+        for service in ('langfuse-web', 'langfuse-worker'):
+            self.assertIn('postgres:\n        condition: service_healthy', service_block(demo, service))
+        self.assertNotIn('configs: !reset', service_block(ci_overlay, 'postgres'))
 
     def test_dev_and_langfuse_services_cap_container_logs(self):
         # 기본 json-file 로그에는 크기 제한이 없어 ClickHouse 로그가 디스크를 71GB까지 채운 적이 있다. 모든 서비스가 같은 제한을 쓴다.
@@ -580,7 +624,7 @@ class ComposeSplitTest(unittest.TestCase):
         files = 'infrastructure/docker-compose.yaml:infrastructure/docker-compose.local.yaml:infrastructure/ci/compose.test.yaml'
         self.assertIn('COMPOSE_FILE: ' + files, workflow)
         self.assertIn('-f infrastructure/docker-compose.local.yaml -f infrastructure/ci/compose.test.yaml', workflow)
-        self.assertNotIn('docker-compose.prod.yaml', workflow)
+        self.assertNotIn('docker-compose.prod.yaml', workflow_jobs(workflow)['system'])
         attachment = (ci.ROOT / 'infrastructure/tests/test_attachment_environment.py').read_text()
         self.assertIn('infrastructure/docker-compose.local.yaml', attachment)
         self.assertNotIn('infrastructure/docker-compose.prod.yaml', attachment)
@@ -694,6 +738,20 @@ class ComposeSplitTest(unittest.TestCase):
 
 
 class SystemContractTest(unittest.TestCase):
+    def test_scalar_uses_the_explicit_service_database(self):
+        from unittest.mock import Mock
+
+        module = ast.parse(read('infrastructure/system/test_http.py'))
+        function = next(node for node in module.body if isinstance(node, ast.FunctionDef) and node.name == 'scalar')
+        compose = Mock(return_value='1')
+        namespace = {'os': os, 'compose': compose}
+        exec(compile(ast.Module(body=[function], type_ignores=[]), '<scalar-contract>', 'exec'), namespace)
+        with patch.dict(os.environ, {'DATABASE_USER': 'ci-user'}, clear=True):
+            for database in ('storyfork_core', 'storyfork_content'):
+                self.assertEqual('1', namespace['scalar'](database, 'SELECT 1'))
+                compose.assert_called_with('exec', '-T', 'postgres', 'psql', '--no-psqlrc', '-U', 'ci-user',
+                                           '-d', database, '-v', 'ON_ERROR_STOP=1', '-At', '-c', 'SELECT 1')
+
     def test_compose_rejects_any_non_source_build_file_selection(self):
         from unittest.mock import Mock
 
