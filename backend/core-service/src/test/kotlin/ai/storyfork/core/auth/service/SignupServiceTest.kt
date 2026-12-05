@@ -9,6 +9,7 @@ import ai.storyfork.core.auth.service.dto.EmailRequest
 import ai.storyfork.core.auth.service.dto.SignupRequest
 import ai.storyfork.core.credit.service.CreditService
 import java.time.Instant
+import java.util.Optional
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotEquals
@@ -122,7 +123,7 @@ class SignupServiceTest {
     fun `resend sends the mail before it locks the candidate or opens a transaction`() {
         val candidate = AuthSignupChallenge("pending@example.com", "hash", "닉네임", "0".repeat(64), Instant.now().plusSeconds(60))
         val challenges = mock(SignupChallengeRepository::class.java)
-        `when`(challenges.existsById("pending@example.com")).thenReturn(true)
+        `when`(challenges.findById("pending@example.com")).thenReturn(Optional.of(candidate))
         `when`(challenges.lockByEmail("pending@example.com")).thenReturn(candidate)
         val mail = mock(JavaMailSender::class.java)
 
@@ -132,5 +133,24 @@ class SignupServiceTest {
         assertSendsBefore(calls, "lockByEmail")
         assertSendsBefore(calls, "getTransaction")
         assertNotEquals("0".repeat(64), candidate.tokenHash) // 새 토큰으로 바뀐다
+    }
+
+    @Test
+    fun `resend leaves a candidate that a signup replaced while the mail was on its way`() {
+        // 재발송 메일을 보내는 사이 같은 주소의 가입이 후보를 새 비밀번호·토큰으로 바꿨다: 재발송은 그 후보의 토큰을 덮어쓰지 않는다(새 가입의 링크가 유효하다).
+        val address = "pending@example.com"
+        val challenges = mock(SignupChallengeRepository::class.java)
+        val candidate = AuthSignupChallenge(address, "hash-x", "닉네임", "0".repeat(64), Instant.now().plusSeconds(60))
+        `when`(challenges.findById(address)).thenReturn(Optional.of(AuthSignupChallenge(address, "hash-x", "닉네임", "0".repeat(64), candidate.expiresAt)))
+        `when`(challenges.lockByEmail(address)).thenReturn(candidate)
+        val mail = mock(JavaMailSender::class.java) { call ->
+            if (call.method.name == "send") { candidate.passwordHash = "hash-y"; candidate.tokenHash = "b".repeat(64) }
+            null
+        }
+
+        serviceWith(mock(MemberRepository::class.java), challenges, mail).resend(EmailRequest(address))
+
+        assertEquals("b".repeat(64), candidate.tokenHash)
+        assertEquals("hash-y", candidate.passwordHash)
     }
 }

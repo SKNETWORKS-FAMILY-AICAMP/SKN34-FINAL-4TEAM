@@ -86,7 +86,8 @@ class SignupService(
 
     fun resend(request: EmailRequest) {
         val address = request.email.trim().lowercase(Locale.ROOT)
-        if (!challenges.existsById(address)) return
+        // 가입은 매번 새 솔트로 비밀번호 해시를 바꾸고 재발송은 바꾸지 않는다: 보내기 전 해시가 이 후보(가입 요청)의 세대다.
+        val generation = challenges.findById(address).orElse(null)?.passwordHash ?: return
         val token = secrets.newToken()
         // 메일은 행 잠금·트랜잭션 밖에서 먼저 보낸다(NV-05). 실패하면 저장하지 않아 이전 링크가 그대로 남는다.
         try { send(address, token) } catch (exception: AuthException) {
@@ -96,6 +97,8 @@ class SignupService(
         }
         transactions.executeWithoutResult {
             val challenge = challenges.lockByEmail(address) ?: return@executeWithoutResult
+            // 보내는 사이 같은 주소의 가입이 후보를 바꿨으면 덮어쓰지 않는다(그 가입의 링크가 유효하다).
+            if (challenge.passwordHash != generation) return@executeWithoutResult
             challenge.tokenHash = secrets.hash(token)
             challenge.expiresAt = Instant.now().plusSeconds(86400)
         }
