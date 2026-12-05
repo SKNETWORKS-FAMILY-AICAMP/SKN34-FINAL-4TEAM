@@ -27,8 +27,10 @@ class PushDeviceService(
         val session = sessions.findByIdAndMemberIdAndRevokedFalse(sessionId, memberId)
         if (session == null || !session.expiresAt.isAfter(now)) throw ResponseStatusException(HttpStatus.UNAUTHORIZED)
         val device = devices.findById(installationId).orElse(null)
-        if (device == null) devices.save(PushDevice(installationId, sessionId, token))
-        else {
+        if (device == null) {
+            makeRoom(memberId, now)
+            devices.save(PushDevice(installationId, sessionId, token))
+        } else {
             if (device.sessionId != sessionId) {
                 val previous = sessions.findById(device.sessionId).orElse(null)
                 if (previous != null && previous.memberId != memberId && !previous.revoked && previous.expiresAt.isAfter(now)) {
@@ -41,6 +43,13 @@ class PushDeviceService(
             device.sessionId = sessionId
             device.token = token
         }
+    }
+
+    /** 새 설치 하나가 들어갈 자리를 만든다. 기기 행에는 시각이 없어 가장 오래된 세션의 기기부터 해제한다. */
+    private fun makeRoom(memberId: UUID, now: Instant) {
+        val sessionIds = sessions.findAllByMemberIdAndRevokedFalseAndExpiresAtAfterOrderByCreatedAt(memberId, now).map { it.id }
+        val owned = devices.findAllBySessionIdIn(sessionIds).sortedBy { sessionIds.indexOf(it.sessionId) }
+        if (owned.size >= MAX_DEVICES_PER_MEMBER) devices.deleteAll(owned.take(owned.size - MAX_DEVICES_PER_MEMBER + 1))
     }
 
     @Transactional
@@ -67,5 +76,10 @@ class PushDeviceService(
     @Transactional
     fun removeInvalid(device: PushDevice) {
         devices.deleteMatching(device.installationId, device.registrationId)
+    }
+
+    companion object {
+        /** 회원당 활성 기기 수 상한. 알림 한 건이 SNS를 부르는 횟수와 읽는 행 수를 묶는다. */
+        const val MAX_DEVICES_PER_MEMBER = 10
     }
 }
