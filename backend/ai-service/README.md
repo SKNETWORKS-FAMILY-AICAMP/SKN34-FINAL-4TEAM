@@ -211,3 +211,19 @@ FROM content_schema_history
 WHERE version IN ('48', '49', '50', '51')
 ORDER BY installed_rank;
 ~~~
+
+### 세 모델을 사용하는 댓글 분석 v2
+
+배포 호스트의 Hugging Face 자격증명은 Private 저장소 읽기 권한만 부여한다. 서비스 중지 전에 아래 명령을 실행한다. 다운로드한 파일 9개의 크기와 SHA256, 각 Docker 볼륨의 SHA256이 일치해야 설정 파일이 생성된다. 준비 단계 표준 출력에는 볼륨 이름과 임계값만 포함된다.
+
+```sh
+set -eu
+sh backend/ai-service/scripts/prepare_feedback_multi_release.sh "$MODEL_STAGING_DIR" > feedback-release.env.next
+mv feedback-release.env.next feedback-release.env
+```
+
+기존 배포의 이미지·환경 파일 및 Compose 파일 조합에 `--env-file feedback-release.env`와 마지막 오버레이 `-f infrastructure/docker-compose.feedback-multi.yaml`을 추가한다. v1용 feedback 오버레이와 v2용 오버레이 중 하나만 사용한다. v2 워커는 내부 인증 배치 API v2를 호출하고 AI 서비스의 readiness에 의존한다. 배포 전 이미지 digest, Flyway 이력 및 사용 가능 메모리를 확인한다. 고정 모델 revision은 `795bb53d984db50eb2f0575bedf102711b147653`이다.
+
+v13은 p > 0.50으로 판정한다. A는 항목별 임계값을 넘은 모든 항목을 반환하고 58B는 댓글과 각 항목의 문장 쌍에서 긍정과 부정을 독립 판정한다. 배치 응답은 항목이 없는 피드백과 방향이 없는 항목을 보존한다. 모델 셋을 바꾸지 않는 한 같은 이름의 모델 볼륨을 재사용한다.
+
+롤백 시 이전 이미지 digest, 환경 파일, v1 오버레이와 기존 G2 볼륨을 함께 복구한다. V52는 추가 테이블과 nullable 포인터만 도입한다. 과거 댓글의 자동 재분석이나 운영 DB의 역마이그레이션은 수행하지 않는다.

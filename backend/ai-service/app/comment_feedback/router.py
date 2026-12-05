@@ -38,3 +38,24 @@ def classify_batch(data: BatchInput, request: Request, x_internal_token: str = H
                                   primaryAspect=labels.get(i.id)) for i,p in zip(data.items,scores,strict=True)]
         except Exception:
             raise HTTPException(503, "댓글 배치 추론 실패") from None
+
+@router.get("/internal/v2/comments/feedback/ready")
+def multi_ready(request: Request, x_internal_token: str = Header(default="")):
+    require_internal_token(x_internal_token)
+    binary = request.app.state.feedback_classifier
+    if binary is None or binary.threshold != 0.5 or not request.app.state.feedback_multi:
+        raise HTTPException(503, "다중 항목 분석 모델을 사용할 수 없습니다.")
+    return {"status": "ready"}
+
+
+@router.post("/internal/v2/comments/feedback/batch")
+def multi_batch(data: BatchInput, request: Request, x_internal_token: str = Header(default="")):
+    from app.comment_feedback.multi import classify
+    multi_ready(request, x_internal_token)
+    aspect, direction = request.app.state.feedback_multi
+    try:
+        return classify([i.id for i in data.items], [i.text for i in data.items],
+                        request.app.state.feedback_classifier.probabilities,
+                        aspect.probabilities, direction.probabilities)
+    except Exception:
+        raise HTTPException(503, "다중 항목 배치 추론 실패") from None

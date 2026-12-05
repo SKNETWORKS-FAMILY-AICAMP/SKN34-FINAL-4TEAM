@@ -1,0 +1,7 @@
+.feedback-axis { display:grid;grid-template-columns:minmax(0,1fr) 6.5em minmax(0,1fr);align-items:center;text-align:center;gap:.4em;margin:.35em 0 }
+.feedback-bar { display:flex;gap:.4em;align-items:center;min-height:28px;border:0;background:transparent;color:inherit;cursor:pointer }
+.feedback-bar.negative { flex-direction:row-reverse }
+.feedback-bar i { height:12px;border-radius:4px;background:#477bb0 }
+.feedback-bar.negative i { background:#bc5866 }
+.feedback-bar:disabled { cursor:default }
+.feedback-bar[aria-pressed=true] { outline:2px solid currentColor;border-radius:4px }

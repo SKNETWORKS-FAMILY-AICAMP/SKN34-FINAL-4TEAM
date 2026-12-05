@@ -13,6 +13,7 @@ data class ClaimedFeedback(val id: String, val body: String, val token: UUID)
 @Repository
 class CommentFeedbackStore(@Qualifier("contentDataSource") source: DataSource) {
     private val db = JdbcTemplate(source)
+    private val mapper = tools.jackson.databind.json.JsonMapper.builder().build()
 
     /** 잠금은 이 단일 문장에서 끝난다. HTTP 호출 중 DB 잠금을 잡지 않는다. */
     fun claim(seconds: Long): ClaimedFeedback? = claimBatch(seconds, 1).singleOrNull()
@@ -49,10 +50,23 @@ class CommentFeedbackStore(@Qualifier("contentDataSource") source: DataSource) {
             job.id,job.token)
     }
 
-    fun complete(job: ClaimedFeedback, result: FeedbackPrediction) =
-        db.update("""UPDATE episode_comment_feedback SET status='COMPLETED',feedback=?,probability=?,
+    fun complete(job: ClaimedFeedback, result: FeedbackPrediction): Int {
+        if (result.aspects != null) {
+            // A stale lease updates zero rows and therefore cannot create a snapshot.
+            return db.update("""WITH committed AS (
+                UPDATE episode_comment_feedback SET status='COMPLETED',feedback=?,probability=?,
+                model_version=?,threshold=?,claim_id=NULL,failure=NULL,multi_result_id=gen_random_uuid()
+                WHERE comment_id=? AND claim_id=? AND status='RUNNING'
+                RETURNING multi_result_id,comment_id,revision,body_sha256)
+                INSERT INTO comment_feedback_multi_result(result_id,comment_id,revision,body_sha256,prediction)
+                SELECT multi_result_id,comment_id,revision,body_sha256,CAST(? AS jsonb) FROM committed""",
+                result.isFeedback,result.feedbackProbability,result.modelVersion,result.threshold,
+                job.id,job.token,mapper.writeValueAsString(result))
+        }
+        return db.update("""UPDATE episode_comment_feedback SET status='COMPLETED',feedback=?,probability=?,
             model_version=?,threshold=?,primary_aspect=?,aspect_version=?,claim_id=NULL,failure=NULL WHERE comment_id=? AND claim_id=?""",
             result.isFeedback,result.feedbackProbability,result.modelVersion,result.threshold,result.primaryAspect,result.aspectVersion,job.id,job.token)
+    }
 
     fun fail(job: ClaimedFeedback, reason: String, retry: Boolean) =
         db.update("""UPDATE episode_comment_feedback SET status=CASE WHEN ? AND attempts<3 THEN 'PENDING' ELSE 'FAILED' END,
@@ -98,6 +112,41 @@ class CommentFeedbackStore(@Qualifier("contentDataSource") source: DataSource) {
             ORDER BY model_version,threshold,aspect_version,primary_aspect,feedback""",
             { rs,_ -> AspectCount(rs.getString(1),rs.getDouble(2),rs.getString(3),rs.getString(4),rs.getBoolean(5),rs.getLong(6)) },
             *listOfNotNull<Any>(work,episode).toTypedArray())
+    }
+
+    data class DirectionCount(val aspect: String, val positive: Long, val negative: Long, val uncertain: Long)
+    data class MultiInbox(val completed: Long, val feedback: Long, val pending: Long, val failed: Long,
+        val legacy: Long, val unclassified: Long, val counts: List<DirectionCount>, val total: Long, val items: List<Entry>)
+
+    fun multiInbox(work: String, episode: Int?, aspect: String?, direction: String?, offset: Int, size: Int): MultiInbox {
+        val scope = """ FROM episode_comment_feedback f JOIN episode_comment c ON c.id=f.comment_id
+            LEFT JOIN comment_feedback_multi_result m ON m.result_id=f.multi_result_id AND m.comment_id=c.id
+            WHERE c.work_id=? AND c.deleted_at IS NULL AND NOT c.hidden""" +
+            if (episode == null) "" else " AND c.episode_number=?"
+        val args = listOfNotNull<Any>(work, episode)
+        val totals = db.queryForMap("""SELECT
+            count(*) FILTER (WHERE f.status='COMPLETED') AS completed,
+            count(*) FILTER (WHERE f.status='COMPLETED' AND f.feedback) AS feedback,
+            count(*) FILTER (WHERE f.status IN ('RUNNING','PENDING')) AS pending,
+            count(*) FILTER (WHERE f.status='FAILED') AS failed,
+            count(*) FILTER (WHERE f.status='COMPLETED' AND m.result_id IS NULL AND f.feedback) AS legacy,
+            count(*) FILTER (WHERE f.feedback AND m.prediction->'aspects'='[]'::jsonb) AS unclassified""" + scope,*args.toTypedArray())
+        fun total(key: String) = (totals.getValue(key) as Number).toLong()
+        val counts = db.query("""WITH visible AS (SELECT m.prediction $scope AND f.status='COMPLETED' AND f.feedback)
+            SELECT a->>'aspect', count(*) FILTER (WHERE (a->>'positive')::boolean),
+            count(*) FILTER (WHERE (a->>'negative')::boolean),
+            count(*) FILTER (WHERE NOT (a->>'positive')::boolean AND NOT (a->>'negative')::boolean)
+            FROM visible CROSS JOIN LATERAL jsonb_array_elements(prediction->'aspects') a GROUP BY 1""",
+            {rs,_ -> DirectionCount(rs.getString(1),rs.getLong(2),rs.getLong(3),rs.getLong(4))}, *args.toTypedArray())
+        val filter = if (aspect == null) "" else """ AND EXISTS (SELECT 1 FROM jsonb_array_elements(m.prediction->'aspects') a
+            WHERE a->>'aspect'=? AND (jsonb_extract_path_text(a,CAST(? AS text)))::boolean)"""
+        val filterArgs = args + listOfNotNull(aspect,direction)
+        val listScope = scope + " AND f.status='COMPLETED' AND f.feedback" + filter
+        val filtered = db.queryForObject("SELECT count(*)" + listScope, Long::class.java, *filterArgs.toTypedArray()) ?: 0
+        val items = db.query("SELECT c.id,c.episode_number,c.body" + listScope + " ORDER BY c.created_at DESC,c.id DESC LIMIT ? OFFSET ?",
+            {rs,_ -> Entry(rs.getString(1),rs.getInt(2),rs.getString(3))}, *(filterArgs+listOf(size,offset)).toTypedArray())
+        return MultiInbox(total("completed"),total("feedback"),total("pending"),total("failed"),total("legacy"),
+            total("unclassified"),counts,filtered,items)
     }
 
     fun retryFailed(work: String, episode: Int, id: String): Boolean =

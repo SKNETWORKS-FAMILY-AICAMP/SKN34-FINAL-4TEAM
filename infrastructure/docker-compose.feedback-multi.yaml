@@ -1,0 +1,43 @@
+# 기본 Compose와 local 오버레이 뒤에 선택적으로 병합한다.
+services:
+  content-service:
+    environment:
+      COMMENT_FEEDBACK_WORKER_ENABLED: "true"
+      COMMENT_FEEDBACK_MULTI_ENABLED: "true"
+    depends_on:
+      ai-service:
+        condition: service_healthy
+  ai-service:
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import os, urllib.request as u; u.urlopen(u.Request('http://127.0.0.1:8000/internal/v2/comments/feedback/ready', headers={'X-Internal-Token': os.environ['INTERNAL_TOKEN']}), timeout=4).close()"
+      interval: 30s
+      timeout: 5s
+      start_period: 60s
+      retries: 3
+    environment:
+      FEEDBACK_MODEL_DIR: /app/models/service-binary-v13-5097
+      FEEDBACK_THRESHOLD: "${FEEDBACK_THRESHOLD:-0.50}"
+      FEEDBACK_MULTI_DIR: /app/models/multi
+    volumes:
+      - feedback-a:/app/models/multi/A:ro
+      - feedback-b:/app/models/multi/58B:ro
+      - type: volume
+        source: feedback-model
+        target: /app/models/service-binary-v13-5097
+        read_only: true
+        volume:
+          nocopy: true
+volumes:
+  feedback-a:
+    external: true
+    name: ${FEEDBACK_A_VOLUME:?Set verified A volume}
+  feedback-model:
+    external: true
+    name: ${FEEDBACK_MODEL_VOLUME:?Set FEEDBACK_MODEL_VOLUME to the verified model volume}
+  feedback-b:
+    external: true
+    name: ${FEEDBACK_B_VOLUME:?Set verified B volume}
