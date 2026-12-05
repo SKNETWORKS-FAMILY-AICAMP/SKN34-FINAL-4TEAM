@@ -80,6 +80,8 @@ class ImageJobService(private val jobs:ImageJobRepository,private val client:Ima
   val snapshot=reference?.let { mapper.writeValueAsString(ReferencedImageRequest(r,uploadHash ?: digest(it.bytes),it.mediaType)) } ?: json
   val job=try { synchronized(submitLock) {
    // 같은 회원이 동시에 보낸 요청이 한도 확인을 함께 통과하지 못하게 확인과 저장을 같은 잠금 안에서 한다.
+   // 같은 키의 동시 요청은 먼저 저장된 작업을 돌려준다(한도는 새 작업에만 적용한다).
+   existing()?.let { return it }
    if(transaction { jobs.countByOwnerAndStatusIn(owner,listOf("accepted","queued","running")) }>=MAX_ACTIVE_JOBS)
     throw ContentFailure(429,"이미지를 만드는 작업이 너무 많아요. 진행 중인 작업이 끝난 뒤 다시 시도해 주세요.")
    transaction { jobs.saveAndFlush(ImageJob(owner=owner,requestKey=requestKey,input=snapshot,inputHash=hash,templateVersion=version)) }

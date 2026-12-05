@@ -85,4 +85,23 @@ class ImageJobLimitTest {
    assertEquals(3,saved.size)
   } finally { pool.shutdownNow() }
  }
+
+ @Test fun `two simultaneous same-key requests at the last free slot both get the one job instead of a 429`() {
+  val owner=UUID.randomUUID().toString()
+  submit(owner);submit(owner) // 진행 중 2건이라 자리가 하나 남았다.
+  val key=UUID.randomUUID()
+  // 두 요청이 모두 잠금 밖의 첫 조회(아직 작업 없음)를 지난 뒤에야 잠금에 들어가게 한다.
+  val bothLooked=CountDownLatch(2)
+  `when`(jobs.findByOwnerAndRequestKey(owner,key)).thenAnswer {
+   bothLooked.countDown();bothLooked.await(5,TimeUnit.SECONDS)
+   saved.firstOrNull { it.owner==owner && it.requestKey==key }
+  }
+  val pool=Executors.newFixedThreadPool(2)
+  try {
+   val results=List(2) { pool.submit(Callable { runCatching { submit(owner,key).jobId } }) }.map { it.get(10,TimeUnit.SECONDS) }
+   assertTrue(results.all { it.isSuccess },"같은 키의 재요청은 한도와 상관없이 기존 작업을 받아야 한다: $results")
+   assertEquals(1,results.map { it.getOrThrow() }.toSet().size)
+   assertEquals(3,saved.size)
+  } finally { pool.shutdownNow() }
+ }
 }
