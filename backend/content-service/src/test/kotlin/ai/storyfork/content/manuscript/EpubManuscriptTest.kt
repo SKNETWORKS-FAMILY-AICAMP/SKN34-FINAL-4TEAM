@@ -58,6 +58,14 @@ class EpubManuscriptTest {
         assertTrue("너무 많거나" in sizeFailure.message)
     }
 
+    @Test fun `preview and confirm also refuse repeated spine references that exceed the byte budget`() {
+        // 3 MiB 문서를 70번(210 MiB) 가리키는 EPUB은 압축하면 수 KB이고, 장을 하나도 파싱하기 전에 거절해야 한다.
+        val repeated = epub(listOf("large.xhtml" to xhtml("<!--" + "x".repeat(3 * 1024 * 1024) + "-->")), spine = """<itemref idref="c0"/>""".repeat(70))
+        val (failure, allocated) = allocating { failure(repeated) }
+        assertEquals(422, failure.status); assertTrue("너무 많거나" in failure.message, failure.message)
+        assertTrue(allocated < 32L shl 20, "allocated $allocated bytes")
+    }
+
     @Test fun `spine chapters become episodes titled from the table of contents`() {
         val manuscript = EpubManuscript.parse(epub(
             listOf("ch1.xhtml" to xhtml("<h1>1화 시작</h1><p>첫 문단</p><p>둘째 문단</p>"), "ch2.xhtml" to xhtml("<p>둘째 장</p>")),

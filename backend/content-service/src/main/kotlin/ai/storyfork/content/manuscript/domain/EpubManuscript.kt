@@ -116,7 +116,7 @@ class EpubManuscript private constructor(private val chapters: List<Chapter>) : 
             }
             if (spine.isEmpty()) throw ContentFailure(422, "읽을 수 있는 장이 없어요.")
             // Repeated spine references must also fit the byte budget for XML parsing.
-            if (textOnly && spine.sumOf { files[it.path]?.size?.toLong() ?: 0L } > MAX_TOTAL_BYTES) {
+            if (spine.sumOf { files[it.path]?.size?.toLong() ?: 0L } > MAX_TOTAL_BYTES) {
                 throw tooBig()
             }
             if (!textOnly && spine.size > MAX_EPISODES) throw tooManyEpisodes(spine.size)
