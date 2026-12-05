@@ -6,7 +6,7 @@
 >
 > [상위 설계](../../../design.md)와 [결정 기록](../../../decisions.md#결정-목록)(DEC-16~25)을 따른다. 세계관은 PostgreSQL에 게시판 방식으로 저장하고(DEC-20), AI는 Core 조회 API를 도구로 호출한다(DEC-21). 개정 전 내용은 [KAG 설계 보관본](../../kag-design/services/core-api.md)에 있다.
 >
-> 근거: [공통 지침](../../../../../AGENTS.md), [Core 지침](../../../../../backend/core-api/AGENTS.md), [현재 아키텍처](../../../../architecture.md), [유스케이스](../../../../usecase.md), [유스케이스 명세·공통 규칙](../../../../usecase-spec/README.md). 표기(`현재`·`확정`·`제안`·`미정`)는 [상위 설계](../../../design.md#표기)를 따른다.
+> 근거: [공통 지침](../../../../../AGENTS.md), [Core 지침](../../../../../backend/core-service/AGENTS.md), [현재 아키텍처](../../../../architecture.md), [유스케이스](../../../../usecase.md), [유스케이스 명세·공통 규칙](../../../../usecase-spec/README.md). 표기(`현재`·`확정`·`제안`·`미정`)는 [상위 설계](../../../design.md#표기)를 따른다.
 
 ## 목적과 책임
 

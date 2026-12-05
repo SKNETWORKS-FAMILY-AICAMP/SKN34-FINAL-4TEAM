@@ -19,7 +19,7 @@ STORYFORK는 작가와 독자가 함께 이야기를 확장하는 창작 플랫�
 회차에서 이야기를 분기(Fork)하여 독립적인 전개와 결말을 창작하는 것을 목표로 합니다.
 AI는 창작 방향을 대신 확정하는 주체가 아니라, 사용자의 선택·집필·검토를 돕는 도구입니다.
 
-기획 기준은 **「SKN34 4Team 프로젝트 기획서」 v1.4**([PDF](<docs/deliverables/SKN34-final-4Team_기획서.pdf>))이며, 최신 MVP 결정은 [결정 기록](docs/design/decisions.md#결정-목록)을 따릅니다. 충돌하는 과거 유스케이스 세부 정책은 현행 계약이 아닙니다.
+기획 기준은 **「SKN34 4Team 프로젝트 기획서」 v1.8**([PDF](<docs/deliverables/SKN34-final-4Team_기획서.pdf>))이며, 최신 MVP 결정은 [결정 기록](docs/design/decisions.md#결정-목록)을 따릅니다. 충돌하는 과거 유스케이스 세부 정책은 현행 계약이 아닙니다.
 
 ### 2.2 해결하려는 문제
 
@@ -106,7 +106,7 @@ AI는 창작 방향을 대신 확정하는 주체가 아니라, 사용자의 선
 | 검증 | GitHub Actions, Vitest, JUnit(Gradle), pytest |
 | 패키지 관리 | pnpm 11, Gradle, uv |
 
-버전 기준은 [Frontend](frontend/package.json), [Core](backend/core-api/build.gradle), [Content](backend/content-service/build.gradle), [AI](backend/ai-service/pyproject.toml)와 각 잠금 파일, [로컬 Compose](infrastructure/docker-compose.local.yaml)입니다. 남아 있는 `openai-agents` 의존성은 MVP 모델·프레임워크 선정 완료를 뜻하지 않습니다.
+버전 기준은 [Frontend](frontend/package.json), [Core](backend/core-service/build.gradle), [Content](backend/content-service/build.gradle), [AI](backend/ai-service/pyproject.toml)와 각 잠금 파일, [로컬 Compose](infrastructure/docker-compose.local.yaml)입니다. 남아 있는 `openai-agents` 의존성은 MVP 모델·프레임워크 선정 완료를 뜻하지 않습니다.
 
 ## 5. 시스템 아키텍처
 
@@ -139,7 +139,7 @@ flowchart LR
 | 구성 | 현재 기술 | STORYFORK 목표 책임 — 구현 범위는 [콘텐츠 통합 안내](docs/content-integration.md) 참고 |
 |---|---|---|
 | Frontend | React·TypeScript·Vite, Redux Toolkit·Awilix·Zod·Tailwind CSS | 실제 인증·일부 콘텐츠/첨부와 메모리 데모 공존. 기존 URL로 Core/Content 분기 |
-| Core Service (`core-api` 모듈) | Kotlin·Spring Boot, JDK 21 | Auth·세션·Health·서비스 인증 확인·알림함. 크레딧은 목표 |
+| Core Service (`core-service` 모듈) | Kotlin·Spring Boot, JDK 21 | Auth·세션·Health·서비스 인증 확인·알림함. 크레딧은 목표 |
 | Content Service | Kotlin·Spring Boot, JDK 21 | 기존 작품·회차·버전·발행·세계관/Studio·Fork·제안·문맥·첨부·플롯 계획 |
 | Operations Service | Kotlin·Spring Boot·JPA·Flyway, JDK 21 | 서비스 자격의 독립 공지·이벤트·문의/답변 CRUD 소스. `operations` schema, 실제 DB 적용·CI·배포 확인 대기; 공개 proxy·Compose/CD 미연결 |
 | AI Service | 현재 Python·FastAPI; MVP 모델·프레임워크 미정 | 선택적 설정 추출·인물 시뮬레이션·집필 제안. 정본 직접 변경 금지 |
@@ -153,7 +153,7 @@ Redis·큐 worker는 도입하지 않았습니다. 합의된 향후 구성요소
 
 | 서비스 | 소유 업무 | 현재와의 차이 |
 |---|---|---|
-| Core | 회원·인증·세션·크레딧·회원 알림 | 기존 core-api의 Auth·Health 유지. 콘텐츠 writer/migration 제거 |
+| Core | 회원·인증·세션·크레딧·회원 알림 | 기존 core-service의 Auth·Health 유지. 콘텐츠 writer/migration 제거 |
 | 콘텐츠 | 작품·세계관·회차·버전·Fork·발행·독서·검색·피드백·첨부 | [독립 Content 앱](backend/content-service/README.md)으로 구현된 업무·테스트 추출. hosted CI·실제 DB/배포 전환 대기 |
 | 운영 | 문의·공지·이벤트·신고·소명·운영 판단·감사·작업 감시 | [독립 공지·이벤트·문의/답변 CRUD](backend/operations-service/README.md) 소스 구현. 신고·소명·감사·작업 감시·실제 DB 적용·배포 미구현 |
 | AI | 요청된 생성·추출·시뮬레이션·검토 실행 | 기존 FastAPI 재사용 |
@@ -230,7 +230,7 @@ SKN34-FINAL-4TEAM/
 ├─ frontend/                 React 웹 (storyfork-web)
 ├─ mobile/                   Expo 모바일 앱 (Android·iOS, 웹 WebView + 알림, #943)
 ├─ backend/
-│  ├─ core-api/              Core: 회원·인증·세션·알림·Health
+│  ├─ core-service/              Core: 회원·인증·세션·알림·Health
 │  ├─ content-service/       Content: 작품·회차·세계관·Fork·첨부·AI 제안
 │  ├─ operations-service/    운영: 공지·이벤트·문의 CRUD
 │  └─ ai-service/            AI: 내부 Health·이어쓰기 제안
@@ -257,11 +257,11 @@ docker compose down           # DB volume은 보존
 | 보고 싶은 내용 | 문서 |
 |---|---|
 | 전체 문서 목록 | [docs 문서 안내](docs/README.md): 현재 기준 문서와 작성 시점 기록 구분 |
-| 기획 산출물 | [기획서](<docs/deliverables/SKN34-final-4Team_기획서.pdf>) · [요구사항 정의서](<docs/deliverables/SKN34-final-4Team_요구사항정의서.xlsx>)([기능 ID 색인](docs/requirements.md)) · [WBS](docs/deliverables/SKN34-final-4Team_WBS.xlsx) · [화면 설계서](<docs/deliverables/SKN34-final-4Team_화면설계서.pdf>) · [시스템 구상도](<docs/deliverables/SKN34-final-4Team_시스템 구상도.pdf>) · [AI 시스템 아키텍처](<docs/deliverables/SKN34-final-4Team_AI 시스템 아키텍처.pdf>) |
+| 기획 산출물 | [기획서](<docs/deliverables/SKN34-final-4Team_기획서.pdf>) · [요구사항 정의서](<docs/deliverables/SKN34-final-4Team_요구사항정의서.xlsx>)([기능 ID 색인](docs/requirements.md)) · [WBS](docs/deliverables/SKN34-final-4Team_WBS.xlsx) · [화면 설계서](<docs/deliverables/SKN34-final-4Team_화면설계서.pdf>) · [시스템 구성도](<docs/deliverables/SKN34-final-4Team_시스템 구성도.pdf>) · [AI 시스템 아키텍처](<docs/deliverables/SKN34-final-4Team_AI 시스템 아키텍처.pdf>) |
 | 개발 현황 | [개발 기능표](docs/feature-roadmap.md) · [콘텐츠 통합 안내](docs/content-integration.md) · [이슈 #50 대응](docs/issue-50-alignment.md) |
 | 설계·결정 | [MVP 설계](docs/design/design.md) · [결정 기록](docs/design/decisions.md) · [서비스 구조(DEC-41)](docs/design/service-boundaries.md) · [현재 아키텍처](docs/architecture.md) · [ERD](docs/design/erd/README.md) |
 | 유스케이스·화면 | [유스케이스](docs/usecase.md) · [유스케이스 명세](docs/usecase-spec/README.md) · [보조 다이어그램](docs/diagrams/README.md) · [UI 프로토타입 대응](docs/prototype-alignment.md) |
 | 조사 | [작가 도구 조사·온보딩](docs/research/writer-tools/README.md) · [펜시브 기능 조사](docs/research/pensiv/README.md) |
 | 실행·검증 | [개발·실행·검증 안내](docs/development.md) · [인프라 안내](infrastructure/README.md) |
-| 서비스별 | [Frontend](frontend/README.md) · [Core](backend/core-api/README.md) · [Content](backend/content-service/README.md) · [운영](backend/operations-service/README.md) · [AI](backend/ai-service/README.md) |
+| 서비스별 | [Frontend](frontend/README.md) · [Core](backend/core-service/README.md) · [Content](backend/content-service/README.md) · [운영](backend/operations-service/README.md) · [AI](backend/ai-service/README.md) |
 | 구현 규칙 | [공통 구현 지침](AGENTS.md) |

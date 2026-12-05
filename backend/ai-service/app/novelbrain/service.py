@@ -1,6 +1,6 @@
-"""NovelBrain 조회: 세계관 그래프(PPR) → 원고 발췌 → BM25 → RRF 합산 → 인물 시점 필터를 단계별로 쌓는다.
+"""NovelBrain 조회: 0~2단계는 세계관 그래프(PPR) → 원고 발췌 → BM25 → RRF 합산을 쌓고, 인물 턴(3단계)은 확장 후보를 인물 시점 필터로 거른 뒤 BM25와 카드·관계 E5 코사인을 RRF로 줄 세운다(DEC-64).
 
-인물 `recall`은 모델·DB를 부르지 않는다. 작가 `context`는 Content MCP·검색을 읽고, 설정이 예산을 넘거나 Q&A(`rank_settings`)일 때 E5를 사용한다.
+`recall`은 DB를 부르지 않고 인물 3단계만 로컬 E5 모델을 부른다(0~2단계·나레이터는 모델이 없다). 작가 `context`는 Content MCP·검색을 읽고, 설정이 예산을 넘거나 Q&A(`rank_settings`)일 때 E5를 사용한다.
 항목 ref 형식(필터가 이 형식을 읽는다):
 - `card:<id>`: 인물이 아닌 카드의 본문
 - `card:<id>#identity|soul|goal|ep<NN>`: 인물 카드의 IDENTITY(카드 본문)·SOUL·GOAL·회차별 기억(NN은 두 자리로 0을 채운 회차, `#ep00`은 이야기 시작 전부터 아는 것)
@@ -355,23 +355,63 @@ def _graph(world: WorldSnapshot, query: str) -> list[tuple[str, str, float]]:
     return sorted(found, key=lambda row: -row[2])
 
 
+def _character_recall(world: WorldSnapshot, character_id: str, episode: int, query: str, manuscript: Sequence[Excerpt], k: int) -> RecallResult:
+    """인물 회상(DEC-64): 확장 후보에 인물 시점 필터를 먼저 걸고, 허용된 후보를 BM25와 카드·관계 E5 코사인의 RRF로 줄 세운다. PPR·원고 벡터는 쓰지 않는다.
+
+    후보(필터 전, 같은 점수는 이 순서): ① 인물 자신의 문서와 asserted 한 다리의 카드·관계 ② 그 밖의 비인물 카드 ③ 입력된 원고 발췌.
+    공개 회차가 기준 회차 뒤인 카드와 그 뒤 기억은 후보가 아니다. 인물 자신의 문서는 인물 입력(`known`)에 따로 있어 순위에서 뺀다(BM25의 idf·평균 길이에는 든다).
+    벡터는 카드·관계에만 쓰고 원고 발췌는 BM25 목록에만 든다. 인물의 기준 회차 뒤 원고 발췌는 입력에서 빼고, 원고(kind=manuscript)가 아닌 발췌는 시점을 보증할 수 없어 쓰지 않고 늘 gap으로 남긴다.
+    gaps는 BM25 순위에 든 후보 중 필터가 이유를 남기며 뺀 것이다. 질문에 낱말이 없으면 모델 없이 빈 결과다.
+    ponytail: BM25 색인을 호출마다 후보 문서로 다시 만들고, 임베딩 캐시 키가 인물의 허용 후보 목록이라 인물이 캐시 칸(4)보다 많으면 다시 임베딩한다.
+    """
+    judge = _character_judge(world, character_id, episode)  # 늦은 시점의 스냅샷·모르는 인물은 모델을 부르기 전에 ValueError
+    skipped = [Gap(ref=f'manuscript:{e.id}', reason=_EXCERPT_GAPS[e.kind]) for e in manuscript if e.kind != 'manuscript']
+    manuscript = [e for e in manuscript if e.kind == 'manuscript' and e.episode <= episode]
+    if not tokenize(query):
+        return RecallResult(items=[], gaps=skipped, stage=3)
+    cards = {c.id: c for c in world.cards}
+    shown = [c for c in world.cards if c.revealFromEpisode is None or c.revealFromEpisode <= episode]
+    near_relations = [r for r in world.relations if r.polarity == 'asserted' and character_id in (r.source, r.target)
+                      and r.source in cards and r.target in cards]
+    near = {character_id, *(end for r in near_relations for end in (r.source, r.target))}
+
+    def kept(ref: str) -> bool:  # 인물 자신의 문서(기준 회차 이하 기억까지)와 이웃의 본문
+        owner, _, part = ref[5:].partition('#')
+        memory = _EPISODE_DOC.fullmatch(part)
+        return (not memory or int(memory.group(1)) <= episode) if owner == character_id else part in ('', 'identity')
+
+    pool: dict[str, tuple[str, str]] = {}  # ref → (순위 문서, 항목 본문)
+    for ref, (title, text) in _documents([c for c in shown if c.id in near]).items():
+        if kept(ref):
+            pool[ref] = (f'{title} {text}', text)
+    for r in near_relations:
+        said = relation_text(r, cards)
+        pool[f'relation:{r.id}'] = (f'{said}\n{r.body}', said)
+    for ref, (title, text) in _documents([c for c in shown if c.id not in near and c.cardType != 'character']).items():
+        pool[ref] = (f'{title} {text}', text)
+    for e in manuscript:
+        pool.setdefault(f'manuscript:{e.id}', (e.quote, e.quote))
+    verdicts = {ref: judge(ref, text) for ref, (_, text) in pool.items()}
+    hits = _bm25_score(_bm25_build([(ref, doc) for ref, (doc, _) in pool.items()]), query)
+    allowed = dict.fromkeys(ref for ref, (ok, _) in verdicts.items() if ok and ref.partition('#')[0] != f'card:{character_id}')
+    bm25 = [ref for ref, _ in hits if ref in allowed]
+    cosines = dict(_cosines(query, [(ref, pool[ref][0]) for ref in allowed if not ref.startswith('manuscript:')]))
+    vector = sorted(cosines, key=lambda ref: -cosines[ref])
+    items = [RecallItem(ref=ref, source='manuscript' if ref.startswith('manuscript:') else 'bm25', text=pool[ref][1], rank=n, score=score)
+             for n, (ref, score) in enumerate(rrf([bm25, vector])[:k], 1)]
+    return RecallResult(items=items, gaps=[Gap(ref=ref, reason=verdicts[ref][1]) for ref, _ in hits if verdicts[ref][1]] + skipped, stage=3)
+
+
 def _recall(world: WorldSnapshot, character_id: str | None, episode: int, query: str, stage: Literal[0, 1, 2, 3] = 3,
             manuscript: Sequence[Excerpt] = (), k: int = 8) -> RecallResult:
     """한 번의 조회. 단계는 앞 단계에 하나씩 쌓인다(`stage`는 0~3, `k`는 1 이상).
 
     0 = PPR 그래프(카드·관계), 1 = + `manuscript` 발췌(받은 순서가 순위), 2 = + 카드·인물 문서 BM25, 3 = + 인물 시점 필터.
-    1단계부터는 순위를 RRF로 합치고(source는 처음 찾은 방식) 0단계는 PPR 점수 그대로다. 필터는 순위대로 적용하고 허용이 k개가 되면 멈춘다.
-    gaps는 그 k개 마지막보다 앞 순위에서 확인하지 못한 항목만 담으며, k개를 못 채우면 목록 전체를 본다. `character_id=None`이면 3단계에서도 거르지 않는다.
-    필터할 때 `world`는 `episode` 이전 시점의 관계여야 하고(더 늦으면 ValueError), 인물의 기준 회차 뒤 원고 발췌는 입력에서 뺀다.
-    원고(kind=manuscript)가 아닌 발췌는 시점을 보증할 수 없어 쓰지 않고, 순위에 들기 전에 걸러 gap으로 남긴다(윈도우와 무관하게 항상).
+    1단계부터는 순위를 RRF로 합치고(source는 처음 찾은 방식) 0단계는 PPR 점수 그대로다. `character_id=None`이면 3단계도 2단계와 같다(거르지 않는다).
+    `character_id`가 있는 3단계는 위 순서가 아니라 `_character_recall`(DEC-64)이 한다. 그때 `world`는 `episode` 이전 시점의 관계여야 한다(더 늦으면 ValueError).
     """
-    filtering = stage >= 3 and character_id is not None
-    skipped: list[Gap] = []
-    if filtering:
-        if world.episode > episode:
-            raise ValueError('관계 스냅샷이 인물의 기준 회차보다 늦은 시점입니다.')
-        skipped = [Gap(ref=f'manuscript:{e.id}', reason=_EXCERPT_GAPS[e.kind]) for e in manuscript if e.kind != 'manuscript']
-        manuscript = [e for e in manuscript if e.kind == 'manuscript' and e.episode <= episode]
+    if stage == 3 and character_id is not None:
+        return _character_recall(world, character_id, episode, query, manuscript, k)
     graph = _graph(world, query)
     rankings = [[ref for ref, _, _ in graph]]
     found = {ref: ('graph', text) for ref, text, _ in graph}
@@ -387,23 +427,8 @@ def _recall(world: WorldSnapshot, character_id: str | None, episode: int, query:
         for ref, _ in hits:
             found.setdefault(ref, ('bm25', docs[ref][1]))
     ranked = [(ref, score) for ref, _, score in graph] if stage == 0 else rrf(rankings)
-    judge = _character_judge(world, character_id, episode) if filtering and character_id is not None else None
-    items: list[RecallItem] = []
-    gaps: list[Gap] = []
-    for ref, score in ranked:
-        source, text = found[ref]
-        if judge is not None:
-            allowed, reason = judge(ref, text)
-            if not allowed:
-                if reason:
-                    gaps.append(Gap(ref=ref, reason=reason))
-                continue
-        items.append(RecallItem(ref=ref, source=source, text=text, rank=len(items) + 1, score=score))
-        if len(items) == k:
-            break
-    if filtering:
-        gaps += skipped
-    return RecallResult(items=items, gaps=gaps, stage=stage)
+    items = [RecallItem(ref=ref, source=found[ref][0], text=found[ref][1], rank=n, score=score) for n, (ref, score) in enumerate(ranked[:k], 1)]
+    return RecallResult(items=items, gaps=[], stage=stage)
 
 
 def _recalled(world: WorldSnapshot, items: list[RecallItem]) -> dict:
@@ -539,6 +564,17 @@ def _by_relevance(snapshot: WorldSnapshot, query: str, settings: list[dict]) -> 
 
 def _by_cosine(query: str, docs: list[tuple[str, str]], by_ref: dict) -> list[dict]:
     """`docs`를 질문과의 E5 코사인 순으로 늘어놓고, 설정마다 한 번(인물은 가장 가까운 조각)씩 `by_ref`의 항목으로 돌려준다."""
+    ranked, used = [], set()
+    for ref, _ in sorted(_cosines(query, docs), key=lambda pair: -pair[1]):
+        ref = _setting_ref(ref)
+        if ref not in used:
+            used.add(ref)
+            ranked.append(by_ref[ref])
+    return ranked
+
+
+def _cosines(query: str, docs: list[tuple[str, str]]) -> list[tuple[str, float]]:
+    """`docs`의 (ref, 질문과의 E5 코사인). 작가 검색(DEC-63)과 인물 회상(DEC-64)이 같이 쓴다. 문서가 없으면 모델을 부르지 않는다."""
     from app.story_qa import service as story_qa
     from app.story_qa.errors import StoryQaFailure
 
@@ -547,23 +583,17 @@ def _by_cosine(query: str, docs: list[tuple[str, str]], by_ref: dict) -> list[di
     try:
         encoder = story_qa.get_encoder()
         query_vector = encoder.encode([_e5_input(encoder, 'query', query)])[0]
-        vectors = _writer_embeddings(encoder, docs)
+        vectors = _embeddings(encoder, docs)
         qnorm = math.sqrt(sum(value * value for value in query_vector))
         scored = []
         for (ref, _), vector in zip(docs, vectors, strict=True):
             norm = math.sqrt(sum(value * value for value in vector))
             scored.append((ref, sum(a * b for a, b in zip(query_vector, vector, strict=True)) / (qnorm * norm)))
+        return scored
     except ValueError:
         raise StoryQaFailure(422, '원고 임베딩 입력 한도 초과') from None
     except Exception:
         raise StoryQaFailure(503, '로컬 원고 임베딩을 실행할 수 없습니다.') from None
-    ranked, used = [], set()
-    for ref, _ in sorted(scored, key=lambda pair: -pair[1]):
-        ref = _setting_ref(ref)
-        if ref not in used:
-            used.add(ref)
-            ranked.append(by_ref[ref])
-    return ranked
 
 
 def _e5_input(encoder, kind: str, text: str) -> str:
@@ -576,27 +606,27 @@ def _e5_input(encoder, kind: str, text: str) -> str:
     return prefix + value
 
 
-# ponytail: 최대 4개 스냅샷을 메모리에만 보관한다. 요청마다 질문 1회 인코딩과 순수 파이썬 코사인(문서 수×384)이 들고(Q&A는 예산 안에서도),
+# ponytail: 최대 4개 문서 목록을 메모리에만 보관한다(작가 검색은 스냅샷별, 인물 회상은 인물의 허용 후보별). 요청마다 질문 1회 인코딩과 순수 파이썬 코사인(문서 수×384)이 들고(Q&A는 예산 안에서도, 인물 회상은 매 턴),
 # 재시작 시 문서 임베딩을 다시 계산하며 대형 세계관의 첫 요청은 느리다; 필요하면 카드 임베딩을 영속화하고 코사인을 numpy로 옮긴다.
-_WRITER_EMBEDDINGS: OrderedDict[tuple, list[array]] = OrderedDict()
+_EMBEDDINGS: OrderedDict[tuple, list[array]] = OrderedDict()
 
 
-def _writer_embeddings(encoder, docs: list[tuple[str, str]]) -> list[array]:
+def _embeddings(encoder, docs: list[tuple[str, str]]) -> list[array]:
     key = (encoder, hashlib.sha256(json.dumps(docs, ensure_ascii=False).encode()).digest())
     with _RECALL_LOCK:
-        cached = _WRITER_EMBEDDINGS.get(key)
+        cached = _EMBEDDINGS.get(key)
         if cached is not None:
-            _WRITER_EMBEDDINGS.move_to_end(key)
+            _EMBEDDINGS.move_to_end(key)
             return cached
     vectors = []
     for start in range(0, len(docs), 16):
         texts = [_e5_input(encoder, 'passage', text) for _, text in docs[start:start + 16]]
         vectors.extend(array('f', vector) for vector in encoder.encode(texts))
     with _RECALL_LOCK:
-        _WRITER_EMBEDDINGS[key] = vectors
-        _WRITER_EMBEDDINGS.move_to_end(key)
-        while len(_WRITER_EMBEDDINGS) > 4:
-            _WRITER_EMBEDDINGS.popitem(last=False)
+        _EMBEDDINGS[key] = vectors
+        _EMBEDDINGS.move_to_end(key)
+        while len(_EMBEDDINGS) > 4:
+            _EMBEDDINGS.popitem(last=False)
     return vectors
 
 
@@ -732,7 +762,7 @@ def context(work_id: str, episode: int, query: str, budget: int, world: dict | W
 
 def recall(world: WorldSnapshot, character_id: str | None, episode: int, query: str, stage: Literal[0, 1, 2, 3] = 3,
            manuscript: Sequence[Excerpt] = (), k: int = 8) -> RecallResult:
-    """`_recall`(단계·k 규칙은 그쪽 설명)의 한 번의 조회를 `novelbrain.recall` 추적 span(retriever)으로 감싼다(DEC-58). 결과는 그대로다.
+    """`_recall`(단계·k 규칙은 그쪽 설명)의 한 번의 조회를 `novelbrain.recall` 추적 span(retriever)으로 감싼다(DEC-58). 결과는 그대로다. 인물 3단계는 로컬 E5 모델을 부르므로 모델이 없거나 인코딩이 실패하면 `StoryQaFailure`가 그대로 올라온다(DEC-64).
 
     input은 인물(`character_id`, 나레이터는 None)·기준 회차·단계와 질문 앞 500자, output은 찾은 항목의 ref·점수와 카드 제목뿐이다.
     카드·관계·원고 본문은 설정 본문 참조 규칙에 따라 남기지 않는다. 실패하면 span이 ERROR로 남고 예외는 그대로 올라간다.

@@ -231,7 +231,7 @@ body:has(.ep-menu-account) .thm-float{display:none}
 .episode-app .ep-hero .hashes span{background:var(--muted-bg);color:var(--sub);font-weight:600}
 /* 칩 줄(.ep-chips: 작품 관리 히어로·작품 요약, 세계관 관리 히어로)의 장르 글(.g)과 칩(.chip)은 해시태그·관리자 칩처럼 600이다(전역은 둘 다 700이라 700 제목 바로 아래에 네 개까지 붙어 제목만큼 무거웠다). 색·칩 종류·순서는 그대로다. */
 .episode-app .ep-chips :is(.g,.chip){font-weight:600}
-/* 받은 피드백의 두 구획은 .sec 기본 위 간격(56px) 대신 다른 탭의 구획 간격과 맞춘다. 첫 구획은 inline marginTop:0이 우선한다. */
+/* 받은 피드백의 구획은 .sec 기본 위 간격(56px) 대신 다른 탭의 구획 간격과 맞춘다. */
 .ep-feedback .sec{margin-top:32px}
 /* 관리 화면 polish(작품 관리): 탭 내용 묶음은 히어로·분기 정책·작품 삭제 구획처럼 위쪽 선 하나로 시작한다(선이 없으면 탭 내용이 위험 동작인 '작품 삭제'의 하위 내용처럼 읽혔다). 선은 요약(WorkBrief) 다음에만 긋는다. 요약이 없는 개요에서는 나눌 것이 없고, 900px 이하에서는 사이드바 아래 선과 겹쳐 두 줄이 됐다. */
 .ep-brief+.ep-tab{border-top:1px solid var(--line2);padding-top:16px}
@@ -297,12 +297,6 @@ body:has(.ep-menu-account) .thm-float{display:none}
 .ep-settings-cards .ep-card .ep-facts{margin-top:8px}
 .ep-settings-cards .ep-sec-head{min-height:44px}.ep-settings-cards .ep-sec-head>h3{margin:0}
 
-.feedback-episode-list {list-style:none;padding:0}
-.feedback-episode-list > li + li {border-top:1px solid var(--tline)}
-/* .ep는 grid라 650px 2열 규칙에서 '보기'가 다음 줄로 내려간다. 이 줄만 3열을 유지한다. */
-.feedback-episode-list .feedback-episode-toggle {width:100%;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer;border:0;grid-template-columns:56px minmax(0,1fr) auto}
-.feedback-episode-toggle .d {display:block}
-.feedback-episode-toggle > span:last-child {margin-left:auto;white-space:nowrap;color:var(--tsub)}
 .feedback-episode-comments {padding:0 20px 16px}
 .feedback-episode-comments .cm{grid-template-columns:minmax(0,1fr)}
 .feedback-episode-comments article {border-top:1px solid var(--tline)}

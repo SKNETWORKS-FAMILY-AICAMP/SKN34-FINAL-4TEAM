@@ -6,7 +6,7 @@
 
 ## 1. 이관 범위와 소유권
 
-기존 `core-api`의 소설 관련 콘텐츠 업무는 `backend/content-service`로 이관한다. 구현된 동작부터 이전하고, 목표 기능이 문서에 있다는 이유로 미구현 업무를 새로 만들지 않는다.
+기존 `core-service`의 소설 관련 콘텐츠 업무는 `backend/content-service`로 이관한다. 구현된 동작부터 이전하고, 목표 기능이 문서에 있다는 이유로 미구현 업무를 새로 만들지 않는다.
 
 | 콘텐츠 서비스로 이관 | 현재 코드 확인 출발점 |
 |---|---|
@@ -76,10 +76,10 @@ Core는 회원·인증·세션·크레딧·정산·회원 알림을 유지한다
 
 ## 5. DB·Flyway·이전 순서
 
-1. 기존 같은 물리 DB 대상·계정을 재사용한다. 새 DB·데이터 복사·별도 WorldStudio pool은 만들지 않는다. Core는 Auth, Content는 콘텐츠/첨부/WorldStudio migration과 writer를 소유하며 다른 서비스 Entity·Repository를 스캔하지 않는다.
+1. 2026-12-05 사용자 결정으로 local/dev/demo는 하나의 PostgreSQL 인스턴스에 Core·Content·Operations 별도 DB를 쓰고, prod는 서비스별 인스턴스를 쓴다. 기존 DB 데이터는 복사하지 않는다. Content는 콘텐츠·첨부·WorldStudio migration과 writer를 소유하며 다른 서비스 Entity·Repository를 스캔하지 않는다.
 2. Content 초기 스키마는 사용자가 승인한 개발용 fresh 기준이다. `db/migration/work` V1 → `episode` V2 → `world` V3 → `episode_version` V4 → `publication` V5 → `fork` V6 → `proposal` V7 → `work` V8 view → `episode` V9 view 순서다. 명시 7개 leaf와 단일 `content_schema_history`에서 전역 버전·FK 순서를 보장한다. root 직하 SQL 및 `db/migration/content` 폴더는 없으며 JSONB `content_work`·V5 importer·전용 legacy runtime 모델/Repository도 제거했다.
 3. 과거 Content checksum/이력은 새 소스와 호환되지 않으며 자동 repair/clean하지 않는다. 실제 재초기화 대상은 아직 지정되지 않았다. 담당자는 정확한 개발 DB·보존 범위·백업/복구·중단 시간·같은 build-tree의 앱 이미지를 별도로 승인해야 한다. 같은 DB라는 이유로 Auth·WorldStudio·첨부 데이터/이력을 일괄 삭제하지 않는다. Auth 3개 SQL과 첨부/독립 WorldStudio SQL은 원본 바이트·이력을 유지한다.
-4. Content는 명시 기능 Entity/Repository와 `contentTransactionManager`를 사용한다. WorldStudio는 같은 `contentDataSource`와 studio-only EntityManager/TransactionManager로 서버 시작 `validate`만 하며 V1은 명시 명령으로 실행한다. credential-free member 참조는 인증 정본이 아니다.
+4. Content는 명시 기능 Entity/Repository와 `contentTransactionManager`를 사용한다. WorldStudio는 같은 `contentDataSource`와 studio-only EntityManager/TransactionManager를 사용하고 서버 시작 시 migrate·validate한다. V1의 구 이력 검사는 해당 Content DB 안에서만 수행한다. credential-free member 참조는 인증 정본이 아니다.
 5. nginx/Vite는 기존 두 works 경로만 Content로 라우팅하고 나머지 API는 Core로 보낸다. Core 코드/테스트·Flyway·첨부 의존성을 제거하고 Content Dockerfile·Compose·게시 이미지·CI 소비자/통합 분류를 연결했다. Compose는 Core Health 이후 Content를 시작한다.
 6. CD 배포는 `DEVELOP_CD_ENABLED`와 `CONTENT_FRESH_SCHEMA_APPROVED`가 모두 true여야 한다. 이 변수는 실제 DB 준비를 대신하지 않는다. 이번 커밋과 같은 build-tree의 앱 이미지 확인 → web/구 Core/Content writer 중지 → 선택 WorldStudio migration → 새 앱 기동 순서다. 실패하면 ingress를 멈춘 채 자동 rollback/repair하지 않으며 호환되는 스냅샷·바이너리 복구는 담당자가 결정한다. 이 작업은 실제 게시·배포·DB 변경을 실행하지 않는다. _(과거 기록: 활성화·승인 변수와 별도 Studio migration은 삭제됐고, 지금은 develop CI 성공 시 항상 배포하며 Studio schema는 Content 시작 시 적용한다.)_
 
@@ -92,7 +92,7 @@ Core는 회원·인증·세션·크레딧·정산·회원 알림을 유지한다
 - 기존 API와 이전 후 API의 계약·인가·Flyway/데이터·동시 편집 보존을 CI에서 검증한다. HTTP 시스템 성공을 브라우저 E2E 성공으로 표현하지 않는다.
 - 기능표는 동작별 이전 범위와 근거 PR을 기록한다. 병합과 최신 head Required CI 성공을 실제 확인하기 전 완료 체크를 올리지 않는다. 코드 이동·데이터 이전·배포 완료를 각각 구분한다.
 
-참고: [서비스 책임](service-boundaries.md), [콘텐츠 실행·클라이언트 현황](../../backend/content-service/README.md), [Core 구현 지침](../../backend/core-api/AGENTS.md).
+참고: [서비스 책임](service-boundaries.md), [콘텐츠 실행·클라이언트 현황](../../backend/content-service/README.md), [Core 구현 지침](../../backend/core-service/AGENTS.md).
 
 ### 회차 댓글 피드백 분석
 
@@ -121,3 +121,5 @@ AI 추론이 다시 실행될 수 있다. 리스가 만료돼 다시 claim할 �
 작품 권한을 확인한 `GET /api/v1/works/{id}/comment-feedback` 응답은 `{ total, pending, failed, items }`다. `pending`은 PENDING·RUNNING 수, `failed`는 FAILED 수다.
 작품 권한을 확인한 GET /api/v1/works/{id}/comment-feedback/counts는 현재 공개 댓글의 완료 행을 모델·임계값·대표 항목 버전·항목·이진 판정별로 집계한다. episode 쿼리로 회차를 제한한다.
 POST /api/v1/works/{id}/episodes/{number}/comments/{commentId}/feedback-analysis/retry는 권한이 있는 요청의 FAILED 행만 다시 등록한다. 이미 실행 중이거나 완료된 행은 409다.
+
+PR #1117의 `GET /api/v1/works/{id}/comment-feedback/multi?episode&aspect&direction&offset&size`는 작품 소유자와 읽기가 허용된 운영자에게 다중 항목 피드백을 제공한다. `aspect`와 `direction`은 함께만 지정하고 `size`는 1~100이다. 응답은 `{completed, feedback, pending, failed, legacy, unclassified, counts[{aspect, positive, negative, uncertain}], total, items}`다. 내부 AI 계약은 `GET /internal/v2/comments/feedback/ready`와 `POST /internal/v2/comments/feedback/batch`다. V52는 `comment_feedback_multi_result` 스냅샷과 현재 결과 포인터를 추가한다.

@@ -147,7 +147,7 @@
 
 ```sh
 # 로컬 스택이 떠 있을 때(공개 진입점 기본 http://localhost). 계정은 starlight 소유자인 개발 작가(writer@example.test)로 고정이다.
-# 공개 개발 비밀번호는 backend/core-api/.../auth/V4__sample_member.sql 주석에 있다.
+# 공개 개발 비밀번호는 backend/core-service/.../auth/V4__sample_member.sql 주석에 있다.
 export STORYFORK_SEED_PASSWORD='<개발 작가 비밀번호>'
 python3 infrastructure/sample-data/simulation-demo/seed.py                       # 데이터셋 디렉터리를 생략하면 이 디렉터리의 별빛 서약의 탑
 python3 infrastructure/sample-data/simulation-demo/seed.py guunmong              # 하위 데이터셋은 디렉터리 이름을 준다

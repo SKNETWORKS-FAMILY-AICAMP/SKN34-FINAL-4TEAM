@@ -338,7 +338,7 @@
 <tr><td>읽은 회차 기록 저장</td><td>✅</td><td><a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/issues/73">#73</a> · <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/237">PR #237</a></td></tr>
 <tr><td>회차별 읽음 상태 조회</td><td>✅</td><td><a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/issues/73">#73</a> · <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/237">PR #237</a></td></tr>
 <tr><td rowspan="31">피드백 관리</td><td rowspan="8">22 댓글 CRUD</td><td>댓글 작성</td><td>✅ <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/228">PR #228</a></td><td rowspan="8"><a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/issues/52">#52</a> · <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/issues/50">#50</a> · <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/issues/73">#73</a> · <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/71">PR #71</a> · <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/88">PR #88</a> · <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/68">PR #68</a> · <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/91">PR #91</a> · <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/93">PR #93</a> · <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/228">PR #228</a></td></tr>
-<tr><td>댓글 상세 조회</td><td>⚠️ <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/228">PR #228</a> <small>(서버 단건 API만, 화면은 목록 데이터로 표시. 작가의 받은 피드백 탭 '댓글 피드백' 섹션에서 회차별 AI 피드백 분류 댓글과 분석 대기·실패 수 조회, <a href="design/decisions.md">DEC-62</a>·<a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/999">PR #999</a>. 작품 지표 '받은 피드백'은 제보+수정 제안 수이며 댓글은 세지 않음. 배치 응답 검증 실패는 단건으로 재처리하고 숨김·삭제 직전 완료 결과는 내부 이력에 보존(#1049). 실제 모델 분류는 모델 볼륨을 붙인 배포에서만 동작)</small></td></tr>
+<tr><td>댓글 상세 조회</td><td>⚠️ <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/228">PR #228</a> <small>(서버 단건 API만, 화면은 목록 데이터로 표시. 작가의 받은 피드백 탭 '댓글 피드백' 섹션에서 회차별 AI 피드백 분류 댓글과 분석 대기·실패 수 조회, <a href="design/decisions.md">DEC-62</a>·<a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/999">PR #999</a>. 작품 지표 '받은 피드백'은 제보+수정 제안 수이며 댓글은 세지 않음. 배치 응답 검증 실패는 단건으로 재처리하고 숨김·삭제 직전 완료 결과는 내부 이력에 보존(#1049). 실제 모델 분류는 모델 볼륨을 붙인 배포에서만 동작) <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/1117">PR #1117</a>: 작가 화면에서 평가 항목·방향별 집계를 제공하며, 실제 3단계 추론은 모델 볼륨을 붙인 v2 오버레이 배포에서만 동작한다(V52).</small></td></tr>
 <tr><td>댓글 목록 조회</td><td>✅ <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/228">PR #228</a></td></tr>
 <tr><td>댓글 수정</td><td>✅ <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/228">PR #228</a></td></tr>
 <tr><td>댓글 삭제</td><td>✅ <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/228">PR #228</a></td></tr>
@@ -369,10 +369,10 @@
 <tr><td>승인된 수정안 원고 반영</td><td>✅ <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/276">PR #276</a> <small>(새 초안 버전까지이며 발행은 하지 않음·문장이 초안에 없거나 여러 곳이면 반영 실패로 기록하고 작가가 직접 수정. #746 등록 안내·실패 카드의 해당 회차 집필실 링크와 보조 재시도 개선. #832 기준 발행본이 바뀐 재시도는 집필실에서 직접 수정하도록 안내)</small></td></tr>
 <tr><td>자동 표기 교정 적용 범위 검사</td><td>✅ <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/276">PR #276</a> <small>(표시 전용 판정이며 자동 적용은 기능 30)</small></td></tr>
 <tr><td rowspan="6">작품 설정 관리</td><td rowspan="6">30 운영 설정 관리</td><td>작품 운영 설정 조회</td><td>❌ <small>(소유자 API·작품 관리 화면 구현, 병합·Required CI 미확인. <a href="usecase-spec/UC-24.md">계약</a>)</small></td><td rowspan="6"><a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/issues/563">#563</a> · <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/issues/54">#54</a> · <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/issues/49">#49</a> · <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/81">PR #81</a></td></tr>
-<tr><td>집필 방식 변경</td><td>❌ <small>(부분: 직접 집필·AI 협업 집필 저장과 집필실 채팅 표시. 자율 연재는 후속)</small></td></tr>
+<tr><td>집필 방식 변경</td><td>❌ <small>(부분: 직접 집필·AI 협업 집필 저장과 집필실 채팅 표시. AI 자율 집필 선택은 <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/696">PR #696</a>)</small></td></tr>
 <tr><td>설정 추출 모드 변경</td><td>❌</td></tr>
 <tr><td>자동 교정 설정 변경</td><td>❌</td></tr>
-<tr><td>자율 연재 설정 변경</td><td>❌</td></tr>
+<tr><td>자율 연재 설정 변경</td><td>✅ <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/696">PR #696</a> <small>(AI 집필 탭의 요일·시각·방향)</small></td></tr>
 <tr><td>작품 설정 변경 이력 조회</td><td>❌ <small>(집필 방식 변경 이력 조회 구현, 병합·Required CI 미확인)</small></td></tr>
 <tr><td rowspan="6">저장 공간 관리</td><td rowspan="6">36 사용량·정리 관리</td><td>내 저장 사용량 조회</td><td>✅ <small>(PR #580 병합. #613: 실제 표지 업로드 전후 집계가 같은지 CI HTTP 테스트로 검증)</small></td><td rowspan="6"><a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/issues/579">#579</a> · <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/580">PR #580</a> · <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/issues/87">#87</a> · <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/90">PR #90</a> · <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/95">PR #95</a></td></tr>
 <tr><td>저장 항목 목록 조회</td><td>✅ <small>(PR #580 병합)</small></td></tr>
@@ -466,7 +466,7 @@
 <tr><td rowspan="14">AI 시뮬레이션</td><td rowspan="14">26 실행·결과 관리</td><td>시뮬레이션 조건 등록</td><td>✅ <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/359">PR #359</a></td><td rowspan="14"><a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/issues/58">#58</a> · <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/358">PR #358</a> · <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/359">PR #359</a> · <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/issues/54">#54</a> · <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/issues/48">#48</a> · <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/issues/50">#50</a> · <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/76">PR #76</a> · <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/86">PR #86</a> · <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/68">PR #68</a> · <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/91">PR #91</a></td></tr>
 <tr><td>시뮬레이션 조건 조회</td><td>❌</td></tr>
 <tr><td>시뮬레이션 조건 수정</td><td>❌</td></tr>
-<tr><td>시뮬레이션 실행</td><td>✅ <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/359">PR #359</a></td></tr>
+<tr><td>시뮬레이션 실행</td><td>✅ <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/359">PR #359</a> <small>(DEC-64: 인물 회상을 확장 후보와 BM25·카드·관계 벡터 RRF로 바꿈. 소스 구현·NovelBrain·시뮬레이션·검색 평가 단위 테스트 통과, 한국어 CI 인물 3단계 known 임계값은 새 측정값 바로 아래로 조정, known 하락·모르는 사건 노출 개선은 <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/issues/1102">#1102</a>, hosted CI 미확인)</small></td></tr>
 <tr><td>시뮬레이션 중지</td><td>✅ <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/359">PR #359</a></td></tr>
 <tr><td>시뮬레이션 진행 상태 조회</td><td>✅ <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/359">PR #359</a></td></tr>
 <tr><td>시뮬레이션 실행 목록 조회</td><td>❌</td></tr>
@@ -526,17 +526,17 @@
 <tr><td>일러스트 후보 거절</td><td>❌</td></tr>
 <tr><td>일러스트 후보 삭제</td><td>❌</td></tr>
 <tr><td>채택 이미지 원고 삽입</td><td>❌</td></tr>
-<tr><td rowspan="11">자율 연재 관리</td><td rowspan="11">39 일정·생성·발행 관리 <small>(<a href="design/ai-serial-contract.md">계약</a>)</small></td><td>자율 연재 설정(켜기·요일·시각·방향) 등록·조회·수정</td><td>❌</td><td rowspan="11"><a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/issues/659">#659</a> · <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/issues/50">#50</a> · <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/issues/54">#54</a> · <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/68">PR #68</a> · <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/91">PR #91</a></td></tr>
-<tr><td>회차별 다음 회차 의견 게시판 열기</td><td>❌</td></tr>
-<tr><td>의견 제출(일반·시뮬레이션)</td><td>❌</td></tr>
-<tr><td>의견 투표·옮기기·취소</td><td>❌</td></tr>
-<tr><td>시뮬레이션 의견 장면 미리보기(제출자 크레딧)</td><td>❌</td></tr>
-<tr><td>지금 마감·실행 요청</td><td>❌</td></tr>
-<tr><td>일정 도래 시 자동 실행</td><td>❌</td></tr>
-<tr><td>득표 상위 의견 종합 → 다음 회차 생성·검수 <small>(#995, 자율 연재 원고 최소 4,000자, 짧은 원고는 쓸 때마다 분량 재작성 1회를 검수 재작성과 따로 센다)</small></td><td>❌</td></tr>
-<tr><td>검수 통과 회차 자동 발행·다음 게시판 열기</td><td>❌</td></tr>
-<tr><td>AI 미들웨어 토큰 확정 금액 크레딧 차감</td><td>❌</td></tr>
-<tr><td>자율 연재 실행 기록 조회</td><td>❌</td></tr>
+<tr><td rowspan="11">자율 연재 관리</td><td rowspan="11">39 일정·생성·발행 관리 <small>(<a href="design/ai-serial-contract.md">계약</a>)</small></td><td>자율 연재 설정(켜기·요일·시각·방향) 등록·조회·수정</td><td>✅ <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/696">PR #696</a></td><td rowspan="11"><a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/issues/659">#659</a> · <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/issues/50">#50</a> · <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/issues/54">#54</a> · <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/68">PR #68</a> · <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/91">PR #91</a></td></tr>
+<tr><td>회차별 다음 회차 의견 게시판 열기</td><td>✅ <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/696">PR #696</a></td></tr>
+<tr><td>의견 제출(일반·시뮬레이션)</td><td>✅ <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/696">PR #696</a></td></tr>
+<tr><td>의견 투표·옮기기·취소 <small>(다음 전개 4지선다 투표와 제안 글 추천, 2026-11-22 개편)</small></td><td>✅ <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/696">PR #696</a></td></tr>
+<tr><td>시뮬레이션 의견 장면 미리보기(제출자 크레딧)</td><td>✅ <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/696">PR #696</a></td></tr>
+<tr><td>지금 마감·실행 요청</td><td>✅ <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/696">PR #696</a></td></tr>
+<tr><td>일정 도래 시 자동 실행</td><td>✅ <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/696">PR #696</a></td></tr>
+<tr><td>득표 상위 의견 종합 → 다음 회차 생성·검수 <small>(#995, 자율 연재 원고 최소 4,000자, 짧은 원고는 쓸 때마다 분량 재작성 1회를 검수 재작성과 따로 센다)</small></td><td>✅ <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/696">PR #696</a> · <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/997">PR #997</a> · <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/998">PR #998</a></td></tr>
+<tr><td>검수 통과 회차 자동 발행·다음 게시판 열기</td><td>✅ <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/696">PR #696</a></td></tr>
+<tr><td>AI 미들웨어 토큰 확정 금액 크레딧 차감</td><td>✅ <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/696">PR #696</a></td></tr>
+<tr><td>자율 연재 실행 기록 조회</td><td>✅ <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/696">PR #696</a></td></tr>
 <tr><td rowspan="5">캐릭터챗 관리</td><td rowspan="5">77 캐릭터 응답·문맥 보호</td><td>추천 질문 선택 후 캐릭터 답변 요청</td><td>❌</td><td rowspan="5"><a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/issues/47">#47</a></td></tr>
 <tr><td>자유 질문 입력 후 캐릭터 답변 요청</td><td>❌</td></tr>
 <tr><td>읽은 회차 기준으로 인물·답변 범위 제한</td><td>❌</td></tr>
@@ -814,11 +814,11 @@
 <tr><td>로컬 web·API·DB·Mailpit 포트의 loopback 바인딩</td><td>✅ <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/143">PR #143</a></td></tr>
 <tr><td>로컬·개발 서버의 프로젝트별 DB volume 격리</td><td>✅ <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/143">PR #143</a></td></tr>
 <tr><td>개발 서버의 네 앱을 게시된 develop 이미지로 선택</td><td>✅ <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/143">PR #143</a></td></tr>
-<tr><td>로컬·개발 서버의 내부 PostgreSQL 연결</td><td>✅ <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/143">PR #143</a></td></tr>
+<tr><td>로컬·개발 서버의 내부 PostgreSQL 연결</td><td>✅ <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/143">PR #143</a> <small>(서비스별 DB 분리 설정은 기동·hosted CI 검증 대기)</small></td></tr>
 <tr><td>로컬·개발 서버의 내부 Mailpit SMTP 연결</td><td>✅ <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/143">PR #143</a></td></tr>
 <tr><td>개발 CD의 내부 DB 전환 미승인 시 실행 차단</td><td>✅ <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/143">PR #143</a></td></tr>
 <tr><td>운영 준비 구성의 네 앱을 main runtime 이미지로 선택</td><td>✅ <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/143">PR #143</a></td></tr>
-<tr><td>운영 준비 구성의 외부 PostgreSQL 연결 입력 분리</td><td>✅ <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/143">PR #143</a></td></tr>
+<tr><td>운영 준비 구성의 외부 PostgreSQL 연결 입력 분리</td><td>✅ <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/143">PR #143</a> <small>(서비스별 인스턴스 설정은 실제 연결 검증 대기)</small></td></tr>
 <tr><td>운영 준비 구성의 외부 SMTP 연결 입력 분리</td><td>✅ <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/143">PR #143</a></td></tr>
 <tr><td>운영 필수 PROD 설정 누락 시 Compose 구성 실패</td><td>✅ <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/143">PR #143</a></td></tr>
 <tr><td>운영 쿠키의 Secure 강제</td><td>✅ <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/143">PR #143</a></td></tr>
@@ -848,30 +848,17 @@
 - 기존 04 세계관 생성은 작품·회차 없이 작성 가능한 독립 세계관 계약도 검토한다. 같은 생성 기능을 별도 행으로 중복 추가하지 않는다.
 - PR #86 확인 head: `618b0f9f60e9ec3361838962dba6166677fe9db5` (문서 설계 제안). PR #91 확인 head: `7429af0d051c35ff6f7441eac063030945987617` (미병합 구현 Draft). 확인 기준은 2026-11-04이며 병합·운영 검증 완료로 해석하지 않는다.
 
-### 초기 세계관 AI 전처리 저장 구조 — PR #225
+### 초기 세계관 AI 전처리(직접 입력 설정 → 후보 검토) — PR #304로 병합(2026-11-11)
 
-- 진행 중·미병합: 분석 snapshot, 후보, 검토 이력, 반영 ID 예약의 PostgreSQL/JPA 저장 구조. [범위와 후속 조건](design/initial-world-analysis-storage.md).
-- #219 계약 의존. AI 실행·공개 API·실제 초안 반영·검토 UI는 미구현이며 전체 기능 완료로 체크하지 않는다. #223 디자인과 분리.
+아래 Draft PR 11개(#219 #225 #235 #262 #266 #270 #284 #285 #286 #288 #289)를 [PR #304](https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/304)로 합쳐 병합했다. 저장된 초안 분석 → AI 후보(원문 근거 포함) → 작가 승인·수정·보류·거절 → 승인 후보 선택 반영 → 별도 확정 버전 흐름이 서비스에 구현돼 있다. 실모델 품질·개발 서버 E2E는 PR 기준 미검증이다.
 
-### 초기 세계관 AI 추출 5-B — 진행 중·미병합
-
-내부 추출 API·Responses 호출·7종 후보/근거 검증을 구현한다. [범위와 검증 한계](design/initial-world-ai-extraction.md). 제공사 대역 검증이며 실제 모델 품질·Content 연결·저장·승인은 미완료이므로 상위 추출 기능의 완료 표시는 유지한다. #219·#225·#235에 의존하며 #122 회차 추출과 분리한다.
-
-### 초기 세계관 분석 실행·저장 5-C — PR #266
-
-진행 중·Draft·미병합: 소유자 분석 요청, 입력 snapshot/상태 저장, 트랜잭션 밖 AI 호출, Output 재검증, 후보 원자 저장 및 조회. [실행 계약·의존성·실패 복구](design/initial-world-analysis-execution.md). 실제 모델 품질·승인/반영은 미검증·미구현이며 상위 기능 완료로 표시하지 않는다.
-
-### 초기 세계관 후보 검토 6-A — PR #270
-
-Draft·미병합: approve/edit/hold/reject 결정 누적, 작가 수정본·AI 근거 분리, 멱등성·순번 충돌·stale 검증 및 이력 재조회. [검토 계약과 6-B 경계](design/initial-world-candidate-review.md). 승인 후보 초안 반영·UI는 아직 미구현이며 상위 기능 완료로 표시하지 않는다.
-
-### 초기 세계관 승인 후보 초안 반영 6-B — PR #284
-
-Draft·미병합: 최신 승인 검증·UUID/payload 예약, replace:false 추가, 기존 Neo4j 현재 상태 CAS와 카드/revision/receipt 원자 완료, 동일 key 장애 복구. [반영 계약·검증·한계](design/initial-world-approved-application.md). UI·확정 버전·과거 관계 복원은 별도이며 상위 기능 전체 완료로 표시하지 않는다.
-
-- 초기 세계관 7-A: AI 추가 카드·관계 DTO/metadata 왕복 어댑터 구현(Draft, 미병합). 후보 검토 UI는 후속.
-
-- 초기 세계관 7-B: 실제 Content 분석·후보 검토·초안 반영 UI 구현(Draft, 미병합). 유료 모델 품질/실제 배포 수용은 미검증.
+- 저장 구조(PR #225): 분석 snapshot, 후보, 검토 이력, 반영 ID 예약의 PostgreSQL/JPA 저장 구조. [범위](design/initial-world-analysis-storage.md).
+- AI 추출 5-B: 내부 추출 API·Responses 호출·7종 후보/근거 검증. [범위와 검증 한계](design/initial-world-ai-extraction.md). #122 회차 추출과 분리한다.
+- 분석 실행·저장 5-C(PR #266): 소유자 분석 요청, 입력 snapshot/상태 저장, 트랜잭션 밖 AI 호출, Output 재검증, 후보 원자 저장 및 조회. [실행 계약](design/initial-world-analysis-execution.md).
+- 후보 검토 6-A(PR #270): approve/edit/hold/reject 결정 누적, 작가 수정본·AI 근거 분리, 멱등성·순번 충돌·stale 검증 및 이력 재조회. [검토 계약](design/initial-world-candidate-review.md).
+- 승인 후보 초안 반영 6-B(PR #284): 최신 승인 검증·UUID/payload 예약, replace:false 추가, 카드/revision/receipt 원자 완료, 동일 key 장애 복구. [반영 계약](design/initial-world-approved-application.md). 과거 관계 복원은 별도다.
+- 7-A(PR #285): AI 추가 카드·관계 DTO/metadata 왕복 어댑터.
+- 7-B(PR #286): Content 분석·후보 검토·초안 반영 화면.
 
 - WorldStudio 8단계: 명시적 확정 버전 생성·목록·읽기 전용 상세 UI(Draft, 미병합). 과거 관계/복원/발행은 제외.
 

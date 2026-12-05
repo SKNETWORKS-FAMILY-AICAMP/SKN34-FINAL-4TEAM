@@ -9,7 +9,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 APP = "ghcr.io/sknetworks-family-aicamp/storyfork-"
-SERVICES = ("web", "core-api", "content-service", "ai-service", "operations-service")
+SERVICES = ("web", "core-service", "content-service", "ai-service", "operations-service")
 TREES = {service: "%040d" % number for number, service in enumerate(SERVICES, 1)}  # 이번 run의 서비스별 빌드 tree(publish가 계산)
 STALE = "%040d" % 99  # 다른 커밋에서 빌드한 이미지의 tree
 PULL = "pull " + APP  # fake Docker가 기록한 첫 앱 이미지 pull 줄의 시작(앞뒤로 나눠 보는 기준)
@@ -66,7 +66,7 @@ class DevelopDeploymentTest(unittest.TestCase):
     def test_old_writer_and_public_ingress_stop_before_the_full_stack_starts(self):
         code, commands, error = self.deploy()
         self.assertEqual(0, code, error)
-        self.assertLess(commands.index("stop web core-api content-service"), commands.index("postgres mailpit"))
+        self.assertLess(commands.index("stop web core-service content-service"), commands.index("postgres mailpit"))
         # 전체 스택 대기는 첫 배포에서 Langfuse 저장소·Elasticsearch·앱이 함께 처음 뜨는 시간을 담아 600초다(postgres·mailpit만 먼저 올릴 때는 180초).
         self.assertLess(commands.index("postgres mailpit"), commands.index(FULL_UP))
         self.assertNotIn("run --rm", commands)
@@ -91,8 +91,8 @@ class DevelopDeploymentTest(unittest.TestCase):
         self.assertNotIn("--volumes", commands)
 
     def test_only_app_images_that_differ_from_this_runs_trees_are_pulled(self):
-        # web·core-api·content-service는 서버에 이미 같은 tree가 있고, ai-service는 옛 tree, operations-service는 서버에 없다.
-        server = {**{service: TREES[service] for service in ("web", "core-api", "content-service")}, "ai-service": STALE}
+        # web·core-service·content-service는 서버에 이미 같은 tree가 있고, ai-service는 옛 tree, operations-service는 서버에 없다.
+        server = {**{service: TREES[service] for service in ("web", "core-service", "content-service")}, "ai-service": STALE}
         code, commands, error = self.deploy(server=server)
         self.assertEqual(0, code, error)
         pulls = [line for line in commands.splitlines() if line.startswith("pull ")]
@@ -122,7 +122,7 @@ class DevelopDeploymentTest(unittest.TestCase):
             with self.subTest(service=service):
                 code, commands, _ = self.deploy(server={name: STALE for name in SERVICES}, registry={**TREES, service: STALE})
                 self.assertNotEqual(0, code)
-                self.assertNotIn("stop web core-api content-service", commands)
+                self.assertNotIn("stop web core-service content-service", commands)
                 self.assertNotIn("prune", commands.split(PULL, 1)[1])
 
     def test_missing_or_malformed_service_trees_stop_before_ingress(self):
@@ -132,7 +132,7 @@ class DevelopDeploymentTest(unittest.TestCase):
             with self.subTest(trees=trees):
                 code, commands, _ = self.deploy(overrides={"CD_TREES": trees}, server=legacy)
                 self.assertNotEqual(0, code)
-                self.assertNotIn("stop web core-api content-service", commands)
+                self.assertNotIn("stop web core-service content-service", commands)
 
     def test_embedding_model_is_smoke_tested_in_the_new_stack_before_prune(self):
         code, commands, error = self.deploy()
@@ -176,18 +176,21 @@ class DevelopDeploymentTest(unittest.TestCase):
         self.assertLess(check, publish.index("docker build"))
 
     def test_publish_builds_only_services_whose_build_context_tree_is_not_published(self):
-        # publish의 이미지 단계를 실제 git tree와 fake Docker로 실행한다. 앞의 세 서비스는 tree 태그가 레지스트리에 이미 있다.
+        # publish의 이미지 단계를 fake git tree와 Docker로 실행한다. 앞의 세 서비스는 tree 태그가 레지스트리에 이미 있다.
         # 빌드 규칙은 브랜치와 무관하고, 마지막에 붙이는 브랜치 태그만 develop 또는 main으로 달라진다.
         workflow = (ROOT / ".github/workflows/publish-images.yml").read_text(encoding="utf-8")
         script = textwrap.dedent(workflow.split("        id: images\n        run: |\n", 1)[1].split("\n\n  deploy:", 1)[0])
         contexts = ["frontend" if service == "web" else "backend/" + service for service in SERVICES]
-        sha, *tree_list = subprocess.run(["git", "rev-parse", "HEAD", *["HEAD:" + context for context in contexts]],
-            cwd=ROOT, capture_output=True, text=True, check=True).stdout.split()
-        trees = dict(zip(SERVICES, tree_list))
+        sha, trees = "a" * 40, TREES
         for branch in ("develop", "main"):
             with self.subTest(branch=branch), tempfile.TemporaryDirectory() as directory:
                 path = Path(directory)
-                (path / "published").write_text("".join(f"{APP}{service}:tree-{trees[service]}\n" for service in ("core-api", "content-service", "operations-service")))
+                git = path / "git"
+                git.write_text('#!/bin/bash\n[[ "$1" == rev-parse ]] || exit 1\ncase "$2" in\n'
+                    + ''.join(f'  {sha}:{context}) echo {trees[service]} ;;\n' for service, context in zip(SERVICES, contexts))
+                    + '  *) exit 1 ;;\nesac\n', encoding="utf-8")
+                git.chmod(0o755)
+                (path / "published").write_text("".join(f"{APP}{service}:tree-{trees[service]}\n" for service in ("core-service", "content-service", "operations-service")))
                 docker = path / "docker"
                 docker.write_text('#!/bin/bash\n'
                     'echo "$*" >> "$TEST_COMMANDS"\n'

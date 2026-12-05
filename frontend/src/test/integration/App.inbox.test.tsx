@@ -26,7 +26,7 @@ const feedback = () => appContainer.resolve('feedbackRepository')
 const item = (id: string, patch: object) => ({ id, rid: 'r-' + id, w: 'starlight', n: 1, pi: 0, type: '질문', who: '독자', text: '제보 ' + id, baseText: '', status: '작가 검토 대기', ai: { cls: '제안', why: '안내', ev: '문장' }, ...patch })
 
 const notice = (id: string, patch: Partial<AppNotification> = {}): AppNotification => ({ id, kind: 'creation', summary: '알림 ' + id, targetType: 'work', targetId: 'starlight', createdAt: '2026-11-05T03:00:00Z', read: false, ...patch })
-/** 인증된 Core API 대신 Repository 메서드를 가로채 화면 동작만 검증합니다(HTTP 계약은 HttpNotificationRepository 테스트가 확인). */
+/** 인증된 Core Service 대신 Repository 메서드를 가로채 화면 동작만 검증합니다(HTTP 계약은 HttpNotificationRepository 테스트가 확인). */
 function backend(items: AppNotification[], nextCursor: string | null = null) {
   const repo = appContainer.resolve('notificationRepository')
   const state = { items: [...items], prefs: { read: true, creator: true, aiTool: true } }

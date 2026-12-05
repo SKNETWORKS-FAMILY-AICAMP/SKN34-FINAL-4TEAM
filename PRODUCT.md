@@ -59,7 +59,7 @@ STORYFORK는 세 사용자 유형을 모두 고려한다. 화면 설계는 세 �
   React Hook Form, Tailwind CSS v4. 구조는 Clean Architecture·MVVM(`View → ViewModel → UseCase
   → Repository → HTTP API`, 의존 방향 `Presentation → Domain ← Data`).
 
-**목표 구조:** Core는 회원·인증·크레딧·알림, 콘텐츠 서비스는 작품·세계관·버전·Fork·발행·독서·피드백, 운영 서비스는 문의·공지·신고·감사·작업 감시, AI 서비스는 모델 실행을 담당한다([DEC-41](docs/design/service-boundaries.md)). 기존 core-api의 인증·콘텐츠 구현을 보존하며 분리한다. 다중 인물 시뮬레이션·자율 연재·크레딧·운영 업무 등은 전체 목표이며 구현 여부는 세부 기능표에서 확인한다. Redis·큐·worker를 이 목표만으로 설치하지 않는다. LLMOps는 운영 영역이고 Langfuse 자체 UI/API 통합은 미정이다.
+**목표 구조:** Core는 회원·인증·크레딧·알림, 콘텐츠 서비스는 작품·세계관·버전·Fork·발행·독서·피드백, 운영 서비스는 문의·공지·신고·감사·작업 감시, AI 서비스는 모델 실행을 담당한다([DEC-41](docs/design/service-boundaries.md)). 기존 core-service의 인증·콘텐츠 구현을 보존하며 분리한다. 다중 인물 시뮬레이션·자율 연재·크레딧·운영 업무 등은 전체 목표이며 구현 여부는 세부 기능표에서 확인한다. Redis·큐·worker를 이 목표만으로 설치하지 않는다. LLMOps는 운영 영역이고 Langfuse 자체 UI/API 통합은 미정이다.
 
 **제품 경계(지켜야 함):**
 - 원작과 Fork 분리: 분기 기준 회차·버전을 보존한다. 최초 수정 전에는 해당 회차에 영향을 주는 원본 변경을 따라가고, 독립 후에는 알림과 사용자 선택으로 반영한다(DEC-37).(이번 프로젝트 범위 제외, DEC-34)

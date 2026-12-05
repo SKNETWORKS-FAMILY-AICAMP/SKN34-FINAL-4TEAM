@@ -74,7 +74,7 @@
 
 ```sh
 # 로컬 스택이 떠 있을 때(공개 진입점 기본 http://localhost). 계정은 개발 작가(writer@example.test)다.
-# 공개 개발 비밀번호는 backend/core-api/.../auth/V4__sample_member.sql 주석에 있다.
+# 공개 개발 비밀번호는 backend/core-service/.../auth/V4__sample_member.sql 주석에 있다.
 export STORYFORK_SEED_PASSWORD='<개발 작가 비밀번호>'
 python3 infrastructure/sample-data/simulation-demo/seed.py honggildong
 # 공개 진입점 주소를 직접 줄 때

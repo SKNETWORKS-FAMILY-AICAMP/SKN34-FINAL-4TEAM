@@ -39,7 +39,28 @@ class CommentFeedbackStorePostgresTest {
             db.execute(migration)
             db.execute(javaClass.getResource("/db/migration/work/V50__comment_primary_aspect.sql")!!.readText())
             db.execute(javaClass.getResource("/db/migration/work/V51__archive_hidden_comment_feedback.sql")!!.readText())
+            db.execute(javaClass.getResource("/db/migration/work/V52__comment_feedback_multi_result.sql")!!.readText())
             val store = CommentFeedbackStore(source)
+            db.update("insert into episode_comment(id,body) values ('multi-a','첫 댓글'),('multi-b','두 번째 댓글')")
+            val batch = store.claimBatch(60, 2)
+            assertEquals(2, batch.size)
+            for (claimed in batch) {
+                val prediction = FeedbackPrediction(true, 0.9, "v13", 0.5, aspects=listOf(
+                    ai.storyfork.content.comment.client.dto.AspectDirection("plot", true, true)))
+                assertEquals(1, store.complete(claimed, prediction))
+                assertEquals(0, store.complete(claimed, prediction))
+            }
+            assertEquals(2, db.queryForObject("""select count(*) from comment_feedback_multi_result
+                where comment_id in ('multi-a','multi-b') and prediction @>
+                '{"isFeedback":true,"feedbackProbability":0.9,"modelVersion":"v13","threshold":0.5,
+                  "aspects":[{"aspect":"plot","positive":true,"negative":true}]}'::jsonb""", Int::class.java))
+            val inbox = store.multiInbox("w", null, "plot", "negative", 0, 20)
+            assertEquals(2L, inbox.feedback)
+            assertEquals(2L, inbox.counts.single().positive)
+            assertEquals(2L, inbox.counts.single().negative)
+            assertEquals(2, inbox.items.size)
+            db.update("delete from episode_comment where id in ('multi-a','multi-b')")
+
             assertNull(store.claim(30))
             db.update("insert into episode_comment(id,body) values ('new','새 댓글')")
             db.update("insert into episode_comment(id,body) values ('peer','같은 묶음')")

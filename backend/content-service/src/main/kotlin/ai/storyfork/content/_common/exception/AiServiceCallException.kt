@@ -1,6 +1,6 @@
 package ai.storyfork.content._common.exception
 
-/** AI Service 호출 실패를 Core API의 공통 오류 분류로 표현합니다. */
+/** AI Service 호출 실패를 Core Service의 공통 오류 분류로 표현합니다. */
 class AiServiceCallException private constructor(
     val failure: AiServiceFailure,
     message: String,

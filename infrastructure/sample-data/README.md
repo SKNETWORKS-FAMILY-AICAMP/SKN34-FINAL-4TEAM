@@ -2,7 +2,7 @@
 
 샘플 데이터의 **편집 정본은 테이블별 UTF-8 CSV**이고, 서버가 시작될 때 Flyway가 적용하는 샘플 SQL은 이 CSV에서 생성한다. Core는 `db/migration/sample/V9__sample_auth_member.sql`, Content는 `db/migration/sample/V16__sample_content.sql`을 각자 history에 적용한다. 사용자 결정으로 **모든 환경에 적용**하며(운영 배포 계획 확정 후 재검토), 운영 seed, 실제 저자 인증·저작권 확인·이용 실적의 증거가 아니다.
 
-**현재 상태:** CSV round-trip·본문 hash·SQL 생성 일치는 순수 단위로 확인한다. 실제 PostgreSQL에서의 샘플 마이그레이션 적용·재실행·충돌 처리는 hosted CI의 [ContentMigrationTest](../../backend/content-service/src/test/kotlin/ai/storyfork/content/regression/ContentMigrationTest.kt)와 [SampleImportPostgresTest](../../backend/core-api/src/test/kotlin/ai/storyfork/core/auth/SampleImportPostgresTest.kt)가 검증한다.
+**현재 상태:** CSV round-trip·본문 hash·SQL 생성 일치는 순수 단위로 확인한다. 실제 PostgreSQL에서의 샘플 마이그레이션 적용·재실행·충돌 처리는 hosted CI의 [ContentMigrationTest](../../backend/content-service/src/test/kotlin/ai/storyfork/content/regression/ContentMigrationTest.kt)와 [SampleImportPostgresTest](../../backend/core-service/src/test/kotlin/ai/storyfork/core/auth/SampleImportPostgresTest.kt)가 검증한다.
 
 ## 정본 입력과 불변 증거
 
@@ -95,6 +95,6 @@ python3 -I infrastructure/sample-data/generate.py --output '<별도-빈-scratch-
 
 이번 delta는 위 Python 선택 검사와 Content `WorldReadingBoundaryServiceTest`·`PublicWorldReadingTest` 두 순수 단위 클래스로 확인했다. 변경하지 않은 Frontend 14파일/109단위와 기존 Core 자격 2단위 결과는 원 구현의 hash가 같을 때만 재사용한다.
 
-CI용 [ContentMigrationTest](../../backend/content-service/src/test/kotlin/ai/storyfork/content/regression/ContentMigrationTest.kt)와 [SampleImportPostgresTest](../../backend/core-api/src/test/kotlin/ai/storyfork/core/auth/SampleImportPostgresTest.kt)는 샘플 마이그레이션 적용 후 수량·본문 hash·기존 작가 불변, 재실행 무변경, 같은 키 기존 행 보존, 다른 unique 충돌 시 전체 rollback을 검증한다. 이 통합 테스트는 로컬 실행하지 않는다.
+CI용 [ContentMigrationTest](../../backend/content-service/src/test/kotlin/ai/storyfork/content/regression/ContentMigrationTest.kt)와 [SampleImportPostgresTest](../../backend/core-service/src/test/kotlin/ai/storyfork/core/auth/SampleImportPostgresTest.kt)는 샘플 마이그레이션 적용 후 수량·본문 hash·기존 작가 불변, 재실행 무변경, 같은 키 기존 행 보존, 다른 unique 충돌 시 전체 rollback을 검증한다. 이 통합 테스트는 로컬 실행하지 않는다.
 
 위 CSV 원 이관의 로컬 검증에서는 Spring/HTTP/DB·React·system/E2E·브라우저·서버/컨테이너·전체 suite/build·Frontend typecheck·설치를 하지 않았다. Graphify는 시작에 그래프가 없어 scoped source/call-chain fallback으로 분석했다. 이후 금지된 전체 생성으로 확장된 `graphify update .`를 실수로 실행했고 생성물을 승인 scratch로 옮겨 worktree에서 제외했다. 해당 실행의 한계·정리 증거는 별도 작업 보고서에 남겼으며 설치·외부 업로드·API 호출은 없었다. 외부 업로드가 필요한 CodeRabbit 리뷰는 승인 없이 실행하지 않고 동일 세션 correctness/Ponytail 리뷰로 한정했다. 최신 head Required CI/병합 확인이 없어 [기능표](../../docs/feature-roadmap.md)의 관련 행은 ❌를 유지한다.

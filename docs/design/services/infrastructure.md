@@ -6,7 +6,7 @@
 
 ## 현재와 MVP 방향
 
-현재 소스는 `web`·`core-api`·`content-service`·`ai-service`와 독립 운영 골격입니다([현재 아키텍처](../../architecture.md)). Core는 Auth·Health, Content는 이전된 콘텐츠·첨부·WorldStudio를 소유합니다. #132는 Neo4j 현재 관계 정본·Content HTTP/UI 연결과 opt-in 검증 구성을 추가합니다. 소스 구현과 hosted CI·실제 DB 이관·배포 완료를 구분하며 기존 SQL·데이터를 유지합니다.
+현재 소스는 `web`·`core-service`·`content-service`·`ai-service`와 독립 운영 골격입니다([현재 아키텍처](../../architecture.md)). Core는 Auth·Health, Content는 이전된 콘텐츠·첨부·WorldStudio를 소유합니다. #132는 Neo4j 현재 관계 정본·Content HTTP/UI 연결과 opt-in 검증 구성을 추가합니다. 소스 구현과 hosted CI·실제 DB 이관·배포 완료를 구분하며 기존 SQL·데이터를 유지합니다.
 
 | 대상 | MVP 역할 | 상태 |
 |---|---|---|

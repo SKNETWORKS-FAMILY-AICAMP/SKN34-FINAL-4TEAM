@@ -1,6 +1,7 @@
 # 초기 세계관 AI 전처리 v1 구현 계약
 
-상태: **계약·합성 fixture·순수 검증만 작성. API·DB·AI 호출·화면은 미구현.**
+상태: **구현·병합됨.** [PR #304](https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/304)(2026-11-11)로 계약·API·DB·AI 호출·작가 검토 화면을 통합했다. 실모델 품질·개발 서버 E2E는 PR 기준 미검증이다.
+작성 당시 상태: 계약·합성 fixture·순수 검증만 작성.
 기준: develop `dff27a53a427cb23e14562e514943258d1f8789b`.
 작가가 승인한 방향과 2026-11-09 보완 요청을 반영한다.
 

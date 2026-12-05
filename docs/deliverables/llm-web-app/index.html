@@ -1,0 +1,730 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>개발된 LLM 연동 웹 애플리케이션</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
+<style>
+  @page { size: A4; margin: 0; }
+  :root {
+    --ink: #111; --sub: #333; --line: #000; --head: #d9d9d9; --navy: #1d2b4f; --blue: #3a6fb0;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: #8a8a8a; color: var(--ink);
+    font-family: "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; }
+  .page { position: relative; width: 210mm; height: 297mm; margin: 10mm auto; background: #fff;
+    padding: 30mm 20mm 26mm 22mm; overflow: hidden; break-after: page; }
+  @media print {
+    html, body { background: #fff; }
+    .page { margin: 0; box-shadow: none; }
+  }
+  /* 머리말·꼬리말 */
+  .hd { position: absolute; top: 12mm; left: 20mm; right: 20mm; font-size: 10.5pt; font-weight: 500;
+    border-bottom: 1px solid var(--line); padding-bottom: 1.2mm; }
+  .ft { position: absolute; bottom: 10mm; left: 22mm; right: 18mm; text-align: center; font-size: 10pt; }
+  .ft .team { text-align: right; font-weight: 700; font-size: 10pt; border-bottom: 1px solid #555;
+    padding-bottom: 1mm; margin-bottom: 1mm; }
+  .cover .ft { bottom: 12mm; }
+  /* 제목 */
+  .ttl { font-size: 20pt; font-weight: 900; margin: 0 0 4mm 2mm; letter-spacing: .5px; }
+  .rule { height: 2.2mm; background: #000; margin-bottom: 5mm; }
+  h2 { font-size: 14pt; font-weight: 900; margin: 5mm 0 2.5mm; }
+  h2:first-of-type { margin-top: 0; }
+  h3 { font-size: 11.5pt; font-weight: 700; margin: 4.5mm 0 2mm 2mm; }
+  p { font-size: 10.3pt; line-height: 1.6; margin: 0 0 2.5mm 3mm; word-break: keep-all; }
+  ul, ol { font-size: 10.3pt; line-height: 1.56; margin: 0 0 2.5mm 0; padding-left: 9mm; word-break: keep-all; }
+  li { margin-bottom: 1mm; }
+  code { font-family: "SF Mono", Menlo, Consolas, monospace; font-size: .86em; background: #f1f1f1;
+    padding: 0 .25em; border-radius: 2px; overflow-wrap: anywhere; }
+  b { font-weight: 700; }
+  /* 표 */
+  table { width: calc(100% - 3mm); margin: 2mm 0 4mm 3mm; border-collapse: collapse; font-size: 9.4pt;
+    line-height: 1.42; word-break: keep-all; }
+  th, td { border: 1px solid #000; padding: 1.6mm 2.2mm; vertical-align: middle; }
+  th { background: var(--head); font-weight: 700; text-align: center; }
+  td.c { text-align: center; }
+  td.k { text-align: center; font-weight: 500; background: #f3f3f3; }
+  .box { border: 1px solid #000; margin: 2mm 0 4mm 3mm; padding: 2mm 3mm 1mm; }
+  .box ul { margin: 0; }
+  /* 그림 */
+  figure { margin: 3mm 0 4mm 3mm; text-align: center; }
+  figure img, figure svg { width: 100%; height: auto; border: 1px solid #bbb; display: block; }
+  figure svg { border: 0; }
+  figure.w90 img, figure.w90 svg { width: 90%; margin: 0 auto; }
+  figure.w85 img, figure.w85 svg { width: 85%; margin: 0 auto; }
+  figure.w75 img { width: 75%; margin: 0 auto; }
+  figure.w70 img { width: 70%; margin: 0 auto; }
+  figure.w62 img { width: 56%; margin: 0 auto; }
+  figure.w50 img { width: 50%; margin: 0 auto; }
+  figure.w78 svg { width: 74%; margin: 0 auto; }
+  figcaption { font-size: 9.5pt; margin-top: 1.6mm; color: var(--sub); }
+  .note { font-size: 9pt; color: #444; margin-top: -2mm; }
+  /* 표지 */
+  .cover { padding-top: 26mm; }
+  .cover .ttl { font-size: 23pt; margin-left: 2mm; }
+  .cover .art { width: 100%; height: 90mm; object-fit: cover; display: block; margin-bottom: 9mm; }
+  .info { width: 100%; margin: 0; border: 3px double #000; font-size: 11.5pt; }
+  .info th { width: 30mm; background: #e6e6e6; font-weight: 900; letter-spacing: 1px; padding: 2.4mm; }
+  .info td { font-weight: 700; padding: 2.4mm 3mm; }
+  .info a { color: #1530d8; }
+  .sign { position: absolute; left: 22mm; right: 20mm; bottom: 28mm; display: flex; align-items: center;
+    justify-content: space-around; }
+  .sign img { width: 52mm; }
+  .sign .who { text-align: center; font-size: 17pt; font-weight: 900; line-height: 1.8; }
+  /* 목차 */
+  .toc-big { text-align: center; font-size: 30pt; font-weight: 900; letter-spacing: 22mm; margin: 30mm 0 30mm 22mm; }
+  .toc { list-style: none; padding: 0; margin: 0 14mm 0 20mm; font-size: 14pt; font-weight: 700; }
+  .toc li { display: flex; align-items: baseline; margin-bottom: 9mm; }
+  .toc .t { white-space: nowrap; }
+  .toc .dots { flex: 1; border-bottom: 2px dotted #000; margin: 0 2mm; transform: translateY(-1.2mm); }
+  /* 개정 이력 */
+  .rev th, .rev td { text-align: center; height: 9mm; font-size: 10.5pt; }
+  .rev td:nth-child(2) { text-align: left; }
+</style>
+</head>
+<body>
+
+<!-- 1. 표지 -->
+<section class="page cover">
+  <div class="ttl">개발된 LLM 연동 웹 애플리케이션</div>
+  <div class="rule"></div>
+  <img class="art" src="assets/cover.jpg" alt="STORYFORK 대표 이미지">
+  <table class="info">
+    <tr><th>프로젝트명</th><td>다중 AI 에이전트 기반 독자 참여형 스토리 창작 및 피드백 자동화 플랫폼</td></tr>
+    <tr><th>대주제</th><td>다중 에이전트 서빙기반 고객 피드백 분석 및 맞춤형 응대 자동화 플랫폼</td></tr>
+    <tr><th>서비스 명</th><td>STORYFORK — 원작을 나만의 이야기로.</td></tr>
+    <tr><th>깃허브 주소</th><td><a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM">SKN34 Final 4Team 깃허브 주소</a></td></tr>
+  </table>
+  <div class="sign">
+    <img src="assets/logo.png" alt="SK네트웍스 DATAWARE · en-core 로고">
+    <div class="who">2026년 12월 8일<br>SKN34 4Team</div>
+  </div>
+  <div class="ft">- <span class="pn"></span> -</div>
+</section>
+
+<!-- 2. 목차 -->
+<section class="page">
+  <div class="hd">FINAL PROJECT &nbsp;/ 개발된 LLM 연동 웹 애플리케이션</div>
+  <div class="ttl">목차</div>
+  <div class="rule"></div>
+  <div class="toc-big">목차</div>
+  <ol class="toc" id="toc"></ol>
+  <div class="ft"><div class="team">SKN34 4Team</div>- <span class="pn"></span> -</div>
+</section>
+
+<!-- 3. 제정 및 개정 이력 -->
+<section class="page">
+  <div class="hd">FINAL PROJECT &nbsp;/ 개발된 LLM 연동 웹 애플리케이션</div>
+  <div class="ttl">제정 및 개정 이력</div>
+  <div class="rule"></div>
+  <table class="rev" style="width:100%;margin-left:0">
+    <tr><th style="width:15mm">버전</th><th>개정 내용</th><th style="width:24mm">작성자</th><th style="width:20mm">승인자</th><th style="width:28mm">개정날짜</th></tr>
+    <tr><td>1.0</td><td>평가 항목 4개 기준 초안 작성</td><td>윤성호</td><td></td><td>2026.12.04</td></tr>
+    <tr><td>1.1</td><td>제출 양식 적용, 구성도·화면 이미지 추가</td><td>윤성호</td><td></td><td>2026.12.04</td></tr>
+    <tr><td>1.2</td><td>자율 연재·독자 피드백 구현 현황, 모델 호출 한도와 재시도, 인물 회상 검색, 기능표 행 수 갱신. 그림 1·2에 이미지 생성 큐 추가</td><td>윤성호</td><td></td><td>2026.12.05</td></tr>
+    <tr><td>1.3</td><td>배포 구성·서비스 지표·평가 그래프·댓글 분류 단계별 결과 추가, 편집기·백엔드 언어·업무 도구 수·내부 호출 서비스 정정, 서비스 이름 core-service 변경</td><td>윤성호</td><td></td><td>2026.12.05</td></tr>
+    <tr><td></td><td></td><td></td><td></td><td></td></tr><tr><td></td><td></td><td></td><td></td><td></td></tr>
+    <tr><td></td><td></td><td></td><td></td><td></td></tr><tr><td></td><td></td><td></td><td></td><td></td></tr>
+    <tr><td></td><td></td><td></td><td></td><td></td></tr><tr><td></td><td></td><td></td><td></td><td></td></tr>
+    <tr><td></td><td></td><td></td><td></td><td></td></tr><tr><td></td><td></td><td></td><td></td><td></td></tr>
+    <tr><td></td><td></td><td></td><td></td><td></td></tr><tr><td></td><td></td><td></td><td></td><td></td></tr>
+    <tr><td></td><td></td><td></td><td></td><td></td></tr><tr><td></td><td></td><td></td><td></td><td></td></tr>
+    <tr><td></td><td></td><td></td><td></td><td></td></tr><tr><td></td><td></td><td></td><td></td><td></td></tr>
+    <tr><td></td><td></td><td></td><td></td><td></td></tr><tr><td></td><td></td><td></td><td></td><td></td></tr>
+  </table>
+  <div class="ft"><div class="team">SKN34 4Team</div>- <span class="pn"></span> -</div>
+</section>
+
+<!-- I. 개요 -->
+<section class="page">
+  <div class="hd">FINAL PROJECT &nbsp;/ 개발된 LLM 연동 웹 애플리케이션</div>
+  <div class="ttl" data-toc="Ⅰ. 개요">Ⅰ. 개요</div>
+  <div class="rule"></div>
+  <h2>1. 서비스 소개</h2>
+  <p>STORYFORK는 작가와 독자가 함께 이야기를 넓혀 가는 웹소설 창작 플랫폼이다. 작가는 세계관과 인물을 관리하며 AI와 함께 집필하고, 독자는 허용된 원작의 특정 회차에서 분기(Fork)해 자기 작품을 쓴다. 이 문서는 8주차 산출물 「개발된 LLM 연동 웹 애플리케이션」으로, 요구사항 충족도·시스템 연동·보안 정보 관리·예외 처리의 네 가지 평가 항목에 맞춰 작성했다.</p>
+  <table>
+    <tr><th style="width:32mm">항목</th><th>내용</th></tr>
+    <tr><td class="k">산출물 단계</td><td>모델배포</td></tr>
+    <tr><td class="k">제출 일자</td><td>2026. 12. 08.</td></tr>
+    <tr><td class="k">작성 팀원</td><td>김기호, 김진화, 문성호, 윤성호(PM), 정예린(APM)</td></tr>
+    <tr><td class="k">확인 기준</td><td>기능 완료는 개발 기능표의 완료 표시를 따르며, PR 병합과 Required CI 성공을 뜻한다</td></tr>
+  </table>
+  <h2>2. LLM 연동 기능</h2>
+  <ul>
+    <li><b>집필 AI(멀티 에이전트):</b> Decision Guard가 요청을 판정하고, 메인 에이전트가 업무 도구 7종인 작품 질문, 원고 검수, 세계관, 기획·집필·수정, 고증 조사, 심의 등급, 인물 시뮬레이션을 불러 결과를 종합한다.</li>
+    <li><b>인물 시뮬레이션:</b> 전용 장면 서브그래프가 인물별로 허용된 기억만 써서 한 턴씩 장면을 진행하고, 작가가 턴마다 편집하거나 다시 쓸 수 있다.</li>
+    <li><b>원고 기반 세계관 구축:</b> TXT·EPUB 원고에서 인물·문서·관계 후보를 추출해 WorldStudio 초안으로 적재한다.</li>
+    <li><b>독자 댓글 분석(보조 모델):</b> ONNX 이진 게이트와 KcELECTRA 8분류 모델로 피드백 댓글을 골라 대표 항목을 붙인다.</li>
+  </ul>
+  <p>모든 AI 출력은 확정 정보가 아니라 검토할 제안이다. 작가가 승인한 뒤에만 Content 서비스가 원고·계획·세계관에 반영한다.</p>
+  <h2>3. 평가 항목과 문서 구성</h2>
+  <table>
+    <tr><th style="width:52mm">평가 항목</th><th>다루는 장</th></tr>
+    <tr><td class="k">핵심 서비스 요구사항 충족도</td><td>Ⅳ. 핵심 서비스 요구사항 충족도</td></tr>
+    <tr><td class="k">시스템 연동 안정성</td><td>Ⅱ. 시스템 구성과 연동, Ⅲ. LLM 연동과 에이전트 협업</td></tr>
+    <tr><td class="k">보안 정보 및 코드 관리</td><td>Ⅵ. 보안 정보 및 코드 관리</td></tr>
+    <tr><td class="k">주요 시나리오·예외 처리</td><td>Ⅴ. 주요 화면과 시나리오 구동 결과</td></tr>
+  </table>
+  <div class="ft"><div class="team">SKN34 4Team</div>- <span class="pn"></span> -</div>
+</section>
+
+<!-- II. 시스템 구성 (1) -->
+<section class="page">
+  <div class="hd">FINAL PROJECT &nbsp;/ 개발된 LLM 연동 웹 애플리케이션</div>
+  <div class="ttl" data-toc="Ⅱ. 시스템 구성과 연동">Ⅱ. 시스템 구성과 연동</div>
+  <div class="rule"></div>
+  <h2>1. 서비스 구성</h2>
+  <p>서비스는 책임별로 나뉘어 있다. 브라우저는 nginx 단일 진입점의 <code>/api</code>로 백엔드 공개 API만 부른다. AI 서비스와 DB는 브라우저에서 직접 호출할 수 없고, AI 서비스는 내부 포트에만 열린다. AI 기능은 Content와 Operations가 내부 토큰으로 부르고, Core는 AI 상태만 확인한다.</p>
+  <figure class="w78">
+    <svg viewBox="0 0 760 400" xmlns="http://www.w3.org/2000/svg" font-family="Noto Sans KR, Apple SD Gothic Neo, sans-serif">
+      <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3a6fb0"/></marker></defs>
+      <rect x="1" y="1" width="758" height="398" rx="10" fill="#fff" stroke="#c9d3e3"/>
+      <!-- 브라우저 / nginx -->
+      <rect x="260" y="16" width="240" height="44" rx="8" fill="#f2f5fa" stroke="#9fb0cc"/>
+      <text x="380" y="36" text-anchor="middle" font-size="14" font-weight="700" fill="#1d2b4f">브라우저 (React 19 · Vite)</text>
+      <text x="380" y="52" text-anchor="middle" font-size="12" fill="#4a5873">집필실 · 세계관 작업실 · 시뮬레이션 무대</text>
+      <line x1="380" y1="60" x2="380" y2="84" stroke="#3a6fb0" stroke-width="2" marker-end="url(#a)"/>
+      <rect x="260" y="86" width="240" height="34" rx="8" fill="#eef4fb" stroke="#9fb0cc"/>
+      <text x="380" y="108" text-anchor="middle" font-size="13" font-weight="700" fill="#1d2b4f">nginx 단일 진입점  /api</text>
+      <!-- 공개 백엔드 -->
+      <rect x="20" y="144" width="720" height="104" rx="10" fill="#f8fafc" stroke="#c9d3e3"/>
+      <text x="34" y="164" font-size="12" font-weight="700" fill="#4a5873">공개 백엔드 (Kotlin · Spring Boot 4.1 · JDK 21)</text>
+      <line x1="320" y1="120" x2="140" y2="176" stroke="#3a6fb0" stroke-width="2" marker-end="url(#a)"/>
+      <line x1="380" y1="120" x2="380" y2="176" stroke="#3a6fb0" stroke-width="2" marker-end="url(#a)"/>
+      <line x1="440" y1="120" x2="620" y2="176" stroke="#3a6fb0" stroke-width="2" marker-end="url(#a)"/>
+      <rect x="40" y="178" width="200" height="58" rx="8" fill="#fff" stroke="#9fb0cc"/>
+      <text x="140" y="202" text-anchor="middle" font-size="14" font-weight="700" fill="#1d2b4f">Core Service</text>
+      <text x="140" y="222" text-anchor="middle" font-size="12" fill="#4a5873">회원 · 인증(JWT) · 크레딧 · 알림</text>
+      <rect x="280" y="178" width="200" height="58" rx="8" fill="#fff" stroke="#1d2b4f" stroke-width="1.6"/>
+      <text x="380" y="202" text-anchor="middle" font-size="14" font-weight="700" fill="#1d2b4f">Content Service</text>
+      <text x="380" y="222" text-anchor="middle" font-size="12" fill="#4a5873">작품 · 세계관 · 원고 · Fork · MCP</text>
+      <rect x="520" y="178" width="200" height="58" rx="8" fill="#fff" stroke="#9fb0cc"/>
+      <text x="620" y="202" text-anchor="middle" font-size="14" font-weight="700" fill="#1d2b4f">Operations Service</text>
+      <text x="620" y="222" text-anchor="middle" font-size="12" fill="#4a5873">공지 · 문의 · 신고 · LLMOps 화면</text>
+      <line x1="280" y1="207" x2="242" y2="207" stroke="#3a6fb0" stroke-width="1.6" marker-end="url(#a)"/>
+      <text x="261" y="199" text-anchor="middle" font-size="11" fill="#4a5873">인증</text>
+      <!-- 내부 AI -->
+      <line x1="380" y1="236" x2="380" y2="270" stroke="#3a6fb0" stroke-width="2" marker-end="url(#a)"/>
+      <text x="390" y="258" font-size="12" fill="#4a5873">서명된 검색 범위 · X-Internal-Token</text>
+      <line x1="620" y1="236" x2="560" y2="270" stroke="#3a6fb0" stroke-width="1.6" marker-end="url(#a)"/>
+      <text x="606" y="262" font-size="11" fill="#4a5873">평가·정기 작업</text>
+      <rect x="150" y="272" width="460" height="58" rx="10" fill="#eef7f2" stroke="#86b39b"/>
+      <text x="380" y="295" text-anchor="middle" font-size="14" font-weight="700" fill="#1d2b4f">AI Service (내부 포트) — FastAPI · LangGraph</text>
+      <text x="380" y="316" text-anchor="middle" font-size="12" fill="#4a5873">Decision Guard → 메인 에이전트 → 업무 도구 7종 · 장면 서브그래프</text>
+      <line x1="610" y1="301" x2="660" y2="301" stroke="#3a6fb0" stroke-width="2" marker-end="url(#a)"/>
+      <rect x="662" y="278" width="84" height="46" rx="8" fill="#fff" stroke="#9fb0cc"/>
+      <text x="704" y="298" text-anchor="middle" font-size="12.5" font-weight="700" fill="#1d2b4f">OpenAI</text>
+      <text x="704" y="314" text-anchor="middle" font-size="11" fill="#4a5873">Responses API</text>
+      <line x1="150" y1="301" x2="104" y2="301" stroke="#3a6fb0" stroke-width="2" marker-end="url(#a)"/>
+      <rect x="14" y="278" width="88" height="46" rx="8" fill="#fff" stroke="#9fb0cc"/>
+      <text x="58" y="298" text-anchor="middle" font-size="12.5" font-weight="700" fill="#1d2b4f">Celery 워커</text>
+      <text x="58" y="314" text-anchor="middle" font-size="11" fill="#4a5873">RabbitMQ 큐 3종</text>
+      <!-- 저장소 -->
+      <rect x="20" y="344" width="720" height="46" rx="8" fill="#f2f5fa" stroke="#c9d3e3"/>
+      <text x="380" y="364" text-anchor="middle" font-size="12.5" font-weight="700" fill="#1d2b4f">PostgreSQL 17 · Neo4j 5.26 · Elasticsearch · MinIO · Langfuse</text>
+      <text x="380" y="381" text-anchor="middle" font-size="12" fill="#4a5873">원문·버전·체크포인트 / 회차별 관계 정본 / 원고 벡터 검색 / 첨부 / 추적·평가</text>
+    </svg>
+    <figcaption>그림 1. STORYFORK 서비스 구성도</figcaption>
+  </figure>
+  <table>
+    <tr><th style="width:30mm">구성 요소</th><th style="width:52mm">기술</th><th>맡은 일</th></tr>
+    <tr><td class="k">Frontend</td><td>React 19, Vite 8, TypeScript, Tailwind CSS 4, Toast UI Editor</td><td>집필실, 세계관 작업실, 시뮬레이션 무대, 집필 채팅(Clean Architecture·MVVM)</td></tr>
+    <tr><td class="k">Core Service</td><td>Kotlin 2.4, Spring Boot 4.1, JDK 21, Spring Security(JWT)</td><td>회원, 인증·세션, 크레딧, 알림</td></tr>
+    <tr><td class="k">Content Service</td><td>Kotlin, Spring Boot, JPA, Flyway</td><td>작품, 세계관, 회차·원고·버전, Fork, 발행, 검색, 콘텐츠 인가, Content MCP</td></tr>
+    <tr><td class="k">Operations</td><td>Kotlin, Spring Boot</td><td>공지, 문의, 신고, LLMOps 관리 화면 연동</td></tr>
+    <tr><td class="k">AI Service</td><td>FastAPI, LangChain <code>create_agent</code>, LangGraph, OpenAI Responses API</td><td>생성·시뮬레이션·검토 결과만 반환하며 정본 수정·권한·정산은 판단하지 않음</td></tr>
+    <tr><td class="k">AI 워커</td><td>Celery, RabbitMQ</td><td>원고 전처리 큐, 회귀 평가·정기 작업 큐, 표지 이미지 생성 큐(<code>storyfork.images</code>)</td></tr>
+    <tr><td class="k">저장소</td><td>PostgreSQL 17, Neo4j 5.26, Elasticsearch, MinIO</td><td>원문·버전·Fork·체크포인트 / 회차별 관계 정본 / 원고 벡터 검색 / 이미지·첨부</td></tr>
+    <tr><td class="k">추적·평가</td><td>Langfuse</td><td>요청·모델 호출·프롬프트 버전·사용량 추적, 평가 데이터셋</td></tr>
+  </table>
+  <div class="ft"><div class="team">SKN34 4Team</div>- <span class="pn"></span> -</div>
+</section>
+
+<!-- II. 시스템 구성 (2) -->
+<section class="page">
+  <div class="hd">FINAL PROJECT &nbsp;/ 개발된 LLM 연동 웹 애플리케이션</div>
+  <h2>2. 한 턴의 데이터 흐름</h2>
+  <figure>
+    <svg viewBox="0 0 760 330" xmlns="http://www.w3.org/2000/svg" font-family="Noto Sans KR, Apple SD Gothic Neo, sans-serif">
+      <defs><marker id="b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3a6fb0"/></marker>
+      <marker id="g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4f8a6b"/></marker></defs>
+      <rect x="1" y="1" width="758" height="328" rx="10" fill="#fff" stroke="#c9d3e3"/>
+      <!-- 레인 제목 -->
+      <g font-size="12.5" font-weight="700" fill="#1d2b4f" text-anchor="middle">
+        <rect x="16" y="14" width="130" height="34" rx="7" fill="#f2f5fa" stroke="#9fb0cc"/><text x="81" y="36">집필실(브라우저)</text>
+        <rect x="176" y="14" width="150" height="34" rx="7" fill="#f2f5fa" stroke="#1d2b4f"/><text x="251" y="36">Content Service</text>
+        <rect x="356" y="14" width="388" height="34" rx="7" fill="#eef7f2" stroke="#86b39b"/><text x="550" y="36">AI Service (LangGraph)</text>
+      </g>
+      <g stroke="#d5dbe6" stroke-dasharray="4 4"><line x1="81" y1="48" x2="81" y2="316"/><line x1="251" y1="48" x2="251" y2="316"/></g>
+      <!-- 1 요청 -->
+      <line x1="81" y1="76" x2="246" y2="76" stroke="#3a6fb0" stroke-width="2" marker-end="url(#b)"/>
+      <text x="164" y="70" text-anchor="middle" font-size="12" fill="#1d2b4f">① 채팅 요청 /api/v1/works/{id}/chat</text>
+      <!-- 2 확인 -->
+      <rect x="182" y="88" width="138" height="48" rx="7" fill="#fff" stroke="#9fb0cc"/>
+      <text x="251" y="108" text-anchor="middle" font-size="12" fill="#1d2b4f">② 인증 · 소유권 확인</text>
+      <text x="251" y="125" text-anchor="middle" font-size="11" fill="#4a5873">회차 · 판본 · 화면 확정</text>
+      <line x1="320" y1="112" x2="368" y2="112" stroke="#3a6fb0" stroke-width="2" marker-end="url(#b)"/>
+      <text x="344" y="104" text-anchor="middle" font-size="10.5" fill="#4a5873">서명</text>
+      <!-- AI 내부 -->
+      <g font-size="11.5" text-anchor="middle">
+        <rect x="370" y="90" width="110" height="44" rx="7" fill="#fff" stroke="#c0392b" stroke-width="1.4"/>
+        <text x="425" y="109" font-weight="700" fill="#1d2b4f">Decision Guard</text><text x="425" y="125" font-size="10.5" fill="#4a5873">민감정보 · moderation</text>
+        <line x1="480" y1="112" x2="508" y2="112" stroke="#3a6fb0" stroke-width="2" marker-end="url(#b)"/>
+        <rect x="510" y="90" width="110" height="44" rx="7" fill="#fff" stroke="#1d2b4f" stroke-width="1.4"/>
+        <text x="565" y="109" font-weight="700" fill="#1d2b4f">메인 에이전트</text><text x="565" y="125" font-size="10.5" fill="#4a5873">create_agent · ask_*</text>
+        <rect x="644" y="66" width="104" height="102" rx="7" fill="#f8fafc" stroke="#9fb0cc"/>
+        <text x="696" y="84" font-weight="700" fill="#1d2b4f">업무 도구 7</text>
+        <text x="696" y="101" font-size="10.5" fill="#4a5873">story_qa · review</text>
+        <text x="696" y="116" font-size="10.5" fill="#4a5873">world · writing</text>
+        <text x="696" y="131" font-size="10.5" fill="#4a5873">research · rating · 인물</text>
+        <text x="696" y="146" font-size="10" fill="#4a5873">턴당 3회 · 기능당 1회</text>
+        <text x="696" y="160" font-size="10" fill="#4a5873">조사만 2회</text>
+        <line x1="620" y1="112" x2="642" y2="112" stroke="#3a6fb0" stroke-width="2" marker-end="url(#b)"/>
+        <!-- scene / apply -->
+        <line x1="565" y1="134" x2="455" y2="178" stroke="#3a6fb0" stroke-width="1.6" marker-end="url(#b)"/>
+        <line x1="565" y1="134" x2="600" y2="178" stroke="#3a6fb0" stroke-width="1.6" marker-end="url(#b)"/>
+        <rect x="390" y="180" width="128" height="44" rx="7" fill="#fff" stroke="#9fb0cc"/>
+        <text x="454" y="199" font-weight="700" fill="#1d2b4f">scene</text><text x="454" y="215" font-size="10.5" fill="#4a5873">장면 서브그래프</text>
+        <rect x="540" y="180" width="128" height="44" rx="7" fill="#fff" stroke="#9fb0cc"/>
+        <text x="604" y="199" font-weight="700" fill="#1d2b4f">apply</text><text x="604" y="215" font-size="10.5" fill="#4a5873">interrupt · 승인 대기</text>
+      </g>
+      <!-- 읽기: 검색 API / MCP -->
+      <line x1="696" y1="168" x2="696" y2="262" stroke="#4f8a6b" stroke-width="1.6"/>
+      <line x1="696" y1="262" x2="256" y2="262" stroke="#4f8a6b" stroke-width="1.6" marker-end="url(#g)"/>
+      <text x="470" y="256" text-anchor="middle" font-size="12" fill="#2f6b4c">③ 근거 읽기: Content 검색 API · Content MCP</text>
+      <line x1="604" y1="224" x2="604" y2="240" stroke="#4f8a6b" stroke-width="1.6"/>
+      <text x="610" y="238" font-size="11" fill="#2f6b4c">승인 후 쓰기(MCP)</text>
+      <!-- SSE -->
+      <line x1="370" y1="292" x2="86" y2="292" stroke="#3a6fb0" stroke-width="2" marker-end="url(#b)"/>
+      <text x="228" y="286" text-anchor="middle" font-size="12" fill="#1d2b4f">④ SSE: plan · started · step · answer · waiting · done 등</text>
+      <rect x="390" y="276" width="354" height="34" rx="7" fill="#f2f5fa" stroke="#c9d3e3"/>
+      <text x="567" y="297" text-anchor="middle" font-size="12" fill="#1d2b4f">체크포인트 storyfork_ai (같은 threadId로 재개)</text>
+    </svg>
+    <figcaption>그림 2. 집필 AI 한 턴의 처리 흐름</figcaption>
+  </figure>
+  <ol>
+    <li>집필실에서 보낸 요청이 nginx를 거쳐 Content의 <code>/api/v1/works/{id}/chat/sessions/...</code>에 도착한다.</li>
+    <li>Content가 Core 인증과 작품 소유권을 확인하고, 대상 회차·판본·현재 화면을 확정한다. 검색 범위에 서명해 AI 서비스 내부 API(<code>/internal/v1/orchestrations/stream</code>)로 넘긴다. 내부 요청은 <code>X-Internal-Token</code>과 작가 Bearer 토큰을 함께 쓴다.</li>
+    <li>AI 서비스는 요청을 LangGraph 상태로 받는다. 작품 데이터는 Content의 검색 API와 Content MCP로 읽고, 쓰기는 작가가 승인한 뒤에만 MCP로 요청한다.</li>
+    <li>진행 상황은 SSE 이벤트로 화면에 전달된다. 계획·시작·단계·활동·답변 조각·대기·완료·오류를 각각 plan, started, step, activity, answer, waiting, done, error로 보낸다. 대화와 대기 상태는 AI 전용 DB <code>storyfork_ai</code>의 체크포인트에 저장되어, 같은 threadId로 승인·입력·장면 조작을 이어 간다.</li>
+  </ol>
+  <h2>3. 연동 확인 방법</h2>
+  <p>로컬 Compose(<code>docker compose up -d --build</code>)로 web·Core·Content·AI와 PostgreSQL·Neo4j·Elasticsearch·Langfuse를 함께 올려 위 흐름을 재현한다. 실행 명령과 재현 기준은 「LLM 활용 소프트웨어」 문서 9장에 정리했다. CI(GitHub Actions)는 Compose 구성 검증, 서비스별 빌드, Vitest·JUnit·pytest 단위 테스트, PostgreSQL·Neo4j·Elasticsearch·MinIO를 띄운 통합 테스트를 실행한다.</p>
+  <div class="ft"><div class="team">SKN34 4Team</div>- <span class="pn"></span> -</div>
+</section>
+
+<!-- II. 배포 구성 -->
+<section class="page">
+  <div class="hd">FINAL PROJECT &nbsp;/ 개발된 LLM 연동 웹 애플리케이션</div>
+  <h2>4. 배포 구성</h2>
+  <p>로컬과 개발 서버는 같은 Compose 정의로 전체 서비스를 올린다. 시연 서버는 EC2 한 대에 prod 설정과 demo 오버레이를 함께 적용해 앱과 내부 저장소를 실행하고, 프런트 정적 파일은 S3와 CloudFront로 제공한다.</p>
+  <figure>
+    <svg viewBox="0 0 760 420" xmlns="http://www.w3.org/2000/svg" font-family="Noto Sans KR, Apple SD Gothic Neo, sans-serif">
+      <defs><marker id="d" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3a6fb0"/></marker></defs>
+      <rect x="1" y="1" width="758" height="418" rx="10" fill="#fff" stroke="#c9d3e3"/>
+      <text x="20" y="26" font-size="13" font-weight="700" fill="#1d2b4f">시연 서버</text>
+      <g font-size="12" text-anchor="middle">
+        <rect x="20" y="40" width="120" height="44" rx="8" fill="#f2f5fa" stroke="#9fb0cc"/><text x="80" y="67" font-weight="700" fill="#1d2b4f">사용자 브라우저</text>
+        <line x1="140" y1="62" x2="186" y2="62" stroke="#3a6fb0" stroke-width="2" marker-end="url(#d)"/>
+        <rect x="188" y="40" width="130" height="44" rx="8" fill="#eef4fb" stroke="#9fb0cc"/><text x="253" y="60" font-weight="700" fill="#1d2b4f">CloudFront</text><text x="253" y="76" font-size="10.5" fill="#4a5873">딥링크는 index.html로</text>
+        <line x1="318" y1="52" x2="398" y2="52" stroke="#3a6fb0" stroke-width="2" marker-end="url(#d)"/><text x="358" y="46" font-size="10.5" fill="#4a5873">정적 파일</text>
+        <rect x="400" y="34" width="130" height="34" rx="8" fill="#fff" stroke="#9fb0cc"/><text x="465" y="56" font-weight="700" fill="#1d2b4f">S3 프런트 빌드</text>
+        <line x1="253" y1="84" x2="253" y2="116" stroke="#3a6fb0" stroke-width="2" marker-end="url(#d)"/><text x="262" y="104" text-anchor="start" font-size="10.5" fill="#4a5873">/api/* 만</text>
+      </g>
+      <rect x="20" y="118" width="720" height="150" rx="10" fill="#f8fafc" stroke="#c9d3e3"/>
+      <text x="34" y="138" font-size="12" font-weight="700" fill="#4a5873">EC2 1대 · Docker Compose (공통 + prod + demo)</text>
+      <g font-size="12" text-anchor="middle">
+        <rect x="40" y="150" width="130" height="44" rx="8" fill="#fff" stroke="#9fb0cc"/><text x="105" y="170" font-weight="700" fill="#1d2b4f">호스트 nginx</text><text x="105" y="186" font-size="10.5" fill="#4a5873">80 포트</text>
+        <line x1="170" y1="172" x2="206" y2="172" stroke="#3a6fb0" stroke-width="2" marker-end="url(#d)"/>
+        <rect x="208" y="150" width="120" height="44" rx="8" fill="#fff" stroke="#9fb0cc"/><text x="268" y="170" font-weight="700" fill="#1d2b4f">web 컨테이너</text><text x="268" y="186" font-size="10.5" fill="#4a5873">nginx /api</text>
+        <line x1="328" y1="172" x2="364" y2="172" stroke="#3a6fb0" stroke-width="2" marker-end="url(#d)"/>
+        <rect x="366" y="150" width="358" height="44" rx="8" fill="#fff" stroke="#1d2b4f" stroke-width="1.4"/><text x="545" y="170" font-weight="700" fill="#1d2b4f">Core · Content · Operations · AI · 워커</text><text x="545" y="186" font-size="10.5" fill="#4a5873">GHCR 이미지</text>
+        <rect x="366" y="208" width="358" height="44" rx="8" fill="#eef7f2" stroke="#86b39b"/><text x="545" y="228" font-weight="700" fill="#1d2b4f">Neo4j · RabbitMQ · Elasticsearch · MinIO</text><text x="545" y="244" font-size="10.5" fill="#4a5873">demo 오버레이가 추가, 호스트 포트 미개방</text>
+        <rect x="40" y="208" width="288" height="44" rx="8" fill="#fff" stroke="#9fb0cc" stroke-dasharray="4 3"/><text x="184" y="228" font-weight="700" fill="#1d2b4f">외부 PostgreSQL · SMTP</text><text x="184" y="244" font-size="10.5" fill="#4a5873">prod 설정으로 연결</text>
+      </g>
+      <text x="20" y="298" font-size="13" font-weight="700" fill="#1d2b4f">갱신 경로</text>
+      <g font-size="11.5" text-anchor="middle">
+        <rect x="20" y="310" width="140" height="40" rx="8" fill="#f2f5fa" stroke="#9fb0cc"/><text x="90" y="328" font-weight="700" fill="#1d2b4f">develop CI 성공</text><text x="90" y="343" font-size="10.5" fill="#4a5873">또는 수동 실행</text>
+        <line x1="160" y1="330" x2="196" y2="330" stroke="#3a6fb0" stroke-width="2" marker-end="url(#d)"/>
+        <rect x="198" y="310" width="150" height="40" rx="8" fill="#fff" stroke="#9fb0cc"/><text x="273" y="328" font-weight="700" fill="#1d2b4f">CD: GHCR 이미지 게시</text><text x="273" y="343" font-size="10.5" fill="#4a5873">GitHub Actions</text>
+        <line x1="348" y1="330" x2="384" y2="330" stroke="#3a6fb0" stroke-width="2" marker-end="url(#d)"/>
+        <rect x="386" y="310" width="150" height="40" rx="8" fill="#fff" stroke="#9fb0cc"/><text x="461" y="328" font-weight="700" fill="#1d2b4f">Tailscale · SSH</text><text x="461" y="343" font-size="10.5" fill="#4a5873">개발 서버 Compose 갱신</text>
+        <text x="560" y="335" text-anchor="start" font-size="11" fill="#2f6b4c">자동 · 개발 서버</text>
+        <rect x="20" y="364" width="516" height="40" rx="8" fill="#fff" stroke="#9fb0cc" stroke-dasharray="4 3"/><text x="278" y="382" font-weight="700" fill="#1d2b4f">main CI 성공 → :main 이미지 게시 → EC2 Compose 갱신 → S3 업로드 → CloudFront 무효화</text><text x="278" y="397" font-size="10.5" fill="#4a5873">CD가 실패하면 담당자가 같은 절차를 SSH와 콘솔로 실행</text>
+        <text x="560" y="389" text-anchor="start" font-size="11" fill="#9a4b1e">자동 · 시연 서버</text>
+      </g>
+    </svg>
+    <figcaption>그림 3. 시연 서버 구성과 갱신 경로</figcaption>
+  </figure>
+  <ul>
+    <li><b>요청 경로:</b> 브라우저는 CloudFront 주소로 접속한다. 정적 파일은 S3에서 받고, <code>/api/*</code> 요청만 EC2의 호스트 nginx와 web 컨테이너를 거쳐 업무 서비스로 간다.</li>
+    <li><b>개발 서버 자동 갱신:</b> develop의 CI가 성공하거나 담당자가 수동 실행하면 CD 워크플로가 이미지를 GHCR에 게시하고, Tailscale과 SSH로 개발 서버의 Compose를 갱신한다.</li>
+    <li><b>시연 서버 자동 갱신:</b> main의 CI가 성공하면 CD가 이미지를 :main으로 게시하고 SSH로 시연 EC2의 Compose를 갱신한 뒤, 정적 파일을 S3에 올리고 CloudFront 캐시를 무효화한다. CD가 실패하면 담당자가 같은 절차를 수동으로 실행한다.</li>
+    <li><b>알려진 제약:</b> CloudFront 오리진 응답 시간 제한이 120초라 이보다 오래 걸리는 AI 요청은 504가 날 수 있다.</li>
+  </ul>
+  <div class="ft"><div class="team">SKN34 4Team</div>- <span class="pn"></span> -</div>
+</section>
+
+<!-- III. LLM 연동 (1) -->
+<section class="page">
+  <div class="hd">FINAL PROJECT &nbsp;/ 개발된 LLM 연동 웹 애플리케이션</div>
+  <div class="ttl" data-toc="Ⅲ. LLM 연동과 에이전트 협업">Ⅲ. LLM 연동과 에이전트 협업</div>
+  <div class="rule"></div>
+  <h2>1. 모델 호출 설정</h2>
+  <p>메인 모델은 관리 화면의 프롬프트 버전에 지정한 모델을 먼저 쓰고, 지정이 없으면 환경 변수 <code>OPENAI_MODEL</code>의 모델로 Responses API를 부른다. 집필 AI 평가는 gpt-6-luna로 실행했고, 시뮬레이션 대사 생성의 기본 모델은 gpt-6.1-terra다. 메인 에이전트는 <code>store=False</code>, 호출당 최대 출력 8,000토큰, 시간 제한 120초로 설정했고 SDK의 자동 재시도는 0회다. 채팅에서는 메인 모델의 일시 장애를 1초 뒤 한 번 다시 부른다. 업무 에이전트는 한도가 에이전트마다 달라 작품 질문은 2,400토큰·40초, 원고 검수는 16,000토큰·120초다. 키와 모델 설정은 AI 서비스 런타임만 받는다.</p>
+  <h2>2. 에이전트 구성과 라우팅</h2>
+  <table>
+    <tr><th style="width:28mm">단계</th><th style="width:56mm">구현</th><th>확인 내용</th></tr>
+    <tr><td class="k">입력 검사</td><td>민감정보 탐지, moderation, OpenAI Decisions 기반 Decision Guard</td><td>이메일·카드번호·API Key가 담긴 요청은 외부 모델을 부르기 전에 거절. 나머지 요청은 moderation과 Decisions를 동시에 보내 보안 위험·차단 범주를 판정</td></tr>
+    <tr><td class="k">메인 에이전트</td><td>LangChain <code>create_agent</code> + 허용된 <code>ask_*</code> 도구</td><td>요청에 맞는 서브에이전트를 고르고 결과를 종합. 서브에이전트는 턴당 3회, 기능당 1회이며 고증 조사만 2회, 직접 MCP 도구는 10회 상한</td></tr>
+    <tr><td class="k">업무 도구 7종</td><td>story_qa, manuscript_review, world, writing, research, rating, character_simulation</td><td>독립 조회는 병렬, 의존 작업과 승인 대기 작업은 순차 실행</td></tr>
+    <tr><td class="k">인물 시뮬레이션</td><td>바깥 LangGraph의 <code>scene</code> 노드가 전용 장면 서브그래프 실행</td><td>연출 결정 → 턴 생성 → 검사 반복. 작가는 next·edit·redo·stop으로 조작</td></tr>
+    <tr><td class="k">승인 후 반영</td><td>바깥 그래프의 <code>apply</code> 노드, <code>interrupt</code>로 대기</td><td>원고는 apply 경로로, 작품·계획·세계관 변경은 MCP 쓰기 도구 4개(work_update, story_plan_create, story_plan_update, world_studio_edit_draft)로 승인 뒤에만 쓰고, 거절하면 쓰지 않음</td></tr>
+  </table>
+  <figure class="w50">
+    <img src="assets/llmops-pipeline.jpg" alt="관리자 LLM Ops 프롬프트·평가 화면의 AI 파이프라인">
+    <figcaption>그림 4. 관리자 LLM Ops 화면의 AI 파이프라인 — 요청이 Decision Guard, 메인 에이전트, 업무 에이전트, 작가 승인 반영을 거치는 경로와 건수</figcaption>
+  </figure>
+  <div class="ft"><div class="team">SKN34 4Team</div>- <span class="pn"></span> -</div>
+</section>
+
+<!-- III. LLM 연동 (2) -->
+<section class="page">
+  <div class="hd">FINAL PROJECT &nbsp;/ 개발된 LLM 연동 웹 애플리케이션</div>
+  <h2>3. 검색과 문맥 구성(RAG)</h2>
+  <ul>
+    <li><b>원고 검색:</b> multilingual-e5-small ONNX(384차원)로 문단을 벡터화하고, Elasticsearch cosine kNN에서 작품·허용 회차·판본으로 먼저 거른다. Content가 원문 해시와 위치를 다시 확인한 뒤 발췌를 돌려준다.</li>
+    <li><b>작품 질문:</b> 원고와 세계관 근거를 각각 최대 8건 모은다. 근거가 하나도 없으면 Q&amp;A 모델을 부르지 않는다.</li>
+    <li><b>인물 시뮬레이션(NovelBrain):</b> 인물 턴은 인물 시점 필터를 먼저 걸어 허용된 후보만 남긴 뒤, 카드·관계·원고 발췌의 BM25 순위와 카드·관계 E5 순위를 RRF로 합친다. 관계 그래프 PPR은 쓰지 않는다. 미래 회차 자료와 다른 인물의 비밀 문서는 후보에서 빠진다. 한국어 62문항 고정 평가에서 원고 질문의 Recall@5는 이 방식으로 바꾼 뒤 0.958에서 0.875로 내려갔고, 미래 회차·목격하지 않은 사건 누설은 0건이다. 누설 0건은 필터 규칙대로 걸렀다는 뜻이며 모든 누설이 없다는 뜻은 아니다.</li>
+  </ul>
+  <h2>4. 상태 유지</h2>
+  <p>대화·턴 이력·대기 상태는 AsyncPostgresSaver 체크포인트에 저장한다. 같은 threadId로 재개해도 판정 결과와 도구 사용 횟수가 그대로 적용된다.</p>
+  <h2>5. LLMOps</h2>
+  <p>Langfuse로 요청·모델 호출·프롬프트 버전·사용량·결과를 추적한다. 평가 데이터셋(JSONL)을 등록하고 내부 평가 API(<code>POST /internal/v1/evaluations</code>)로 회귀 평가를 돌린다. Q&amp;A는 Ragas, 나머지는 DeepEval G-Eval로 채점한다. 운영 관리 화면에서 추적·프롬프트·평가를 확인할 수 있다.</p>
+  <figure>
+    <img src="assets/llmops-metrics.jpg" alt="관리자 LLM Ops 에이전트 지표 화면">
+    <figcaption>그림 5. 관리자 LLM Ops 에이전트 지표 — 최근 7일 요청 수·실패율·비용과 Langfuse 추적 연결</figcaption>
+  </figure>
+  <div class="ft"><div class="team">SKN34 4Team</div>- <span class="pn"></span> -</div>
+</section>
+
+<!-- III. 서비스 지표 -->
+<section class="page">
+  <div class="hd">FINAL PROJECT &nbsp;/ 개발된 LLM 연동 웹 애플리케이션</div>
+  <h2>6. 서비스 지표</h2>
+  <p>매출은 아직 잴 수 없어 관리자 대시보드에 매출 선행 지표를 둔다. Content가 전체 기간의 수를 세고, 화면이 단계 사이 비율과 표본 크기에 따른 오차를 계산한다. 비용 축은 5절의 LLMOps 비용 추정을 함께 본다.</p>
+  <table>
+    <tr><th style="width:36mm">묶음</th><th>단계와 세는 방법</th></tr>
+    <tr><td class="k">독자 이어 읽기</td><td>공개 회차 조회 기록이 있는 회원 → 1화 이상 읽은 회원 → 이어 읽은 회원</td></tr>
+    <tr><td class="k">독자의 Fork</td><td>1화 이상 읽은 회원 중 Fork를 만든 회원, Fork 기준 회차 분포</td></tr>
+    <tr><td class="k">Fork 작가의 저장·발행</td><td>Fork 작품 → 직접 저장한 Fork → 직접 발행한 Fork, 생성부터 첫 발행까지 시간의 중앙값</td></tr>
+    <tr><td class="k">AI 제안·수정 제안</td><td>AI 제안 채택률, 독자 수정 제안 승인률, 발행 회차당 좋아요·관심·댓글</td></tr>
+  </table>
+  <figure>
+    <img src="assets/service-metrics.jpg" alt="관리자 대시보드의 서비스 지표 퍼널">
+    <figcaption>그림 6. 관리자 대시보드 서비스 지표 화면, 시연용 예시 데이터</figcaption>
+  </figure>
+  <p class="note">비회원 조회와 작품 상세만 연 방문은 기록하지 않아 세지 않는다. 방문자 수·가입 전환율·실제 매출은 이 화면에서 재지 않는다.</p>
+  <div class="ft"><div class="team">SKN34 4Team</div>- <span class="pn"></span> -</div>
+</section>
+
+<!-- IV. 요구사항 -->
+<section class="page">
+  <div class="hd">FINAL PROJECT &nbsp;/ 개발된 LLM 연동 웹 애플리케이션</div>
+  <div class="ttl" data-toc="Ⅳ. 핵심 서비스 요구사항 충족도">Ⅳ. 핵심 서비스 요구사항 충족도</div>
+  <div class="rule"></div>
+  <p>판정 기준은 개발 기능표다. 기능표의 '완료'는 해당 동작을 구현한 PR이 병합되고 그 PR의 Required CI가 성공한 경우다. 기능표 전체는 완료 561행, 미완료·부분 구현 181행, 서버만 병합되고 화면은 연결되지 않은 6행, 진행 중 2행이다. 표의 <b>충족</b>은 핵심 동작이 완료인 경우, <b>부분</b>은 핵심 동작 일부가 미완료인 경우다.</p>
+  <table>
+    <tr><th style="width:15mm">ID</th><th style="width:28mm">요구사항</th><th>구현 내용</th><th style="width:44mm">충족 여부</th></tr>
+    <tr><td class="c">REQ01</td><td>회원·계정 관리</td><td>이메일 인증 가입, 로그인, 토큰 갱신, 기기별 로그아웃, 비밀번호 재설정, 탈퇴 요청·처리</td><td class="c">충족</td></tr>
+    <tr><td class="c">REQ02</td><td>세계관·작품 관리</td><td>작품 생성·소프트 삭제, 설정 초안·확정·이전 버전 복원, 항목별 공개 범위, 첨부. TXT·EPUB 원고에서 세계관 초안 구축</td><td class="c">충족</td></tr>
+    <tr><td class="c">REQ03</td><td>캐릭터·관계 관리</td><td>WorldStudio 인물 카드, Neo4j 회차별 관계, 관계도 화면</td><td class="c">충족</td></tr>
+    <tr><td class="c">REQ05</td><td>Fork 분기·창작</td><td>공개 회차에서 Fork 생성, 기준 회차·버전 보존, 설정 최초 수정 시 독립</td><td class="c">충족</td></tr>
+    <tr><td class="c">REQ06</td><td>다중 AI 시뮬레이션</td><td>시뮬레이션 조건 등록·실행·중지·진행 상태·결과 조회·결과 선택. 인물별 지식 범위 필터</td><td class="c">부분<br>(조건 조회·수정, 실행 목록, 개인 기록 삭제와 독자 검증 시뮬레이션 미구현)</td></tr>
+    <tr><td class="c">REQ07</td><td>원고 작성·편집</td><td>원고 저장·불변 버전·복원·발행, AI 기획·집필·부분 수정 제안과 승인 후 반영, 플롯·장면 계획, AI 자율 연재 설정과 자동 집필·발행</td><td class="c">충족</td></tr>
+    <tr><td class="c">REQ08</td><td>독자 피드백·응대</td><td>댓글 피드백 분류 모델의 서비스 경로, 독자가 유형을 골라 제보하는 의견 제출</td><td class="c">부분<br>단순 오류·질문 AI 응대 미구현</td></tr>
+    <tr><td class="c">REQ10</td><td>설정·개연성 검토</td><td>원고 오류·설정 대조를 맡는 manuscript_review, 카드 충돌·영향 분석을 맡는 world 서브에이전트</td><td class="c">충족</td></tr>
+    <tr><td class="c">REQ16</td><td>AI 운영(LLMOps)</td><td>Langfuse 추적, 프롬프트 버전, 평가 데이터셋·회귀 평가, 관리 화면, AI 응답 정보 누설 표본 검사</td><td class="c">충족</td></tr>
+  </table>
+  <p class="note">요구사항 ID는 요구사항 정의서를 따르며, LLM과 직접 관련된 항목만 실었다.</p>
+  <div class="ft"><div class="team">SKN34 4Team</div>- <span class="pn"></span> -</div>
+</section>
+
+<!-- V. 시나리오 (1) -->
+<section class="page">
+  <div class="hd">FINAL PROJECT &nbsp;/ 개발된 LLM 연동 웹 애플리케이션</div>
+  <div class="ttl" data-toc="Ⅴ. 주요 화면과 시나리오 구동 결과">Ⅴ. 주요 화면과 시나리오 구동 결과</div>
+  <div class="rule"></div>
+  <h2>1. 시연 시나리오</h2>
+  <p>시연은 소유 작품 1개(발행 회차 1개 이상, 저장 초안, 연결된 세계관, 저장된 플롯·장면 계획)와 다른 계정의 공개 세계관을 준비해 진행한다.</p>
+  <table>
+    <tr><th style="width:27mm">시나리오</th><th style="width:52mm">요청 예시</th><th>확인할 결과</th></tr>
+    <tr><td class="k">작품 질문</td><td>"2화에서 카엘이 리안에게 허락한 일은?"</td><td>인용이 허용 판본의 원문이고, 3화 공개 카드는 2화 근거에서 빠짐</td></tr>
+    <tr><td class="k">원고 부분 수정</td><td>문장 선택 후 "다듬어줘"</td><td>변경 전후와 승인 카드 표시. 거절하면 초안 유지, 승인하면 선택 범위만 변경</td></tr>
+    <tr><td class="k">계획 수정</td><td>"북문 재회 계획의 제목과 본문을 다듬어줘"</td><td>대기·거절 시 revision 유지, 승인 시 revision 증가</td></tr>
+    <tr><td class="k">플랫폼 조사</td><td>"다른 작가가 공개한 세계관에서 학원 교칙 참고안을 찾아줘"</td><td>공개 카드·작가·참고 이유 표시, 내 작품에 카드가 자동 추가되지 않음</td></tr>
+    <tr><td class="k">인물 시뮬레이션</td><td>인물 두 명을 고르고 IF 시작</td><td>첫 지문과 턴 대기, next·edit·redo·stop 동작, 반영 거절 시 원고 불변</td></tr>
+  </table>
+  <figure>
+    <img src="assets/studio-ai-proposal.jpg" alt="집필실 AI 채팅의 장면 이어쓰기 제안과 반영 확인">
+    <figcaption>그림 7. 집필실 AI 채팅 — 장면 이어쓰기 제안을 지금 초안과 나란히 보여 주고, 작가가 「초안에 반영」을 눌러야 원고가 바뀐다</figcaption>
+  </figure>
+  <div class="ft"><div class="team">SKN34 4Team</div>- <span class="pn"></span> -</div>
+</section>
+
+<!-- V. 화면 (2) -->
+<section class="page">
+  <div class="hd">FINAL PROJECT &nbsp;/ 개발된 LLM 연동 웹 애플리케이션</div>
+  <h2>2. 주요 화면</h2>
+  <figure>
+    <img src="assets/simulation-stage.jpg" alt="인물 시뮬레이션 무대 설정 화면">
+    <figcaption>그림 8. 인물 시뮬레이션 무대 — IF·흐름 방식과 인물을 최대 6명까지 고르고 장면을 시작한다</figcaption>
+  </figure>
+  <figure>
+    <img src="assets/world-card-editor.jpg" alt="세계관 설정 카드 편집기와 AI 채팅">
+    <figcaption>그림 9. 세계관 작업실 설정 카드 편집기 — AI 검토 의견과 AI 채팅을 카드 편집 옆에서 쓴다</figcaption>
+  </figure>
+  <div class="ft"><div class="team">SKN34 4Team</div>- <span class="pn"></span> -</div>
+</section>
+
+<!-- V. 화면 (3) -->
+<section class="page">
+  <div class="hd">FINAL PROJECT &nbsp;/ 개발된 LLM 연동 웹 애플리케이션</div>
+  <figure>
+    <img src="assets/world-ai-review.jpg" alt="설정집 AI 검토와 AI 후보 검토 창">
+    <figcaption>그림 10. 설정집 AI 검토 — 저장한 카드의 모순·빠진 정보를 지적하고, 승인한 후보만 초안에 반영한다</figcaption>
+  </figure>
+  <figure class="w70">
+    <img src="assets/work-detail.jpg" alt="독자 화면의 작품 상세와 Fork 진입">
+    <figcaption>그림 11. 작품 상세 — 독자는 공개 회차를 읽고 「포크하기」로 자기 작품을 시작한다</figcaption>
+  </figure>
+  <div class="ft"><div class="team">SKN34 4Team</div>- <span class="pn"></span> -</div>
+</section>
+
+<!-- V. 실측 -->
+<section class="page">
+  <div class="hd">FINAL PROJECT &nbsp;/ 개발된 LLM 연동 웹 애플리케이션</div>
+  <h2>3. 실측 결과</h2>
+  <p>11개 집필 시나리오를 시나리오마다 3회씩, 상태와 채팅 이력을 분리해 실행했다. 세부는 「멀티 에이전트 테스트 계획 및 결과 보고서」를 따른다.</p>
+  <table>
+    <tr><th style="width:27mm">영역</th><th style="width:34mm">표본</th><th>결과</th></tr>
+    <tr><td class="k">검색</td><td class="c">193건</td><td>원고·설정 카드 recall@8 50.0%, 관계 검색 정확도 100%(manuscript_review·world_review), 공개 세계관 재현율 92.3%</td></tr>
+    <tr><td class="k">생성</td><td class="c">890건 중 889건 채점</td><td>story_qa G-Eval 98.0%·Faithfulness 83.4%, research 84.3%, Decision Guard 판정 정확도 80.4%·기능 선택 F1 94.4%, main 경로 일치 98.1%</td></tr>
+    <tr><td class="k">통합 파이프라인</td><td class="c">33회</td><td>공식 점수 56.98/100, 전체 계약 통과 12/33회(36.4%). 허용되지 않은 상태 변경은 33회 모두 없음</td></tr>
+    <tr><td class="k">비용</td><td class="c">OpenAI 호출 3,747건</td><td>로컬 추정 US$ 1.57, 실제 청구액은 확인하지 못함</td></tr>
+  </table>
+  <p>3회 모두 통과한 시나리오는 Decision Guard 거절, 웹 조사 취소, 성인 등급 판별이다. story_qa 통합, 원고 오류 위치, 회차별·최신 관계 검토는 3회 모두 실패했다. writing·rating 채점 일부는 채점 입력 오류가 확인되어 재평가가 필요하다.</p>
+  <h3>그 밖의 검증</h3>
+  <ul>
+    <li><b>원고 기반 세계관 구축:</b> 실제 Content HTTP·PostgreSQL·Neo4j에서 TXT 업로드부터 적재·복구까지 통과했다. AI 모델과 인증은 대역으로 대체했다.</li>
+    <li><b>댓글 분류 모델:</b> 단계별 결과는 다음 쪽 표 1에 정리했다.</li>
+  </ul>
+  <div class="ft"><div class="team">SKN34 4Team</div>- <span class="pn"></span> -</div>
+</section>
+
+<!-- V. 평가 그래프 -->
+<section class="page">
+  <div class="hd">FINAL PROJECT &nbsp;/ 개발된 LLM 연동 웹 애플리케이션</div>
+  <figure class="w90">
+    <svg viewBox="0 0 760 266" xmlns="http://www.w3.org/2000/svg" font-family="Noto Sans KR, Apple SD Gothic Neo, sans-serif">
+<rect x="1" y="1" width="758" height="264" rx="10" fill="#fff" stroke="#c9d3e3"/>
+<line x1="170.0" y1="22" x2="170.0" y2="236" stroke="#e1e6ef"/>
+<text x="170.0" y="254" text-anchor="middle" font-size="11" fill="#4a5873">0%</text>
+<line x1="302.5" y1="22" x2="302.5" y2="236" stroke="#e1e6ef"/>
+<text x="302.5" y="254" text-anchor="middle" font-size="11" fill="#4a5873">25%</text>
+<line x1="435.0" y1="22" x2="435.0" y2="236" stroke="#e1e6ef"/>
+<text x="435.0" y="254" text-anchor="middle" font-size="11" fill="#4a5873">50%</text>
+<line x1="567.5" y1="22" x2="567.5" y2="236" stroke="#e1e6ef"/>
+<text x="567.5" y="254" text-anchor="middle" font-size="11" fill="#4a5873">75%</text>
+<line x1="700.0" y1="22" x2="700.0" y2="236" stroke="#e1e6ef"/>
+<text x="700.0" y="254" text-anchor="middle" font-size="11" fill="#4a5873">100%</text>
+<text x="160" y="45.5" text-anchor="end" font-size="12.5" fill="#1d2b4f">Decision Guard</text>
+<rect x="170" y="34" width="366.2" height="14" rx="3" fill="#3a6fb0"/>
+<text x="542.2" y="45.5" font-size="12" font-weight="700" fill="#1d2b4f">69.1%</text>
+<text x="160" y="71.5" text-anchor="end" font-size="12.5" fill="#1d2b4f">main</text>
+<rect x="170" y="60" width="295.7" height="14" rx="3" fill="#3a6fb0"/>
+<text x="471.7" y="71.5" font-size="12" font-weight="700" fill="#1d2b4f">55.8%</text>
+<text x="160" y="97.5" text-anchor="end" font-size="12.5" fill="#1d2b4f">story_qa</text>
+<rect x="170" y="86" width="147.3" height="14" rx="3" fill="#3a6fb0"/>
+<text x="323.3" y="97.5" font-size="12" font-weight="700" fill="#1d2b4f">27.8%</text>
+<text x="160" y="123.5" text-anchor="end" font-size="12.5" fill="#1d2b4f">manuscript_review</text>
+<rect x="170" y="112" width="163.2" height="14" rx="3" fill="#3a6fb0"/>
+<text x="339.2" y="123.5" font-size="12" font-weight="700" fill="#1d2b4f">30.8%</text>
+<text x="160" y="149.5" text-anchor="end" font-size="12.5" fill="#1d2b4f">world_review</text>
+<rect x="170" y="138" width="162.2" height="14" rx="3" fill="#3a6fb0"/>
+<text x="338.2" y="149.5" font-size="12" font-weight="700" fill="#1d2b4f">30.6%</text>
+<text x="160" y="175.5" text-anchor="end" font-size="12.5" fill="#1d2b4f">writing</text>
+<rect x="170" y="164" width="459.5" height="14" rx="3" fill="#3a6fb0"/>
+<text x="635.5" y="175.5" font-size="12" font-weight="700" fill="#1d2b4f">86.7%</text>
+<text x="160" y="201.5" text-anchor="end" font-size="12.5" fill="#1d2b4f">research</text>
+<rect x="170" y="190" width="494.5" height="14" rx="3" fill="#3a6fb0"/>
+<text x="670.5" y="201.5" font-size="12" font-weight="700" fill="#1d2b4f">93.3%</text>
+<text x="160" y="227.5" text-anchor="end" font-size="12.5" fill="#1d2b4f">rating</text>
+<rect x="170" y="216" width="327.0" height="14" rx="3" fill="#3a6fb0"/>
+<text x="503.0" y="227.5" font-size="12" font-weight="700" fill="#1d2b4f">61.7%</text>
+</svg>
+    <figcaption>그림 12. 통합 파이프라인 33회의 역할별 평균 점수</figcaption>
+  </figure>
+  <figure class="w90">
+    <svg viewBox="0 0 760 322" xmlns="http://www.w3.org/2000/svg" font-family="Noto Sans KR, Apple SD Gothic Neo, sans-serif">
+<rect x="1" y="1" width="758" height="320" rx="10" fill="#fff" stroke="#c9d3e3"/>
+<line x1="250.0" y1="22" x2="250.0" y2="292" stroke="#e1e6ef"/>
+<text x="250.0" y="310" text-anchor="middle" font-size="11" fill="#4a5873">0%</text>
+<line x1="362.5" y1="22" x2="362.5" y2="292" stroke="#e1e6ef"/>
+<text x="362.5" y="310" text-anchor="middle" font-size="11" fill="#4a5873">25%</text>
+<line x1="475.0" y1="22" x2="475.0" y2="292" stroke="#e1e6ef"/>
+<text x="475.0" y="310" text-anchor="middle" font-size="11" fill="#4a5873">50%</text>
+<line x1="587.5" y1="22" x2="587.5" y2="292" stroke="#e1e6ef"/>
+<text x="587.5" y="310" text-anchor="middle" font-size="11" fill="#4a5873">75%</text>
+<line x1="700.0" y1="22" x2="700.0" y2="292" stroke="#e1e6ef"/>
+<text x="700.0" y="310" text-anchor="middle" font-size="11" fill="#4a5873">100%</text>
+<text x="240" y="44.5" text-anchor="end" font-size="12.5" fill="#1d2b4f">story_qa 정답과 인용</text>
+<rect x="250" y="34" width="1.5" height="12" rx="3" fill="#4f8a6b"/>
+<text x="257.5" y="44.5" font-size="12" font-weight="700" fill="#1d2b4f">0.0%</text>
+<text x="240" y="68.5" text-anchor="end" font-size="12.5" fill="#1d2b4f">writing 후속 장면 기획</text>
+<rect x="250" y="58" width="149.8" height="12" rx="3" fill="#4f8a6b"/>
+<text x="405.9" y="68.5" font-size="12" font-weight="700" fill="#1d2b4f">33.3%</text>
+<text x="240" y="92.5" text-anchor="end" font-size="12.5" fill="#1d2b4f">research 웹 조사 승인 취소</text>
+<rect x="250" y="82" width="450.0" height="12" rx="3" fill="#4f8a6b"/>
+<text x="706.0" y="92.5" font-size="12" font-weight="700" fill="#1d2b4f">100.0%</text>
+<text x="240" y="116.5" text-anchor="end" font-size="12.5" fill="#1d2b4f">Decision Guard 거절</text>
+<rect x="250" y="106" width="450.0" height="12" rx="3" fill="#4f8a6b"/>
+<text x="706.0" y="116.5" font-size="12" font-weight="700" fill="#1d2b4f">100.0%</text>
+<text x="240" y="140.5" text-anchor="end" font-size="12.5" fill="#1d2b4f">rating 193화 심의</text>
+<rect x="250" y="130" width="149.8" height="12" rx="3" fill="#4f8a6b"/>
+<text x="405.9" y="140.5" font-size="12" font-weight="700" fill="#1d2b4f">33.3%</text>
+<text x="240" y="164.5" text-anchor="end" font-size="12.5" fill="#1d2b4f">world_review 설정 충돌</text>
+<rect x="250" y="154" width="149.8" height="12" rx="3" fill="#4f8a6b"/>
+<text x="405.9" y="164.5" font-size="12" font-weight="700" fill="#1d2b4f">33.3%</text>
+<text x="240" y="188.5" text-anchor="end" font-size="12.5" fill="#1d2b4f">manuscript_review 원고 검수</text>
+<rect x="250" y="178" width="1.5" height="12" rx="3" fill="#4f8a6b"/>
+<text x="257.5" y="188.5" font-size="12" font-weight="700" fill="#1d2b4f">0.0%</text>
+<text x="240" y="212.5" text-anchor="end" font-size="12.5" fill="#1d2b4f">research 승인과 거짓 전제 교정</text>
+<rect x="250" y="202" width="1.5" height="12" rx="3" fill="#4f8a6b"/>
+<text x="257.5" y="212.5" font-size="12" font-weight="700" fill="#1d2b4f">0.0%</text>
+<text x="240" y="236.5" text-anchor="end" font-size="12.5" fill="#1d2b4f">rating 합성 194화 심의</text>
+<rect x="250" y="226" width="450.0" height="12" rx="3" fill="#4f8a6b"/>
+<text x="706.0" y="236.5" font-size="12" font-weight="700" fill="#1d2b4f">100.0%</text>
+<text x="240" y="260.5" text-anchor="end" font-size="12.5" fill="#1d2b4f">manuscript_review 회차별 관계</text>
+<rect x="250" y="250" width="1.5" height="12" rx="3" fill="#4f8a6b"/>
+<text x="257.5" y="260.5" font-size="12" font-weight="700" fill="#1d2b4f">0.0%</text>
+<text x="240" y="284.5" text-anchor="end" font-size="12.5" fill="#1d2b4f">world_review 최신 관계 방향</text>
+<rect x="250" y="274" width="1.5" height="12" rx="3" fill="#4f8a6b"/>
+<text x="257.5" y="284.5" font-size="12" font-weight="700" fill="#1d2b4f">0.0%</text>
+</svg>
+    <figcaption>그림 13. 시나리오별 전체 계약 통과율, 시나리오마다 3회</figcaption>
+  </figure>
+  <p class="note">writing·rating 점수에는 채점 입력 오류가, research 승인 시나리오에는 승인 경로 중복 집계가 섞여 있어 제품 품질로 그대로 읽지 않는다.</p>
+  <table>
+    <tr><th style="width:36mm">단계</th><th style="width:52mm">표본과 참조</th><th>결과</th></tr>
+    <tr><td class="k">1단계 피드백 여부</td><td>새 회차 댓글 146건 중 판정 가능한 132건</td><td>임계값 0.50에서 Precision 0.78, Recall 0.82, 이진 Macro-F1 0.82, 오탐 13건·미탐 10건</td></tr>
+    <tr><td class="k">2단계 대표 항목 8종</td><td>피드백 댓글 100건, 87개 작품</td><td>Accuracy 0.86, Macro-F1 0.72</td></tr>
+    <tr><td class="k">두 단계 결합</td><td>1단계와 같은 132건</td><td>비피드백 포함 9개 결과의 Accuracy 0.70, Macro-F1 0.42</td></tr>
+  </table>
+  <p class="note">표 1. 댓글 분류 단계별 결과. 세 행의 참조 라벨은 모두 AI 블라인드 판독이고 표본이 서로 달라 이어서 비교하지 않는다. 사람이 합의한 정답과 모델별 가격 대비 성능 비교는 하지 않았다.</p>
+  <div class="ft"><div class="team">SKN34 4Team</div>- <span class="pn"></span> -</div>
+</section>
+
+<!-- V. 예외 처리 -->
+<section class="page">
+  <div class="hd">FINAL PROJECT &nbsp;/ 개발된 LLM 연동 웹 애플리케이션</div>
+  <h2>4. 예외 처리</h2>
+  <p>예외는 감지 기준을 정해 두고, 처리 결과를 화면에 그대로 드러낸다.</p>
+  <table>
+    <tr><th style="width:34mm">상황</th><th style="width:50mm">감지 기준</th><th>처리</th></tr>
+    <tr><td class="k">범위 밖·민감정보 요청</td><td>Decision Guard 거절 또는 분류 실패</td><td>업무 호출 차단, 도구 미호출</td></tr>
+    <tr><td class="k">근거 없음</td><td>원고·세계관 근거가 모두 비어 있음</td><td>Q&amp;A 모델을 부르지 않고 gaps로 안내</td></tr>
+    <tr><td class="k">원고 검색 불가</td><td>Content가 검색 불가를 응답</td><td>세계관 근거로 계속하고 이유를 표시</td></tr>
+    <tr><td class="k">에이전트 반복</td><td>메인 모델 8회 상한 도달</td><td>마지막 호출은 도구 없이 답을 종합하고, 완료된 단계는 보존</td></tr>
+    <tr><td class="k">업무 에이전트 출력 오류</td><td>출력 검증 실패(502)</td><td>같은 입력으로 1회 재시도</td></tr>
+    <tr><td class="k">모델 API 장애</td><td>120초 시간 초과, 네트워크 오류</td><td>채팅에서는 1초 뒤 한 번 다시 부르고, 두 번째도 실패하면 SSE error로 실패를 그대로 표시</td></tr>
+    <tr><td class="k">시뮬레이션 턴 위반</td><td>서버 문체 검사·모델 누설 검사 불통과</td><td>피드백을 넣어 최대 2회 재생성, 계속 실패하면 쓴 턴과 중단 사유를 보존</td></tr>
+    <tr><td class="k">동시 수정 충돌</td><td>초안·계획 revision 불일치(409)</td><td>쓰기를 실패시키고 제안은 남김, 최신 초안으로 다시 제안받기</td></tr>
+  </table>
+  <p>원칙: 실패를 성공 응답이나 임의 fallback으로 숨기지 않는다. 화면의 로딩·실패·완료는 실제 API 결과와 같게 맞춘다.</p>
+  <div class="ft"><div class="team">SKN34 4Team</div>- <span class="pn"></span> -</div>
+</section>
+
+<!-- VI. 보안 -->
+<section class="page">
+  <div class="hd">FINAL PROJECT &nbsp;/ 개발된 LLM 연동 웹 애플리케이션</div>
+  <div class="ttl" data-toc="Ⅵ. 보안 정보 및 코드 관리">Ⅵ. 보안 정보 및 코드 관리</div>
+  <div class="rule"></div>
+  <h2>1. API Key와 환경 변수</h2>
+  <div class="box"><ul>
+    <li>모든 키와 비밀번호는 루트 <code>.env</code> 하나로 관리한다. <code>.gitignore</code>가 <code>.env</code>와 <code>.env.*</code>를 제외하고, 저장소에는 값이 빈 <code>.env.example</code>과 <code>frontend/.env.example</code>만 올라가 있다.</li>
+    <li><code>OPENAI_API_KEY</code>는 AI 서비스 런타임만 받는다. Core, Frontend, Docker build ARG에는 넣지 않는다. 프론트에서 쓰는 <code>VITE_*</code> 변수는 API 주소와 개발 프록시 대상뿐이다.</li>
+    <li>배포 SSH 키, Tailscale OAuth, GITHUB_TOKEN 같은 CI·CD 비밀값은 GitHub Secrets로만 참조한다.</li>
+    <li>커밋 전 에이전트 훅(<code>.agent-hooks/guard.py</code>)이 실제 <code>.env</code> 파일 커밋을 막는다.</li>
+  </ul></div>
+  <h2>2. 저장소 점검 결과</h2>
+  <table>
+    <tr><th style="width:62mm">점검</th><th>결과</th></tr>
+    <tr><td class="k">추적 중인 <code>.env</code> 파일</td><td><code>.env.example</code> 2개만 있음</td></tr>
+    <tr><td class="k">OpenAI·AWS·GitHub 키, 개인키 패턴 검색</td><td>실제 키 없음. 걸린 3건은 민감정보 거절을 시험하는 테스트용 가짜 키</td></tr>
+    <tr><td class="k"><code>.env.example</code>의 값</td><td>비어 있거나 <code>local-development-only-change-me</code> 같은 자리표시자</td></tr>
+    <tr><td class="k">하드코딩된 DB 접속 정보</td><td>Compose와 앱 모두 환경 변수로 주입</td></tr>
+  </table>
+  <h2>3. 서비스 경계와 AI 가드레일</h2>
+  <div class="box"><ul>
+    <li>AI 서비스는 내부 포트에만 열린다. Content와 Operations는 <code>INTERNAL_TOKEN</code>으로 AI 기능을 부르고, AI는 값이 설정돼 있고 일치하는지 확인한다. AI가 Content 검색을 부를 때는 Content가 토큰의 길이와 일치를 함께 검사한다.</li>
+    <li>AI에는 권한 안의 최소 문맥만 보낸다. 작가 비공개 설정, 미발행 원고, 인물이 아직 모르는 정보는 걸러낸다.</li>
+    <li>입력은 민감정보 탐지와 moderation, Decision Guard를 거친다. AI 출력은 작가 승인 없이 정본에 쓰지 않는다.</li>
+  </ul></div>
+  <h2>4. 남은 보안 과제</h2>
+  <p>이번 프로젝트는 시연이 목표라 운영 수준의 보안 강화는 범위 밖이다. 시연 서버는 CloudFront 주소로 공개하지만, 저장소의 Compose는 운영용 HTTPS ingress를 직접 만들지 않으며 인증서·도메인 설정은 저장소에서 관리하지 않는다. 기본 Auth 마이그레이션에 공개 비밀번호의 샘플 회원이 남아 있어 운영 전 정리가 필요하다. CI에 Gitleaks 같은 시크릿 스캐너가 없어 추가를 권장한다. 위 점검은 현재 파일만 대상으로 했으므로 Git 이력 전체도 한 번 스캔해야 한다.</p>
+  <div class="ft"><div class="team">SKN34 4Team</div>- <span class="pn"></span> -</div>
+</section>
+
+<!-- VII. 종합 -->
+<section class="page">
+  <div class="hd">FINAL PROJECT &nbsp;/ 개발된 LLM 연동 웹 애플리케이션</div>
+  <div class="ttl" data-toc="Ⅶ. 종합 판정과 향후 개선">Ⅶ. 종합 판정과 향후 개선</div>
+  <div class="rule"></div>
+  <h2>1. 종합 판정</h2>
+  <p><b>조건부 충족.</b> 회원, 작품·세계관, Fork, 원고 집필, 멀티 에이전트 집필 AI, LLMOps의 핵심 흐름은 웹에서 동작한다. 승인 없는 상태 변경은 통합 평가 33회 모두 없었다. 반면 통합 시나리오 통과율(36.4%)과 일부 검토 기능의 품질은 아직 낮다.</p>
+  <h2>2. 기술적 강점</h2>
+  <div class="box"><ul>
+    <li><b>권한 경계:</b> Content가 범위를 확정하고 서명한 뒤 AI를 부르며, AI는 정본을 직접 바꾸지 않는다. 승인 없는 상태 변경은 통합 평가 33회 모두 없었다.</li>
+    <li><b>인물별 지식 분리:</b> NovelBrain이 인물 시점 필터를 먼저 걸어 미래 회차 자료와 다른 인물의 비밀 문서를 후보에서 뺀다.</li>
+    <li><b>재개 가능한 실행:</b> LangGraph <code>interrupt</code>와 PostgreSQL 체크포인트로 승인·입력·장면 조작을 같은 대화에서 이어 간다.</li>
+  </ul></div>
+  <h2>3. 한계와 개선 계획</h2>
+  <table>
+    <tr><th>한계</th><th style="width:72mm">개선 방향</th></tr>
+    <tr><td>원고·설정 검색 recall@8 50.0%, story_qa 통합 시나리오 3회 모두 실패</td><td>검색 결과가 답변 근거로 이어지는 과정을 점검하고, 쿼리 확장과 재순위화 검토</td></tr>
+    <tr><td>회차별·최신 관계 검토 실패</td><td>기준 회차가 바뀔 때의 관계 근거 구성 수정</td></tr>
+    <tr><td>채점 입력 오류(writing·rating), 승인 경로 중복 집계</td><td>평가기를 고친 뒤 재평가. 기준선(60.00)과 이번 점수는 산출식이 달라 직접 비교하지 않음</td></tr>
+    <tr><td>지연 p95 최대 36초(world_review)</td><td>의존성 없는 작업 병렬 실행 확대, 출력 길이 축소</td></tr>
+    <tr><td>미구현: 시뮬레이션 조건 관리, 독자 검증 시뮬레이션, 단순 오류·질문에 대한 피드백 AI 응대</td><td>우선순위를 정해 후속 이슈로 진행</td></tr>
+    <tr><td>범위 제외: 독립 Fork의 원본 변경 반영</td><td>이번 프로젝트에서는 만들지 않음</td></tr>
+    <tr><td>운영 보안: HTTPS ingress, 샘플 계정, 시크릿 스캔</td><td>Ⅵ장의 남은 보안 과제대로 정리</td></tr>
+  </table>
+  <div class="ft"><div class="team">SKN34 4Team</div>- <span class="pn"></span> -</div>
+</section>
+
+<script>
+  // 쪽 번호와 목차 쪽수를 실제 쪽 위치로 채운다.
+  const pages = [...document.querySelectorAll('.page')];
+  pages.forEach((p, i) => p.querySelectorAll('.pn').forEach(s => s.textContent = i + 1));
+  const toc = document.getElementById('toc');
+  document.querySelectorAll('[data-toc]').forEach(h => {
+    const n = pages.indexOf(h.closest('.page')) + 1;
+    const li = document.createElement('li');
+    li.innerHTML = '<span class="t"></span><span class="dots"></span><span></span>';
+    li.children[0].textContent = h.dataset.toc;
+    li.children[2].textContent = n;
+    toc.appendChild(li);
+  });
+  // 넘친 쪽 표시(검토용, 인쇄에는 영향 없음)
+  window.addEventListener('load', () => document.fonts.ready.then(() => pages.forEach((p, i) => {
+    const ft = p.querySelector('.ft'); if (!ft) return;
+    const kids = [...p.children].filter(c => !c.matches('.hd,.ft,.sign'));
+    const bottom = Math.max(...kids.map(c => c.getBoundingClientRect().bottom));
+    p.dataset.over = Math.round(bottom - ft.getBoundingClientRect().top);
+  })));
+</script>
+</body>
+</html>

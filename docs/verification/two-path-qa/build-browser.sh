@@ -1,6 +1,6 @@
 #!/bin/sh
 set -eu
-for service in core-api content-service; do
+for service in core-service content-service; do
  mkdir -p /tmp/initial-build-qa/backend/$service
  tar -C /workspace/backend/$service --exclude=.gradle --exclude=build -cf - . | tar -C /tmp/initial-build-qa/backend/$service -xf -
  cd /tmp/initial-build-qa/backend/$service

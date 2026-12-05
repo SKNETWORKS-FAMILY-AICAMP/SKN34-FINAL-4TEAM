@@ -37,5 +37,5 @@
 <rect x="910" y="170" width="120" height="70" rx="10" fill="#ecfdf5" stroke="#16a34a" stroke-width="1.5"/>
 <text x="970" y="200" font-size="14" fill="#16a34a" text-anchor="middle" font-weight="bold">인물에게 줄</text>
 <text x="970" y="220" font-size="12" fill="#1f2937" text-anchor="middle" font-weight="normal">문맥 (상위 6~8개)</text>
-<text x="30" y="370" font-size="12" fill="#6b7280" text-anchor="start" font-weight="normal">모델·DB를 부르지 않는 순수 함수(backend/ai-service/app/novelbrain). 카드·관계는 Content MCP, 원고 발췌는 기존 검색에서 받아 넘긴다.</text>
+<text x="30" y="370" font-size="12" fill="#6b7280" text-anchor="start" font-weight="normal">DB를 부르지 않는 함수(app/novelbrain, 인물 턴 3단계만 로컬 E5, DEC-64). 카드·관계는 Content MCP, 원고 발췌는 기존 검색에서 받는다.</text>
 </svg>

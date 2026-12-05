@@ -10,18 +10,18 @@
 
 | 문서 | 확인할 내용 |
 |---|---|
-| [기획서](<deliverables/SKN34-final-4Team_기획서.pdf>) | 기획 기준 v1.5: 문제 정의, 사용자, 핵심 기능, 비용·권리 방향 |
+| [기획서](<deliverables/SKN34-final-4Team_기획서.pdf>) | 기획 기준 v1.8(원본은 [plan/index.html](deliverables/plan/index.html)): 문제 정의, 사용자, 핵심 기능, 비용·권리 방향 |
 | [요구사항 정의서](<deliverables/SKN34-final-4Team_요구사항정의서.xlsx>) · [기능 ID 색인](requirements.md) | 원본 요구사항과 Markdown으로 옮긴 기능 ID 색인 |
 | [WBS](deliverables/SKN34-final-4Team_WBS.xlsx) | 일정·작업 분해 |
 | [화면 설계서](<deliverables/SKN34-final-4Team_화면설계서.pdf>) | 화면 구성·흐름 |
-| [시스템 구상도](<deliverables/SKN34-final-4Team_시스템 구상도.pdf>) · [AI 시스템 아키텍처](<deliverables/SKN34-final-4Team_AI 시스템 아키텍처.pdf>) | 제출용 시스템·AI 구성도 |
+| [시스템 구성도](<deliverables/SKN34-final-4Team_시스템 구성도.pdf>) · [AI 시스템 아키텍처](<deliverables/SKN34-final-4Team_AI 시스템 아키텍처.pdf>) | 제출용 시스템·AI 구성도 |
 | [산출물 안내](deliverables/README.md) | 산출물 목록, 중간발표 최종본(v36)과 발표 보조 자료 |
 
 ## 유스케이스·화면
 
 | 문서 | 확인할 내용 |
 |---|---|
-| [유스케이스](usecase.md) | 액터, UC-01~28 목록, 전체 유스케이스 다이어그램 |
+| [유스케이스](usecase.md) | 액터, UC-01~31 목록, 전체 유스케이스 다이어그램 |
 | [유스케이스 명세](usecase-spec/README.md) | UC별 기본·대체·예외 흐름과 업무 규칙 |
 | [보조 다이어그램](diagrams/README.md) | 활동·클래스·시퀀스·상태 다이어그램 |
 | [UI 프로토타입 대응](prototype-alignment.md) | 프로토타입 화면과 유스케이스의 대응 |
@@ -34,7 +34,7 @@
 | [서비스 구조(DEC-41)](design/service-boundaries.md) | Core·콘텐츠·운영·AI 4개 서비스의 책임·데이터·실행 구조 |
 | [콘텐츠 서비스 이관 계약](design/content-service-migration-contract.md) | Core → Content 이관 범위, 인증 연동, 마이그레이션 소유 |
 | [MVP 설계](design/design.md) | MVP 포함·제외 범위, 저장 방향 |
-| [서비스별 설계](design/services/core-api.md) | [Core](design/services/core-api.md) · [AI](design/services/ai-service.md) · [Frontend](design/services/web.md) · [인프라](design/services/infrastructure.md) 목표 설계 |
+| [서비스별 설계](design/services/core-service.md) | [Core](design/services/core-service.md) · [AI](design/services/ai-service.md) · [Frontend](design/services/web.md) · [인프라](design/services/infrastructure.md) 목표 설계 |
 | [WorldStudio 관계 계약](design/worldstudio-independent-schema.md#현재-관계-mvp-계약--132) | Neo4j 현재 관계 정본, PG 메타데이터, 재시도·실패 경계(#132) |
 | [공개 세계관 계약(DEC-45·46·47)](design/public-world-contract.md) | 세계관 단위 공개·비공개, 비로그인 읽기 전용 공개 목록·상세 API(공개 설정 카드만), 소유자 표지 업로드, 세계관-소설 1:1 연결, 독자 설정 위키, 설정 가져오기·인물 문서의 카드 메타데이터, 한계 |
 | [원고 기본 서식 계약(DEC-48)](design/manuscript-format-contract.md) | 집필실 Toast UI 편집기와 원고 기본 서식(굵게·기울임·소제목·인용·구분선)의 문법·검증 표, 화면·내보내기별 동작, 한계 |

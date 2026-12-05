@@ -14,7 +14,7 @@ import { ResendVerificationPage, Signup } from './presentation/features/auth/vie
 import { RecoveryPage } from './presentation/features/auth/view/RecoveryPage'
 import { VerifyEmailChangePage, VerifyEmailPage } from './presentation/features/auth/view/VerifyEmailPage'
 import { HomePage } from './presentation/features/home/view/HomePage'
-import { CoreApiConnectionStatus } from './presentation/shared/core-api-status/CoreApiConnectionStatus'
+import { CoreApiConnectionStatus } from './presentation/shared/core-service-status/CoreApiConnectionStatus'
 import { NotFoundPage } from './presentation/shared/NotFoundPage'
 import { RequireGuest } from './presentation/shared/session/RequireGuest'
 import { RequireRole } from './presentation/shared/session/RequireRole'

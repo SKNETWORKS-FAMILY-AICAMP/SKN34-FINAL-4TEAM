@@ -26,7 +26,7 @@ async function fetchHealth(path: string, service: string, signal?: AbortSignal):
 }
 
 export function fetchCoreApiHealth(signal?: AbortSignal) {
-  return fetchHealth('/api/v1/health', 'storyfork-core-api', signal)
+  return fetchHealth('/api/v1/health', 'storyfork-core-service', signal)
 }
 
 /** AI Service도 반드시 Core의 공개 API를 통해서만 확인합니다. */

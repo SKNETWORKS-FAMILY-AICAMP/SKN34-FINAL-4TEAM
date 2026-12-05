@@ -41,17 +41,17 @@ class SpringServiceConfigurationTest(unittest.TestCase):
                     self.assertNotIn("spring.flyway.locations", config["application"])
 
     def test_core_flyway_includes_sample_migrations_in_normal_order(self):
-        properties = (ROOT / "backend/core-api/src/main/resources/application.properties").read_text(encoding="utf-8")
+        properties = (ROOT / "backend/core-service/src/main/resources/application.properties").read_text(encoding="utf-8")
         self.assertIn("spring.flyway.locations=classpath:db/migration/auth,classpath:db/migration/notification,classpath:db/migration/credit,classpath:db/migration/sample\n", properties)
         self.assertNotIn("out-of-order", properties)
 
     def test_signup_trial_credit_is_turned_on_only_by_configuration_and_is_off_by_default(self):
         # 가입 체험 크레딧은 팀 결정 전이라 기본 0(지급 안 함)이다. 값은 환경 설정(CREDIT_SIGNUP_TRIAL_AMOUNT)으로만 켜고 Core에만 넘긴다.
-        properties = (ROOT / "backend/core-api/src/main/resources/application.properties").read_text(encoding="utf-8")
+        properties = (ROOT / "backend/core-service/src/main/resources/application.properties").read_text(encoding="utf-8")
         self.assertIn("app.credit.signup-trial-amount=${CREDIT_SIGNUP_TRIAL_AMOUNT:0}\n", properties)
         self.assertRegex((ROOT / ".env.example").read_text(encoding="utf-8"), r"(?m)^CREDIT_SIGNUP_TRIAL_AMOUNT=0$")
         compose = (ROOT / "infrastructure/docker-compose.yaml").read_text(encoding="utf-8")
-        core = compose.split("\n  core-api:\n", 1)[1].split("\n  content-service:\n", 1)[0]
+        core = compose.split("\n  core-service:\n", 1)[1].split("\n  content-service:\n", 1)[0]
         self.assertIn("CREDIT_SIGNUP_TRIAL_AMOUNT: ${CREDIT_SIGNUP_TRIAL_AMOUNT:-0}", core)
         self.assertNotIn("CREDIT_SIGNUP_TRIAL_AMOUNT", compose.replace(core, ""))
 
@@ -84,7 +84,7 @@ class SpringServiceConfigurationTest(unittest.TestCase):
 
     def test_worldstudio_and_notification_events_are_always_on_in_every_environment(self):
         # local·개발 배포는 같은 구성이다. 기능 플래그·compose profile 없이 Neo4j·RabbitMQ를 항상 띄운다.
-        for service, flag in (("content-service", "app.worldstudio.enabled"), ("core-api", "app.notification.events.enabled")):
+        for service, flag in (("content-service", "app.worldstudio.enabled"), ("core-service", "app.notification.events.enabled")):
             sources = list((ROOT / "backend" / service / "src").rglob("*.kt")) + list((ROOT / "backend" / service / "src/main/resources").glob("*.properties"))
             self.assertEqual([], [str(p) for p in sources if flag in p.read_text(encoding="utf-8")], flag)
         for path in (".env.example", "infrastructure/docker-compose.yaml", "infrastructure/docker-compose.local.yaml",
@@ -181,7 +181,7 @@ class SpringServiceConfigurationTest(unittest.TestCase):
 
     def test_system_images_reuse_github_actions_layer_cache(self):
         overlay = (ROOT / "infrastructure/ci/compose.test.yaml").read_text(encoding="utf-8")
-        for service in ("ai-service", "core-api", "content-service", "operations-service", "web"):
+        for service in ("ai-service", "core-service", "content-service", "operations-service", "web"):
             self.assertIn(f"cache_from: [\"type=gha,scope={service}\"]", overlay, service)
             self.assertIn(f"cache_to: [\"type=gha,scope={service},mode=max\"]", overlay, service)
         system = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8").split("\n  system:\n", 1)[1]
@@ -213,7 +213,7 @@ class SpringServiceConfigurationTest(unittest.TestCase):
     def test_gradle_image_builds_resolve_dependencies_in_a_layer_before_the_sources(self):
         # 의존성은 `COPY src` 앞의 별도 레이어에서 받아 CI의 type=gha 레이어 캐시에 싣는다(#800). BuildKit cache mount는 그 캐시로
         # 내보내지지 않아, 소스가 바뀔 때마다 새 러너에서 Maven Central을 다시 부르다 429로 간헐 실패했다. 소스 레이어는 새로 받지 않는다.
-        for service in ("core-api", "content-service", "operations-service"):
+        for service in ("core-service", "content-service", "operations-service"):
             with self.subTest(service=service):
                 dockerfile = (ROOT / "backend" / service / "Dockerfile").read_text(encoding="utf-8")
                 builder = dockerfile.split(" AS builder\n", 1)[1].split("\nFROM ", 1)[0]
@@ -227,7 +227,7 @@ class SpringServiceConfigurationTest(unittest.TestCase):
             for name in ("gradlew", "gradlew.bat", "gradle/wrapper/gradle-wrapper.jar",
                          "gradle/wrapper/gradle-wrapper.properties"):
                 with self.subTest(service=service, file=name):
-                    source = ROOT / "backend/core-api" / name
+                    source = ROOT / "backend/core-service" / name
                     target = ROOT / f"backend/{service}-service" / name
                     self.assertTrue(target.is_file(), f"wrapper 파일 누락: {target.relative_to(ROOT)}")
                     self.assertEqual(source.read_bytes(), target.read_bytes())
