@@ -42,6 +42,24 @@ const previewLinks = (markdown: () => string): CustomHTMLRenderer => ({
   },
 })
 
+/**
+ * 원시 HTML과 이미지는 요소가 아니라 글자로 보인다(공개 화면 `CardMarkdown`과 같다, NV-13). Fork 독립·설정 가져오기로 다른 회원의 본문이 들어오는데
+ * Toast는 미리보기를 번들 안의 DOMPurify 2.3.3(공개된 mXSS 권고가 있는 옛 버전)으로만 거르고 이미지 `alt`를 이스케이프 없이 속성에 넣으므로(따옴표로 속성을 더할 수 있다),
+ * 정화기에는 Toast가 만든 마크업(문단·목록·표·링크)만 가게 한다. htmlBlock은 블록 단위 갱신이 `data-nodeid`를 쓰므로 Toast 기본 변환처럼 div로 감싼다.
+ */
+const untrustedAsText: CustomHTMLRenderer = {
+  htmlInline: (node) => ({ type: 'text', content: node.literal ?? '' }),
+  htmlBlock: (node) => [
+    { type: 'openTag', tagName: 'div', outerNewLine: true },
+    { type: 'text', content: node.literal ?? '' },
+    { type: 'closeTag', tagName: 'div', outerNewLine: true },
+  ],
+  image(node, { getChildrenText, skipChildren }) {
+    skipChildren()
+    return { type: 'text', content: getChildrenText(node) }
+  },
+}
+
 type Props = {
   /** 편집기 덩어리의 접근 가능한 이름 */
   label: string
@@ -60,7 +78,7 @@ type Props = {
  * 마크다운 본문 편집기(Toast UI Editor 3). 저장값이 늘 마크다운 문자열이도록 위지윅 전환은 숨기고(`hideModeSwitch`) 쓰기·미리보기 탭(`previewStyle: 'tab'`)을 쓴다.
  * Toast의 알려진 결함(열자마자 되돌리기로 글이 지워짐, 일부 글에서 구문 강조 예외, 줄 사이 편집에서 줄바꿈을 잃음)은 `toastFixes`로 막는다.
  * `@toast-ui/react-editor`는 React 17까지만 받아 쓰지 않고 직접 만들어 `destroy()`한다. 번들이 커서 부르는 쪽(`LazyMarkdownEditor`)이 `React.lazy`로 늦게 불러온다.
- * 원시 HTML 확장·이미지 업로드는 연결하지 않았다. 미리보기는 Toast 자체 렌더러라 공개 화면(`CardMarkdown`)과 모양이 조금 다를 수 있다.
+ * 이미지 업로드는 연결하지 않았고 원시 HTML·이미지는 미리보기에서 글자로 보인다(`untrustedAsText`). 미리보기는 Toast 자체 렌더러라 공개 화면(`CardMarkdown`)과 모양이 조금 다를 수 있다.
  *
  * 키보드: Toast의 마크다운 편집 영역은 Tab·Shift+Tab을 늘 들여쓰기로 가로채 키보드만으로는 빠져나갈 수 없고(WCAG 2.1.2), 쓰기·미리보기 탭은 키 처리가 없는 `div`다.
  * 그래서 편집기 덩어리의 캡처 단계에서 (1) Esc를 누른 바로 다음 Tab·Shift+Tab은 편집기에 넘기지 않아 브라우저가 초점을 옮기게 하고(`tabEscape`, 방법은 아래 한 줄로 알리고 입력 영역의 설명으로 잇는다),
@@ -96,7 +114,8 @@ export function MarkdownEditor({ label, initialValue, placeholder, onChange, car
       minHeight: '320px',
       language: 'ko-KR',
       toolbarItems: TOOLBAR,
-      ...(mount.linking && { customHTMLRenderer: previewLinks(() => editorRef.current?.getMarkdown() ?? '') }), // 글을 넣기 전에 편집기를 잡아 둔다: 첫 미리보기도 원문을 본다
+      // 링크 렌더러는 글을 넣기 전에 편집기를 잡아 둔다: 첫 미리보기도 원문을 본다
+      customHTMLRenderer: { ...untrustedAsText, ...(mount.linking && previewLinks(() => editorRef.current?.getMarkdown() ?? '')) },
       linkAttributes: { target: '_blank', rel: 'noopener noreferrer' }, // 미리보기의 링크가 이 화면(저장 전 글)을 떠나지 않게
       autofocus: false, // 이름 입력의 초점 흐름을 지킨다
       usageStatistics: false, // 기본값은 호스트 이름을 Google Analytics로 보낸다

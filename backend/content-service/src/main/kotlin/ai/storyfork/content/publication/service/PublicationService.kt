@@ -18,6 +18,7 @@ import ai.storyfork.content.episode.entity.*
 import ai.storyfork.content.episode.domain.restrictedInherited
 import ai.storyfork.content.episode.repository.*
 import ai.storyfork.content.episode.service.dto.*
+import ai.storyfork.content.episode_version.entity.EpisodeVersionEntity
 import ai.storyfork.content.episode_version.repository.*
 import ai.storyfork.content.publication.entity.*
 import ai.storyfork.content.publication.repository.*
@@ -50,10 +51,20 @@ class PublicationService(
         val rows=current.findAllByWorkIdOrderBySequence(id)
         rows.forEach(em::refresh)
         val byId=versions.findAllById(rows.mapNotNull {it.publishedVersionId}).associateBy {it.id}
-        return PublishedEpisodeListResponse(rows.mapNotNull { row -> byId[row.publishedVersionId]?.let {v ->
-            PublishedEpisodeResponse(row.sequence,v.revisionNo,v.contentVersionId,v.title,if(restrictedInherited(row.inherited,row.restricted)) "" else v.content,row.inherited,v.authorNote,row.restricted)
-        }})
+        return PublishedEpisodeListResponse(rows.mapNotNull { row -> byId[row.publishedVersionId]?.let {v -> episode(row,v)}})
     }
+    /**
+     * [publishedEpisodes]를 작품 id 묶음으로 한 번에 읽는다(공개 목록용, NV-09). 작품마다 읽지 않아 작품 수가 늘어도 SQL 문 수가 같다.
+     * 발행 회차가 없는 작품은 빈 목록이다. 읽기만 하는 요청 경로라 행을 하나씩 새로고침하지 않는다.
+     */
+    fun publishedEpisodes(ids: Collection<String>): Map<String, List<PublishedEpisodeResponse>> {
+        em.flush()
+        val rows=current.findAllByWorkIdInOrderBySequence(ids).groupBy {it.workId}
+        val byId=versions.findAllById(rows.values.flatten().mapNotNull {it.publishedVersionId}).associateBy {it.id}
+        return ids.associateWith {id -> rows[id].orEmpty().mapNotNull {row -> byId[row.publishedVersionId]?.let {v -> episode(row,v)}}}
+    }
+    private fun episode(row: EpisodeCurrentEntity, v: EpisodeVersionEntity) =
+        PublishedEpisodeResponse(row.sequence,v.revisionNo,v.contentVersionId,v.title,if(restrictedInherited(row.inherited,row.restricted)) "" else v.content,row.inherited,v.authorNote,row.restricted)
     /** 작품별 마지막 발행 시각이다(방금 업데이트 랭킹). 발행 기록이 없는 작품은 맵에 담지 않는다. */
     fun lastPublished(): Map<String, Instant> = events.lastPublishedByWork().associate { row -> row[0] as String to row[1] as Instant }
     /** 공개를 중단해도 이미 사용한 회차 번호는 다시 쓰지 않는다. */

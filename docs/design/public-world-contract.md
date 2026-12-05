@@ -433,12 +433,13 @@ CREATE INDEX setting_card_image_world_idx ON worldstudio.setting_card_image(worl
 - 카드가 어떤 이미지를 쓰는지는 DB 칼럼을 더하지 않고 카드 `semanticMetadata`의 **최상위 키 `imageId`**(UUID 문자열, 없으면 키 없음. `null`도 이미지 없음으로 받는다)에 둔다. 출처·독자 공개 회차와 같은 자리다. 초안 저장이 그대로 보존하고, 확정 버전은 카드 `semanticMetadata`를 복사하므로 따로 처리하지 않는다.
 - 초안 저장(`PUT /{id}/draft`)은 카드의 `imageId`가 **같은 세계관의 `setting_card_image` 행**일 때만 받는다. 형식 오류·없는 id·다른 세계관 id는 422 `WORLD_INPUT_INVALID`이고 저장하지 않는다(이전 초안 유지).
 - ponytail: 참조를 지워도(이미지 빼기) 바이트와 행은 지우지 않는다. 확정 버전이 아직 가리킬 수 있기 때문이다. 어떤 버전도 가리키지 않는 이미지 정리(GC)는 없다(한계).
+- 개수 상한(NV-12): 회원이 모든 세계관(소프트 삭제한 세계관 포함, 객체가 남아 있다)에 올린 카드 이미지가 500개이면 새 업로드는 409 `WORLD_CARD_IMAGE_LIMIT`이다(세계관 소유 확인 뒤, 객체를 저장하기 전). 정리(GC)가 없으므로 늘어나는 양만 막는다. 같은 회원의 동시 업로드가 함께 이 확인을 지나도 행을 기록하기 직전에 잠금 안에서 다시 세어 넘치면 올린 객체를 지우고 같은 409다(한 프로세스 잠금이라 Content 인스턴스가 여럿이면 advisory lock으로 바꿔야 한다). 바이트 총량 한도는 없다(`setting_card_image`에 크기 칼럼이 없고 `STORAGE_QUOTA`는 정책 미정).
 
 ### 소유자 API (인증·CSRF, 기존 `/api/v1/world-studios` 규칙)
 
 | 메서드·경로 | 동작 |
 |---|---|
-| `POST /api/v1/world-studios/{id}/card-images` | 소유자만. multipart `file`(PNG·JPEG·WebP, 5MB 이하, 내용 서명으로 형식 확인). 201 + `{ "imageId": "<uuid>", "contentType": "image/png" }`. 카드에 붙이는 것은 화면이 초안 `semanticMetadata.imageId`에 넣고 초안 저장으로 한다. 값 오류 422 `WORLD_INPUT_INVALID`(소유 확인보다 먼저, 표지와 같음), 비소유자 404 |
+| `POST /api/v1/world-studios/{id}/card-images` | 소유자만. multipart `file`(PNG·JPEG·WebP, 5MB 이하, 내용 서명으로 형식 확인). 201 + `{ "imageId": "<uuid>", "contentType": "image/png" }`. 카드에 붙이는 것은 화면이 초안 `semanticMetadata.imageId`에 넣고 초안 저장으로 한다. 값 오류 422 `WORLD_INPUT_INVALID`(소유 확인보다 먼저, 표지와 같음), 비소유자 404, 회원의 카드 이미지가 500개이면 409 `WORLD_CARD_IMAGE_LIMIT` |
 | `GET /api/v1/world-studios/{id}/card-images/{imageId}` | 소유자만 이미지 바이트. 없는 id·다른 세계관 id·비소유자 404 |
 
 nginx `location ^~ /api/v1/world-studios/`의 `client_max_body_size 6m`이 이미 있어 라우팅 변경은 없다.

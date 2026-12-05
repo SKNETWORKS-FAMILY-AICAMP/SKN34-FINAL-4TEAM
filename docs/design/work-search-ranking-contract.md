@@ -63,9 +63,19 @@ CREATE INDEX work_view_viewed_at ON work_view (viewed_at);
 
 ### 작품 표지 유무 (#1096)
 
-`WorkResponse`에 `hasCover: Boolean`(작품 표지 `content_image` 회차 0 행이 있는지, 기본 false)을 더한다. 소유자·공개 응답(목록·검색·랭킹·상세) 모두 `WorkService.view`가 작품마다 한 번
-`countByWorkIdAndEpisodeNo(작품, 0) > 0`으로 확인해 채우고(`view`의 다른 조회와 같은 규모다), 기존 필드·응답 구조와 표지 바이트 API(`GET /api/v1/public/works/{id}/cover/content`, 공개 작품이 아니거나 표지가 없으면 404)는 바꾸지 않는다.
+`WorkResponse`에 `hasCover: Boolean`(작품 표지 `content_image` 회차 0 행이 있는지, 기본 false)을 더한다. 소유자 응답과 공개 상세는 `WorkService.view`가 작품마다 한 번
+`countByWorkIdAndEpisodeNo(작품, 0) > 0`으로, 공개 목록·검색·랭킹은 `publicViews`가 작품 id 묶음 쿼리 한 번(`ContentImageRepository.workIdsWithCover`)으로 확인해 채우고, 기존 필드·응답 구조와 표지 바이트 API(`GET /api/v1/public/works/{id}/cover/content`, 공개 작품이 아니거나 표지가 없으면 404)는 바꾸지 않는다.
 표지 주소는 싣지 않는다(공개 표지 API의 주소가 작품 id로 정해져 있다). 확인이 실패하면 `false`로 숨기지 않고 응답이 실패한다.
+
+### 공개 목록·랭킹의 읽기 비용 (보안 점검 NV-09, 2026-12-05)
+
+익명이 부르는 공개 목록(`GET /public/works`)·`ranking`·`rankings`와 검색 색인 입력(`searchable`)은 작품 수(공개·비공개 모두)에 비례해 SQL을 실행하지 않는다.
+공개 작품 id와 Fork 여부는 쿼리 한 번(`WorkRepository.publicIds`: `WorkAccessResult.publiclyVisible`과 같은 판정, 생성 최신순)으로 거르므로 비공개·제한·삭제 작품은 그 뒤 어떤 읽기에도 들어가지 않는다.
+응답에 싣는 작품은 `WorkService.publicViews`가 작품 id 묶음으로 한 번씩 읽는다(`WorkAccessService.getAll`·`forkableAll`, `PublicationService.publishedEpisodes(ids)`, 장르·해시태그·표지 묶음 읽기).
+응답 형식과 값은 단건 공개 상세와 같고, `WorkAccessResult.publiclyVisible`로 한 번 더 걸러 사전 거름이 어긋나도 비공개 작품은 나가지 않는다.
+`rankings`는 `type`도 사전 거름의 Fork 여부로 가려 `limit`개(최대 50)만 읽는다. 단건 `view`(소유자 응답·공개 상세)는 그대로 작품마다 읽는다.
+`WorkPublicListQueryCountIntegrationTest`가 작품(공개·비공개)을 더하기 전후 목록·랭킹 한 번의 SQL 문 수가 같은지와 목록 항목이 단건 공개 상세와 같은지를 실제 PostgreSQL로 센다.
+ponytail: 목록은 여전히 공개 작품 전체를 메모리로 읽어 정렬한 뒤 `page`·`size`로 자른다(`pageOf`). 공개 작품이 크게 늘면 SQL 페이지네이션으로 옮긴다.
 
 ## Frontend
 

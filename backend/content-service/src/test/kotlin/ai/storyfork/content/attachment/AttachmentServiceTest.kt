@@ -41,6 +41,7 @@ import org.springframework.dao.DataAccessResourceFailureException
 import org.springframework.mock.web.MockMultipartFile
 import org.springframework.transaction.TransactionSystemException
 import org.springframework.transaction.PlatformTransactionManager
+import org.springframework.transaction.TransactionStatus
 import org.springframework.transaction.support.SimpleTransactionStatus
 import org.springframework.transaction.support.TransactionTemplate
 
@@ -281,14 +282,17 @@ class AttachmentServiceTest {
         }.code)
     }
 
-    @Test fun `cover replacement and deletion retain superseded objects and episode bytes remain immutable`() {
+    @Test fun `cover replacement and deletion delete the objects the row no longer points at and episode bytes remain immutable`() {
         val cover = ContentImage(workId = "work", objectKey = "work-covers/old")
         `when`(images.findByWorkIdAndEpisodeNo("work", 0)).thenReturn(listOf(cover))
         assertEquals(cover.id, service.putCover("work", "owner") { request() }.id)
-        assertNotEquals("work-covers/old", cover.objectKey)
+        val replaced = cover.objectKey
+        assertNotEquals("work-covers/old", replaced)
+        verify(storage).delete("work-covers/old")
         service.deleteCover("work", "owner")
         verify(images).delete(cover)
-        verify(storage, never()).delete(anyString())
+        verify(storage).delete(replaced)
+        verify(storage, times(2)).delete(anyString())
         assertFalse(AttachmentService::class.java.methods.any { it.name in setOf("replaceEpisodeImage", "deleteEpisodeImage") })
     }
 
@@ -526,5 +530,77 @@ class AttachmentServiceTest {
         assertEquals("ATTACHMENT_UNAUTHENTICATED", assertThrows(AttachmentFailure::class.java) { service.listSettingAttachments("world", "card", "", card = true) }.code)
         assertEquals("ATTACHMENT_NOT_FOUND", assertThrows(AttachmentFailure::class.java) { service.readSettingAttachment("world", "card", "missing", "owner", card = true) }.code)
         verifyNoInteractions(storage)
+    }
+
+    // ---- NV-11: 표지 교체·삭제가 남기던 객체와 첨부 개수 한도 ----
+    private fun existingCover(key: String) = ContentImage(workId = "work", episodeNo = 0, objectKey = key, filename = "old.png", mediaType = "image/png", byteSize = png.size.toLong())
+        .also { `when`(images.findByWorkIdAndEpisodeNo("work", 0)).thenReturn(listOf(it)) }
+    private fun committed() = any(TransactionStatus::class.java) ?: SimpleTransactionStatus()
+
+    @Test fun `replacing the cover deletes the superseded object only after the new reference is committed`() {
+        val previous = existingCover("work-covers/old")
+        service.putCover("work", "owner") { request() }
+        assertNotEquals("work-covers/old", previous.objectKey)
+        val order = inOrder(storage, images, manager)
+        order.verify(storage).upload(anyString(), any(AttachmentObjectPayload::class.java) ?: AttachmentObjectPayload(ByteArray(0), ""))
+        order.verify(images).saveAndFlush(previous)
+        order.verify(manager).commit(committed())
+        order.verify(storage).delete("work-covers/old")
+        verify(storage, times(1)).delete(anyString())
+    }
+
+    @Test fun `a cover commit that fails keeps the superseded object`() {
+        existingCover("work-covers/old")
+        doNothing().doThrow(TransactionSystemException("commit")).`when`(manager).commit(committed())
+        assertEquals("IMAGE_DATABASE_FAILURE", assertThrows(AttachmentFailure::class.java) { service.putCover("work", "owner") { request() } }.code)
+        verify(storage, never()).delete(anyString())
+    }
+
+    @Test fun `deleting the cover removes its object after the reference is gone`() {
+        val cover = existingCover("work-covers/current")
+        service.deleteCover("work", "owner")
+        val order = inOrder(images, manager, storage)
+        order.verify(images).delete(cover)
+        order.verify(manager).commit(committed())
+        order.verify(storage).delete("work-covers/current")
+    }
+
+    @Test fun `a cover object that cannot be deleted does not fail the committed change`() {
+        val down = AttachmentFailure(503, "ATTACHMENT_STORAGE_FAILURE", "down")
+        existingCover("work-covers/old")
+        doThrow(down).`when`(storage).delete("work-covers/old")
+        assertEquals("/api/v1/works/work/cover/content", service.putCover("work", "owner") { request() }.url)
+        existingCover("work-covers/current")
+        doThrow(down).`when`(storage).delete("work-covers/current")
+        service.deleteCover("work", "owner")
+        verify(storage).delete("work-covers/old")
+        verify(storage).delete("work-covers/current")
+    }
+
+    @Test fun `a setting or a card takes at most 30 files while images keep their own limit`() {
+        val note = request("note.txt", "text/plain", "본문".toByteArray())
+        `when`(attachments.countBySettingDocumentIdAndKind("document", "FILE")).thenReturn(30L)
+        `when`(attachments.countByWorldCardIdAndKind("card", "FILE")).thenReturn(30L)
+        assertEquals("ATTACHMENT_FILE_LIMIT", assertThrows(AttachmentFailure::class.java) { service.createSettingAttachment("work", "setting", "owner", note) }.code)
+        assertEquals("ATTACHMENT_FILE_LIMIT", assertThrows(AttachmentFailure::class.java) { service.createSettingAttachment("world", "card", "owner", note, card = true) }.code)
+        verifyNoInteractions(storage)
+        assertEquals("IMAGE", service.createSettingAttachment("work", "setting", "owner", request()).kind)
+        `when`(attachments.countBySettingDocumentIdAndKind("document", "FILE")).thenReturn(29L)
+        assertEquals("FILE", service.createSettingAttachment("work", "setting", "owner", note).kind)
+    }
+
+    @Test fun `replacing a file keeps the file count but turning an image into a file takes a file slot`() {
+        val text = "본문".toByteArray()
+        `when`(attachments.countBySettingDocumentIdAndKind("document", "FILE")).thenReturn(30L)
+        val file = SettingAttachment(id = "file", settingDocumentId = "document", objectKey = "setting-attachments/file", filename = "a.txt", mediaType = "text/plain", kind = "FILE", byteSize = text.size.toLong())
+        val image = SettingAttachment(id = "image", settingDocumentId = "document", objectKey = "setting-attachments/image", filename = "a.png", mediaType = "image/png", kind = "IMAGE", byteSize = png.size.toLong())
+        `when`(attachments.findByIdAndSettingDocumentId("file", "document")).thenReturn(file)
+        `when`(attachments.findByIdAndSettingDocumentId("image", "document")).thenReturn(image)
+        `when`(storage.read(file.objectKey)).thenReturn(AttachmentObjectResult(text))
+        `when`(storage.read(image.objectKey)).thenReturn(AttachmentObjectResult(png))
+        assertEquals("FILE", service.replaceSettingAttachment("work", "setting", "file", "owner", request("b.txt", "text/plain", "새 본문".toByteArray())).kind)
+        assertEquals("ATTACHMENT_FILE_LIMIT", assertThrows(AttachmentFailure::class.java) {
+            service.replaceSettingAttachment("work", "setting", "image", "owner", request("b.txt", "text/plain", text))
+        }.code)
     }
 }

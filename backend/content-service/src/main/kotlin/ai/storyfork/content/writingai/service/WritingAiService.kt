@@ -2,6 +2,7 @@ package ai.storyfork.content.writingai.service
 
 import ai.storyfork.content._common.exception.ContentFailure
 import ai.storyfork.content._common.exception.checkContent
+import ai.storyfork.content._common.helper.MemberLimiter
 import ai.storyfork.content.context.service.QaScopeGrant
 import ai.storyfork.content.context.service.QaScopeGrants
 import ai.storyfork.content.context.service.QaScopeService
@@ -45,10 +46,15 @@ internal class WritingAiService(
     private val workWorlds: WorkWorldService,
     private val worlds: WorldStudioService,
 ) {
-    fun run(workId: String, owner: String, authorization: String, request: WritingAiRequest): WritingAiResponse {
+    private val limiter = MemberLimiter()
+
+    /** 회원별 동시 3건·분당 30건 AI 호출 상한 안에서 [action]을 실행한다. 넘으면 [action]을 시작하기 전에 429다(NV-03·NV-08). */
+    fun <T> limited(owner: String, action: () -> T): T = limiter.run(owner, action)
+
+    fun run(workId: String, owner: String, authorization: String, request: WritingAiRequest): WritingAiResponse = limited(owner) {
         checkContent(request.resume == null || request.threadId != null, message="이어갈 대화를 지정해 주세요.")
         val threadId = request.threadId ?: UUID.randomUUID().toString()
-        return WritingAiResponse(threadId, client.orchestrate(message(workId, owner, threadId, request), authorization))
+        WritingAiResponse(threadId, client.orchestrate(message(workId, owner, threadId, request), authorization))
     }
 
     fun relay(body: Map<String, Any?>, authorization: String, out: OutputStream) = client.stream(body, authorization, out)

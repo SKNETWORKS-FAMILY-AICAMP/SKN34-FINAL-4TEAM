@@ -23,7 +23,7 @@ class SignupController(private val service: SignupService) {
     @GetMapping("/csrf")
     fun csrf(token: CsrfToken): CsrfResponse = CsrfResponse(token.token)
 
-    /** SignupRequest로 가입 후보와 인증 메일을 요청한다. 성공은 202, 중복 회원은 409, SMTP 실패는 503이다. */
+    /** SignupRequest로 가입 후보와 인증 메일을 요청한다. 성공은 202(이미 가입한 이메일도 같은 202라 회원 여부를 알리지 않는다), SMTP 실패는 503이다. */
     @PostMapping("/signup")
     @ResponseStatus(HttpStatus.ACCEPTED)
     fun signup(@Valid @RequestBody request: SignupRequest) = service.signup(request)

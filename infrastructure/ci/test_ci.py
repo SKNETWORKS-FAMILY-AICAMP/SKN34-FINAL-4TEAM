@@ -939,6 +939,40 @@ class ConfigurationTest(unittest.TestCase):
                 timeout = re.search(r'^\s*proxy_read_timeout\s+(\d+)s;', read(path), re.M)
                 self.assertTrue(timeout and int(timeout.group(1)) > 75, 'proxy must wait beyond the 75s generation deadline')
 
+    def test_web_nginx_limits_anonymous_auth_attempts_per_forwarded_client(self):
+        # NV-14: 로그인·가입·확인 메일 재발송·비밀번호 찾기·재설정만 센다. web 컨테이너의 $remote_addr는 앞단(Docker 게이트웨이)이라
+        # 모두 같은 값이므로 키는 앞단이 붙이는 X-Forwarded-For의 마지막 값이다(앞쪽 값은 클라이언트가 채울 수 있다).
+        # 헤더가 없거나 쓸 수 없는 값이면 $remote_addr로 센다. 키를 비워 두면 헤더만 빼서 제한을 피한다.
+        text = read('frontend/nginx.conf')
+        head, server = text.split('server {', 1)
+        self.assertRegex(head, r'limit_req_zone \$auth_limit_key zone=auth:\d+m rate=30r/m;')
+        self.assertIn('limit_req zone=auth burst=10 nodelay;', server)
+        self.assertIn('limit_req_status 429;', server)
+        block = re.search(r'map "\$uri\|\$http_x_forwarded_for" \$auth_limit_key \{(.*?)\n\}', head, re.S)
+        self.assertTrue(block, 'the auth limit key map must be defined before the server block')
+        entries = re.findall(r'^\s*"~([^"]+)" (\S+);$', block[1], re.M)
+
+        def key(source):
+            # nginx map처럼 정규식을 적힌 순서로 보고 처음 맞는 줄의 값을 쓴다($1은 캡처). 맞는 줄이 없으면 default ""이다.
+            for pattern, value in entries:
+                found = re.search(pattern, source)
+                if found:
+                    return found[1] if value == '$1' else value
+            return ''
+
+        for name in ['login', 'signup', 'resend-verification', 'forgot-password', 'reset-password']:
+            route = '/api/v1/auth/' + name
+            with self.subTest(route=route):
+                self.assertEqual('2.2.2.2', key(route + '|1.1.1.1, 2.2.2.2'))
+                self.assertEqual('9.9.9.9', key(route + '|9.9.9.9'))
+                self.assertEqual('1.1.1.1', key(route + '|6.6.6.6, 1.1.1.1 '))
+                for unusable in ['', ' ', ',', '1.1.1.1,']:
+                    self.assertEqual('$remote_addr', key(route + '|' + unusable), 'a request without a usable forwarded address is counted by its own address')
+        for route in ['/api/v1/auth/refresh', '/api/v1/auth/csrf', '/api/v1/auth/verify-email', '/api/v1/auth/login/x', '/api/v1/works']:
+            for forwarded in ['1.1.1.1', '']:
+                with self.subTest(route=route, forwarded=forwarded):
+                    self.assertEqual('', key(route + '|' + forwarded))
+
     def test_world_studio_graph_public_routes_stay_content_owned(self):
         for path in ['frontend/nginx.conf', 'infrastructure/nginx.dev.conf']:
             text = (ci.ROOT / path).read_text()

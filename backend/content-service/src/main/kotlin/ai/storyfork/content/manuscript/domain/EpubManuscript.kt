@@ -65,7 +65,8 @@ class EpubManuscript private constructor(private val chapters: List<Chapter>) : 
         private val SCHEME = Regex("^[A-Za-z][A-Za-z0-9+.-]*:")
         private val HTML_SPACE = Regex("[ \\t\\r\\n\\u000C]+")
         // 안에 하위 선언([)이 없는 DOCTYPE만 떼어 낸다. 엔티티를 선언하는 DOCTYPE은 남겨서 파서가 거절한다.
-        private val SIMPLE_DOCTYPE = Regex("<!DOCTYPE[^>\\[]*>", RegexOption.IGNORE_CASE)
+        // '<'도 막아야 '<!DOCTYPE'만 되풀이한 입력에서 시작 위치마다 끝까지 되짚지 않아 입력 길이에 선형이다(소유 수량자 *+로는 이차 시간이 남는다).
+        private val SIMPLE_DOCTYPE = Regex("<!DOCTYPE[^<>\\[]*>", RegexOption.IGNORE_CASE)
         private val NAMED_ENTITY = Regex("&([A-Za-z][A-Za-z0-9]*);")
         private val XML_ENTITIES = setOf("amp", "lt", "gt", "quot", "apos")
 
@@ -115,7 +116,7 @@ class EpubManuscript private constructor(private val chapters: List<Chapter>) : 
             }
             if (spine.isEmpty()) throw ContentFailure(422, "읽을 수 있는 장이 없어요.")
             // Repeated spine references must also fit the byte budget for XML parsing.
-            if (textOnly && spine.sumOf { files[it.path]?.size?.toLong() ?: 0L } > MAX_TOTAL_BYTES) {
+            if (spine.sumOf { files[it.path]?.size?.toLong() ?: 0L } > MAX_TOTAL_BYTES) {
                 throw tooBig()
             }
             if (!textOnly && spine.size > MAX_EPISODES) throw tooManyEpisodes(spine.size)

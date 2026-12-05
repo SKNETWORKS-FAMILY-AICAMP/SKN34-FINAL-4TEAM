@@ -129,6 +129,20 @@ class WorldReadingBoundaryServiceTest {
         verifyNoInteractions(readingDetails)
     }
 
+    @Test fun `context hides following Fork settings after the source is deleted`() {
+        val source=SourceResponse("w","작품",1,1,"분기")
+        val forkWork=work.copy(id="f",source=source)
+        // 첫 조회는 원작이 살아 있어 상속 설정이 나오고, 두 번째 조회부터는 원작이 삭제돼 있다.
+        `when`(access.get("f")).thenReturn(forkWork,forkWork.copy(source=source.copy(deleted=true)))
+        `when`(access.get("w")).thenReturn(work)
+        `when`(forks.findById("f")).thenReturn(Optional.of(ForkEntity(workId="f",sourceWorkId="w",sourceCheckpointId="cp")))
+        `when`(references.findById("f")).thenReturn(Optional.of(ForkWorldReferenceEntity(forkWorkId="f",sourceWorldId="w",referenceStatus="following")))
+        history()
+
+        assertEquals(1,service.historyForContext("f").items.size)
+        assertEquals(emptyList<Any>(),service.historyForContext("f").items)
+    }
+
     @Test fun `following Fork cannot detach rich source through a new simple draft`() {
         val forkWork=work.copy(id="f",source=SourceResponse("w","작품",1,1,"분기"))
         `when`(access.own("f","owner")).thenReturn(forkWork)

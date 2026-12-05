@@ -20,12 +20,12 @@ LLMOps 정본은 self-host Langfuse이고 운영 화면이 프로젝트 API 키�
 자체 Health는 AI 장애와 무관합니다. AI Health는 내부 `/internal/v1/health`의 상태와 서비스명을
 정확히 검증합니다. OpenAI 인증이나 모델 호출을 검증하지 않습니다. 콘텐츠 API는 별도로 활성화합니다.
 
-`GET /api/v1/auth/csrf`에서 토큰과 쿠키를 받은 뒤 `X-CSRF-TOKEN`을 보내 모든 변경 요청을 호출합니다. 인증 링크는 URL fragment로 토큰을 전달합니다. 가입 후보의 비밀번호와 토큰은 PostgreSQL에 해시로 저장하며 이메일 인증 전 회원을 생성하지 않습니다. 미인증 이메일로 다시 가입하면 비밀번호·닉네임·토큰과 24시간 유효기간을 새 요청으로 교체하고 이전 링크는 무효화합니다. 이미 가입한 회원의 이메일은 409입니다. 가입 인증에서 같은 이메일 회원이 이미 있어 회원을 만들지 못할 때도 409(별도 `code` 없음)이고, 토큰·비밀번호 불일치와 만료·사용 완료는 400입니다. 가입 인증은 최신 토큰과 가입 시 정한 비밀번호가 모두 일치해야 하며, 잘못된 비밀번호로는 토큰을 소비하지 않습니다. 인증 성공 후 자동 로그인하지 않습니다. 재발송은 일반화된 202를 반환하지만 메일 전송 장애 시 기존 후보 여부에 따라 응답이 달라질 수 있어 열거 방지의 한계가 있습니다.
+`GET /api/v1/auth/csrf`에서 토큰과 쿠키를 받은 뒤 `X-CSRF-TOKEN`을 보내 모든 변경 요청을 호출합니다. 인증 링크는 URL fragment로 토큰을 전달합니다. 가입 후보의 비밀번호와 토큰은 PostgreSQL에 해시로 저장하며 이메일 인증 전 회원을 생성하지 않습니다. 미인증 이메일로 다시 가입하면 비밀번호·닉네임·토큰과 24시간 유효기간을 새 요청으로 교체하고 이전 링크는 무효화합니다. 이미 가입한 회원의 이메일로 가입을 요청해도 새 이메일과 같은 202를 돌려주고(응답으로 회원 여부를 알리지 않습니다), 계정과 가입 후보는 만들지 않은 채 로그인·비밀번호 찾기를 안내하는 메일(인증 링크 없음)만 그 주소로 보냅니다. 메일 전송 장애는 새 이메일과 같은 503이고 응답 시간 차이는 막지 않으며, 같은 새 이메일의 첫 가입 요청이 동시에 겹쳐 충돌을 반복하면 409입니다. 가입 인증에서 같은 이메일 회원이 이미 있어 회원을 만들지 못할 때는 409(별도 `code` 없음)이고, 토큰·비밀번호 불일치와 만료·사용 완료는 400입니다. 가입 인증은 최신 토큰과 가입 시 정한 비밀번호가 모두 일치해야 하며, 잘못된 비밀번호로는 토큰을 소비하지 않습니다. 인증 성공 후 자동 로그인하지 않습니다. 재발송은 일반화된 202를 반환하지만 메일 전송 장애 시 기존 후보 여부에 따라 응답이 달라질 수 있어 열거 방지의 한계가 있습니다.
 
 | 메서드·경로 | 요청·성공 동작 |
 |---|---|
 | `GET /api/v1/auth/csrf` | `{"csrfToken":"…"}`와 CSRF 쿠키, 200 |
-| `POST /api/v1/auth/signup` | `email`, `password`, `nickname`; 가입 후보 저장·메일 발송, 202 |
+| `POST /api/v1/auth/signup` | `email`, `password`, `nickname`; 가입 후보 저장·메일 발송, 202(이미 가입한 이메일도 202, 안내 메일만 발송) |
 | `POST /api/v1/auth/resend-verification` | `email`; 가입 인증 메일 재발송 요청, 202 |
 | `POST /api/v1/auth/verify-email` | `token`, 가입 시 정한 `password`; 회원 생성, 204 |
 | `POST /api/v1/auth/login` | `email`, `password`; `accessToken`·`user` JSON 및 `refresh_token` 쿠키, 200. 자격 증명 불일치 401. 이용 제한 회원은 올바른 비밀번호일 때만 403 `application/problem+json` 본문에 `code: "ACCOUNT_RESTRICTED"`를 담는다(그 밖의 403·오류는 상태만) |
@@ -86,7 +86,7 @@ AI 작업용 크레딧 예약·정산은 `CreditReservationService`(내부 서�
 
 가입 인증 링크는 24시간, 비밀번호 재설정·이메일 변경 링크는 1시간 유효하며 한 번만 사용할 수 있습니다. 가입 인증 화면은 fragment를 지운 뒤 비밀번호 입력과 명시적 확인을 기다리고, 이메일 변경 확인 화면은 기존처럼 토큰만으로 자동 진행합니다. SMTP는 가입 인증·비밀번호 복구·이메일 변경 메일에 사용합니다. 메일과 데이터베이스는 로컬 검증용이며 운영 SMTP·TLS 정책은 미정입니다.
 
-로그인·갱신은 30분 유효한 access JWT와 회원 정보를 반환합니다. refresh는 host-only `refresh_token` 쿠키(HttpOnly, SameSite=Strict, 경로 `/api/v1/auth`)로 전달하며 세션은 로그인 시점부터 14일 유효합니다. 갱신은 회전하고 폐기된 토큰을 재사용하면 해당 회원의 모든 refresh 세션을 폐기합니다. 세션 목록·개별 폐기·전체 로그아웃은 Bearer 인증이 필요합니다. 발급된 access JWT는 세션 폐기 후에도 만료까지 유효합니다. 토큰 재사용 기록의 정리 및 로그인 속도 제한은 아직 없습니다.
+로그인·갱신은 30분 유효한 access JWT와 회원 정보를 반환합니다. refresh는 host-only `refresh_token` 쿠키(HttpOnly, SameSite=Strict, 경로 `/api/v1/auth`)로 전달하며 세션은 로그인 시점부터 14일 유효합니다. 갱신은 회전하고 폐기된 토큰을 재사용하면 해당 회원의 모든 refresh 세션을 폐기합니다. 세션 목록·개별 폐기·전체 로그아웃은 Bearer 인증이 필요합니다. 발급된 access JWT는 세션 폐기 후에도 만료까지 유효합니다. 토큰 재사용 기록의 정리와 계정별 로그인 실패 제한은 아직 없고, 익명 인증 경로의 요청 수는 web nginx가 `X-Forwarded-For` 주소별로 제한하며 CloudFront를 거친 요청은 엣지 주소별로 집계됩니다([프런트엔드 README](../../frontend/README.md)).
 
 | 실패 | HTTP | 공개 code |
 |---|---:|---|
@@ -113,7 +113,7 @@ main/test 디렉터리는 각각 `src/{main,test}/kotlin/ai/storyfork/core/`로 
 - `auth/controller → service → repository`: Controller는 필요한 쿠키·헤더와 검증된 JWT만 받고, Service는 업무·트랜잭션, Spring Data `JpaRepository`는 `auth/entity` 영속성을 담당합니다.
 - `auth/service/dto`: 클래스별 요청·응답 계약을 Controller와 Service가 공유합니다. `LoginResult`의 내부 refresh token은 Controller에서 HttpOnly 쿠키로만 보내며 공개 `LoginResponse`에는 포함하지 않습니다.
 - Auth는 기존 UUID·스키마와 Flyway 파일·`flyway_schema_history`를 유지합니다. Hibernate는 `validate`만 수행하며 Open Session in View는 사용하지 않습니다. Content Entity/Repository·migration은 이 앱에서 등록하지 않습니다.
-- 로그인·복구·이메일 변경·refresh 회전·세션 폐기는 회원의 JPA `PESSIMISTIC_WRITE` 잠금으로 직렬화합니다. 토큰 재사용 폐기는 Service가 정상 반환해 커밋한 뒤 Controller에서 401로 변환합니다. 신규 가입 후보의 최초 삽입 충돌만 새 트랜잭션에서 한 번 재시도하며 메일 실패 시 후보 변경을 롤백합니다.
+- 로그인·복구·이메일 변경·refresh 회전·세션 폐기는 회원의 JPA `PESSIMISTIC_WRITE` 잠금으로 직렬화합니다. 토큰 재사용 폐기는 Service가 정상 반환해 커밋한 뒤 Controller에서 401로 변환합니다. 신규 가입 후보의 최초 삽입 충돌만 새 트랜잭션에서 한 번 재시도합니다. 가입·재발송·비밀번호 찾기 메일은 DB 트랜잭션·행 잠금 밖에서 먼저 보내고 성공한 뒤에만 저장하므로, 메일이 실패하면 아무것도 바뀌지 않고(이전 링크 유지) SMTP가 느려도 DB 커넥션·행 잠금을 붙잡지 않습니다. 재발송은 보내기 전에 후보의 비밀번호 해시(가입할 때마다 새로 만듭니다)를 읽어 두고 저장할 때 그대로일 때만 토큰을 바꾸므로, 메일을 보내는 사이 같은 주소로 다시 가입하면 그 가입의 링크가 유효합니다.
 - `notification/controller → NoticeService → repository`: 알림함·수신 설정 API입니다. Entity·Repository는 `notification/entity`·`notification/repository`에 두고 Flyway는 `db/migration/notification`(V5~, Auth와 같은 `flyway_schema_history`)을 사용합니다. 읽음·삭제는 조건부 UPDATE로 처리해 동시 요청이 삭제 표시를 되살리지 않습니다.
 - `_common/ai_config`: AI 주소·timeout·RestClient 설정.
 - `_common/helper`: 기존 HTTP 설정 검증과 통신 실패 분류 경계.
@@ -202,7 +202,7 @@ AttachmentResponse는 `id`, `filename`, `mediaType`, `kind`(`IMAGE`/`FILE`), `by
 ### 세계관 카드 첨부 (#735)
 
 옛 작품 설정 문서가 없는 새 작품도 참고 파일·설정 이미지를 붙일 수 있도록 같은 첨부를 WorldStudio 설정 카드에도 둔다(사용자 결정 2026-11-24, [DEC-39](../../docs/design/decisions.md)).
-기준 경로는 `/api/v1/world-studios/{worldId}/cards/{cardId}/attachments`이고 하위 경로·요청·응답·허용 형식·10 MiB 한도·카드마다 이미지 10개·교체/삭제 복원·오류 코드는 위 설정 첨부와 같다
+기준 경로는 `/api/v1/world-studios/{worldId}/cards/{cardId}/attachments`이고 하위 경로·요청·응답·허용 형식·10 MiB 한도·카드마다 이미지 10개·참고 파일 30개·교체/삭제 복원·오류 코드는 위 설정 첨부와 같다
 (같은 `AttachmentService` 로직을 `card = true`로 재사용하며 `AttachmentResponse.url`만 `/api/v1/world-studios/{worldId}/cards/{cardId}/attachments/{attachmentId}/content`다).
 
 - **인가**: 세계관 소유자만 올리고 보고 받는다. 운영자는 GET·HEAD 열람만 하고 쓰기는 소유자만이다(`StudioWorldRepository.lockAccessible`). 남의 세계관·삭제한(소프트 삭제) 세계관·지운 카드(`lifecycle=removed`)·초안에 없는 카드·다른 세계관의 카드·UUID가 아닌 ID는 모두 같은 404 `ATTACHMENT_NOT_FOUND`이며 객체 저장소에 닿기 전에 막힌다(미인증 401은 그대로).
@@ -223,11 +223,13 @@ AttachmentResponse는 `id`, `filename`, `mediaType`, `kind`(`IMAGE`/`FILE`), `by
 - 파일명: 120자 이하의 문자·숫자·공백·`_().-`만 허용하고 경로 구분자·`..`·선행 점·양끝 공백·제어/방향 전환 문자를 거절합니다.
   원래 파일명을 저장소 key로 사용하지 않습니다. MIME은 검증된 형식·`application/octet-stream`·미지정을 받으며 브라우저의 MD `text/x-markdown`, CSV `application/vnd.ms-excel` 별칭과 charset 매개변수를 정규화합니다. 확장자·실제 바이트 검증은 생략하지 않습니다.
 - 설정당 이미지 **10개**는 JPA `PESSIMISTIC_WRITE` 설정 행 잠금과 transaction 내 count로 동시 요청에도 지킵니다.
-  일반 파일에는 이미지 디코딩·10개 한도를 적용하지 않습니다. `FILE→IMAGE` 교체는 한도를 검사하고 `IMAGE→FILE`은 자리를 반환합니다.
+  일반 파일에는 이미지 디코딩·10개 한도를 적용하지 않고 설정·카드마다 **30개**까지 받습니다(NV-11, 넘으면 409 `ATTACHMENT_FILE_LIMIT`).
+  교체는 종류가 바뀔 때만 개수가 늘어납니다: `FILE→IMAGE`는 이미지 한도를, `IMAGE→FILE`은 파일 한도를 검사하고 같은 종류끼리 교체는 검사하지 않습니다.
+  회원 전체 저장량 한도는 없습니다(`STORAGE_QUOTA`는 MVP 이후, 정책 미정). 설정·카드 수가 늘면 회원 합계는 계속 늘 수 있습니다.
 - 같은 설정의 조회/변경은 저장소 I/O까지 잠금을 유지합니다. 초기 트래픽용 단순성 선택이며 고부하 처리 성능 보장은 아닙니다.
 
 첨부 오류 DTO는 `{"code":"ATTACHMENT_…","detail":"고정 안전 문구"}`입니다.
-형식/입력 오류 422 `ATTACHMENT_INVALID`, 용량 초과 413 `ATTACHMENT_TOO_LARGE`, 이미지 한도 409 `ATTACHMENT_IMAGE_LIMIT`,
+형식/입력 오류 422 `ATTACHMENT_INVALID`, 용량 초과 413 `ATTACHMENT_TOO_LARGE`, 이미지·파일 개수 한도 409 `ATTACHMENT_IMAGE_LIMIT`/`ATTACHMENT_FILE_LIMIT`,
 미존재/권한 없음 404 `ATTACHMENT_NOT_FOUND`, 저장소/DB 실패 503 `ATTACHMENT_STORAGE_FAILURE`/`ATTACHMENT_DATABASE_FAILURE`를 반환합니다.
 예외·SQL·저장소 원문을 노출하지 않습니다.
 
@@ -291,7 +293,7 @@ CI Content 서비스 job(통합 단계)이 임시 MinIO(`127.0.0.1:19087`)와 �
 
 원고는 `[[image:<UUID>]]`를 본문 문자열의 삽입 위치에 저장합니다. 서버는 동일 작품·회차에 업로드된 참조만 저장하며 `data:image` 본문은 거절합니다. 초안·불변 버전·복원·발행은 기존 계약을 사용합니다. 이미지 bytes는 불변이며 교체/삭제 API를 두지 않습니다. 현재 원고에서 marker를 지워도 과거 버전의 bytes는 보존됩니다. **회차당 10개는 현재 참조 수가 아니라 업로드해 보존하는 원본 총수**이며 marker 삭제로 자리가 반환되지 않습니다. 기존 Fork의 기준 원고 접근만 재사용하며 새로운 설정 첨부 공유·발행 정책은 추가하지 않습니다.
 
-표지 교체는 새 비공개 UUID object 업로드 후 DB 참조를 바꾸고 삭제는 DB 참조만 지웁니다. 실패·모호한 commit으로 기존 파일을 잃지 않도록 이전 표지와 실패 업로드의 미참조 object는 보존할 수 있습니다. 따라서 논리 삭제는 버킷 원본의 즉시 영구 삭제가 아닙니다. 자동 lifecycle/정리 worker는 없으며 운영자가 DB key와 비공개 버킷을 대조·정리해야 합니다. DB/S3 분산 원자성·저장 비용/운영 삭제 정책은 보장하지 않습니다.
+표지 교체는 새 비공개 UUID object 업로드 후 DB 참조를 바꾸고, **그 commit이 끝난 뒤** 이전 표지 object를 지웁니다. 표지 삭제도 DB 참조를 지운 commit 뒤에 object를 지웁니다(NV-11). object 삭제가 실패해도 이미 commit한 변경은 성공이고 로그만 남기며, commit이 실패하거나 결과가 모호하면 이전 object를 지우지 않아 어느 쪽 참조도 잃지 않습니다. 이렇게 남은 object와 실패 업로드의 미참조 object는 자동 lifecycle/정리 worker가 없으므로 운영자가 DB key와 비공개 버킷을 대조·정리해야 합니다. DB/S3 분산 원자성·저장 비용/운영 삭제 정책은 보장하지 않습니다.
 
 프론트 `/content` 작품 생성의 선택 표지, 기존 표지 관리, 실제 설정 첨부 CRUD와 `/studio/{UUID}` 커서 위치 본문 이미지가 이 API를 사용합니다. 생성 후 표지 실패는 생성된 작품을 유지해 중복 생성 없이 재시도합니다. 취소/응답 유실은 서버 미처리를 보장하지 않으므로 새로고침으로 확인합니다. 브라우저는 인증 bytes → Blob URL로 표시하고 교체·이탈 시 해제하며 TXT 내보내기는 이미지·marker 없는 텍스트 전용입니다. EPUB은 추가하지 않습니다.
 

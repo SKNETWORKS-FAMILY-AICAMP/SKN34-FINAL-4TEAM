@@ -9,6 +9,9 @@ import org.springframework.data.repository.query.Param
 interface ContentImageRepository : JpaRepository<ContentImage, String> {
     fun findByWorkIdAndEpisodeNo(workId: String, episodeNo: Int): List<ContentImage>
     fun countByWorkIdAndEpisodeNo(workId: String, episodeNo: Int): Long
+    /** [workIds] 중 표지(회차 0 이미지)가 있는 작품 id다(공개 목록 묶음 읽기, NV-09). */
+    @Query("select distinct i.workId from ContentImage i where i.workId in :workIds and i.episodeNo = 0")
+    fun workIdsWithCover(@Param("workIds") workIds: Collection<String>): List<String>
     fun findAllByWorkIdAndEpisodeNoOrderByCreatedAtAscIdAsc(workId: String, episodeNo: Int): List<ContentImage>
 
     @Query("""
