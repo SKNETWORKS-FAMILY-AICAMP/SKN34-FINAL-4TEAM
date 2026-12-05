@@ -133,7 +133,7 @@ loopback 검증용이며 인터넷 운영 준비를 뜻하지 않습니다.
 - `/studio/{UUID}` 내보내기: 형식(TXT·EPUB)·범위(현재 회차·작품 전체)·원본(초안·발행본)을 골라 서버 GET을 Blob으로 받고 `Content-Disposition`의 `filename*`로 저장합니다. 서버에 저장된 원고를 내보내므로 입력 중·저장 중에는 잠급니다.
 - `--mode mockup`의 가져오기·EPUB/발행본 내보내기·첨부 이름 변경은 성공을 흉내 내지 않고 "데모에서는 지원하지 않아요" 오류를 냅니다. 데모 집필실의 TXT 초안 내보내기만 메모리 원고로 실제 파일을 만듭니다(`createMockupManuscriptRepository`).
 - nginx(`frontend/nginx.conf`, `infrastructure/nginx.dev.conf`)의 `/api/v1/works/`는 요청 본문을 51MB까지 받습니다.
-- web nginx(`frontend/nginx.conf`)는 익명 인증 경로(`/api/v1/auth/{login,signup,resend-verification,forgot-password,reset-password}`)를 `X-Forwarded-For`의 마지막 값(앞단이 붙인 클라이언트 주소)별로 분당 10회(burst 5)까지만 받고 넘으면 429를 돌려줍니다(NV-14). 화면은 별도 처리 없이 기존 일반 오류 문구를 보여 줍니다. 헤더가 없으면(직접 접속·로컬·CI) 세지 않고, 개발용 `infrastructure/nginx.dev.conf`에는 제한이 없습니다. 계정별 실패 잠금은 없습니다.
+- web nginx(`frontend/nginx.conf`)는 익명 인증 경로(`/api/v1/auth/{login,signup,resend-verification,forgot-password,reset-password}`)를 `X-Forwarded-For`의 마지막 값(앞단이 붙인 클라이언트 주소)별로 분당 30회(burst 10)까지만 받고 넘으면 429를 돌려줍니다(NV-14). 화면은 별도 처리 없이 기존 일반 오류 문구를 보여 줍니다. 헤더가 없거나 쓸 수 없는 값이면(직접 접속·로컬·CI) 접속 주소(`$remote_addr`)별로 세므로 헤더를 빼서 제한을 피할 수 없고, 개발용 `infrastructure/nginx.dev.conf`에는 제한이 없습니다. 시연 서버에서는 호스트 nginx가 `X-Forwarded-For`를 `$remote_addr`로 덮어써서 CloudFront를 거친 요청이 클라이언트가 아니라 엣지 주소별로 집계되므로, 같은 엣지의 사용자가 한도를 나눠 써도 막히지 않게 한도를 넉넉히 두었습니다(한계와 클라이언트별 집계 방법은 [인프라 README](../infrastructure/README.md)). 계정별 실패 잠금은 없습니다.
 
 ## 회차 이미지 설명·본문에서 빼기 (기능 16-C)
 
