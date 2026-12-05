@@ -41,7 +41,7 @@ class ContentMigrationTest {
     }
 
     @Test fun `fresh feature leaves initialize in FK order validate and replay idempotently`() = isolated { flyway,jdbc ->
-        assertEquals(46,flyway.migrate().migrationsExecuted)
+        assertEquals(47,flyway.migrate().migrationsExecuted)
         // V24는 결번이고 V32~V35는 다른 열린 PR 몫이다. V46은 운영 회차 제한, V47은 이미지 생성 작업, V48은 알림 detail 열을 추가한다.
         assertEquals(((1..23)+(25..31)+(36..52)).map(Int::toString),flyway.info().applied().filter { it.version?.toString()!="0" }.map {it.version.toString()})
         flyway.validate()
@@ -125,8 +125,8 @@ class ContentMigrationTest {
         // Same sample owner and tag id, different local value: the sample row must not overwrite it.
         jdbc.update("INSERT INTO member(id) VALUES ('b1b09f26-1c1e-3a11-9bb1-6f0d7927ab44')")
         jdbc.update("INSERT INTO setting_tag(id,owner_id,name) VALUES ('d33a36b6-5c8e-3862-9ad2-ca287e55889c','b1b09f26-1c1e-3a11-9bb1-6f0d7927ab44','keep local')")
-        // V16부터 댓글 분석 숨김·삭제 이력 V51까지 적용된다(V24는 결번, V32~V35는 다른 열린 PR 몫).
-        assertEquals(31,flyway.migrate().migrationsExecuted)
+        // V16부터 댓글 다중 분석 결과 V52까지 적용된다(V24는 결번, V32~V35는 다른 열린 PR 몫).
+        assertEquals(32,flyway.migrate().migrationsExecuted)
         assertEquals("keep local", jdbc.queryForObject("SELECT name FROM setting_tag WHERE id='d33a36b6-5c8e-3862-9ad2-ca287e55889c'", String::class.java))
         assertEquals(11, jdbc.queryForObject("SELECT count(*) FROM work", Int::class.java))
     }
