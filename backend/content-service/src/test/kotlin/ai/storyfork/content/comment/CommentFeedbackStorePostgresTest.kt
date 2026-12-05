@@ -50,6 +50,10 @@ class CommentFeedbackStorePostgresTest {
                 assertEquals(1, store.complete(claimed, prediction))
                 assertEquals(0, store.complete(claimed, prediction))
             }
+            assertEquals(2, db.queryForObject("""select count(*) from comment_feedback_multi_result
+                where comment_id in ('multi-a','multi-b') and prediction @>
+                '{"isFeedback":true,"feedbackProbability":0.9,"modelVersion":"v13","threshold":0.5,
+                  "aspects":[{"aspect":"plot","positive":true,"negative":true}]}'::jsonb""", Int::class.java))
             val inbox = store.multiInbox("w", null, "plot", "negative", 0, 20)
             assertEquals(2L, inbox.feedback)
             assertEquals(2L, inbox.counts.single().positive)

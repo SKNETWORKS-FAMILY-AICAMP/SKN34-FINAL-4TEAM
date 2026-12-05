@@ -7,13 +7,15 @@ import javax.sql.DataSource
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.stereotype.Repository
+import tools.jackson.databind.json.JsonMapper
+import tools.jackson.module.kotlin.KotlinModule
 
 data class ClaimedFeedback(val id: String, val body: String, val token: UUID)
 
 @Repository
 class CommentFeedbackStore(@Qualifier("contentDataSource") source: DataSource) {
     private val db = JdbcTemplate(source)
-    private val mapper = tools.jackson.databind.json.JsonMapper.builder().build()
+    private val mapper = JsonMapper.builder().addModule(KotlinModule.Builder().build()).build()
 
     /** 잠금은 이 단일 문장에서 끝난다. HTTP 호출 중 DB 잠금을 잡지 않는다. */
     fun claim(seconds: Long): ClaimedFeedback? = claimBatch(seconds, 1).singleOrNull()

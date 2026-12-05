@@ -22,7 +22,7 @@ fun FeedbackPrediction.validMulti(): Boolean {
     return valid() && primaryAspect == null && aspectVersion == null &&
         versions?.keys == setOf("binary","aspect","direction") && versions["binary"] == modelVersion &&
         versions.values.none { it.isBlank() } && cuts.binary == threshold &&
-        cuts.positive in listOf(0.5) && cuts.negative in listOf(0.3) && cuts.aspect?.keys == primaryClasses &&
+        cuts.positive == 0.5 && cuts.negative == 0.3 && cuts.aspect?.keys == primaryClasses &&
         cuts.aspect.values.all { it in 0.0..1.0 } &&
         (isFeedback == true || values.isEmpty()) && values.distinctBy { it.aspect }.size == values.size &&
         values.all { it.aspect in primaryClasses && it.positive != null && it.negative != null }
