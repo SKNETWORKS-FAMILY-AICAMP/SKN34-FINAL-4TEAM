@@ -17,6 +17,17 @@ class CommentFeedbackQueryService(private val access: WorkAccessService, private
         return store.inbox(work, episode, offset, size)
     }
 
+    @Transactional(transactionManager = "contentTransactionManager",
+        isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+    fun multi(work: String, episode: Int?, aspect: String?, direction: String?, offset: Int, size: Int, viewer: String): CommentFeedbackStore.MultiInbox {
+        access.own(work,viewer)
+        if ((episode != null && episode < 1) || offset < 0 || size !in 1..100 ||
+            (aspect == null) != (direction == null) || (aspect != null && aspect !in ai.storyfork.content.comment.client.dto.primaryClasses) ||
+            (direction != null && direction !in setOf("positive","negative")))
+            throw ContentFailure(400,"댓글 피드백 조회 조건을 확인해 주세요.")
+        return store.multiInbox(work,episode,aspect,direction,offset,size)
+    }
+
     /** 작품 인가와 현재 댓글의 분석 결과 조회를 같은 Content 트랜잭션에서 수행한다. */
     @Transactional(transactionManager = "contentTransactionManager")
     fun read(work: String, episode: Int, comment: String, viewer: String): CommentFeedbackResult {

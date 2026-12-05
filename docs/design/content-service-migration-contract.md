@@ -121,3 +121,5 @@ AI 추론이 다시 실행될 수 있다. 리스가 만료돼 다시 claim할 �
 작품 권한을 확인한 `GET /api/v1/works/{id}/comment-feedback` 응답은 `{ total, pending, failed, items }`다. `pending`은 PENDING·RUNNING 수, `failed`는 FAILED 수다.
 작품 권한을 확인한 GET /api/v1/works/{id}/comment-feedback/counts는 현재 공개 댓글의 완료 행을 모델·임계값·대표 항목 버전·항목·이진 판정별로 집계한다. episode 쿼리로 회차를 제한한다.
 POST /api/v1/works/{id}/episodes/{number}/comments/{commentId}/feedback-analysis/retry는 권한이 있는 요청의 FAILED 행만 다시 등록한다. 이미 실행 중이거나 완료된 행은 409다.
+
+PR #1117의 `GET /api/v1/works/{id}/comment-feedback/multi?episode&aspect&direction&offset&size`는 작품 소유자와 읽기가 허용된 운영자에게 다중 항목 피드백을 제공한다. `aspect`와 `direction`은 함께만 지정하고 `size`는 1~100이다. 응답은 `{completed, feedback, pending, failed, legacy, unclassified, counts[{aspect, positive, negative, uncertain}], total, items}`다. 내부 AI 계약은 `GET /internal/v2/comments/feedback/ready`와 `POST /internal/v2/comments/feedback/batch`다. V52는 `comment_feedback_multi_result` 스냅샷과 현재 결과 포인터를 추가한다.

@@ -104,7 +104,7 @@ export type AppCradle = {
   writingChatUseCase: import('../../domain/usecases/WritingChatUseCase').WritingChatUseCase | null
   episodeRepository: EpisodeRepository
   episodeCommentUseCase: import('../../domain/usecases/EpisodeCommentUseCase').EpisodeCommentUseCase
-  commentFeedback: typeof import('../../data/content/commentFeedback').commentFeedback
+  multiCommentFeedback: typeof import('../../data/content/commentFeedback').multiCommentFeedback
   episodeCommentRepository: import('../../domain/repositories/EpisodeCommentRepository').EpisodeCommentRepository
   workNoticeUseCase: import('../../domain/usecases/WorkNoticeUseCase').WorkNoticeUseCase
   workNoticeRepository: import('../../domain/repositories/WorkNoticeRepository').WorkNoticeRepository

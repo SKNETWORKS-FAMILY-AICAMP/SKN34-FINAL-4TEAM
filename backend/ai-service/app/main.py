@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from app.images.router import router as images_router
 
+from app.comment_feedback.multi import load_stages
 from app.comment_feedback.router import router as feedback_router
 from app.comment_feedback.service import load_classifier, load_primary
 from app import prompts, tracing
@@ -35,6 +36,7 @@ async def lifespan(application: FastAPI):
     """
     application.state.feedback_classifier = load_classifier()
     application.state.feedback_primary = load_primary()
+    application.state.feedback_multi = load_stages()
     if tracing.enabled():  # 운영 화면이 모든 프롬프트를 처음부터 보이게 등록한다(#705). Langfuse가 느려도 기동을 늦추지 않게 따로 돈다
         threading.Thread(target=prompts.register_all, name='prompt-register', daemon=True).start()
     try:
