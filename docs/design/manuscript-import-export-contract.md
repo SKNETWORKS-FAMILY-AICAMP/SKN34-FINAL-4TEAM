@@ -65,7 +65,7 @@
 ### 보안 (미등록-014)
 
 - DRM: `META-INF/rights.xml`이 있거나 `META-INF/encryption.xml`에 글꼴 난독화(`http://www.idpf.org/2008/embedding`, `http://ns.adobe.com/pdf/enc#RC`) 외의 `EncryptionMethod`가 있으면 DRM으로 보고 422.
-- 압축 폭탄: 헤더 크기를 믿지 않고 실제로 읽은 바이트를 센다. 항목 2,000개, 항목당 50MB, 전체 해제 200MB를 넘으면 422. 메모리에 남기는 항목은 텍스트(XHTML·OPF·NCX 등) 4MiB, 이미지 10MiB까지다: 텍스트가 넘으면 EPUB 전체 422, 이미지가 넘으면 빠진 이미지로 세고, 그 밖의 항목(글꼴·CSS 등)은 고정 버퍼로 크기만 센다.
+- 압축 폭탄: 헤더 크기를 믿지 않고 실제로 읽은 바이트를 센다. 항목 2,000개, 항목당 50MB, 전체 해제 200MB를 넘으면 422. spine이 같은 문서를 여러 번 가리켜도 참조마다 그 문서 크기를 더해 200MB를 넘으면 파싱 전에 422다(미리보기·확정·일괄 가져오기 모두). 메모리에 남기는 항목은 텍스트(XHTML·OPF·NCX 등) 4MiB, 이미지 10MiB까지다: 텍스트가 넘으면 EPUB 전체 422, 이미지가 넘으면 빠진 이미지로 세고, 그 밖의 항목(글꼴·CSS 등)은 고정 버퍼로 크기만 센다.
 - 경로 조작: zip 항목을 디스크에 쓰지 않는다. OPF·XHTML의 href는 OPF 기준으로 정규화하고, zip 루트를 벗어나거나(`..`) 절대 경로·스킴(`http:`, `https:`, `data:`, `file:` 등)이면 그 자원을 쓰지 않는다(이미지면 빠진 이미지로 센다).
 - 외부 리소스 로딩: XML 파서는 `FEATURE_SECURE_PROCESSING`을 켜고 외부 일반·매개변수 엔티티, 외부 DTD 로딩, XInclude, 엔티티 확장을 끈다. 네트워크 요청은 하지 않는다. XHTML의 `<!DOCTYPE html>`은 허용하되 DTD를 읽지 않으며, 흔한 HTML 이름 엔티티(`&nbsp;` 등)는 파싱 전에 숫자 참조로 바꾼다. 그래도 파싱되지 않는 장은 그 회차의 경고/실패로 처리한다.
 - 이미지: 기존 원고 이미지 규칙(PNG·JPEG, 장당 10MB, `content_image` CHECK)을 그대로 쓴다. UC-03의 WebP는 기존 CHECK 완화 마이그레이션이 필요해 이번 범위 밖이며 빠진 이미지로 처리한다. 그 밖의 이미지는 빼고 `imageCount`·결과의 `missingImages`에 반영한다.
