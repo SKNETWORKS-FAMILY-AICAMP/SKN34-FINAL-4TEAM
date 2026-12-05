@@ -5,6 +5,8 @@ import ai.storyfork.content.attachment.domain.AttachmentFailure
 import ai.storyfork.content.attachment.service.AttachmentService
 import ai.storyfork.content.attachment.service.dto.AttachmentResponse
 import ai.storyfork.content.attachment.service.dto.AttachmentUploadPayload
+import ai.storyfork.content.attachment.service.dto.EpisodeImageListResponse
+import ai.storyfork.content.attachment.service.dto.EpisodeImageResponse
 import ai.storyfork.content.episode.service.EpisodeService
 import ai.storyfork.content.episode.service.dto.*
 import ai.storyfork.content.episode_version.service.EpisodeVersionService
@@ -26,6 +28,7 @@ import ai.storyfork.content.world.domain.WorldStudioFailure
 import ai.storyfork.content.world.service.dto.ManuscriptBuildRequest
 import java.time.Instant
 import java.util.UUID
+import javax.imageio.ImageIO
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -108,6 +111,7 @@ class ManuscriptImportServiceTest {
             uploads += payload; uploadAlts += it.getArgument<String>(4)
             AttachmentResponse("img-${uploads.size}", payload.filename, payload.mediaType, "IMAGE", payload.bytes.size.toLong(), Instant.now(), "/image")
         }
+        `when`(attachments.listEpisodeImages(str("work"), anyInt(), str("owner"))).thenReturn(EpisodeImageListResponse(emptyList()))
         doAnswer { deleted += it.getArgument<Int>(2) to it.getArgument<Int>(3); store.remove(it.getArgument<Int>(2)); null }
             .`when`(episodes).deleteEpisode(str("work"), str("owner"), anyInt(), anyInt())
         doAnswer { discarded += it.getArgument<String>(2); null }
@@ -508,6 +512,31 @@ class ManuscriptImportServiceTest {
         order.verify(episodes).create(str("work"), str("owner"), anyOf(CreateEpisodeRequest::class.java, CreateEpisodeRequest("x")))
         order.verify(attachments, times(3)).createEpisodeImage(str("work"), anyInt(), str("owner"), anyOf(AttachmentUploadPayload::class.java, AttachmentUploadPayload("", "", "", ByteArray(0))), anyString())
         order.verify(versions).saveWithVersion(str("work"), str("owner"), anyInt(), anyOf(DraftRequest::class.java, DraftRequest("x", "", 0)))
+    }
+
+    @Test fun `EPUB decodes at most ten images and counts excess images as missing`() {
+        val body = "<img src=\"images/a.png\"/>".repeat(12)
+        val file = epubFile(body, extra = mapOf("OEBPS/images/a.png" to EpubFixture.png))
+        mockStatic(ImageIO::class.java, CALLS_REAL_METHODS).use { imageIo ->
+            val result = confirm(file, ManuscriptImportItem(1, "그림", 0, 1)).results.single()
+            imageIo.verify({ ImageIO.getImageReaders(any()) }, times(10))
+            assertEquals(listOf("partial", 2, "이미지 2개를 가져오지 못했어요."), listOf(result.status, result.missingImages, result.reason))
+            assertEquals(10, uploads.size)
+            assertEquals(10, Regex("\\[\\[image:").findAll(saved.single().third).count())
+        }
+    }
+
+    @Test fun `EPUB stops decoding once an existing episode reaches its image limit`() {
+        episode(1)
+        val existingImages = (1..8).map { EpisodeImageResponse("old-$it", "a.png", "image/png", 1, "", Instant.now(), "/u", false) }
+        `when`(attachments.listEpisodeImages("work", 1, "owner")).thenReturn(EpisodeImageListResponse(existingImages))
+        val file = epubFile("<img src=\"images/a.png\"/>".repeat(3), extra = mapOf("OEBPS/images/a.png" to EpubFixture.png))
+        mockStatic(ImageIO::class.java, CALLS_REAL_METHODS).use { imageIo ->
+            val result = confirm(file, ManuscriptImportItem(1, "그림", 0, 1)).results.single()
+            imageIo.verify({ ImageIO.getImageReaders(any()) }, times(2))
+            assertEquals(listOf("partial", 1, "이미지 1개를 가져오지 못했어요."), listOf(result.status, result.missingImages, result.reason))
+            assertEquals(2, uploads.size)
+        }
     }
 
     @Test fun `images that cannot be read validated or uploaded leave the episode partial with the rest of the body saved`() {

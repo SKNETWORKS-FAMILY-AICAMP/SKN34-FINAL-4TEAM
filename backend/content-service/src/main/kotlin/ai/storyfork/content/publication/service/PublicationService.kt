@@ -15,6 +15,7 @@ import ai.storyfork.content.work.entity.*
 import ai.storyfork.content.work.repository.*
 import ai.storyfork.content.work.service.dto.*
 import ai.storyfork.content.episode.entity.*
+import ai.storyfork.content.episode.domain.restrictedInherited
 import ai.storyfork.content.episode.repository.*
 import ai.storyfork.content.episode.service.dto.*
 import ai.storyfork.content.episode_version.repository.*
@@ -50,7 +51,7 @@ class PublicationService(
         rows.forEach(em::refresh)
         val byId=versions.findAllById(rows.mapNotNull {it.publishedVersionId}).associateBy {it.id}
         return PublishedEpisodeListResponse(rows.mapNotNull { row -> byId[row.publishedVersionId]?.let {v ->
-            PublishedEpisodeResponse(row.sequence,v.revisionNo,v.contentVersionId,v.title,v.content,row.inherited,v.authorNote,row.restricted)
+            PublishedEpisodeResponse(row.sequence,v.revisionNo,v.contentVersionId,v.title,if(restrictedInherited(row.inherited,row.restricted)) "" else v.content,row.inherited,v.authorNote,row.restricted)
         }})
     }
     /** 작품별 마지막 발행 시각이다(방금 업데이트 랭킹). 발행 기록이 없는 작품은 맵에 담지 않는다. */

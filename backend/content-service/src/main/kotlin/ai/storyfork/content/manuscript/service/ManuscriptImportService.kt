@@ -277,9 +277,14 @@ class ManuscriptImportService(
             }
         } else {
             // 이미지는 회차가 있어야 올릴 수 있고 이미지 저장소 DB 연결이 달라 같은 트랜잭션에 묶지 못한다. 회차를 먼저 확정한 뒤 올린다.
+            val remaining = if (creating) MAX_IMAGES else (MAX_IMAGES - attachments.listEpisodeImages(work, item.number, owner).images.size).coerceAtLeast(0)
             val made = if (creating) createEpisode(work, owner, item.number, title) else null
             val revision = made?.draft?.revision ?: existing!!.draft.revision
-            val uploaded = episode.images.map { upload(work, owner, item.number, it) }
+            var added = 0
+            val uploaded = episode.images.mapIndexed { index, image ->
+                if (index >= MAX_IMAGES || added >= remaining) null
+                else upload(work, owner, item.number, image).also { if (it != null) added++ }
+            }
             failedImages = uploaded.count { it == null }
             try {
                 transactions.executeWithoutResult { stack(work, owner, item.number, existing, revision, title, withMarkers(episode.text, uploaded)) }
