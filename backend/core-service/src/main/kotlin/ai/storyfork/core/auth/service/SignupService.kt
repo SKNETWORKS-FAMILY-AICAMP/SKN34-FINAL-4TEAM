@@ -22,7 +22,6 @@ import org.springframework.mail.javamail.JavaMailSender
 import org.springframework.security.crypto.password.PasswordEncoder
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
-import org.springframework.transaction.interceptor.TransactionAspectSupport
 import org.springframework.transaction.support.TransactionTemplate
 
 @Service
@@ -52,18 +51,20 @@ class SignupService(
         if (request.password.toByteArray(Charsets.UTF_8).size > 72) throw AuthException(AuthException.Reason.INVALID)
         val token = secrets.newToken()
         val passwordHash = requireNotNull(passwords.encode(request.password))
+        // 메일(SMTP)은 DB 트랜잭션·행 잠금 밖에서 먼저 보낸다(NV-05). 저장보다 먼저 보내므로 실패하면 아무것도 바뀌지 않는다.
+        if (members.existsByEmail(address)) {
+            // 가입된 주소도 새 주소와 같은 202로 답한다(응답으로 회원 여부를 알리지 않는다). 계정·토큰은 만들지 않고 안내 메일만 보낸다.
+            send(address, "STORYFORK 이미 가입된 이메일입니다",
+                "이 이메일 주소는 이미 STORYFORK에 가입되어 있어 새 계정을 만들지 않았습니다.\n" +
+                    "로그인: $publicOrigin/login\n비밀번호 찾기: $publicOrigin/auth/forgot-password\n" +
+                    "가입을 요청하신 적이 없다면 이 메일은 무시하셔도 됩니다.")
+            return
+        }
+        send(address, token)
         // An absent email has no row to lock. Retry its first-insert collision in a fresh transaction.
         repeat(2) { attempt ->
             try {
                 transactions.executeWithoutResult {
-                    if (members.existsByEmail(address)) {
-                        // 가입된 주소도 새 주소와 같은 202로 답한다(응답으로 회원 여부를 알리지 않는다). 계정·토큰은 만들지 않고 안내 메일만 보낸다.
-                        send(address, "STORYFORK 이미 가입된 이메일입니다",
-                            "이 이메일 주소는 이미 STORYFORK에 가입되어 있어 새 계정을 만들지 않았습니다.\n" +
-                                "로그인: $publicOrigin/login\n비밀번호 찾기: $publicOrigin/auth/forgot-password\n" +
-                                "가입을 요청하신 적이 없다면 이 메일은 무시하셔도 됩니다.")
-                        return@executeWithoutResult
-                    }
                     val challenge = challenges.lockByEmail(address)
                     val expires = Instant.now().plusSeconds(86400)
                     if (challenge == null) {
@@ -75,7 +76,6 @@ class SignupService(
                         challenge.expiresAt = expires
                         challenges.flush()
                     }
-                    send(address, token)
                 }
                 return
             } catch (_: DataIntegrityViolationException) {
@@ -84,17 +84,20 @@ class SignupService(
         }
     }
 
-    @Transactional
     fun resend(request: EmailRequest) {
         val address = request.email.trim().lowercase(Locale.ROOT)
-        val challenge = challenges.lockByEmail(address) ?: return
+        if (!challenges.existsById(address)) return
         val token = secrets.newToken()
-        challenge.tokenHash = secrets.hash(token)
-        challenge.expiresAt = Instant.now().plusSeconds(86400)
+        // 메일은 행 잠금·트랜잭션 밖에서 먼저 보낸다(NV-05). 실패하면 저장하지 않아 이전 링크가 그대로 남는다.
         try { send(address, token) } catch (exception: AuthException) {
             if (exception.reason != AuthException.Reason.UNAVAILABLE) throw exception
             logger.warn("Verification email delivery failed")
-            TransactionAspectSupport.currentTransactionStatus().setRollbackOnly()
+            return
+        }
+        transactions.executeWithoutResult {
+            val challenge = challenges.lockByEmail(address) ?: return@executeWithoutResult
+            challenge.tokenHash = secrets.hash(token)
+            challenge.expiresAt = Instant.now().plusSeconds(86400)
         }
     }
 

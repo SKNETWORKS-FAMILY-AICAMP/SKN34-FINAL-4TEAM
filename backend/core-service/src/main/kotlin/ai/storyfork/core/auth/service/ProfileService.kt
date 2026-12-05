@@ -25,7 +25,7 @@ import org.springframework.mail.javamail.JavaMailSender
 import org.springframework.security.crypto.password.PasswordEncoder
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
-import org.springframework.transaction.interceptor.TransactionAspectSupport
+import org.springframework.transaction.support.TransactionTemplate
 
 @Service
 class ProfileService(
@@ -35,6 +35,7 @@ class ProfileService(
     private val pushDevices: PushDeviceRepository,
     private val passwords: PasswordEncoder,
     private val secrets: AuthTokenHelper,
+    private val transactions: TransactionTemplate,
     private val mail: JavaMailSender,
     @param:Value("\${app.auth.public-origin}") private val origin: String,
     @param:Value("\${app.auth.mail-from}") private val from: String,
@@ -105,17 +106,20 @@ class ProfileService(
         } catch (_: DataIntegrityViolationException) { throw AuthException(AuthException.Reason.CONFLICT) }
     }
 
-    @Transactional
     fun forgotPassword(request: EmailRequest) {
         val target = address(request.email)
-        val member = members.lockByEmail(target) ?: return
+        if (!members.existsByEmail(target)) return
         val token = secrets.newToken()
-        challenge(member.id, "reset", target, token)
+        // 메일은 행 잠금·트랜잭션 밖에서 먼저 보낸다(NV-05). 실패하면 저장하지 않아 이전 재설정 링크가 그대로 남는다.
         try {
             send(target, "reset-password", token)
         } catch (_: MailException) {
             logger.warn("Password recovery email delivery failed")
-            TransactionAspectSupport.currentTransactionStatus().setRollbackOnly()
+            return
+        }
+        transactions.executeWithoutResult {
+            val member = members.lockByEmail(target) ?: return@executeWithoutResult
+            challenge(member.id, "reset", target, token)
         }
     }
 

@@ -1,16 +1,21 @@
 package ai.storyfork.core.auth.service
 
 import ai.storyfork.core.auth.config.AuthSecurityConfig
+import ai.storyfork.core.auth.entity.AuthSignupChallenge
 import ai.storyfork.core.auth.helper.AuthTokenHelper
 import ai.storyfork.core.auth.repository.MemberRepository
 import ai.storyfork.core.auth.repository.SignupChallengeRepository
+import ai.storyfork.core.auth.service.dto.EmailRequest
 import ai.storyfork.core.auth.service.dto.SignupRequest
 import ai.storyfork.core.credit.service.CreditService
+import java.time.Instant
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Test
+import org.mockito.Mockito.RETURNS_DEFAULTS
 import org.mockito.Mockito.`when`
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.mockingDetails
@@ -89,5 +94,43 @@ class SignupServiceTest {
         }
 
         assertEquals(AuthException.Reason.UNAVAILABLE, failure.reason)
+    }
+
+    // NV-05: 메일(SMTP)은 트랜잭션·행 잠금 밖에서 먼저 보낸다. 호출 순서만 본다(실제 DB 점유는 AuthConcurrencyIntegrationTest가 본다).
+    private fun callOrder(vararg mocks: Any) =
+        mocks.flatMap { mockingDetails(it).invocations }.sortedBy { it.sequenceNumber }.map { it.method.name }
+
+    private fun assertSendsBefore(calls: List<String>, later: String) =
+        assertTrue(calls.contains("send") && calls.indexOf("send") < calls.indexOf(later), "send must come before $later: $calls")
+
+    @Test
+    fun `signup sends the mail before it locks the candidate or opens a transaction`() {
+        // save 계열은 받은 엔티티를 그대로 돌려준다(널이면 코틀린 널 검사에서 NPE가 난다).
+        val challenges = mock(SignupChallengeRepository::class.java) { call ->
+            if (call.method.name.startsWith("save")) call.arguments[0] else RETURNS_DEFAULTS.answer(call)
+        }
+        val mail = mock(JavaMailSender::class.java)
+
+        serviceWith(mock(MemberRepository::class.java), challenges, mail).signup(SignupRequest("new@example.com", "password-123", "닉네임"))
+
+        val calls = callOrder(mail, transactionManager, challenges)
+        assertSendsBefore(calls, "lockByEmail")
+        assertSendsBefore(calls, "getTransaction")
+    }
+
+    @Test
+    fun `resend sends the mail before it locks the candidate or opens a transaction`() {
+        val candidate = AuthSignupChallenge("pending@example.com", "hash", "닉네임", "0".repeat(64), Instant.now().plusSeconds(60))
+        val challenges = mock(SignupChallengeRepository::class.java)
+        `when`(challenges.existsById("pending@example.com")).thenReturn(true)
+        `when`(challenges.lockByEmail("pending@example.com")).thenReturn(candidate)
+        val mail = mock(JavaMailSender::class.java)
+
+        serviceWith(mock(MemberRepository::class.java), challenges, mail).resend(EmailRequest("pending@example.com"))
+
+        val calls = callOrder(mail, transactionManager, challenges)
+        assertSendsBefore(calls, "lockByEmail")
+        assertSendsBefore(calls, "getTransaction")
+        assertNotEquals("0".repeat(64), candidate.tokenHash) // 새 토큰으로 바뀐다
     }
 }
