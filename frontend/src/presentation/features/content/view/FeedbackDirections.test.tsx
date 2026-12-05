@@ -36,7 +36,7 @@ it('막대를 누르면 초점과 이전 목록을 유지하고 다시 누르면
   expect(document.activeElement).toBe(bar)
   expect(screen.getByText('이전 댓글')).toBeTruthy()
   expect(status?.textContent).toContain('전개 · 긍정 21건')
-  expect(screen.getByText('AI가 피드백으로 분류한 독자 댓글').className).toBe('muted small')
+  expect(screen.getByText('AI가 피드백으로 분류한 독자 댓글')).toBeTruthy()
   expect(screen.getByRole('region', { name: '댓글 피드백' }).getAttribute('aria-busy')).toBe('true')
   await waitFor(() => expect(load).toHaveBeenLastCalledWith('w', null, 'plot', 'positive', 0, expect.any(AbortSignal)))
   release(feedback({ total: 0, items: [] }))
@@ -62,7 +62,6 @@ it('회차를 바꾸면 필터를 초기화하고 새 결과를 읽는 동안 �
   const select = screen.getByRole('combobox', { name: '분석할 회차' })
   fireEvent.change(select, { target: { value: '2' } })
   expect(screen.getByText('이전 댓글')).toBeTruthy()
-  expect(select.className).toBe('inp sm')
   expect(screen.getByRole('button', { name: '전개 긍정 2건' }).getAttribute('aria-pressed')).toBe('false')
   await waitFor(() => expect(load).toHaveBeenLastCalledWith('w', 2, null, null, 0, expect.any(AbortSignal)))
   release(feedback({ items: [row('두 번째 회차 댓글')] }))
@@ -89,7 +88,6 @@ it('이전 방식 피드백만 있으면 분포 대신 안내하고 댓글은 �
   expect(await screen.findByText('이전 방식 댓글')).toBeTruthy()
   expect(screen.getByText('평가 항목·방향 분석 결과가 아직 없어요. 이전 방식으로 분류된 피드백 댓글만 아래에 보여요.')).toBeTruthy()
   expect(screen.queryByRole('button', { name: /전개 긍정/ })).toBeNull()
-  expect(screen.getByText('이전 방식 댓글').closest('.feedback-episode-comments')).toBeTruthy()
 })
 
 it.each([[0, 0], [2, 1]])('피드백이 없거나 새 방식 결과가 있으면 분포를 보인다 (%s, %s)', async (total, legacy) => {

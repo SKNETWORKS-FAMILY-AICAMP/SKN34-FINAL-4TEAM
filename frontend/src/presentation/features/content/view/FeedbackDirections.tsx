@@ -13,7 +13,7 @@ export function FeedbackDirections({workId, episodes}: {workId:string; episodes:
   const {data,isLoading,isRefreshing,isError,retry} = useMultiFeedback(workId,episode,filter?.aspect ?? null,filter?.direction ?? null,offset)
   const max = Math.max(1,...(data?.counts.flatMap(c=>[c.negative,c.positive]) ?? []))
   return <section className="sec feedback-directions" data-tour="manage-feedback-comments" aria-labelledby="feedback-directions"
-    aria-busy={isRefreshing} style={{ marginTop: 0, marginBottom: 18 }}>
+    aria-busy={isRefreshing}>
     <div className="sec-h"><h3 id="feedback-directions">댓글 피드백</h3>
       <span className="muted small">AI가 피드백으로 분류한 독자 댓글</span>
       <select className="inp sm" aria-label="분석할 회차" value={episode ?? ''} onChange={e=>{
