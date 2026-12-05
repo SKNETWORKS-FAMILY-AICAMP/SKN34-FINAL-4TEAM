@@ -17,7 +17,7 @@ class CommentFeedbackQueryService(private val access: WorkAccessService, private
         return store.inbox(work, episode, offset, size)
     }
 
-    @Transactional(transactionManager = "contentTransactionManager", readOnly = true,
+    @Transactional(transactionManager = "contentTransactionManager",
         isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
     fun multi(work: String, episode: Int?, aspect: String?, direction: String?, offset: Int, size: Int, viewer: String): CommentFeedbackStore.MultiInbox {
         access.own(work,viewer)
