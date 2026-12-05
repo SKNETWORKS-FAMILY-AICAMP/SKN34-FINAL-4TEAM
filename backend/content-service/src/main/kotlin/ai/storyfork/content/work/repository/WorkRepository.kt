@@ -27,6 +27,18 @@ interface WorkRepository : JpaRepository<WorkEntity, String> {
         group by w.id""")
     fun lastPublishedOfPublicWorks(@Param("ids") ids: Collection<String>): List<Array<Any>>
 
+    /**
+     * **공개 작품**([ai.storyfork.content.work.service.dto.WorkAccessResult.publiclyVisible]과 같은 판정: 최신 공개 범위가 public이고 제한·삭제되지 않음)의
+     * `[작품 id, Fork 여부]` 행을 생성 최신순으로 쿼리 한 번에 읽는다. 공개 목록·랭킹이 비공개 작품까지 작품마다 읽지 않게 하는 사전 거름이다(NV-09).
+     */
+    @Query("""select w.id, case when exists(select f.workId from ForkEntity f where f.workId = w.id) then true else false end
+        from WorkEntity w
+        join WorkPublicationHistoryEntity p on p.workId = w.id
+        where w.deletedAt is null and w.restricted = false and p.visibility = 'public'
+            and p.revisionNo = (select max(q.revisionNo) from WorkPublicationHistoryEntity q where q.workId = w.id)
+        order by w.createdAt desc, w.id""")
+    fun publicIds(): List<Array<Any>>
+
     /** 운영 작품 목록용 `[작품, 권리 진술 확인 여부, 최신 공개 범위(발행 이력이 없으면 null)]` 행을 제목·id순으로 쿼리 한 번에 읽는다. */
     @Query("""select w,
         case when exists(select r.id from WorkRightsDeclarationEntity r where r.workId = w.id) then true else false end,

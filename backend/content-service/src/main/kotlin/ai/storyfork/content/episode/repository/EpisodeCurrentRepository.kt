@@ -63,6 +63,8 @@ interface EpisodeCurrentRepository : JpaRepository<EpisodeCurrentEntity, String>
     fun countDirectlyPublished(): Long
 
     fun findAllByWorkIdOrderBySequence(workId: String): List<EpisodeCurrentEntity>
+    /** [workIds]의 회차 행을 번호순으로 읽는다(작품별 순서는 그대로, 공개 목록 묶음 읽기, NV-09). */
+    fun findAllByWorkIdInOrderBySequence(workIds: Collection<String>): List<EpisodeCurrentEntity>
     fun findByWorkIdAndSequence(workId: String, sequence: Int): EpisodeCurrentEntity?
 }
 

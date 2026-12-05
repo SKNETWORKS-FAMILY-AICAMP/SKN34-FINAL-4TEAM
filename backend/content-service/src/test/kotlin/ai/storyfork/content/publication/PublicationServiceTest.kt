@@ -124,6 +124,34 @@ class PublicationServiceTest {
         assertEquals(listOf(1,2),items.map {it.number})
         assertEquals(listOf(false,true),items.map {it.restricted})
     }
+    @Test fun `published episodes of many works are read in one batch and equal the one-by-one read`() {
+        val a1=EpisodeCurrentEntity(id="a1",workId="a",sequence=1,publishedVersionId="va1")
+        val a2=EpisodeCurrentEntity(id="a2",workId="a",sequence=2,publishedVersionId="va2",restricted=true)
+        val b1=EpisodeCurrentEntity(id="b1",workId="b",sequence=1,publishedVersionId="vb1",inherited=true,restricted=true)
+        val b2=EpisodeCurrentEntity(id="b2",workId="b",sequence=2) // 발행 버전이 없는 초안 회차
+        `when`(current.findAllByWorkIdInOrderBySequence(listOf("a","b","empty"))).thenReturn(listOf(a1,b1,a2,b2))
+        `when`(current.findAllByWorkIdOrderBySequence("a")).thenReturn(listOf(a1,a2))
+        `when`(current.findAllByWorkIdOrderBySequence("b")).thenReturn(listOf(b1,b2))
+        `when`(current.findAllByWorkIdOrderBySequence("empty")).thenReturn(emptyList())
+        val versionRows=listOf(
+            EpisodeVersionEntity(id="va1",episodeId="a1",contentVersionId="ca1",title="1화",content="본문 a1"),
+            EpisodeVersionEntity(id="va2",episodeId="a2",contentVersionId="ca2",title="2화",content="본문 a2"),
+            EpisodeVersionEntity(id="vb1",episodeId="b1",contentVersionId="cb1",title="1화",content="제한 본문"))
+        `when`(versions.findAllById(org.mockito.ArgumentMatchers.anyIterable<String>())).thenAnswer {call ->
+            val ids=(call.arguments[0] as Iterable<*>).toSet()
+            versionRows.filter {it.id in ids}
+        }
+
+        val batch=service.publishedEpisodes(listOf("a","b","empty"))
+
+        assertEquals(listOf("a","b","empty"),batch.keys.toList())
+        assertEquals(listOf("a","b","empty").associateWith {service.publishedEpisodes(it).items},batch)
+        // 제한된 상속 회차의 본문은 단건 읽기처럼 비워 두고, 발행 버전이 없는 회차와 회차 없는 작품은 목록에 없다.
+        assertEquals(listOf(""),batch.getValue("b").map {it.body})
+        assertEquals(emptyList<PublishedEpisodeResponse>(),batch.getValue("empty"))
+        verify(current,times(1)).findAllByWorkIdInOrderBySequence(listOf("a","b","empty"))
+    }
+
     @Test fun `a restricted episode before the fork basis is hidden from the fork owner but not the original author`() {
         val original=EpisodeCurrentEntity(id="origin",sequence=1,publishedVersionId="origin-version",restricted=true)
         val inherited=EpisodeCurrentEntity(id="copy",sequence=1,publishedVersionId="copy-version",inherited=true,restricted=true)

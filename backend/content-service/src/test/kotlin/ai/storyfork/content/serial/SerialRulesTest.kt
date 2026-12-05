@@ -155,8 +155,30 @@ class SerialRulesTest {
         assertEquals("크레딧 상한을 넘었습니다.", SerialReason.LIMIT)
         assertEquals("관련 장면 검색에 실패했습니다.", SerialReason.SEARCH)
         assertEquals("연결된 세계관이 없어 시뮬레이션으로 집필할 수 없습니다.", SerialReason.NO_WORLD)
-        val all = listOf(SerialReason.CREDIT, SerialReason.REVIEW, SerialReason.AI, SerialReason.PUBLISH, SerialReason.DRAFT, SerialReason.LIMIT, SerialReason.SEARCH, SerialReason.NO_WORLD)
+        assertEquals("비공개 설정이 원고에 그대로 들어가 발행하지 않았습니다.", SerialReason.PRIVATE)
+        val all = listOf(SerialReason.CREDIT, SerialReason.REVIEW, SerialReason.AI, SerialReason.PUBLISH, SerialReason.DRAFT, SerialReason.LIMIT, SerialReason.SEARCH, SerialReason.NO_WORLD, SerialReason.PRIVATE)
         assertEquals(all.size, all.toSet().size)
+    }
+
+    // ---- 비공개 설정 원문 누설 검사
+
+    private val hiddenText = "카엘은 선왕이 남긴 숨겨진 사생아이며 왕위 계승권의 유일한 증표를 지니고 있다."
+
+    @Test fun `a manuscript holding a long run of a hidden text is a leak whatever its spacing`() {
+        assertTrue(leaksHiddenText("그가 말했다. \"${hiddenText}\" 침묵이 흘렀다.", listOf(hiddenText)))
+        assertTrue(leaksHiddenText("그가 말했다.\n카엘은  선왕이 남긴\n숨겨진 사생아이며 왕위 계승권의 유일한 증표를 지니고 있다.", listOf(hiddenText)))
+        // 본문의 뒤쪽 한 조각만 옮겨도 기준 길이 이상이면 걸리고, 여러 본문 가운데 하나만 맞아도 걸린다(조각이 공백으로 시작해도 앞뒤 공백을 자른 뒤 기준 길이를 센다).
+        assertTrue(leaksHiddenText(hiddenText.takeLast(LEAK_WINDOW + 5), listOf("앞 문장은 다르다. " + hiddenText)))
+        assertTrue(leaksHiddenText(hiddenText, listOf("전혀 다른 설정이다. ".repeat(5), hiddenText)))
+    }
+
+    @Test fun `a run shorter than the window or an unrelated text is not a leak`() {
+        assertFalse(leaksHiddenText(hiddenText.take(LEAK_WINDOW - 1), listOf(hiddenText)))
+        assertTrue(leaksHiddenText(hiddenText.take(LEAK_WINDOW), listOf(hiddenText)))
+        assertFalse(leaksHiddenText("전혀 다른 이야기가 이어졌다. ".repeat(10), listOf(hiddenText)))
+        // 기준보다 짧은 본문은 비교하지 않고, 숨겨진 본문이 없으면 검사하지 않는다.
+        assertFalse(leaksHiddenText(hiddenText, listOf("용감하다")))
+        assertFalse(leaksHiddenText(hiddenText, emptyList()))
     }
 
     // ---- 실패 사유

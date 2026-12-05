@@ -76,6 +76,13 @@ class WorkSearchServiceTest {
     // Core 닉네임 대역: 소유자 id → 닉네임이다. 없는 id는 Core에 없는(탈퇴한) 회원이고, asked는 Core에 물은 id 묶음(호출마다 하나)이다.
     private val names = mutableMapOf<String, String>()
     private val asked = mutableListOf<List<String>>()
+    // 공개 목록·랭킹이 묶음으로 읽는 표들의 대역 자료다(작품마다 stub하지 않고 이 자료에서 답한다).
+    private val results = mutableMapOf<String, WorkAccessResult>()
+    private val forkIds = mutableSetOf<String>()
+    private val genreLinks = mutableListOf<WorkGenreEntity>()
+    private val genreById = mutableMapOf<String, GenreEntity>()
+    private val tagRows = mutableListOf<WorkHashtagEntity>()
+    private val coverIds = mutableSetOf<String>()
 
     @BeforeEach fun core() {
         `when`(nicknames.nicknames(ArgumentMatchers.anyCollection<String>())).thenAnswer { call ->
@@ -83,6 +90,23 @@ class WorkSearchServiceTest {
             asked += ids
             ids.filter { it in names }.associateWith { names.getValue(it) }
         }
+        // 공개 작품 id 사전 거름(SQL)의 대역이다: 공개·제한·삭제 판정이 맞는 작품만 생성 최신순으로 [id, Fork 여부]를 돌려준다.
+        `when`(works.publicIds()).thenAnswer {
+            rows.filter { results.getValue(it.id).publiclyVisible() }.sortedByDescending { it.createdAt }.map { arrayOf<Any>(it.id, it.id in forkIds) }
+        }
+        `when`(access.getAll(ArgumentMatchers.anyCollection<String>())).thenAnswer { call -> (call.arguments[0] as Collection<*>).mapNotNull { results[it as String] } }
+        `when`(workGenres.findAllByWorkId(ArgumentMatchers.anyString())).thenAnswer { call -> genreLinks.filter { it.workId == call.arguments[0] } }
+        `when`(workGenres.findAllByWorkIdIn(ArgumentMatchers.anyCollection<String>())).thenAnswer { call ->
+            val ids = (call.arguments[0] as Collection<*>).toSet()
+            genreLinks.filter { it.workId in ids }
+        }
+        `when`(genreRows.findAllById(ArgumentMatchers.anyIterable<String>())).thenAnswer { call -> (call.arguments[0] as Iterable<*>).mapNotNull { genreById[it as String] } }
+        `when`(hashtagRows.findAllByWorkIdOrderByPosition(ArgumentMatchers.anyString())).thenAnswer { call -> tagRows.filter { it.workId == call.arguments[0] } }
+        `when`(hashtagRows.findAllByWorkIdInOrderByPosition(ArgumentMatchers.anyCollection<String>())).thenAnswer { call ->
+            val ids = (call.arguments[0] as Collection<*>).toSet()
+            tagRows.filter { it.workId in ids }.sortedBy { it.position }
+        }
+        `when`(covers.workIdsWithCover(ArgumentMatchers.anyCollection<String>())).thenAnswer { call -> (call.arguments[0] as Collection<*>).map { it as String }.filter { it in coverIds } }
     }
 
     /**
@@ -92,23 +116,24 @@ class WorkSearchServiceTest {
     private fun work(id: String, title: String, age: Long, tags: List<String> = emptyList(), genre: String? = null, visible: String = "public", restricted: Boolean = false, author: String? = "작성자", owner: String = "owner-$id", fork: Boolean = false, deleted: Boolean = false) {
         if (author != null) names[owner] = author
         rows += WorkEntity(id = id, ownerId = owner, title = title, description = "", originKind = "original", createdAt = start.plusSeconds(age), restricted = restricted, authorName = "DB-작가명", deletedAt = if (deleted) start else null)
-        `when`(works.findAll()).thenReturn(rows)
         `when`(works.findAllById(ArgumentMatchers.anyIterable<String>())).thenAnswer { call ->
             val ids = call.getArgument<Iterable<String>>(0).toSet()
             rows.filter { it.id in ids }
         }
+        if (fork) forkIds += id
         val source = if (fork) SourceResponse("original", "원작", 1, 1, "") else null
         val result = WorkAccessResult(id, owner, title, "", 0, "world", visible, false, false, source, restricted, deleted)
+        results[id] = result
         `when`(access.get(id)).thenReturn(result)
         `when`(access.published(id)).thenReturn(result)
         `when`(access.own(id, owner)).thenReturn(result)
         if (visible != "public") return
         `when`(works.findById(id)).thenReturn(Optional.of(rows.last()))
         `when`(publication.publishedEpisodes(id)).thenReturn(PublishedEpisodeListResponse(emptyList()))
-        `when`(hashtagRows.findAllByWorkIdOrderByPosition(id)).thenReturn(tags.mapIndexed { i, tag -> WorkHashtagEntity("$id-tag-$i", id, tag, i) })
+        tagRows += tags.mapIndexed { i, tag -> WorkHashtagEntity("$id-tag-$i", id, tag, i) }
         if (genre != null) {
-            `when`(workGenres.findAllByWorkId(id)).thenReturn(listOf(WorkGenreEntity(id, "genre-$genre")))
-            `when`(genreRows.findAllById(listOf("genre-$genre"))).thenReturn(listOf(GenreEntity("genre-$genre", "genre-$genre", genre)))
+            genreLinks += WorkGenreEntity(id, "genre-$genre")
+            genreById["genre-$genre"] = GenreEntity("genre-$genre", "genre-$genre", genre)
         }
     }
     private fun views(vararg counts: Triple<String, Long, Long>) {
@@ -134,11 +159,49 @@ class WorkSearchServiceTest {
         assertEquals(listOf(0L, 4L), items.map { it.views })
     }
 
+    @Test fun `a public list reads each table once for all its works instead of once per work`() {
+        work("a", "첫째", 1, tags = listOf("태그"), genre = "판타지")
+        work("b", "둘째", 2, fork = true)
+        work("c", "셋째", 3)
+        work("draft", "비공개", 4, visible = "private")
+        views()
+
+        assertEquals(listOf("c", "b", "a"), service.publicList(null, null, null).items.map { it.id })
+
+        // 공개 작품 id는 사전 거름 한 번으로 정해지고(비공개 작품은 이후 읽기에 들어가지 않는다), 나머지는 모두 id 묶음 한 번씩이다(NV-09).
+        verify(works, times(1)).publicIds()
+        verify(access, times(1)).getAll(listOf("c", "b", "a"))
+        verify(publication, times(1)).publishedEpisodes(listOf("c", "b", "a"))
+        // Fork(b)의 분기 가능 회차는 원작 정책이라 묻지 않는다.
+        verify(access, times(1)).forkableAll(mapOf("c" to emptyList<Int>(), "a" to emptyList<Int>()))
+        verify(workGenres, times(1)).findAllByWorkIdIn(listOf("c", "b", "a"))
+        verify(hashtagRows, times(1)).findAllByWorkIdInOrderByPosition(listOf("c", "b", "a"))
+        verify(covers, times(1)).workIdsWithCover(listOf("c", "b", "a"))
+        verify(access, never()).get(ArgumentMatchers.anyString())
+        verify(publication, never()).publishedEpisodes(ArgumentMatchers.anyString())
+        verify(workGenres, never()).findAllByWorkId(ArgumentMatchers.anyString())
+        verify(hashtagRows, never()).findAllByWorkIdOrderByPosition(ArgumentMatchers.anyString())
+        verify(covers, never()).countByWorkIdAndEpisodeNo(ArgumentMatchers.anyString(), ArgumentMatchers.anyInt())
+    }
+
+    @Test fun `a work that slips through the id prefilter but is not publicly visible is still left out of the list and both rankings`() {
+        work("open", "공개 작품", 1)
+        work("blocked", "제한 작품", 2, restricted = true)
+        views(Triple("open", 1, 0), Triple("blocked", 9, 0))
+        // 공개 판정은 SQL(publicIds)과 WorkAccessResult.publiclyVisible 두 곳에 있다. 사전 거름이 어긋나 제한 작품 id를 흘려도 응답에는 싣지 않는다.
+        `when`(works.publicIds()).thenReturn(listOf(arrayOf<Any>("blocked", false), arrayOf<Any>("open", false)))
+
+        assertEquals(listOf("open"), service.publicList(null, null, null).items.map { it.id })
+        assertEquals(listOf("open"), service.ranking("top").items.map { it.id })
+        assertEquals(listOf("open"), rankedIds("latest"))
+    }
+
     @Test fun `hasCover is true only when the work has an episode zero image, in the public and the owner response alike`() {
         work("with", "표지 있음", 1, owner = "owner-a")
         work("without", "표지 없음", 2, owner = "owner-a")
         `when`(works.findAllByOwnerIdOrderByCreatedAtDesc("owner-a")).thenReturn(rows.toList())
         views(Triple("with", 2, 0), Triple("without", 1, 0))
+        coverIds += "with"
         `when`(covers.countByWorkIdAndEpisodeNo("with", 0)).thenReturn(1L)
 
         val expected = mapOf("with" to true, "without" to false)
@@ -213,9 +276,12 @@ class WorkSearchServiceTest {
 
         assertEquals((12 downTo 3).map { "w$it" }, top.map { it.id })
         assertEquals((12 downTo 3).map { it.toLong() }, top.map { it.views })
-        verify(works, never()).findAll()
-        verify(access, never()).get("quiet")
-        verify(publication, times(10)).publishedEpisodes(ArgumentMatchers.anyString())
+        verify(works, times(1)).publicIds()
+        // 순위의 상위 10개만 id 묶음으로 한 번 읽는다(조회 없는 quiet·제한된 blocked는 들어가지 않는다).
+        val topTen = (12 downTo 3).map { "w$it" }
+        verify(access, times(1)).getAll(topTen)
+        verify(publication, times(1)).publishedEpisodes(topTen)
+        verify(access, never()).get(ArgumentMatchers.anyString())
     }
 
     @Test fun `restricted public works are left out of list search and both rankings`() {
@@ -375,7 +441,7 @@ class WorkSearchServiceTest {
     }
 
     @Test fun `an empty public list or ranking looks up no member`() {
-        `when`(works.findAll()).thenReturn(emptyList())
+        rows.clear()
         views()
 
         assertEquals(emptyList<String>(), service.publicList(null, null, null).items.map { it.id })
@@ -546,14 +612,17 @@ class WorkSearchServiceTest {
         verify(likeService).counts(listOf("b", "a", "c"))
     }
 
-    @Test fun `rankings latest lists the newest public works and checks visibility only as far as the limit needs`() {
+    @Test fun `rankings latest lists the newest public works and reads works only as far as the limit needs`() {
         for (i in 1..12) work("w$i", "작품 $i", i.toLong())
         work("draft", "비공개", 13, visible = "private")
         views()
 
         assertEquals(listOf("w12", "w11", "w10"), rankedIds("latest", limit = "3"))
         assertEquals((12 downTo 3).map { "w$it" }, rankedIds("latest"))
-        verify(access, never()).get("w1")
+        // 응답에 싣는 limit개만 id 묶음으로 읽는다: w1은 읽지 않고, 작품을 하나씩 읽지도 않는다.
+        verify(access).getAll(listOf("w12", "w11", "w10"))
+        verify(access).getAll((12 downTo 3).map { "w$it" })
+        verify(access, never()).get(ArgumentMatchers.anyString())
         assertEquals(listOf(0L, 0L, 0L), service.rankings("latest", null, null, "3").items.map { it.views })
     }
 
@@ -634,7 +703,6 @@ class WorkSearchServiceTest {
         assertEquals(4, rankedIds("view", limit = "50").size)
 
         rows.clear()
-        `when`(works.findAll()).thenReturn(emptyList())
         asked.clear()
         assertEquals(emptyList<String>(), rankedIds("latest"))
         assertTrue(asked.flatten().isEmpty())
@@ -673,7 +741,8 @@ class WorkSearchServiceTest {
 
         assertEquals(listOf("hit"), service.publicList("달빛", null, null).items.map { it.id })
 
-        verify(works).findAllById(setOf("hit", "stale", "hidden"))
+        // 후보 중 공개 작품(stale·hit)만 읽는다: 비공개(hidden)와 후보 밖(other)은 묶음 읽기에 들어가지 않는다.
+        verify(access).getAll(listOf("stale", "hit"))
         verify(works, never()).findAll()
     }
 
@@ -684,17 +753,18 @@ class WorkSearchServiceTest {
 
         assertEquals(503, failure { service.publicList("달빛", null, null) }.status)
 
-        verify(works, never()).findAll()
+        verify(access, never()).getAll(ArgumentMatchers.anyCollection<String>())
     }
 
-    @Test fun `a list without a query keeps reading every work and never reads the candidates`() {
+    @Test fun `a list without a query reads every public work and never narrows to candidates`() {
         work("a", "작품", 1)
+        work("draft", "비공개", 2, visible = "private")
         views()
 
         assertEquals(listOf("a"), service.publicList(null, null, null).items.map { it.id })
 
-        verify(works).findAll()
-        verify(works, never()).findAllById(ArgumentMatchers.anyIterable<String>())
+        verify(access).getAll(listOf("a"))
+        verify(works, never()).findAll()
     }
 
     @Test fun `the index feed is the public works with title, author and hashtags`() {
