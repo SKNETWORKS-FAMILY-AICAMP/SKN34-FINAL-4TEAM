@@ -1,4 +1,5 @@
 import unittest
+from app.comment_feedback import multi
 from app.comment_feedback.multi import classify, CLASSES
 
 class FrozenContractTest(unittest.TestCase):
@@ -15,3 +16,13 @@ class FrozenContractTest(unittest.TestCase):
         self.assertEqual(rows[1]["aspects"], [
             {"aspect": CLASSES[0], "positive": True, "negative": True},
             {"aspect": CLASSES[1], "positive": False, "negative": False}])
+        self.assertEqual((rows[1]["thresholds"]["positive"], rows[1]["thresholds"]["negative"]),
+                         multi.DIRECTION_THRESHOLDS)
+
+
+def test_binary_threshold_comes_from_contract(monkeypatch):
+    monkeypatch.setitem(multi.THRESHOLDS, "binary", 0.75)
+    rows = classify(["1", "2", "3"], ["first", "second", "third"],
+                    lambda texts: [0.6, 0.75, 0.8], lambda texts: [[0] * 8 for _ in texts], lambda pairs: [])
+    assert [row["isFeedback"] for row in rows] == [False, False, True]
+    assert [row["threshold"] for row in rows] == [0.75, 0.75, 0.75]

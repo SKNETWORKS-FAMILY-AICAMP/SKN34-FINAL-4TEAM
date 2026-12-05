@@ -12,12 +12,12 @@ QUERIES = ("사건 전개와 구성", "설정의 일관성과 개연성", "인�
            "문체와 가독성", "오탈자와 표기", "연재와 분량", "작품 전반", "제목 표지 등 기타 작품 평가")
 VERSIONS = {"binary": VERSION, "aspect": "A-a8a1320aa7ac", "direction": "58B-fde058f7524f"}
 THRESHOLDS = {"binary": 0.5, "aspect": dict(zip(CLASSES, ASPECT_THRESHOLDS)),
-              "positive": 0.5, "negative": 0.3}
+              "positive": DIRECTION_THRESHOLDS[0], "negative": DIRECTION_THRESHOLDS[1]}
 
 
 def classify(ids, texts, gate, aspect_scores, direction_scores):
     scores = gate(texts)
-    result = [dict(id=i, isFeedback=p > 0.5, feedbackProbability=p, threshold=0.5,
+    result = [dict(id=i, isFeedback=p > THRESHOLDS["binary"], feedbackProbability=p, threshold=THRESHOLDS["binary"],
                    modelVersion=VERSION, versions=VERSIONS, thresholds=THRESHOLDS, aspects=[])
               for i, p in zip(ids, scores, strict=True)]
     eligible = [i for i, row in enumerate(result) if row["isFeedback"]]

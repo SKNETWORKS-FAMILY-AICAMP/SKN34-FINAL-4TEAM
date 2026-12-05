@@ -49,13 +49,16 @@ def multi_ready(request: Request, x_internal_token: str = Header(default="")):
 
 
 @router.post("/internal/v2/comments/feedback/batch")
-def multi_batch(data: BatchInput, request: Request, x_internal_token: str = Header(default="")):
+def multi_batch(data: BatchInput, request: Request, x_internal_token: str = Header(default=""),
+                x_user_authorization: str = Header(default="")):
     from app.comment_feedback.multi import classify
-    multi_ready(request, x_internal_token)
-    aspect, direction = request.app.state.feedback_multi
-    try:
-        return classify([i.id for i in data.items], [i.text for i in data.items],
-                        request.app.state.feedback_classifier.probabilities,
-                        aspect.probabilities, direction.probabilities)
-    except Exception:
-        raise HTTPException(503, "다중 항목 배치 추론 실패") from None
+    require_internal_token(x_internal_token)
+    with tracing.request("comment_feedback", user_id=tracing.member_id(x_user_authorization)):
+        multi_ready(request, x_internal_token)
+        aspect, direction = request.app.state.feedback_multi
+        try:
+            return classify([i.id for i in data.items], [i.text for i in data.items],
+                            request.app.state.feedback_classifier.probabilities,
+                            aspect.probabilities, direction.probabilities)
+        except Exception:
+            raise HTTPException(503, "다중 항목 배치 추론 실패") from None

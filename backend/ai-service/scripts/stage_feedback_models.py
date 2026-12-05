@@ -62,7 +62,7 @@ def stage(repo, revision, destination, image, multi=False):
     subprocess.run(["docker", "image", "inspect", image], check=True, stdout=subprocess.DEVNULL)
     volumes = {}
     for bundle, setting in bundles.items():
-        name = f"storyfork-{bundle.replace(chr(47), chr(45)).lower()}-{revision}"
+        name = f'storyfork-{bundle.replace("/", "-").lower()}-{revision}'
         subprocess.run(["docker", "volume", "create", "--label", f"{LABEL}={revision}", name],
                        check=True, stdout=subprocess.DEVNULL)
         label = subprocess.run(["docker", "volume", "inspect", "--format",
