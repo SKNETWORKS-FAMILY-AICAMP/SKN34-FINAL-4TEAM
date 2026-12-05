@@ -1,5 +1,15 @@
 # Shared application settings; use with docker-compose.local.yaml, .dev.yaml or .prod.yaml.
 # This base has no image/build selection and is not runnable on its own.
+# Inline config also travels with the Compose definitions staged by develop CD.
+configs:
+  postgres-init:
+    content: |
+      CREATE DATABASE storyfork_core;
+      CREATE DATABASE storyfork_content;
+      CREATE DATABASE storyfork_operation;
+      CREATE DATABASE storyfork_ai;
+      CREATE DATABASE langfuse;
+
 services:
   ai-service:
     init: true

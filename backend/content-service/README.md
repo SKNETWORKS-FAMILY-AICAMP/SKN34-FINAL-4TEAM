@@ -104,7 +104,7 @@ X-Content-Service-Token: <별도 서비스 자격증명>
 
 ## 같은 DB와 fresh 콘텐츠 migration
 
-물리 DB를 나누거나 데이터를 복사하지 않습니다. Core Auth와 Content는 기존 같은 대상/계정을 사용하되 각자 자기 테이블과 migration만 씁니다. Compose는 Core Health 이후 Content를 시작하여 새 공유 schema의 Auth 초기화가 먼저 끝나게 합니다. 서버 간 HTTP는 단일 DB transaction이 아닙니다.
+local/dev/demo Compose는 PostgreSQL 인스턴스 하나에 Core와 Content의 DB를 분리하며, prod는 서비스별 인스턴스를 사용합니다([설정](../../infrastructure/README.md#시작과-설정)). 기존 데이터를 복사하지 않고 SQL과 Flyway 설정은 유지합니다. Compose는 Core Health 이후 Content를 시작하며 서버 간 HTTP는 단일 DB transaction이 아닙니다.
 
 | 전역 버전 | 명시 leaf | 책임 |
 |---|---|---|

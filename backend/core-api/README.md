@@ -6,7 +6,7 @@ Spring Boot·Kotlin의 Auth·세션·Health API와 Content 전용 내부 인증 
 
 [4개 서비스 경계](../../docs/design/service-boundaries.md)의 Core 정본은 회원·인증·세션·크레딧·정산·회원 알림입니다. 작품·세계관·회차·원고·버전·Fork·발행·독서·검색·작품 피드백·첨부와 콘텐츠 인가는 별도 Kotlin/Spring Boot 콘텐츠 앱으로 이전할 대상입니다. 문의·공지·이벤트·신고 사건·소명·운영 결정·감사·작업 감시는 별도 Kotlin/Spring Boot 운영 앱, 모델 실행은 Python AI 앱의 책임입니다. 운영 결정에 따른 회원 제한은 Core, 콘텐츠 제한은 콘텐츠 서비스가 실제 적용합니다.
 
-Core 8080과 Content 8081은 기존 같은 DB 대상·계정을 쓰되 writer·Entity/Repository·migration을 나눕니다. 운영 8082는 기존 실행 골격 그대로입니다. 기존 works URL은 공개 진입점에서 Content로 보내며 Core는 중계하지 않습니다. 아래 첨부 #87/#92 계약은 기존 문서 링크 호환을 위해 보존하지만 실행 소유자는 Content입니다. 사용자 승인 fresh Content 이력은 과거 checksum과 비호환이며 정확한 대상·보존/복구 승인 전 실제 DB를 폐기하지 않습니다. Auth SQL/이력은 유지합니다.
+Core 8080·Content 8081·운영 8082는 별도 DB와 자기 writer·Entity/Repository·migration을 사용합니다. local/dev/demo는 PostgreSQL 인스턴스 하나, prod는 서비스별 인스턴스입니다([설정](../../infrastructure/README.md#시작과-설정)). 기존 works URL은 공개 진입점에서 Content로 보내며 Core는 중계하지 않습니다. 아래 첨부 #87/#92 계약은 기존 문서 링크 호환을 위해 보존하지만 실행 소유자는 Content입니다. 기존 데이터 이관·실제 DB 전환은 수행하지 않았고 Auth SQL은 유지합니다.
 
 LLMOps 정본은 self-host Langfuse이고 운영 화면이 프로젝트 API 키로 Langfuse Public API를 중계·집계해 보입니다([DEC-55 계약](../../docs/design/operations-llmops-contract.md)). Core는 운영 대시보드용 회원 통계(`GET /internal/v1/members/stats`)와 운영 경고 알림 수신만 맡고 LLMOps 기능을 재구현하지 않습니다. 업무별 정기 작업은 소유 서비스가 실행하고 운영은 감시·재실행 요청을 담당합니다.
 
