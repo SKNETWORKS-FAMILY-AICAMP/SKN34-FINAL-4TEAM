@@ -80,6 +80,26 @@ class WorldCardImageServiceTest {
         verify(storage, never()).delete(anyString())
     }
 
+    @Test fun `an owner at the card image limit is refused with a 409 before anything is stored`() {
+        owned()
+        `when`(images.countOfOwner(owner)).thenReturn(500L)
+        val failure = assertThrows(ContentFailure::class.java) { service.put(id, owner, png) }
+        assertEquals(409, failure.status)
+        assertEquals("WORLD_CARD_IMAGE_LIMIT", failure.code)
+        assertEquals("설정 카드 이미지는 최대 500개까지 올릴 수 있어요.", failure.message)
+        verifyNoInteractions(storage)
+        verify(images, never()).save(any(SettingCardImage::class.java) ?: blank)
+    }
+
+    @Test fun `the last image below the limit still uploads and the count is the caller's across all their worlds`() {
+        owned()
+        `when`(images.countOfOwner(owner)).thenReturn(499L)
+        service.put(id, owner, png)
+        verify(images).countOfOwner(owner)
+        verify(storage).upload(anyString(), any(AttachmentObjectPayload::class.java) ?: empty)
+        verify(images).save(any(SettingCardImage::class.java) ?: blank)
+    }
+
     @Test fun `a failed upload records no row and keeps the storage failure's status`() {
         owned()
         doThrow(storageDown).`when`(storage).upload(anyString(), any(AttachmentObjectPayload::class.java) ?: empty)

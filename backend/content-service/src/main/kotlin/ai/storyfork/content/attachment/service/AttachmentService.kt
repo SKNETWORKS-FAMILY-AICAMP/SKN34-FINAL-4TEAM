@@ -15,11 +15,15 @@ import ai.storyfork.content.imagegeneration.client.CoverModerationClient
 import ai.storyfork.content.work.service.WorkService
 import ai.storyfork.content.episode.service.EpisodeService
 import java.util.UUID
+import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.dao.DataAccessException
 import org.springframework.stereotype.Service
 import org.springframework.transaction.TransactionException
 import org.springframework.transaction.support.TransactionTemplate
+
+/** 설정 문서·카드 하나에 붙일 수 있는 일반 파일(FILE) 수. 이미지 10개 한도와 따로 센다. 회원 전체 저장량 한도가 아니다(NV-11). */
+private const val MAX_FILES = 30
 
 @Service
 class AttachmentService(
@@ -34,6 +38,7 @@ class AttachmentService(
     private val imageEpisodes: ai.storyfork.content.attachment.repository.ImageEpisodeRepository,
     private val coverModeration: CoverModerationClient,
 ) {
+    private val log = LoggerFactory.getLogger(javaClass)
     private fun missingSettingAttachment(): Nothing = throw AttachmentFailure(404, "ATTACHMENT_NOT_FOUND", "설정 또는 첨부를 찾을 수 없어요.")
     /** [card]이면 세계관 카드(#735)다: [CardAttachmentService]가 세계관 소유·지우지 않은 카드를 이미 확인했으므로 카드 ID를 그대로 대상으로 쓴다. */
     private fun ownedSetting(workId: String, settingId: String, owner: String, card: Boolean = false): String {
@@ -48,10 +53,14 @@ class AttachmentService(
         (if (card) attachments.findByIdAndWorldCardId(id, documentId) else attachments.findByIdAndSettingDocumentId(id, documentId)) ?: missingSettingAttachment()
     private fun response(a: SettingAttachment, work: String, setting: String) = AttachmentResponse(a.id, a.filename, a.mediaType, a.kind, a.byteSize, a.createdAt,
         if (a.worldCardId != null) "/api/v1/world-studios/$work/cards/$setting/attachments/${a.id}/content" else "/api/v1/works/$work/settings/$setting/attachments/${a.id}/content")
+    /** 교체는 같은 종류끼리면 개수가 늘지 않으므로 검사하지 않는다. 이미지는 10개, 일반 파일은 [MAX_FILES]개까지다. */
     private fun limit(document: String, kind: String, previousKind: String? = null, card: Boolean = false) {
-        val images = if (card) attachments.countByWorldCardIdAndKind(document, "IMAGE") else attachments.countBySettingDocumentIdAndKind(document, "IMAGE")
-        if (kind == "IMAGE" && previousKind != "IMAGE" && images >= 10)
+        if (kind == previousKind) return
+        val count = if (card) attachments.countByWorldCardIdAndKind(document, kind) else attachments.countBySettingDocumentIdAndKind(document, kind)
+        if (kind == "IMAGE" && count >= 10)
             throw AttachmentFailure(409, "ATTACHMENT_IMAGE_LIMIT", "설정 이미지는 최대 10개까지 추가할 수 있어요.")
+        if (kind == "FILE" && count >= MAX_FILES)
+            throw AttachmentFailure(409, "ATTACHMENT_FILE_LIMIT", "참고 파일은 최대 ${MAX_FILES}개까지 추가할 수 있어요.")
     }
     private fun <T : Any> settingTransaction(action: () -> T): T = try {
         requireNotNull(transactions.execute { action() })
@@ -177,19 +186,31 @@ class AttachmentService(
         requireWorkUploadAccess(work, owner)
         val data = imagePayload(loadPayload())
         coverModeration.check(data.bytes, data.mediaType)
-        return imageTransaction {
+        var superseded: String? = null
+        val saved = imageTransaction {
             ownedWork(work, owner)
             val previous = images.findByWorkIdAndEpisodeNo(work, 0).singleOrNull()
+            superseded = previous?.objectKey
             val key = "work-covers/${UUID.randomUUID()}"
             storage.upload(key, AttachmentObjectPayload(data.bytes, data.mediaType))
             val image = previous ?: ContentImage(workId = work)
             image.objectKey = key; image.filename = data.filename; image.mediaType = data.mediaType; image.byteSize = data.bytes.size.toLong()
             images.saveAndFlush(image)
-            // ponytail: retain superseded objects instead of risking loss on an ambiguous DB commit; lifecycle reconciliation is operator-owned.
             response(image)
         }
+        superseded?.let(::discard)
+        return saved
     }
-    fun deleteCover(work: String, owner: String) { imageTransaction { ownedWork(work, owner); images.delete(cover(work)); images.flush(); true } }
+    fun deleteCover(work: String, owner: String) {
+        discard(imageTransaction { ownedWork(work, owner); val image = cover(work); images.delete(image); images.flush(); image.objectKey })
+    }
+    /**
+     * 표지 교체·삭제가 커밋된 **뒤에** 그 표지 객체를 지운다(NV-11). 커밋이 실패하면 여기까지 오지 않아 객체가 남고, 삭제 실패는 로그만 남긴다([ai.storyfork.content.world.service.WorldCoverService]와 같다).
+     * ponytail: 남은 객체는 운영자가 DB 키와 버킷을 대조해 정리한다(자동 정리 없음).
+     */
+    private fun discard(key: String) {
+        try { storage.delete(key) } catch (e: RuntimeException) { log.warn("표지 객체를 지우지 못해 남겨 둡니다: {} ({})", key, e.message) }
+    }
     /** EPUB 가져오기는 검증한 이미지와 대체 텍스트를 전달한다. */
     fun createEpisodeImage(work: String, number: Int, owner: String, payload: AttachmentUploadPayload, altText: String = ""): AttachmentResponse =
         createEpisodeImage(work, number, owner, altText) { payload }

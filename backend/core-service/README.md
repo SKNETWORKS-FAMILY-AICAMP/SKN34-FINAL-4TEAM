@@ -202,7 +202,7 @@ AttachmentResponse는 `id`, `filename`, `mediaType`, `kind`(`IMAGE`/`FILE`), `by
 ### 세계관 카드 첨부 (#735)
 
 옛 작품 설정 문서가 없는 새 작품도 참고 파일·설정 이미지를 붙일 수 있도록 같은 첨부를 WorldStudio 설정 카드에도 둔다(사용자 결정 2026-11-24, [DEC-39](../../docs/design/decisions.md)).
-기준 경로는 `/api/v1/world-studios/{worldId}/cards/{cardId}/attachments`이고 하위 경로·요청·응답·허용 형식·10 MiB 한도·카드마다 이미지 10개·교체/삭제 복원·오류 코드는 위 설정 첨부와 같다
+기준 경로는 `/api/v1/world-studios/{worldId}/cards/{cardId}/attachments`이고 하위 경로·요청·응답·허용 형식·10 MiB 한도·카드마다 이미지 10개·참고 파일 30개·교체/삭제 복원·오류 코드는 위 설정 첨부와 같다
 (같은 `AttachmentService` 로직을 `card = true`로 재사용하며 `AttachmentResponse.url`만 `/api/v1/world-studios/{worldId}/cards/{cardId}/attachments/{attachmentId}/content`다).
 
 - **인가**: 세계관 소유자만 올리고 보고 받는다. 운영자는 GET·HEAD 열람만 하고 쓰기는 소유자만이다(`StudioWorldRepository.lockAccessible`). 남의 세계관·삭제한(소프트 삭제) 세계관·지운 카드(`lifecycle=removed`)·초안에 없는 카드·다른 세계관의 카드·UUID가 아닌 ID는 모두 같은 404 `ATTACHMENT_NOT_FOUND`이며 객체 저장소에 닿기 전에 막힌다(미인증 401은 그대로).
@@ -223,11 +223,13 @@ AttachmentResponse는 `id`, `filename`, `mediaType`, `kind`(`IMAGE`/`FILE`), `by
 - 파일명: 120자 이하의 문자·숫자·공백·`_().-`만 허용하고 경로 구분자·`..`·선행 점·양끝 공백·제어/방향 전환 문자를 거절합니다.
   원래 파일명을 저장소 key로 사용하지 않습니다. MIME은 검증된 형식·`application/octet-stream`·미지정을 받으며 브라우저의 MD `text/x-markdown`, CSV `application/vnd.ms-excel` 별칭과 charset 매개변수를 정규화합니다. 확장자·실제 바이트 검증은 생략하지 않습니다.
 - 설정당 이미지 **10개**는 JPA `PESSIMISTIC_WRITE` 설정 행 잠금과 transaction 내 count로 동시 요청에도 지킵니다.
-  일반 파일에는 이미지 디코딩·10개 한도를 적용하지 않습니다. `FILE→IMAGE` 교체는 한도를 검사하고 `IMAGE→FILE`은 자리를 반환합니다.
+  일반 파일에는 이미지 디코딩·10개 한도를 적용하지 않고 설정·카드마다 **30개**까지 받습니다(NV-11, 넘으면 409 `ATTACHMENT_FILE_LIMIT`).
+  교체는 종류가 바뀔 때만 개수가 늘어납니다: `FILE→IMAGE`는 이미지 한도를, `IMAGE→FILE`은 파일 한도를 검사하고 같은 종류끼리 교체는 검사하지 않습니다.
+  회원 전체 저장량 한도는 없습니다(`STORAGE_QUOTA`는 MVP 이후, 정책 미정). 설정·카드 수가 늘면 회원 합계는 계속 늘 수 있습니다.
 - 같은 설정의 조회/변경은 저장소 I/O까지 잠금을 유지합니다. 초기 트래픽용 단순성 선택이며 고부하 처리 성능 보장은 아닙니다.
 
 첨부 오류 DTO는 `{"code":"ATTACHMENT_…","detail":"고정 안전 문구"}`입니다.
-형식/입력 오류 422 `ATTACHMENT_INVALID`, 용량 초과 413 `ATTACHMENT_TOO_LARGE`, 이미지 한도 409 `ATTACHMENT_IMAGE_LIMIT`,
+형식/입력 오류 422 `ATTACHMENT_INVALID`, 용량 초과 413 `ATTACHMENT_TOO_LARGE`, 이미지·파일 개수 한도 409 `ATTACHMENT_IMAGE_LIMIT`/`ATTACHMENT_FILE_LIMIT`,
 미존재/권한 없음 404 `ATTACHMENT_NOT_FOUND`, 저장소/DB 실패 503 `ATTACHMENT_STORAGE_FAILURE`/`ATTACHMENT_DATABASE_FAILURE`를 반환합니다.
 예외·SQL·저장소 원문을 노출하지 않습니다.
 
@@ -291,7 +293,7 @@ CI Content 서비스 job(통합 단계)이 임시 MinIO(`127.0.0.1:19087`)와 �
 
 원고는 `[[image:<UUID>]]`를 본문 문자열의 삽입 위치에 저장합니다. 서버는 동일 작품·회차에 업로드된 참조만 저장하며 `data:image` 본문은 거절합니다. 초안·불변 버전·복원·발행은 기존 계약을 사용합니다. 이미지 bytes는 불변이며 교체/삭제 API를 두지 않습니다. 현재 원고에서 marker를 지워도 과거 버전의 bytes는 보존됩니다. **회차당 10개는 현재 참조 수가 아니라 업로드해 보존하는 원본 총수**이며 marker 삭제로 자리가 반환되지 않습니다. 기존 Fork의 기준 원고 접근만 재사용하며 새로운 설정 첨부 공유·발행 정책은 추가하지 않습니다.
 
-표지 교체는 새 비공개 UUID object 업로드 후 DB 참조를 바꾸고 삭제는 DB 참조만 지웁니다. 실패·모호한 commit으로 기존 파일을 잃지 않도록 이전 표지와 실패 업로드의 미참조 object는 보존할 수 있습니다. 따라서 논리 삭제는 버킷 원본의 즉시 영구 삭제가 아닙니다. 자동 lifecycle/정리 worker는 없으며 운영자가 DB key와 비공개 버킷을 대조·정리해야 합니다. DB/S3 분산 원자성·저장 비용/운영 삭제 정책은 보장하지 않습니다.
+표지 교체는 새 비공개 UUID object 업로드 후 DB 참조를 바꾸고, **그 commit이 끝난 뒤** 이전 표지 object를 지웁니다. 표지 삭제도 DB 참조를 지운 commit 뒤에 object를 지웁니다(NV-11). object 삭제가 실패해도 이미 commit한 변경은 성공이고 로그만 남기며, commit이 실패하거나 결과가 모호하면 이전 object를 지우지 않아 어느 쪽 참조도 잃지 않습니다. 이렇게 남은 object와 실패 업로드의 미참조 object는 자동 lifecycle/정리 worker가 없으므로 운영자가 DB key와 비공개 버킷을 대조·정리해야 합니다. DB/S3 분산 원자성·저장 비용/운영 삭제 정책은 보장하지 않습니다.
 
 프론트 `/content` 작품 생성의 선택 표지, 기존 표지 관리, 실제 설정 첨부 CRUD와 `/studio/{UUID}` 커서 위치 본문 이미지가 이 API를 사용합니다. 생성 후 표지 실패는 생성된 작품을 유지해 중복 생성 없이 재시도합니다. 취소/응답 유실은 서버 미처리를 보장하지 않으므로 새로고침으로 확인합니다. 브라우저는 인증 bytes → Blob URL로 표시하고 교체·이탈 시 해제하며 TXT 내보내기는 이미지·marker 없는 텍스트 전용입니다. EPUB은 추가하지 않습니다.
 
