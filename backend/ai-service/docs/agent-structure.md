@@ -61,7 +61,7 @@ app/<기능>/
 
 ## 서비스 내부의 기능별 구조
 
-**Kotlin·Spring Boot 업무 서비스**는 기능별로 `Controller → Service → Repository → PostgreSQL`을 따릅니다. Controller는 공개 HTTP 입출력, Service는 업무 규칙·권한·트랜잭션, JPA Repository는 영속성을 맡습니다. Content에서 모델 실행이 필요하면 Service가 전용 HTTP Client(`client/`, 계약 DTO는 `client/dto/`)를 통해 AI Service에 요청합니다. [Spring 계층 지침](../../core-api/AGENTS.md)
+**Kotlin·Spring Boot 업무 서비스**는 기능별로 `Controller → Service → Repository → PostgreSQL`을 따릅니다. Controller는 공개 HTTP 입출력, Service는 업무 규칙·권한·트랜잭션, JPA Repository는 영속성을 맡습니다. Content에서 모델 실행이 필요하면 Service가 전용 HTTP Client(`client/`, 계약 DTO는 `client/dto/`)를 통해 AI Service에 요청합니다. [Spring 계층 지침](../../core-service/AGENTS.md)
 
 **Python·FastAPI AI Service**는 `app/main.py`에서 기능별 Router를 등록하고 위 기능 패키지 구조를 따릅니다. 생성·조회·취소·재시도가 필요한 기능은 기능 계약에서 필요한 상태와 소유자를 정합니다. [AI 구현 지침](../AGENTS.md)
 

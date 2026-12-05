@@ -75,7 +75,7 @@ Core가 켜질 때 교환기·큐·DLQ를 선언한다. 발행 쪽이 먼저 선
 
 ## 모바일 앱 WebView 브리지 메시지
 
-모바일 앱(`mobile/`, #943)은 웹을 WebView로 보이고 알림과 하단 탭만 맡는다. 앱은 SSE에 연결하거나 Core API를 부르지 않고, 웹이 `window.ReactNativeWebView.postMessage(JSON 문자열)`로 보낸 메시지만 받는다. 웹은 앱 안에서만(`window.ReactNativeWebView`가 있을 때) 보내며 브라우저에서는 아무것도 바뀌지 않는다. 형식은 웹 `frontend/src/domain/entities/nativeBridge.ts`가 만들고 앱 `mobile/src/bridge.ts`가 zod로 검증하며 두 쪽의 시험이 같은 JSON을 쓴다. 형식을 바꾸면 이 표와 두 파일을 함께 고친다.
+모바일 앱(`mobile/`, #943)은 웹을 WebView로 보이고 알림과 하단 탭만 맡는다. 앱은 SSE에 연결하거나 Core Service를 부르지 않고, 웹이 `window.ReactNativeWebView.postMessage(JSON 문자열)`로 보낸 메시지만 받는다. 웹은 앱 안에서만(`window.ReactNativeWebView`가 있을 때) 보내며 브라우저에서는 아무것도 바뀌지 않는다. 형식은 웹 `frontend/src/domain/entities/nativeBridge.ts`가 만들고 앱 `mobile/src/bridge.ts`가 zod로 검증하며 두 쪽의 시험이 같은 JSON을 쓴다. 형식을 바꾸면 이 표와 두 파일을 함께 고친다.
 
 | type | 보내는 때 | 필드 |
 | --- | --- | --- |

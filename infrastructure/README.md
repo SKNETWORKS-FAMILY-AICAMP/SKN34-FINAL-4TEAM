@@ -6,7 +6,7 @@ Content의 초기 SQL은 사용자가 승인한 개발용 fresh 이력입니다.
 
 ## 서비스와 진입점
 
-현재 Compose의 앱은 **web·core-api·content-service·operations-service·ai-service 다섯 개**입니다. Core는 회원·인증·세션·Health, Content는 기존 콘텐츠·첨부·WorldStudio, AI는 요청된 모델 실행을 소유합니다. 정산·알림·운영 업무는 목표 책임이며 구현 완료를 뜻하지 않습니다. 로컬·develop·prod는 여기에 **Langfuse(LLMOps, DEC-55)를 같은 프로젝트로 함께 켭니다**([Langfuse 절](#집필-ai-추적용-langfuse-302)). 회차 원고 전처리 Celery 큐의 워커 `ai-worker`(ai-service와 같은 이미지의 별도 컨테이너, 브로커는 알림 사건과 같은 RabbitMQ 컨테이너·자격)만 더하며 그 밖의 새 큐/worker/Start 서버는 추가하지 않습니다.
+현재 Compose의 앱은 **web·core-service·content-service·operations-service·ai-service 다섯 개**입니다. Core는 회원·인증·세션·Health, Content는 기존 콘텐츠·첨부·WorldStudio, AI는 요청된 모델 실행을 소유합니다. 정산·알림·운영 업무는 목표 책임이며 구현 완료를 뜻하지 않습니다. 로컬·develop·prod는 여기에 **Langfuse(LLMOps, DEC-55)를 같은 프로젝트로 함께 켭니다**([Langfuse 절](#집필-ai-추적용-langfuse-302)). 회차 원고 전처리 Celery 큐의 워커 `ai-worker`(ai-service와 같은 이미지의 별도 컨테이너, 브로커는 알림 사건과 같은 RabbitMQ 컨테이너·자격)만 더하며 그 밖의 새 큐/worker/Start 서버는 추가하지 않습니다.
 
 [`docker-compose.yaml`](docker-compose.yaml)은 공통 환경·내부 포트만 정의하는 base로 **단독 실행하지 않습니다**.
 
@@ -38,7 +38,7 @@ Browser → web nginx
 
 다음은 담당자의 수동 실행 안내이며 로컬 자동 검증에서 앱/DB/컨테이너를 기동하지 않습니다. `cp -n .env.example .env`로 루트 설정을 준비하되 기존 파일은 덮어쓰지 않습니다. 서비스별 `.env`는 만들지 않습니다. 로컬 Compose는 Langfuse도 함께 켜므로 `LANGFUSE_*` 값도 채워야 합니다([로컬에서 켜기](#로컬에서-켜기)).
 
-로컬 Core에는 직접 준비한 `DATABASE_USER/PASSWORD`, `AUTH_MAIL_FROM`, `AUTH_JWT_SECRET`이 필요합니다. JWT 키는 32바이트 이상 무작위 값의 Base64 인코딩이며 Core에만 전달합니다. 기본 비밀번호나 서명 키는 제공하지 않습니다. `AUTH_PUBLIC_ORIGIN`을 실제 web 주소에 맞추고 HTTP 로컬 검증에서만 `AUTH_COOKIE_SECURE=false`를 사용합니다. 로컬 DB URL·SMTP는 Compose 내부 PostgreSQL·Mailpit으로 고정합니다. Mailpit 화면(기본 8025)은 인증 메일을 포함하므로 로컬 전용입니다. dev도 내부 PostgreSQL·Mailpit을 쓰지만 호스트에 노출하지 않으며, prod만 외부 DB·SMTP를 사용합니다. 가입 인증 24시간, 복구·이메일 변경 1시간 계약과 실제 API는 [Core 문서](../backend/core-api/README.md#공개-계약)를 따릅니다.
+로컬 Core에는 직접 준비한 `DATABASE_USER/PASSWORD`, `AUTH_MAIL_FROM`, `AUTH_JWT_SECRET`이 필요합니다. JWT 키는 32바이트 이상 무작위 값의 Base64 인코딩이며 Core에만 전달합니다. 기본 비밀번호나 서명 키는 제공하지 않습니다. `AUTH_PUBLIC_ORIGIN`을 실제 web 주소에 맞추고 HTTP 로컬 검증에서만 `AUTH_COOKIE_SECURE=false`를 사용합니다. 로컬 DB URL·SMTP는 Compose 내부 PostgreSQL·Mailpit으로 고정합니다. Mailpit 화면(기본 8025)은 인증 메일을 포함하므로 로컬 전용입니다. dev도 내부 PostgreSQL·Mailpit을 쓰지만 호스트에 노출하지 않으며, prod만 외부 DB·SMTP를 사용합니다. 가입 인증 24시간, 복구·이메일 변경 1시간 계약과 실제 API는 [Core 문서](../backend/core-service/README.md#공개-계약)를 따릅니다.
 
 Content는 항상 별도 `CONTENT_CORE_AUTH_TOKEN`이 필요합니다. 32자 이상·개행 없는 값을 Core/Content에만 동일하게 설정합니다. 사용자 Bearer·JWT 서명 키·AI의 `INTERNAL_TOKEN`과 다른 자격입니다. 생성은 Content/AI의 동일한 `INTERNAL_TOKEN` 및 AI에만 주입한 키/모델을 사용합니다. 인증 확인에는 캐시·자동 재시도·fallback이 없으며 Core 장애를 사용자 401로 숨기지 않습니다([Content 계약](../backend/content-service/README.md#core-인증-클라이언트--실제-연결)).
 
@@ -150,7 +150,7 @@ prod의 필수 URL은 demo가 덮어쓰기 전에도 검사하므로 `CORE_DATAB
 |---|---|
 | `OPENAI_MODEL` | 채팅에 "집필 AI 모델 설정이 필요합니다". develop 서버 기본값은 `gpt-5.6-luna` |
 
-- **core-api·content-service를 다시 만든 뒤에는 `web`도 `restart`합니다.** web의 nginx가 시작할 때 upstream 주소를 해석해 두므로 옛 주소를 유지하면 `/api`가 502입니다(이번에 겪은 문제).
+- **core-service·content-service를 다시 만든 뒤에는 `web`도 `restart`합니다.** web의 nginx가 시작할 때 upstream 주소를 해석해 두므로 옛 주소를 유지하면 `/api`가 502입니다(이번에 겪은 문제).
 - 이미지는 `:main`이 게시되지 않은 동안 `:develop` 태그를 임시로 썼습니다. 서버의 prod 파일만 `sed -i 's/:main$/:develop/' docker-compose.prod.yaml`로 바꿨고 저장소에는 반영하지 않았습니다(저장소 파일을 그대로 쓰면 아래 `pull`이 `:main`을 찾다가 실패합니다).
 - demo 파일의 모든 서비스에는 `restart: unless-stopped`가 있어 서버 재부팅 뒤 스스로 올라옵니다. 그래도 `web`이 옛 주소를 잡을 수 있으니 재부팅 뒤에는 `restart web`을 한 번 합니다.
 - 프런트엔드는 S3 + CloudFront이고 `/api/*`만 EC2(80 → 호스트 nginx → web 컨테이너 `127.0.0.1:WEB_PORT`)로 보냅니다. 딥링크 새로고침은 CloudFront Function이 `index.html`로 연결합니다. CloudFront Free 요금제는 오리진 응답 시간 제한이 콘솔에서 최대 120초로 보여, 120초를 넘는 AI 요청은 504가 날 수 있습니다(미확인: 실제 AI 생성 시간은 아직 측정하지 못했습니다).
@@ -168,7 +168,7 @@ main 이미지 게시와 CD 자동화는 팀 결정 전이라 아직 없습니�
    docker compose -f docker-compose.yaml -f docker-compose.prod.yaml -f docker-compose.demo.yaml --env-file .env restart web
    ```
 
-   마지막 `restart web`을 빼면 core-api·content-service가 다시 만들어졌을 때 `/api`가 502입니다.
+   마지막 `restart web`을 빼면 core-service·content-service가 다시 만들어졌을 때 `/api`가 502입니다.
 2. **프런트 갱신**: 새 정적 파일(`index.html`과 `assets/`)을 S3 콘솔에서 버킷에 올려 같은 이름의 파일을 덮어씁니다. 지난 빌드에만 있던 `assets/` 파일은 남아도 동작에는 지장이 없습니다.
 3. **CloudFront 캐시 무효화**: CloudFront 콘솔 → 배포 → 무효화(Invalidations) → 새 무효화에 `/*`를 넣습니다.
 4. **확인**: 화면·API·딥링크가 모두 200인지 봅니다. 한글 출력이 깨져도 상태 코드는 읽을 수 있습니다.
@@ -202,7 +202,7 @@ env ATTACHMENT_S3_ENDPOINT=http://127.0.0.1:9000 \
 
 임시 credentials의 `AWS_SESSION_TOKEN`도 같은 Content 명령에만 추가합니다. region 생략 시 `AWS_REGION`을 사용합니다. 실제 배포 대상은 **AWS S3**이며 endpoint를 비우고 region/bucket을 지정한 뒤 로컬 access/secret/session 값을 제거하고 SDK 기본 role/profile 체인을 사용합니다. native `AWS_PROFILE`도 Content에만 전달합니다. AWS provisioning·유료 호출·실제 IAM·TLS는 미검증입니다.
 
-API·복구 한계는 호환 위치에 보존한 [첨부 계약](../backend/core-api/README.md#설정-이미지일반-파일-87)을 따릅니다. 설정 검사 `infrastructure/tests/test_attachment_environment.py`는 앱/DB/컨테이너를 시작하지 않지만 전체 클래스의 Compose JSON 렌더링은 CI configuration에서 실행합니다. 로컬 자동 검사는 native 문서 계약 같은 순수 메서드와 `config --quiet`만 선택합니다.
+API·복구 한계는 호환 위치에 보존한 [첨부 계약](../backend/core-service/README.md#설정-이미지일반-파일-87)을 따릅니다. 설정 검사 `infrastructure/tests/test_attachment_environment.py`는 앱/DB/컨테이너를 시작하지 않지만 전체 클래스의 Compose JSON 렌더링은 CI configuration에서 실행합니다. 로컬 자동 검사는 native 문서 계약 같은 순수 메서드와 `config --quiet`만 선택합니다.
 
 ## 원고 색인용 Elasticsearch (#56, 항상 켬)
 
@@ -334,13 +334,15 @@ docker volume rm $(docker volume ls -q -f name=storyfork-local_langfuse-)
 `linux/amd64`로 네 이미지를 게시합니다.
 
 - `ghcr.io/sknetworks-family-aicamp/storyfork-web`
-- `ghcr.io/sknetworks-family-aicamp/storyfork-core-api`
+- `ghcr.io/sknetworks-family-aicamp/storyfork-core-service`
 - `ghcr.io/sknetworks-family-aicamp/storyfork-content-service`
 - `ghcr.io/sknetworks-family-aicamp/storyfork-ai-service`
 
 서비스 빌드 컨텍스트의 git tree가 이미 게시돼 있으면 그 서비스는 다시 빌드하지 않습니다(규칙은 [개발 서버 자동 배포(CD)](#개발-서버-자동-배포cd)). 새로 빌드한 이미지는 `tree-<tree>`·`sha-<전체 SHA>` 태그와 라벨 `io.storyfork.build-tree`로 게시하고, 모든 tree 이미지를 게시한 뒤에만 `develop` 태그를 각 서비스의 tree 이미지로 맞춥니다. publish는 대상 SHA가 현재 develop HEAD가 아니면 게시하지 않습니다. deploy는 앱 `develop` 이미지의 `build-tree` 라벨이 모두 이 run의 서비스별 tree와 같지 않으면(혼합 커밋·더 새 커밋 포함) 앱을 멈추기 전에 중단합니다. 같은 CD run에서 실패한 job만 재실행할 수 있습니다. 별도 run ID/artifact 증거 체계는 추가하지 않습니다.
 
 Langfuse는 공식 이미지(`docker.langfuse.com/langfuse/langfuse`·`langfuse-worker`, ClickHouse·PostgreSQL·Redis)와 이미 게시하는 `storyfork-minio`를 그대로 쓰므로 게시 목록은 바뀌지 않습니다. 배포는 이 이미지들을 서버에 없을 때만 받고(`up --pull missing`) build-tree 비교 대상은 앱 이미지뿐입니다.
+
+Core 이미지·Compose 서비스는 `storyfork-core-service`·`core-service`로 바뀝니다. 기존 개발·시연 서버의 예전 `core-api` 컨테이너는 새 Compose에서 orphan으로 남아 계속 실행될 수 있으므로 배포 전에 담당자가 중지·정리와 전환 순서를 별도로 확인해야 합니다. 이 변경은 서버에 접속하거나 컨테이너를 정리하지 않았습니다. 공개 Health 경로는 같지만 응답의 `service` 값은 `storyfork-core-service`로 바뀝니다.
 
 ### 배포 설정과 전환
 

@@ -57,7 +57,7 @@ STORYFORK는 다중 AI 에이전트 기반 독자 참여형 스토리 창작·�
 
 ### 근거 문서
 
-- [README](../../../../README.md), [공통 지침](../../../../AGENTS.md), [Frontend 지침](../../../../frontend/AGENTS.md), [Core API 지침](../../../../backend/core-api/AGENTS.md), [AI Service 지침](../../../../backend/ai-service/AGENTS.md)
+- [README](../../../../README.md), [공통 지침](../../../../AGENTS.md), [Frontend 지침](../../../../frontend/AGENTS.md), [Core API 지침](../../../../backend/core-service/AGENTS.md), [AI Service 지침](../../../../backend/ai-service/AGENTS.md)
 - [아키텍처 문서](../../../../docs/architecture.md), [AI Agent 구현 경계](../../../../backend/ai-service/docs/agent-structure.md), [인프라 안내](../../../../infrastructure/README.md)
 - [유스케이스](../../../../docs/usecase.md), [유스케이스 명세](../../../../docs/usecase-spec/README.md)(UC-01~28, CE-01~07, BR-01~15, 0.4절 상태 이름)
 - [보조 다이어그램](../../../../docs/diagrams/README.md): [상태](../../../../docs/diagrams/state.md)·[활동](../../../../docs/diagrams/activity.md)·[시퀀스](../../../../docs/diagrams/sequence.md)·[도메인 클래스](../../../../docs/diagrams/class.md)
@@ -885,7 +885,7 @@ sequenceDiagram
 | [AGENTS.md](../../../../AGENTS.md) | 세 서비스 전제, 서비스 책임(세계관 정본 소유 → knowledge-service), 기본 AI 호출 방향, OpenAI 키 전달 대상(ai-service·kag-service), 서비스별 지침 목록에 kag-service·knowledge-service 추가, 변경 원칙의 "DB·Redis·큐·worker·K8s·cloud 등 미래 인프라를 미리 추가하지 않는다"에 Langfuse 의존 Redis·ClickHouse 예외 반영(DEC-12) |
 | [backend/ai-service/AGENTS.md](../../../../backend/ai-service/AGENTS.md) | "Core가 전달한 허용 문맥만 사용" → 범위 토큰 기반 kag-service 질의 반영, 범위 토큰을 LLM 입력에 넣지 않는 규칙, LLM 프레임워크 제한과 kag-service(KAG 자체 LLM 클라이언트)의 관계, V-01 통합 시 지침 개정 |
 | [backend/ai-service/docs/agent-structure.md](../../../../backend/ai-service/docs/agent-structure.md) | "tool 없음" 서술과 kag-service 질의의 관계 |
-| [backend/core-api/AGENTS.md](../../../../backend/core-api/AGENTS.md) | 세계관 정본 경계, 토큰 서명 책임, knowledge-service·kag-service 호출, 자율 연재 조건(유스케이스 v7 확정 반영 여부) |
+| [backend/core-api/AGENTS.md](../../../../backend/core-service/AGENTS.md) | 세계관 정본 경계, 토큰 서명 책임, knowledge-service·kag-service 호출, 자율 연재 조건(유스케이스 v7 확정 반영 여부) |
 | 신규 서비스 지침 | `kag-service` 지침(포크 수정 원칙, 쿼리 생성 금지, 실패 은폐 금지), `knowledge-service` 지침(범위 주입, 템플릿, 다른 서비스 호출 금지) 작성 |
 | [docs/architecture.md](../../../../docs/architecture.md) | 합의된 향후 구성요소(Gitea 삭제, lakeFS·PostgreSQL·Neo4j 추가, MinIO 개발 전용·배포 S3, Langfuse 의존 Redis·ClickHouse 추가, 저장소 인스턴스 소유자별 분리(core-postgres·knowledge-postgres·langfuse-postgres, 소유자별 객체 저장소)·서비스별 Flyway(DEC-13), Langfuse 별도 llmops Compose 프로젝트(DEC-14)), 저장 경계, 실행·보안 경계의 세 서비스 서술, 현재 상태의 "DB·Redis·큐·worker… 없음" 중 Redis 서술을 DEC-12에 맞게 갱신 |
 | [docs/usecase.md](../../../../docs/usecase.md) | 6.2절 "저장"(Gitea 저장·DB·Gitea 접근), "Fork 범위"(Gitea 커밋 ID), 6.3절 서비스 책임, 2.1절 "저장소(DB·Gitea)" 서술 |

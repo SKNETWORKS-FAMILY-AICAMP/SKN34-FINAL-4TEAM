@@ -141,8 +141,8 @@ services:
     labels: *cd-labels
     logging: *logging
 
-  core-api:
-    image: ghcr.io/sknetworks-family-aicamp/storyfork-core-api:develop
+  core-service:
+    image: ghcr.io/sknetworks-family-aicamp/storyfork-core-service:develop
     platform: linux/amd64
     labels: *cd-labels
     logging: *logging

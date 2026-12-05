@@ -35,8 +35,8 @@ services:
     image: ghcr.io/sknetworks-family-aicamp/storyfork-ai-service:main
     platform: linux/amd64
 
-  core-api:
-    image: ghcr.io/sknetworks-family-aicamp/storyfork-core-api:main
+  core-service:
+    image: ghcr.io/sknetworks-family-aicamp/storyfork-core-service:main
     platform: linux/amd64
     environment:
       DATABASE_URL: ${CORE_DATABASE_URL:?Set CORE_DATABASE_URL to the external PostgreSQL JDBC URL}

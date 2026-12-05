@@ -47,13 +47,13 @@ class AttachmentEnvironmentTest(unittest.TestCase):
             for key in s3_keys:
                 self.assertEqual(name in ("content-service", "image-worker"), key in settings)
                 self.assertNotIn(key, service.get("build", {}).get("args", {}))
-            self.assertEqual(name == "core-api", any(key.startswith("PUSH_SNS_") for key in settings))
+            self.assertEqual(name == "core-service", any(key.startswith("PUSH_SNS_") for key in settings))
             self.assertEqual(name in ("ai-service", "ai-worker", "ai-jobs-worker", "image-worker"), "OPENAI_API_KEY" in settings)
             self.assertNotIn("env_file", service)
             for port in service.get("ports", []):
                 self.assertEqual("127.0.0.1", port["host_ip"])
         self.assertEqual("synthetic-s3-id", services["minio"]["environment"]["MINIO_ROOT_USER"])
-        self.assertEqual("synthetic-sns-id", services["core-api"]["environment"]["PUSH_SNS_ACCESS_KEY_ID"])
+        self.assertEqual("synthetic-sns-id", services["core-service"]["environment"]["PUSH_SNS_ACCESS_KEY_ID"])
         self.assertEqual("synthetic-s3-secret", services["minio"]["environment"]["MINIO_ROOT_PASSWORD"])
         for key in s3_keys:
             self.assertEqual(content[key], image_worker[key], key)

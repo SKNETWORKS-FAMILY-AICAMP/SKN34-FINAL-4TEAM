@@ -1,7 +1,7 @@
 # STORYFORK Web
 
 React·TypeScript·Vite·Tailwind CSS 기반의 개발 화면입니다.
-이름 기반 작품·Fork·서재는 데모 데이터입니다. `/content`·`/studio/{UUID}`는 같은 출처의 Content API, 인증·프로필·기기 관리는 Core API를 호출합니다.
+이름 기반 작품·Fork·서재는 데모 데이터입니다. `/content`·`/studio/{UUID}`는 같은 출처의 Content API, 인증·프로필·기기 관리는 Core Service를 호출합니다.
 이메일 확인 전 자동 로그인하지 않으며 운영 약관은 미정입니다. 알 수 없는 UI 경로는 `/`로 이동합니다.
 
 ## 목표 서비스 경계 (DEC-41)
@@ -26,7 +26,7 @@ pnpm dev
 
 루트의 [Compose 안내](../infrastructure/README.md)는 공통 `docker-compose.yaml`에 prod 또는 dev를 병합합니다.
 prod는 소스에서 정적 배포 이미지를 빌드해 기본 `http://127.0.0.1:8088`로 검증하고, dev는 현재 개발 배포 서버에서 CI의 `:develop` 이미지를 pull·실행합니다.
-두 조합 모두 Nginx가 정적 화면과 works 경로 → `content-service:8081`, 나머지 `/api` → `core-api:8080` 프록시를 제공합니다. 소스/HMR Compose는 제거했으며 hot reload는 위 `pnpm dev`를 사용합니다.
+두 조합 모두 Nginx가 정적 화면과 works 경로 → `content-service:8081`, 나머지 `/api` → `core-service:8080` 프록시를 제공합니다. 소스/HMR Compose는 제거했으며 hot reload는 위 `pnpm dev`를 사용합니다.
 loopback 검증용이며 인터넷 운영 준비를 뜻하지 않습니다.
 
 ## 프론트엔드 구조와 상태 소유
@@ -41,14 +41,14 @@ loopback 검증용이며 인터넷 운영 준비를 뜻하지 않습니다.
 
 ## 실제 호출 흐름
 
-`/status`의 연결 확인은 `App → CoreApiConnectionStatus → useCoreApiHealth → DI 외부 함수 → Fetch·Zod → 공개 Core API`입니다. 해당 화면의 Health 전용 안내가 앱 전체의 구현 상태를 뜻하지는 않습니다.
+`/status`의 연결 확인은 `App → CoreApiConnectionStatus → useCoreApiHealth → DI 외부 함수 → Fetch·Zod → 공개 Core Service`입니다. 해당 화면의 Health 전용 안내가 앱 전체의 구현 상태를 뜻하지는 않습니다.
 
-- Core: `GET /api/v1/health`, `storyfork-core-api`와 `up` 검증.
+- Core: `GET /api/v1/health`, `storyfork-core-service`와 `up` 검증.
 - AI: `GET /api/v1/health/ai-service`, `storyfork-ai-service`와 `up` 검증.
 - AI 내부 주소나 OpenAI를 브라우저에서 직접 호출하지 않습니다.
 - Health는 OpenAI 키·모델 접근 검증이 아닙니다.
 
-인증·계정 기능은 View → ViewModel → UseCase → Repository → Core API 흐름으로 요청합니다.
+인증·계정 기능은 View → ViewModel → UseCase → Repository → Core Service 흐름으로 요청합니다.
 
 | UI 경로·진입점 | 화면·동작 | Core endpoint |
 |---|---|---|
@@ -106,7 +106,7 @@ loopback 검증용이며 인터넷 운영 준비를 뜻하지 않습니다.
 
 실서버에서는 내 서재의 **새 소설 쓰기** 카드와 '집필 중인 작품' 제목 줄 오른쪽의 `+ 새 소설` 버튼(같은 주소), 기존 주소 `/new`가 `/content`의 작품 만들기로 연결됩니다. 목록 행의 주 버튼은 연보라 톤이고, 채운 보라 버튼은 제목 줄 `+ 새 소설`·`+ 새 세계관` 하나입니다. 서재 '집필 중인 작품' 카드에는 공개 범위 칩(`공개 중`·`비공개`)이 있고 AI 자율 집필이 켜진 작품이면 `AI 자율 연재` 칩(카드마다 소유자 `GET /works/{id}/ai-serial`로 읽고, 읽는 중·읽기 실패는 칩 없음)이, 분기 작품이면 `분기 작품` 칩과 `「원작」 N화에서`가 이어지며, 서재 카드의 버튼은 보조 → 주(줄 오른쪽 끝) 순입니다(집필 중인 작품은 `회차 작성하기` 하나, 내가 만드는 세계관은 버튼 없이 카드 전체가 작업실을 열고, 읽는 중은 글자 버튼 `기록 삭제` → `▶ N화 이어 읽기`, 읽는 중 행 제목은 `h3`). 세계관 작업실의 소설 버튼(관리 모드는 '소설 연결' 탭, 작성 모드는 헤더 행동 줄)은 한 자리입니다: 그 세계관에 연결된 소설이 있으면 그 작품 관리(`/content?work=<id>`)로 가는 **소설 작성하기**, 없으면 같은 자리의 **소설 연결하기**이고 그 시트의 `새 소설 만들기`가 작품 만들기(`/content`)로 갑니다(만든 소설은 자동으로 연결되지 않아 돌아와서 연결합니다). 작품을 만들면 전용 설정집과 첫 회차 초안이 함께 생성됩니다. 만들 때 세계관을 고르는 입력·조합, 연재 요일, 연령 제한, 생성 시 인물 입력은 데모 폼에서만 제공되고, 실서버의 세계관 연결은 만든 뒤 작품 관리의 세계관·설정집 탭이나 세계관 작업실의 소설 연결 탭에서 합니다. `--mode mockup`에서는 `/new`의 기존 새 소설 폼이 브라우저 메모리에서 동작하고 세계관 작업실의 `소설 작성하기`도 그 폼으로 갑니다.
 
-이름 기반 `/studio/starlight` 등의 개요·Wiki 이미지 선택은 브라우저 메모리 데모입니다. 인접 안내·toast에서 서버 미저장을 알리고 `/content`로 연결합니다. 표지 논리 삭제·미참조 원본 보존과 API/권한/운영 한계는 [Core 계약](../backend/core-api/README.md#작품-표지원고-이미지-92)을 참고하세요.
+이름 기반 `/studio/starlight` 등의 개요·Wiki 이미지 선택은 브라우저 메모리 데모입니다. 인접 안내·toast에서 서버 미저장을 알리고 `/content`로 연결합니다. 표지 논리 삭제·미참조 원본 보존과 API/권한/운영 한계는 [Core 계약](../backend/core-service/README.md#작품-표지원고-이미지-92)을 참고하세요.
 
 ## 공개 세계관 둘러보기
 
@@ -165,7 +165,7 @@ pnpm exec vitest run src/data/api/auth.test.ts
 CI는 [공통 검증 정책](../docs/development.md#검증)에 따라 web 서비스의 단위(Domain/Data/HTML)와 나머지 React/Hook/App 통합을 분리 실행하고 lint/build도 수행합니다.
 워크플로가 이 디렉터리에서 `pnpm exec vitest run src/domain src/data src/index-html.test.js`와 해당 파일들을 `--exclude`한 통합 명령을 직접 호출합니다. 별도 테스트 runner나 shell wrapper는 없습니다.
 앱·라우트 횡단 통합 테스트는 `src/test/integration/`에, 기능별 테스트는 기존 기능 파일 옆에 둡니다. 공통 테스트 도구는 `src/test/`에 두고, HTML 단위 테스트는 CI 명시 경로인 `src/index-html.test.js`에 유지합니다.
-Core API 변경 시 web 소비자 회귀도 선택합니다. 실제 HTTP 시스템 시나리오는 CI Compose에서 실행하며 브라우저 UI 검증이 아닙니다.
+Core Service 변경 시 web 소비자 회귀도 선택합니다. 실제 HTTP 시스템 시나리오는 CI Compose에서 실행하며 브라우저 UI 검증이 아닙니다.
 `App.admin`, `App.reading`, `App.studio`, `App.studio-wiki`는 사용하는 지연 라우트 모듈을 테스트 파일에서 미리 가져옵니다. Vite의 첫 모듈 변환은 테스트 실행 전에 끝나고, 테스트는 실제 라우터와 화면에서 사용자 흐름을 검증합니다.
 Aside는 별도 요청·승인 시에만 사용합니다. hosted `Required CI` 결과 확인 전에는 검증 대기로 보고합니다.
 

@@ -62,7 +62,7 @@ jobs:
           # 이미지는 서비스 빌드 컨텍스트(Dockerfile과 COPY 대상이 모두 그 안에 있다)의 내용으로만 정해진다.
           # 컨텍스트의 git tree가 같은 이미지가 이미 게시돼 있으면 다시 빌드하지 않는다.
           trees=
-          for service in web core-api content-service operations-service ai-service; do
+          for service in web core-service content-service operations-service ai-service; do
             image="ghcr.io/sknetworks-family-aicamp/storyfork-$service"
             context="backend/$service"
             if [[ "$service" == web ]]; then context=frontend; fi
@@ -196,7 +196,7 @@ jobs:
           done
           # Stop public writes and the old Core content writer before any new migration/writer starts.
           # Failure leaves ingress stopped; never auto-repair history or roll incompatible binaries back.
-          docker compose --project-directory "$CD_DIRECTORY" --env-file .env stop web core-api content-service operations-service
+          docker compose --project-directory "$CD_DIRECTORY" --env-file .env stop web core-service content-service operations-service
           # 앱 이미지는 위에서 맞췄으므로 --pull missing은 서버에 없는 서드파티 이미지(첫 배포·정리 뒤)만 받는다.
           docker compose --project-directory "$CD_DIRECTORY" --env-file .env up -d --no-build --pull missing --wait --wait-timeout 180 postgres mailpit
           # Neo4j·RabbitMQ·MinIO·Langfuse를 포함한 전체 스택을 띄운다. WorldStudio schema는 Content 시작 시 Flyway가 적용한다.

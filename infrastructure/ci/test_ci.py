@@ -134,14 +134,14 @@ class SelectionTest(unittest.TestCase):
         self.assertTrue(ci.select(["unregistered-runtime/config.toml"])["mobile"])  # 모르는 경로는 전체 선택
 
     def test_auth_change_selects_content_and_web_consumers(self):
-        plan = ci.select(["backend/core-api/src/main/kotlin/ai/storyfork/core/auth/service/SessionService.kt"])
+        plan = ci.select(["backend/core-service/src/main/kotlin/ai/storyfork/core/auth/service/SessionService.kt"])
         self.assertEqual({"web", "core", "content"}, {row["service"] for row in plan["integration"]})
         core = next(row for row in plan["unit"] if row["service"] == "core")
         self.assertEqual("all", core["scope"])  # 첨부 HTTP·설정 테스트도 Auth를 소비한다.
         self.assertIn("content", plan["system"])
 
     def test_content_change_includes_attachment_consumers(self):
-        plan = ci.select(["backend/core-api/src/main/kotlin/ai/storyfork/core/content/service/ContentService.kt"])
+        plan = ci.select(["backend/core-service/src/main/kotlin/ai/storyfork/core/content/service/ContentService.kt"])
         self.assertIn({"service": "core", "scope": "all"}, plan["integration"])
         self.assertEqual({"web", "core", "ai", "content"}, {row["service"] for row in plan["unit"]})
         self.assertIn("content", plan["system"])
@@ -149,15 +149,15 @@ class SelectionTest(unittest.TestCase):
     def test_attachment_runtime_and_migration_paths_conservatively_select_all(self):
         # 새 패키지는 미등록 기능의 보수적 전체 선택을 유지하고, 삭제된 이전 경로도 포함한다.
         for path in [
-            "backend/core-api/src/main/kotlin/ai/storyfork/core/attachment/service/AttachmentService.kt",
-            "backend/core-api/src/main/kotlin/ai/storyfork/core/attachment/AttachmentConfig.kt",
-            "backend/core-api/src/main/kotlin/ai/storyfork/core/attachment/AttachmentProperties.kt",
-            "backend/core-api/src/main/kotlin/ai/storyfork/core/attachment/repository/ContentImageRepository.kt",
-            "backend/core-api/src/main/kotlin/ai/storyfork/core/settingattachment/service/SettingAttachmentService.kt",
-            "backend/core-api/src/main/kotlin/ai/storyfork/core/settingattachment/SettingAttachmentConfig.kt",
-            "backend/core-api/src/main/kotlin/ai/storyfork/core/contentimage/service/ContentImageService.kt",
-            "backend/core-api/src/main/resources/db/migration/settingattachment/V1__setting_attachment.sql",
-            "backend/core-api/src/main/resources/db/migration/contentimage/V1__content_image.sql",
+            "backend/core-service/src/main/kotlin/ai/storyfork/core/attachment/service/AttachmentService.kt",
+            "backend/core-service/src/main/kotlin/ai/storyfork/core/attachment/AttachmentConfig.kt",
+            "backend/core-service/src/main/kotlin/ai/storyfork/core/attachment/AttachmentProperties.kt",
+            "backend/core-service/src/main/kotlin/ai/storyfork/core/attachment/repository/ContentImageRepository.kt",
+            "backend/core-service/src/main/kotlin/ai/storyfork/core/settingattachment/service/SettingAttachmentService.kt",
+            "backend/core-service/src/main/kotlin/ai/storyfork/core/settingattachment/SettingAttachmentConfig.kt",
+            "backend/core-service/src/main/kotlin/ai/storyfork/core/contentimage/service/ContentImageService.kt",
+            "backend/core-service/src/main/resources/db/migration/settingattachment/V1__setting_attachment.sql",
+            "backend/core-service/src/main/resources/db/migration/contentimage/V1__content_image.sql",
         ]:
             with self.subTest(path=path):
                 plan = ci.select([path])
@@ -168,10 +168,10 @@ class SelectionTest(unittest.TestCase):
     def test_attachment_test_change_selects_core_without_system(self):
         # 이동된 테스트와 삭제된 이전 테스트 경로 모두 Core 전체, 시스템 미선택이다.
         for path in [
-            "backend/core-api/src/test/kotlin/ai/storyfork/core/attachment/AttachmentServiceTest.kt",
-            "backend/core-api/src/test/kotlin/ai/storyfork/core/attachment/AttachmentConfigTest.kt",
-            "backend/core-api/src/test/kotlin/ai/storyfork/core/attachment/SettingAttachmentHttpTest.kt",
-            "backend/core-api/src/test/kotlin/ai/storyfork/core/settingattachment/SettingAttachmentHttpTest.kt",
+            "backend/core-service/src/test/kotlin/ai/storyfork/core/attachment/AttachmentServiceTest.kt",
+            "backend/core-service/src/test/kotlin/ai/storyfork/core/attachment/AttachmentConfigTest.kt",
+            "backend/core-service/src/test/kotlin/ai/storyfork/core/attachment/SettingAttachmentHttpTest.kt",
+            "backend/core-service/src/test/kotlin/ai/storyfork/core/settingattachment/SettingAttachmentHttpTest.kt",
         ]:
             with self.subTest(path=path):
                 plan = ci.select([path])
@@ -231,21 +231,21 @@ class SelectionTest(unittest.TestCase):
 
     def test_core_ai_contract_selects_provider_regressions(self):
         for path in [
-            'backend/core-api/src/main/kotlin/ai/storyfork/core/_common/ai_config/AiServiceClientConfig.kt',
-            'backend/core-api/src/main/kotlin/ai/storyfork/core/_health_ai_service/client/AiServiceHealthClient.kt',
+            'backend/core-service/src/main/kotlin/ai/storyfork/core/_common/ai_config/AiServiceClientConfig.kt',
+            'backend/core-service/src/main/kotlin/ai/storyfork/core/_health_ai_service/client/AiServiceHealthClient.kt',
         ]:
             with self.subTest(path=path):
                 self.assertIn({'service': 'ai', 'scope': 'all'}, ci.select([path])['integration'])
 
     def test_service_tests_do_not_launch_system(self):
-        plan = ci.select(["backend/core-api/src/test/kotlin/ai/storyfork/core/content/ContentPostgresTest.kt"])
+        plan = ci.select(["backend/core-service/src/test/kotlin/ai/storyfork/core/content/ContentPostgresTest.kt"])
         self.assertEqual([{"service": "core", "scope": "all"}, {"service": "content", "scope": "all"}], plan["integration"])
         self.assertEqual([], plan["system"])
 
     def test_shared_unknown_and_dependency_changes_fail_safe(self):
-        for path in ["backend/core-api/build.gradle", "backend/core-api/src/main/kotlin/new/Feature.kt",
-                     "backend/core-api/src/main/kotlin/ai/storyfork/core/auth/config/AuthSecurityConfig.kt",
-                     "backend/core-api/src/main/kotlin/ai/storyfork/core/content/config/ContentConfig.kt"]:
+        for path in ["backend/core-service/build.gradle", "backend/core-service/src/main/kotlin/new/Feature.kt",
+                     "backend/core-service/src/main/kotlin/ai/storyfork/core/auth/config/AuthSecurityConfig.kt",
+                     "backend/core-service/src/main/kotlin/ai/storyfork/core/content/config/ContentConfig.kt"]:
             with self.subTest(path=path):
                 plan = ci.select([path])
                 self.assertIn({"service": "core", "scope": "all"}, plan["unit"])
@@ -270,7 +270,7 @@ class SelectionTest(unittest.TestCase):
 
     def test_deleted_and_renamed_paths_remain_in_selection(self):
         # --no-renames yields both deleted old and added new paths, not just the new name.
-        with patch.object(ci, "git", return_value="backend/core-api/src/main/kotlin/ai/storyfork/core/auth/Old.kt\0frontend/src/New.ts\0") as git:
+        with patch.object(ci, "git", return_value="backend/core-service/src/main/kotlin/ai/storyfork/core/auth/Old.kt\0frontend/src/New.ts\0") as git:
             paths = ci.changed_paths("a" * 40)
             self.assertIn("--no-renames", git.call_args.args)
             plan = ci.select(paths)
@@ -375,7 +375,7 @@ class SelectionTest(unittest.TestCase):
         steps = [step for step in read('.github/workflows/ci.yml').split('\n      - ')
                  if 'uses: actions/setup-java@' in step and 'cache: gradle' in step]
         self.assertTrue(steps, 'Gradle 캐시를 쓰는 setup-java 단계를 찾지 못했다')
-        directories = {'core': 'core-api', 'content': 'content-service', 'operations': 'operations-service'}
+        directories = {'core': 'core-service', 'content': 'content-service', 'operations': 'operations-service'}
         for step in steps:
             block = re.search(r'cache-dependency-path: \|\n((?: {12}.*\n?)+)', step)
             patterns = [line.strip() for line in block[1].splitlines()] if block else []
@@ -498,6 +498,21 @@ class PlanGitTest(unittest.TestCase):
 
 
 class ComposeSplitTest(unittest.TestCase):
+    def test_core_service_identity_and_health_consumer_use_the_new_name(self):
+        core = ci.ROOT / 'backend/core-service'
+        self.assertTrue(core.is_dir())
+        self.assertFalse((ci.ROOT / 'backend/core-api').exists())
+        self.assertIn("rootProject.name = 'storyfork-core-service'", (core / 'settings.gradle').read_text())
+        self.assertIn('spring.application.name=storyfork-core-service', (core / 'src/main/resources/application.properties').read_text())
+        health = read('frontend/src/data/api/fetchCoreApiHealth.ts')
+        self.assertIn("fetchHealth('/api/v1/health', 'storyfork-core-service'", health)
+        for path in ('infrastructure/docker-compose.yaml', 'infrastructure/docker-compose.local.yaml',
+                     'infrastructure/docker-compose.dev.yaml', 'infrastructure/docker-compose.prod.yaml',
+                     'infrastructure/docker-compose.demo.yaml'):
+            self.assertIn('\n  core-service:\n', read(path), path)
+        for path in ('frontend/nginx.conf', 'infrastructure/nginx.dev.conf'):
+            self.assertIn('proxy_pass http://core-service:8080;', read(path), path)
+
     def test_root_compose_includes_isolated_local_source_build(self):
         root = ci.ROOT / 'compose.yaml'
         self.assertTrue(root.is_file(), 'Bare docker compose needs a root compose.yaml')
@@ -511,7 +526,7 @@ class ComposeSplitTest(unittest.TestCase):
         self.assertNotIn('name: storyfork-dev\n', local)
         self.assertNotIn('external:', local)
         self.assertNotIn('env_file:', source + local)
-        for context in ('../frontend', '../backend/core-api', '../backend/content-service', '../backend/ai-service'):
+        for context in ('../frontend', '../backend/core-service', '../backend/content-service', '../backend/ai-service'):
             self.assertIn('context: ' + context, local)
             self.assertTrue((ci.ROOT / 'infrastructure' / context / 'Dockerfile').is_file())
         for port in ('${WEB_PORT:-5173}:80', '${CORE_API_PORT:-8080}:8080',
@@ -525,7 +540,7 @@ class ComposeSplitTest(unittest.TestCase):
     def test_production_uses_main_images_and_explicit_external_settings(self):
         source = (ci.ROOT / 'infrastructure/docker-compose.prod.yaml').read_text()
         self.assertIn('name: storyfork-production', source)
-        for service in ('web', 'core-api', 'content-service', 'ai-service'):
+        for service in ('web', 'core-service', 'content-service', 'ai-service'):
             self.assertIn(f'image: ghcr.io/sknetworks-family-aicamp/storyfork-{service}:main', source)
         for forbidden in ('build:', 'volumes:', '  postgres:', '  mailpit:', 'env_file:', ':develop', 'PROD_'):
             self.assertNotIn(forbidden, source)
@@ -542,7 +557,7 @@ class ComposeSplitTest(unittest.TestCase):
         base = (ci.ROOT / 'infrastructure/docker-compose.yaml').read_text()
         self.assertNotIn(':?', base)
         dev = (ci.ROOT / 'infrastructure/docker-compose.dev.yaml').read_text()
-        for service in ('web', 'core-api', 'content-service', 'ai-service'):
+        for service in ('web', 'core-service', 'content-service', 'ai-service'):
             self.assertIn(f'image: ghcr.io/sknetworks-family-aicamp/storyfork-{service}:develop', dev)
         for variable in ('DATABASE_USER', 'DATABASE_PASSWORD', 'AUTH_JWT_SECRET'):
             self.assertIn('${' + variable + ':?', dev)
@@ -553,7 +568,7 @@ class ComposeSplitTest(unittest.TestCase):
         for service in ('  neo4j:', '  rabbitmq:'):
             self.assertIn(service, dev)
         self.assertEqual(3, dev.count('ports: !reset []'))
-        for service, database in (('core-api', 'storyfork_core'), ('content-service', 'storyfork_content'),
+        for service, database in (('core-service', 'storyfork_core'), ('content-service', 'storyfork_content'),
                                   ('operations-service', 'storyfork_operation')):
             self.assertIn(f'DATABASE_URL: jdbc:postgresql://postgres:5432/{database}', service_block(dev, service))
         self.assertIn('CORE_SMTP_HOST: mailpit', dev)
@@ -583,7 +598,7 @@ class ComposeSplitTest(unittest.TestCase):
         self.assertIn('ports: !reset []', instance)
         self.assertNotIn('configs: !reset', instance)
         self.assertIn('  core-postgres:', demo)
-        for service, owner, database in (('core-api', 'CORE', 'storyfork_core'),
+        for service, owner, database in (('core-service', 'CORE', 'storyfork_core'),
                                          ('content-service', 'CONTENT', 'storyfork_content'),
                                          ('operations-service', 'OPERATIONS', 'storyfork_operation')):
             for source in (local, dev):
@@ -629,7 +644,7 @@ class ComposeSplitTest(unittest.TestCase):
         self.assertIn('infrastructure/docker-compose.local.yaml', attachment)
         self.assertNotIn('infrastructure/docker-compose.prod.yaml', attachment)
         overlay = (ci.ROOT / 'infrastructure/ci/compose.test.yaml').read_text()
-        for service in ('postgres', 'core-api', 'content-service'):
+        for service in ('postgres', 'core-service', 'content-service'):
             block = re.split(r'\n  [a-z][\w-]*:\n', overlay.split('  ' + service + ':\n', 1)[1], maxsplit=1)[0]
             self.assertIn('ports: !reset []', block)
 
@@ -817,7 +832,7 @@ class SystemContractTest(unittest.TestCase):
                 else:
                     with self.assertRaises(AssertionError):
                         scenario()
-                self.assertEqual([call('pause', 'core-api'), call('unpause', 'core-api')], compose.call_args_list)
+                self.assertEqual([call('pause', 'core-service'), call('unpause', 'core-service')], compose.call_args_list)
 
     def test_system_mutations_refresh_csrf_per_request(self):
         source = (ci.ROOT / 'infrastructure/system/test_http.py').read_text()
@@ -842,7 +857,7 @@ class ConfigurationTest(unittest.TestCase):
         import fnmatch
         import re
         boundary = re.compile(r"SpringBootTest|WebMvcTest|ApplicationContextRunner|AnnotationConfigApplicationContext|SpringApplicationBuilder|MockMvc|\bHttpClient\b|\bHttpServer\b|MockRestServiceServer|DriverManagerDataSource|Flyway\.configure")
-        for service in ("core-api", "content-service", "operations-service"):
+        for service in ("core-service", "content-service", "operations-service"):
             root = ci.ROOT / "backend" / service
             build = (root / "build.gradle").read_text()
             block = build.split("def integrationTestClasses = [", 1)[1].split("]", 1)[0]
