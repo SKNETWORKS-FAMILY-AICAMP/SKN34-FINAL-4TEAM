@@ -43,7 +43,7 @@ class ContentMigrationTest {
     @Test fun `fresh feature leaves initialize in FK order validate and replay idempotently`() = isolated { flyway,jdbc ->
         assertEquals(46,flyway.migrate().migrationsExecuted)
         // V24는 결번이고 V32~V35는 다른 열린 PR 몫이다. V46은 운영 회차 제한, V47은 이미지 생성 작업, V48은 알림 detail 열을 추가한다.
-        assertEquals(((1..23)+(25..31)+(36..51)).map(Int::toString),flyway.info().applied().filter { it.version?.toString()!="0" }.map {it.version.toString()})
+        assertEquals(((1..23)+(25..31)+(36..52)).map(Int::toString),flyway.info().applied().filter { it.version?.toString()!="0" }.map {it.version.toString()})
         flyway.validate()
         assertEquals(0,flyway.migrate().migrationsExecuted)
         for(table in listOf("work","work_view","work_like","reading_record","reading_episode","episode","episode_version","world","setting_version","publication_event","fork","checkpoint","ai_job","ai_proposal","story_plan","story_plan_character","story_plan_place","setting_reading_detail","setting_reading_property","setting_reading_alias","setting_reading_participant","setting_reading_link","setting_reading_knowledge","episode_comment","episode_comment_like","work_interest","content_event_outbox","feedback_report","feedback_report_amendment","feedback_report_response","edit_suggestion","work_notice","preprocessing_job","ai_serial","serial_board","serial_choice","serial_proposal","serial_proposal_like","serial_vote","serial_episode_summary")) {
