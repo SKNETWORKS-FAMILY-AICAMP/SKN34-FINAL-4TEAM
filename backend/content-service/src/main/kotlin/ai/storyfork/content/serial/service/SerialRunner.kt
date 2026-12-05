@@ -32,6 +32,7 @@ import ai.storyfork.content.work.service.WorkService
 import ai.storyfork.content.work.service.WorkWorldService
 import ai.storyfork.content.world.domain.shownCardEpisode
 import ai.storyfork.content.world.service.WorldStudioService
+import ai.storyfork.content.world.service.dto.CardPayload
 import ai.storyfork.content.world.service.dto.RelationshipPayload
 import java.math.BigDecimal
 import java.time.Instant
@@ -50,9 +51,9 @@ private class SerialRunFailure(val reason: String, cause: Throwable? = null) : R
 
 /**
  * 회차 실행이 읽은 세계관이다: AI 요청의 [world]와, 같은 읽기에서 나온 문맥용 활성 카드([cards], 연결된 세계관일 때만),
- * 이 회차가 나가도 독자에게 안 보이는 카드의 본문([hidden], 연결된 세계관일 때만: 원고에 그대로 이어지면 발행하지 않는다)이다.
+ * 연결된 세계관의 id([linked])와 AI에 보낸 두 읽기의 카드([sent])다(연결된 세계관일 때만: 발행 직전에 [linked]를 다시 읽어 누설을 검사한다).
  */
-private class OwnerWorld(val world: ObjectNode, val cards: List<SerialCard>, val hidden: List<String> = emptyList())
+private class OwnerWorld(val world: ObjectNode, val cards: List<SerialCard>, val linked: UUID? = null, val sent: List<CardPayload> = emptyList())
 
 /**
  * AI 자율 연재의 외부 호출 순서를 맡는다. DB 규칙은 [SerialService]가 짧은 트랜잭션으로 하고, 여기서는 Core 크레딧·AI를 DB 트랜잭션·잠금 밖에서 부른다.
@@ -176,7 +177,7 @@ class SerialRunner internal constructor( // 원고 검색(ManuscriptQaService)�
             held = true
             val episode = generate(input, context, owned.world, reservation)
             // 독자 제안 글이 비공개 설정 원문을 그대로 옮기게 유도해도 소유자 확인 없이 공개되지 않게, 숨겨진 카드 본문이 원고에 그대로 이어지면 발행하지 않는다(예약은 아래 catch가 해제한다).
-            if (leaksHiddenText(episode.title + "\n" + episode.text, owned.hidden)) throw SerialRunFailure(SerialReason.PRIVATE)
+            if (leaksHiddenText(episode.title + "\n" + episode.text, failing(SerialReason.AI) { hiddenNow(input, owned) })) throw SerialRunFailure(SerialReason.PRIVATE)
             try {
                 serial.publish(board.id, input.owner, episode, at)
             } catch (error: Exception) {
@@ -293,14 +294,26 @@ class SerialRunner internal constructor( // 원고 검색(ManuscriptQaService)�
         if (linked != null) {
             val latest = worldStudio.draft(linked, subject)
             val cards = latest.cards.filter { it.lifecycle == "active" }.map { SerialCard(it.title, it.cardType, it.body, it.aliases) }
-            // 대상 회차가 나간 뒤에도 독자에게 안 보일 카드(작가 전용·N화부터 공개가 아직 앞·지운 카드)의 본문이다. 독자 위키와 같은 shownCardEpisode 한 함수로 판정한다.
-            val hidden = latest.cards.filter { shownCardEpisode(it.lifecycle, it.visibility, it.semanticMetadata, input.number) == null }.map { it.body }
-            return OwnerWorld(world(worldStudio.draft(linked, subject, basis), latest.relationships), cards, hidden)
+            val atBasis = worldStudio.draft(linked, subject, basis)
+            // AI는 두 읽기의 카드를 모두 받는다(문맥의 카드·요청의 world). 그 사이 카드가 바뀌었을 수 있어 누설 검사도 둘 다 본다([hiddenNow]).
+            return OwnerWorld(world(atBasis, latest.relationships), cards, linked, latest.cards + atBasis.cards)
         }
         val inherited = workWorlds.inheritedWorld(input.workId, input.owner, basis.toString())
         if (inherited.worldId == null) return null
         check(inherited.relationshipStatus == "current") { "원작 세계관의 관계를 읽을 수 없어요." } // MCP world_studio_read가 관계 저장 미완료에 503으로 답하는 것과 같다.
         return OwnerWorld(world(inherited, inherited.relationships), emptyList())
+    }
+
+    /**
+     * 이 회차가 나간 뒤에도 독자에게 안 보일 카드(작가 전용·N화부터 공개가 아직 앞·지운 카드, 독자 위키와 같은 shownCardEpisode 한 함수로 판정)의 본문이다(NV-02).
+     * AI 응답을 기다리는 동안 작가가 카드를 비공개로 바꿨을 수 있어 발행 직전에 같은 세계관을 다시 읽어 지금 공개 상태로 판정한다(지금 없는 카드도 안 보이는 카드다).
+     * 검사하는 본문은 AI에 보낸 것이다(그 뒤 고친 본문은 AI가 본 적이 없다). 이어받는 원작 세계관은 독자에게 보이는 카드만 보내므로 검사할 것이 없다.
+     */
+    private fun hiddenNow(input: RunInput, owned: OwnerWorld): List<String> {
+        val linked = owned.linked ?: return emptyList()
+        val shown = worldStudio.draft(linked, UUID.fromString(input.owner)).cards
+            .filter { shownCardEpisode(it.lifecycle, it.visibility, it.semanticMetadata, input.number) != null }.map { it.id }.toSet()
+        return owned.sent.filter { it.id !in shown }.map { it.body }
     }
 
     /** 세계관 읽기 응답([read])의 JSON에 `identity`(최신 시점 관계 [latest] 가운데 「동일 인물」 관계)를 덧붙인 AI 요청의 `world`다. */

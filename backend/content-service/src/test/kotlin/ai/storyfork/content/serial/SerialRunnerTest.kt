@@ -521,6 +521,29 @@ class SerialRunnerTest {
         assertPublished(episode)
     }
 
+    @Test fun `a hidden card whose body changed between the two world reads is checked against the body the AI was sent`() {
+        // 문맥의 카드(최신 읽기)와 요청의 world(기준 회차 읽기)는 따로 읽는다: 그 사이 비공개 카드 본문이 바뀌면 AI는 바뀐 본문도 받는다.
+        val before = card("처음에는 전혀 다른 비공개 설정이 이 카드에 적혀 있었다고 해 두자.")
+        val episode = linkedWorldWrites("그가 입을 열었다. ${hiddenText}", before)
+        `when`(worldStudio.draft(worldId, subject, 3)).thenReturn(WorldDraftResponse(worldId, 3, null, null, "세계", "", listOf(before.copy(body = hiddenText)), emptyList()))
+
+        runner.tick(now)
+
+        assertHeldBack(episode)
+    }
+
+    @Test fun `a card made private while the AI was writing is checked with its latest visibility before publishing`() {
+        // AI에 보낼 때는 공개였던 카드를 응답을 기다리는 동안 작가가 작가 전용으로 바꿨다: 발행 직전에 다시 읽은 공개 상태로 검사한다.
+        val shown = card(hiddenText, visibility = "public")
+        val episode = linkedWorldWrites("그가 입을 열었다. ${hiddenText}", shown)
+        val draft = WorldDraftResponse(worldId, 3, null, null, "세계", "", listOf(shown), emptyList())
+        `when`(worldStudio.draft(worldId, subject)).thenReturn(draft, draft.copy(cards = listOf(shown.copy(visibility = "private"))))
+
+        runner.tick(now)
+
+        assertHeldBack(episode)
+    }
+
     @Test fun `a reserve that fails for another reason than a shortage releases the same key once`() {
         queue()
         // 시간 초과로 응답을 잃었어도 Core에는 예약이 남았을 수 있다: 같은 키로 해제를 한 번 부른다.
@@ -1156,8 +1179,8 @@ class SerialRunnerTest {
         assertEquals(worldId.toString(), (body["world"] as JsonNode).path("worldId").asString())
         assertEquals(listOf("주인공"), mapper.readTree(body["context"] as String).path("cards").values().map { it.path("title").asString() })
         verify(workWorlds, times(1)).linkedWorldId("w", owner)
-        // 최신 시점 읽기(문맥의 카드와 identity)도 한 번이다: 기준 회차 읽기 하나와 합쳐 세계관을 두 번만 읽는다.
-        verify(worldStudio, times(1)).draft(worldId, subject)
+        // 최신 시점 읽기(문맥의 카드와 identity)는 AI 요청 전에 한 번이고, 발행 직전 누설 검사가 연결을 다시 묻지 않고 같은 세계관을 한 번 더 읽는다.
+        verify(worldStudio, times(2)).draft(worldId, subject)
         verify(worldStudio, times(1)).draft(worldId, subject, 3)
     }
 
