@@ -41,6 +41,7 @@ class ProposalService(
     private val mapper: tools.jackson.databind.json.JsonMapper,
     @Qualifier("contentTransactions") private val transaction: TransactionTemplate,
 ) {
+    private val limiter = MemberLimiter()
 
     private data class Prepared(val jobId: String,val selected: StoryContextResponse,val body: String,val target: Int,val selection: WritingSelection?)
     private data class Ask(val revision: Int,val consent: Boolean,val prompt: String,val episode: Int?,val character: String,val kind: String,val span: Pair<Int,Int>? = null)
@@ -68,7 +69,11 @@ class ProposalService(
             ai.patch(WritingPatchPayload(s.before,data.instruction,s.preceding,s.following,mapper.writeValueAsString(it.selected.copy(draft=""))))
         }
 
-    private fun run(id: String,owner: String,data: Ask,generate: (Prepared)->GenerationResponse): ProposalResponse {
+    /** 회원별 동시 3건·분당 30건 AI 호출 상한 안에서 생성한다. 넘으면 작품 확인·AI 호출 전에 429다(NV-03). */
+    private fun run(id: String,owner: String,data: Ask,generate: (Prepared)->GenerationResponse): ProposalResponse =
+        limiter.run(owner) {generateAndStore(id,owner,data,generate)}
+
+    private fun generateAndStore(id: String,owner: String,data: Ask,generate: (Prepared)->GenerationResponse): ProposalResponse {
         checkContent(data.consent,message="OpenAI 전송과 API 비용에 동의해 주세요.")
         val prepared=transaction.execute {
             val w=access.own(id,owner);access.requireRevision(w,data.revision)
