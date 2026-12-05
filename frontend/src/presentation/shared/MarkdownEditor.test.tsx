@@ -53,7 +53,8 @@ it('서버로 나가는 통계를 끄고 위지윅 전환·이미지 도구 없�
     toolbarItems: [['heading', 'bold', 'italic', 'strike'], ['ul', 'ol', 'quote'], ['table', 'link']],
   })
   expect(options.el).toBe(group()) // 이름 붙은 덩어리 안에 만든다
-  for (const unwanted of ['hooks', 'customHTMLRenderer', 'customHTMLSanitizer']) expect(options[unwanted], unwanted).toBeUndefined() // 이미지 올리기·HTML 확장은 연결하지 않는다
+  for (const unwanted of ['hooks', 'customHTMLSanitizer']) expect(options[unwanted], unwanted).toBeUndefined() // 이미지 올리기는 연결하지 않고 정화기는 Toast 기본을 그대로 쓴다
+  expect(Object.keys(options.customHTMLRenderer as object).sort()).toEqual(['htmlBlock', 'htmlInline', 'image']) // 설정 링크가 없으면 원시 HTML·이미지를 글자로 보이는 처리기뿐이다(NV-13)
   expect(options.plugins).toHaveLength(1) // Toast 결함 보정(shared/toastFixes)에 쓰는 편집 화면을 얻는 플러그인 하나뿐이다
   expect(made.editors[0].getMarkdown()).toBe('소개\n\n## 성격\n- **차분함**') // 글은 보정을 건 뒤에 넣는다
   expect(JSON.stringify(options.toolbarItems)).not.toContain('image')
@@ -329,4 +330,74 @@ it("startTab='preview'로 만들면 미리보기 탭으로 열고(원문 링크�
   cleanup()
   render(draw())
   expect(state()).toEqual([['편집하기', 'true'], ['미리보기', 'false']])
+})
+
+// ── 다른 회원이 쓴 카드 본문의 원시 HTML(NV-13) ──
+// Fork 독립(forkWorldCopy)과 설정 가져오기(importCards)는 다른 회원의 공개 카드 본문을 거르지 않고 내 초안으로 복사한다.
+// Toast 3.2.2는 DOMPurify 2.3.3을 번들 안에 넣어 두고(잠긴 2.5.9는 쓰이지 않는다) 미리보기를 그 정화기로만 거르며, 미리보기는 쓰기 탭이 보이는 동안에도 편집기를 열 때 이미 만들어진다.
+// 그래서 원시 HTML은 요소가 되지 않고 글자로만 보이게 한다(공개 화면 CardMarkdown과 같다). 표본은 DOMPurify 권고·시험의 공개 우회 표본과 외부 리소스·덮개 표본이다.
+const RAW_HTML_SAMPLES: [string, string][] = [
+  ['이벤트 속성', '<img src=x onerror=alert(1)>'],
+  ['svg onload', '<svg onload=alert(1)>'],
+  ['javascript 주소', '<a href="javascript:alert(1)">x</a>'],
+  ['details ontoggle', '<details open ontoggle=alert(1)>d</details>'],
+  ['중첩 form·MathML mXSS(CVE-2020-26870)', '<form><math><mtext></form><form><mglyph><style></math><img src=x onerror=alert(1)>'],
+  ['MathML 표 mXSS', '<math><mtext><table><mglyph><style><!--</style><img title="--&gt;&lt;/mglyph&gt;&lt;img&Tab;src=1&Tab;onerror=alert(1)&gt;">'],
+  ['SVG 스타일 mXSS', '<svg></p><style><a id="</style><img src=1 onerror=alert(1)>">'],
+  ['속성 안 닫는 noscript(GHSA-v2wj-7wpq-c8vv)', 'a<noscript><p id="</noscript><img src=x onerror=alert(1)>"></p></noscript>'],
+  ['속성 안 닫는 xmp(GHSA-h8r8-wccr-v5f2)', "<img src=x alt=\"</xmp><img src=x onerror=alert('expoc')>\">"],
+  ['깊은 중첩(CVE-2024-47875)', `${'<div>'.repeat(500)}<img src=x onerror=alert(1)>${'</div>'.repeat(500)}`],
+  ['외부 이미지(열기만 해도 요청)', '<img src="https://tracker.example/p.gif">'],
+  ['외부 링크', '<a href="https://phish.example/login" target="_blank">다시 로그인</a>'],
+  ['화면을 덮는 인라인 스타일', '<div style="position:fixed;inset:0;background:#fff">덮개</div>'],
+]
+const previewOf = () => group().querySelector('.toastui-editor-md-preview')!
+
+it.each(RAW_HTML_SAMPLES)('원시 HTML(%s)은 미리보기에서 요소·속성이 아니라 글자로만 보인다', (_, html) => {
+  render(draw({ initialValue: `앞 글\n\n${html}` }))
+  const preview = previewOf() // 쓰기 탭이 보이는 동안에도 이미 만들어져 있다
+  const all = Array.from(preview.querySelectorAll('*'))
+  expect(all.map((el) => el.tagName).filter((tag) => tag !== 'DIV' && tag !== 'P')).toEqual([]) // 원시 HTML이 요소가 되지 않는다
+  expect(all.flatMap((el) => Array.from(el.attributes, (attr) => attr.name)).filter((name) => name !== 'class' && name !== 'data-nodeid')).toEqual([]) // 이벤트·주소·스타일 속성이 남지 않는다
+  expect(preview.textContent).toContain(html) // 작성자가 쓴 글자 그대로 보인다
+})
+
+it('마크다운 이미지는 요소가 아니라 대체 글자만 보인다(외부 주소를 불러오지 않고, Toast가 이스케이프하지 않는 alt의 따옴표로 속성을 더하지도 못한다)', () => {
+  render(draw({ initialValue: '![로고" style="position:fixed;inset:0](https://tracker.example/p.gif)' }))
+  const preview = previewOf()
+  expect(preview.querySelector('img')).toBeNull()
+  expect(preview.querySelector('[style]')).toBeNull()
+  expect(preview.textContent).toContain('로고" style="position:fixed;inset:0')
+})
+
+it('마크다운 서식은 그대로 요소로 그리고 원시 HTML만 글자로 보인다', () => {
+  render(draw({ initialValue: '**굵게** <b>원시</b>\n\n- 목록\n\n[링크](https://example.test/a)' }))
+  const preview = previewOf()
+  expect(preview.querySelector('strong')?.textContent).toBe('굵게')
+  expect(preview.querySelector('li')?.textContent?.trim()).toBe('목록')
+  expect(preview.querySelector('a')?.getAttribute('href')).toBe('https://example.test/a')
+  expect(preview.querySelector('b')).toBeNull()
+  expect(preview.querySelector('p')?.textContent).toBe('굵게 <b>원시</b>')
+})
+
+it('편집으로 바뀐 원시 HTML 블록도 미리보기에서 글자로 갱신된다(블록마다 data-nodeid 래퍼가 있어 일부만 바꿔도 어긋나지 않는다)', () => {
+  render(draw({ initialValue: '<div>하나</div>\n\n뒷글' }))
+  act(() => made.editors[0].setMarkdown('<div>둘</div>\n\n뒷글\n\n<img src=x onerror=alert(1)>'))
+  const preview = previewOf()
+  expect(preview.textContent).toContain('<div>둘</div>')
+  expect(preview.textContent).not.toContain('<div>하나</div>')
+  expect(preview.textContent).toContain('<img src=x onerror=alert(1)>')
+  expect(preview.querySelector('img')).toBeNull()
+  expect(preview.querySelectorAll('[data-nodeid]')).toHaveLength(3) // 원시 블록·문단·원시 태그가 든 문단
+})
+
+it('설정 링크를 쓰는 편집기(cardLinks)도 원시 HTML·이미지는 글자로 보이고 설정 링크는 그대로 링크로 그려진다', () => {
+  const raw = ['<img src=x onerror=alert(1)>', '<svg onload=alert(1)>', '![로고" style="position:fixed](https://tracker.example/p.gif)']
+  render(draw({ initialValue: [`[승상](card:${LA})`, ...raw].join('\n\n'), cardLinks: { cards: linkCards, open: vi.fn() } }))
+  const preview = previewOf()
+  expect(preview.querySelectorAll('a[data-card-link]')).toHaveLength(1) // 링크 렌더러가 글자 처리기를 덮어쓰지 않는다
+  expect(preview.querySelector('img, svg, [style]')).toBeNull()
+  expect(preview.textContent).toContain('<img src=x onerror=alert(1)>')
+  expect(preview.textContent).toContain('<svg onload=alert(1)>')
+  expect(preview.textContent).toContain('로고" style="position:fixed')
 })
