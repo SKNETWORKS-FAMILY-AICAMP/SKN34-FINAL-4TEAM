@@ -448,6 +448,79 @@ class SerialRunnerTest {
         verify(serial).fail("b1", "작성 중인 원고가 있어 발행하지 않았습니다.", at)
     }
 
+    // ---- 비공개 설정 원문 누설 검사(NV-02): 독자에게 아직 안 보이는 카드 본문이 원고에 그대로 이어지면 발행하지 않는다
+
+    // 한 문장이 30자(LEAK_WINDOW)를 넘는다.
+    private val hiddenText = "카엘은 선왕이 남긴 숨겨진 사생아이며 왕위 계승권의 유일한 증표를 지니고 있다."
+
+    private fun card(body: String, visibility: String = "private", metadata: Map<String, Any?> = emptyMap(), lifecycle: String = "active") =
+        CardPayload(UUID.randomUUID(), "카엘", body, "character", "basic", visibility = visibility, semanticMetadata = metadata, lifecycle = lifecycle)
+
+    /** 연결된 세계관에 [cards]가 있고 AI 모의가 [text]를 원고로 돌려준다. 돌려준 회차를 반환한다. */
+    private fun linkedWorldWrites(text: String, vararg cards: CardPayload): GeneratedEpisode {
+        queue()
+        `when`(workWorlds.linkedWorldId("w", owner)).thenReturn(worldId)
+        val draft = WorldDraftResponse(worldId, 3, null, null, "세계", "", cards.toList(), emptyList())
+        `when`(worldStudio.draft(worldId, subject, 3)).thenReturn(draft)
+        `when`(worldStudio.draft(worldId, subject)).thenReturn(draft)
+        return GeneratedEpisode("종합 문장", "새 제목", text, BigDecimal("1.2345")).also { `when`(ai.episode(anyMap())).thenReturn(it) }
+    }
+
+    private fun assertHeldBack(episode: GeneratedEpisode) {
+        verify(serial, never()).publish("b1", owner, episode, at)
+        // 발행하지 않은 실행은 차감 없이 해제하고 고정 사유로 닫는다.
+        verify(credits).release(owner, key)
+        verify(credits, never()).settle(ArgumentMatchers.anyString(), ArgumentMatchers.anyString(), ArgumentMatchers.any(BigDecimal::class.java) ?: BigDecimal.ZERO)
+        verify(serial).fail("b1", "비공개 설정이 원고에 그대로 들어가 발행하지 않았습니다.", at)
+    }
+
+    private fun assertPublished(episode: GeneratedEpisode) {
+        verify(serial).publish("b1", owner, episode, at)
+        verify(credits).settle(owner, key, BigDecimal("1.2345"))
+        verify(serial, never()).fail(ArgumentMatchers.anyString(), ArgumentMatchers.anyString(), ArgumentMatchers.any(Instant::class.java) ?: at)
+    }
+
+    @Test fun `a manuscript that repeats a card readers cannot see is held back and the hold is released`() {
+        val episode = linkedWorldWrites("그가 입을 열었다. \"${hiddenText}\" 모두가 숨을 죽였다.", card(hiddenText))
+
+        runner.tick(now)
+
+        assertHeldBack(episode)
+    }
+
+    @Test fun `a card whose reveal episode is still ahead stays protected`() {
+        val episode = linkedWorldWrites("그가 입을 열었다. ${hiddenText}", card(hiddenText, metadata = mapOf("revealFromEpisode" to 5)))
+
+        runner.tick(now)
+
+        assertHeldBack(episode)
+    }
+
+    @Test fun `a removed card is protected like any card readers cannot see`() {
+        val episode = linkedWorldWrites("그가 입을 열었다. ${hiddenText}", card(hiddenText, lifecycle = "removed"))
+
+        runner.tick(now)
+
+        assertHeldBack(episode)
+    }
+
+    @Test fun `a card revealed from the target episode or public from the start may be quoted`() {
+        // 대상은 4화다: 4화부터 공개인 카드와 처음부터 공개인 카드는 이 회차가 나가면 독자에게 보인다.
+        val episode = linkedWorldWrites("그가 입을 열었다. ${hiddenText}", card(hiddenText, metadata = mapOf("revealFromEpisode" to 4)), card("공개 설정 " + hiddenText, visibility = "public"))
+
+        runner.tick(now)
+
+        assertPublished(episode)
+    }
+
+    @Test fun `a manuscript that only shares short phrases with a hidden card is published`() {
+        val episode = linkedWorldWrites("카엘은 선왕이 남긴 물건을 보았다. 왕위 계승권은 이야기 속 소문이었다.", card(hiddenText))
+
+        runner.tick(now)
+
+        assertPublished(episode)
+    }
+
     @Test fun `a reserve that fails for another reason than a shortage releases the same key once`() {
         queue()
         // 시간 초과로 응답을 잃었어도 Core에는 예약이 남았을 수 있다: 같은 키로 해제를 한 번 부른다.
