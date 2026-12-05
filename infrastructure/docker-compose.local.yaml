@@ -143,9 +143,9 @@ services:
   ai-eval-seed:
     build: *ai-build
 
-  core-api:
+  core-service:
     build:
-      context: ../backend/core-api
+      context: ../backend/core-service
       dockerfile: Dockerfile
     depends_on:
       postgres:

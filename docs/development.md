@@ -62,7 +62,7 @@ dev의 기존 외부 DB에서 내부 fresh DB로의 전환·데이터 이관도 
 ### 네이티브 실행
 
 Frontend는 Node 24·pnpm 11.22, Core는 JDK 21, AI는 Python 3.11 이상 3.15 미만과 uv를 사용합니다.
-각 서비스 [Frontend](../frontend/README.md), [Core](../backend/core-api/README.md),
+각 서비스 [Frontend](../frontend/README.md), [Core](../backend/core-service/README.md),
 [Content](../backend/content-service/README.md), [Operations](../backend/operations-service/README.md),
 [AI](../backend/ai-service/README.md) README의 실행 명령을 따릅니다.
 환경설정은 루트 `.env` 한 곳에서 관리합니다. `cp -n .env.example .env`로 준비하고 기존 파일은 덮어쓰지 않습니다.
@@ -72,7 +72,7 @@ AI의 원고 임베딩과 작가 설정·관계 검색, 인물 시뮬레이션�
 
 ```bash
 (cd frontend && pnpm dev)
-(cd backend/core-api && ./gradlew bootRun)
+(cd backend/core-service && ./gradlew bootRun)
 (cd backend/content-service && ./gradlew bootRun)
 (cd backend/operations-service && ./gradlew bootRun)
 (cd backend/ai-service && uv run --locked --extra manuscript uvicorn app.main:create_app --factory --reload --port 8000)
@@ -109,7 +109,7 @@ uv run --locked --extra dev python -m pytest -m 'not integration' tests/generati
 (cd mobile && npx tsc --noEmit && npm test)
 ```
 
-자세한 선택 명령은 [Frontend 지침](../frontend/AGENTS.md#검증), [Core 지침](../backend/core-api/AGENTS.md#검증),
+자세한 선택 명령은 [Frontend 지침](../frontend/AGENTS.md#검증), [Core 지침](../backend/core-service/AGENTS.md#검증),
 [AI 지침](../backend/ai-service/AGENTS.md#변경-범위와-검증)을 따릅니다. 단위 통과가 CI 통합·시스템 검증을 대신하지 않습니다.
 Aside는 별도 요청·승인 시에만 사용하며 HTTP 시스템 테스트를 브라우저 E2E로 보고하지 않습니다.
 
@@ -199,5 +199,5 @@ skills:
 ## 코드 네임스페이스
 
 Kotlin namespace는 `ai.storyfork.core`, Gradle group은 `ai.storyfork`입니다.
-`backend/core-api/src/{main,test}/kotlin/ai/storyfork/core/`가 package 선언과 일치합니다.
+`backend/core-service/src/{main,test}/kotlin/ai/storyfork/core/`가 package 선언과 일치합니다.
 업무 기능은 상세 계약과 권한·정책을 확정한 뒤 필요한 범위만 추가합니다.

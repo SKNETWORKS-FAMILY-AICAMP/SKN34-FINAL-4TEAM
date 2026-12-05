@@ -128,8 +128,8 @@ jobs:
       - name: Start actual Core and web
         run: |
           pnpm --dir frontend install --frozen-lockfile
-          (cd backend/core-api && ./gradlew bootJar --no-daemon)
-          nohup java -jar backend/core-api/build/libs/*-SNAPSHOT.jar > "$RUNNER_TEMP/core.log" 2>&1 &
+          (cd backend/core-service && ./gradlew bootJar --no-daemon)
+          nohup java -jar backend/core-service/build/libs/*-SNAPSHOT.jar > "$RUNNER_TEMP/core.log" 2>&1 &
           nohup pnpm --dir frontend dev --host 127.0.0.1 > "$RUNNER_TEMP/web.log" 2>&1 &
           curl --fail --silent --show-error --retry 60 --retry-all-errors --retry-delay 2 http://127.0.0.1:5173/api/v1/health
           curl --fail --silent --show-error --output /dev/null -H "Origin: $AUTH_PUBLIC_ORIGIN" "$AUTH_PUBLIC_ORIGIN/api/v1/auth/csrf"
@@ -348,7 +348,7 @@ jobs:
         run: pnpm --dir frontend lint && pnpm --dir frontend build
       - name: Build Core jar (same task as the image build)
         if: ${{ matrix.service == 'core' }}
-        working-directory: backend/core-api
+        working-directory: backend/core-service
         run: ./gradlew bootJar --no-daemon
       - name: Build Content jar (same task as the image build)
         if: ${{ matrix.service == 'content' }}
@@ -368,7 +368,7 @@ jobs:
         run: pnpm exec vitest run src/domain src/data src/index-html.test.js --reporter=default --reporter=junit --outputFile=reports/unit.xml
       - name: JUnit unit tests (selected feature packages)
         if: ${{ matrix.service == 'core' }}
-        working-directory: backend/core-api
+        working-directory: backend/core-service
         env:
           SCOPE: ${{ matrix.scope }}
         run: |
@@ -403,7 +403,7 @@ jobs:
         run: pnpm exec vitest run --exclude 'src/domain/**' --exclude 'src/data/**' --exclude src/index-html.test.js --reporter=default --reporter=junit --outputFile=reports/integration.xml
       - name: JUnit Spring/HTTP/PostgreSQL integration tests
         if: ${{ matrix.service == 'core' }}
-        working-directory: backend/core-api
+        working-directory: backend/core-service
         env:
           SCOPE: ${{ matrix.scope }}
         run: |
@@ -491,7 +491,7 @@ jobs:
           if [[ -n "$ELASTICSEARCH_ID" ]]; then docker logs "$ELASTICSEARCH_ID" > "$RUNNER_TEMP/elasticsearch.log" 2>&1 || true; fi
       - name: Sanitize failure reports
         if: ${{ failure() }}
-        run: python3 infrastructure/ci/ci.py reports sanitized frontend/reports backend/core-api/build/test-results backend/content-service/build/test-results backend/operations-service/build/test-results backend/ai-service/reports "$RUNNER_TEMP/postgres.log" "$RUNNER_TEMP/mailpit.log" "$RUNNER_TEMP/neo4j.log" "$RUNNER_TEMP/elasticsearch.log"
+        run: python3 infrastructure/ci/ci.py reports sanitized frontend/reports backend/core-service/build/test-results backend/content-service/build/test-results backend/operations-service/build/test-results backend/ai-service/reports "$RUNNER_TEMP/postgres.log" "$RUNNER_TEMP/mailpit.log" "$RUNNER_TEMP/neo4j.log" "$RUNNER_TEMP/elasticsearch.log"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: ${{ failure() }}
         with:

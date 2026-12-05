@@ -7,9 +7,9 @@ afterEach(() => {
 })
 
 describe('fetchCoreApiHealth', () => {
-  it('gets and validates Core API health with the supplied abort signal', async () => {
+  it('gets and validates Core Service health with the supplied abort signal', async () => {
     const controller = new AbortController()
-    const response = { service: 'storyfork-core-api', status: 'up' }
+    const response = { service: 'storyfork-core-service', status: 'up' }
     const fetchMock = vi.fn().mockResolvedValue(jsonResponse(response))
     vi.stubGlobal('fetch', fetchMock)
 

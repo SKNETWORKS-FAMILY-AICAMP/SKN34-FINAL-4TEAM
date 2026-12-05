@@ -8,7 +8,7 @@
 
 | 서비스 | 기술·실행 방향 | 담당 기능 | 소유하는 정본 |
 |---|---|---|---|
-| Core 서비스 | 기존 `backend/core-api`, Kotlin·Spring Boot 재사용 | 회원·인증·세션·크레딧·정산·회원 알림함·수신 설정·전달 처리 | 회원·인증·세션·크레딧 원장·사용자 알림 |
+| Core 서비스 | 기존 `backend/core-service`, Kotlin·Spring Boot 재사용 | 회원·인증·세션·크레딧·정산·회원 알림함·수신 설정·전달 처리 | 회원·인증·세션·크레딧 원장·사용자 알림 |
 | 콘텐츠 서비스 | 독립 Kotlin·Spring Boot 앱 `backend/content-service` | 작품·세계관·설정·인물·관계·회차·원고·플롯·버전·체크포인트·Fork·발행·독서·검색·랭킹·큐레이션·댓글·작품 피드백·수정 제안·콘텐츠 파일 참조 | 콘텐츠·소유권·이용 조건·발행 상태·버전·독서 기록·댓글·제보·제안 반영 결과·파일 참조 |
 | 운영 관리 서비스 | 독립 Kotlin·Spring Boot 골격 `backend/operations-service` | 고객지원·공지·이벤트·권리/유해 신고 사건·증거·소명·운영 결정·운영 권한·감사·작업 감시·LLMOps 관리 | 문의·답변·공지·이벤트·신고 사건·운영 판단·조치 요청/결과·감사·관측 기록 |
 | AI 서비스 | 기존 `backend/ai-service`, Python·FastAPI 재사용 | 집필·추출·시뮬레이션·검토·캐릭터 응답·이미지 생성·유해 판정 등 요청된 모델 실행 | 필요한 실행 상태. 콘텐츠·회원·정산·운영 판단 정본을 직접 변경하지 않음 |
@@ -58,7 +58,7 @@ Web / 모바일 클라이언트
 
 | 항목 | 방향 |
 |---|---|
-| Core 앱 | 기존 core-api의 Auth·Health 유지, 콘텐츠 writer·migration·첨부 의존성 제거 |
+| Core 앱 | 기존 core-service의 Auth·Health 유지, 콘텐츠 writer·migration·첨부 의존성 제거 |
 | 콘텐츠·운영 앱 | 각각 독립 Spring Boot main·설정·Gradle. Content는 실제 업무 이전, 운영은 기존 골격 유지 |
 | AI·Frontend | 기존 앱 재사용 |
 | 전체 기동 | Compose에 Content 이미지/8081 추가, Core Health 이후 시작. native는 서비스별 기본 명령 사용 |

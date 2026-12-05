@@ -2,7 +2,7 @@
 
 [메인 README](../../README.md) · [문서 목록](../README.md)
 
-> **DEC-41 목표 경계 · 분리 구현 전.** [Core·콘텐츠·운영·AI 책임](service-boundaries.md)에 맞춰 아래 본문을 구분합니다. 현재 `core-api`의 인증·콘텐츠·첨부 공존과 기존 URL·데이터·Flyway 이력은 유지하며 별도 콘텐츠·운영 앱과 DB 이전은 아직 실행하지 않았습니다.
+> **DEC-41 목표 경계 · 분리 구현 전.** [Core·콘텐츠·운영·AI 책임](service-boundaries.md)에 맞춰 아래 본문을 구분합니다. 현재 `core-service`의 인증·콘텐츠·첨부 공존과 기존 URL·데이터·Flyway 이력은 유지하며 별도 콘텐츠·운영 앱과 DB 이전은 아직 실행하지 않았습니다.
 
 > **상태: 목표 설계 · 일부 업무 구현, 서비스 분리 미실행.** [결정 기록](decisions.md)의 DEC-41과 DEC-36~40 및 이전 최신 결정들이 충돌하는 기존 MVP 설계보다 우선합니다. 사용자가 수정한 [시스템 구성도](../deliverables/SKN34-final-4Team_시스템%20구성도.pdf)의 그림은 방향 참고 자료이며 PDF 본문·기존 [유스케이스](../usecase.md)와 [상세 명세](../usecase-spec/README.md) 중 옛 저장소·공개 정책과 충돌하는 부분은 현행 MVP 계약이 아닙니다. 이전 [RDB 단독 MVP 설계](archive/rdb-mvp/design.md)와 [KAG 설계](archive/kag-design/design.md)는 보관본에 남깁니다.
 
@@ -26,13 +26,13 @@
 | 영역 | 현재 | MVP 방향 |
 |---|---|---|
 | Frontend | Health·인증/프로필, 선택적 콘텐츠 작업실과 서버 집필실. 나머지 목업과 구분 | 작가·독자 화면에서 단일 공개 진입점으로 각 업무 API 사용 |
-| Core Service | 기존 `core-api`에 인증·세션·프로필 및 콘텐츠·첨부 구현 공존 | 회원·인증·세션·크레딧·정산·회원 알림 정본. 기존 앱 재사용 |
-| 콘텐츠 서비스 | 별도 앱 없음. 현재 콘텐츠·첨부는 `core-api`에서 실행 | 별도 Kotlin/Spring Boot 앱에 작품·세계관·회차·버전·Fork·발행·독서·검색·작품 피드백·파일 및 콘텐츠 인가·채택·반영 |
+| Core Service | 기존 `core-service`에 인증·세션·프로필 및 콘텐츠·첨부 구현 공존 | 회원·인증·세션·크레딧·정산·회원 알림 정본. 기존 앱 재사용 |
+| 콘텐츠 서비스 | 별도 앱 없음. 현재 콘텐츠·첨부는 `core-service`에서 실행 | 별도 Kotlin/Spring Boot 앱에 작품·세계관·회차·버전·Fork·발행·독서·검색·작품 피드백·파일 및 콘텐츠 인가·채택·반영 |
 | 운영 서비스 | 별도 앱 및 고객지원·신고 사건 등 업무 기능 미구현 | 별도 Kotlin/Spring Boot 앱에 문의·공지·이벤트·신고·소명·판단·감사·작업 감시·LLMOps 영역 |
 | AI Service | 내부 Health와 선택적 `/internal/v1/proposals` 모델 실행 | Python/FastAPI 실행. 집필 AI 목표 모델은 별도 설계에 기록하며 그 밖의 모델·프레임워크 선정은 별도 |
 | 저장소 | PostgreSQL·Flyway 인증 및 선택적 콘텐츠/첨부 저장, 선택 MinIO 구성. 그래프 DB 없음 | 서비스별 정본·쓰기·migration 소유 분리. PostgreSQL 원문·버전·체크포인트·Fork와 관계 그래프 역할 유지 |
 
-`Core Service`는 설계상 서비스 명칭이며 현재 디렉터리·컨테이너·패키지·HTTP 경로의 `core-api`를 지금 변경한다는 뜻은 아닙니다. `Core API`는 공개·내부 HTTP 인터페이스를 뜻할 때만 씁니다. DEC-41은 별도 콘텐츠·운영 앱을 목표로 확정하지만 실제 앱·포트·DB 소유 전환은 후속 작업입니다. [현재 실행 구조](../architecture.md)를 구분해 읽습니다.
+`Core Service`는 설계상 서비스 명칭이며 현재 디렉터리·컨테이너·패키지·HTTP 경로의 `core-service`를 지금 변경한다는 뜻은 아닙니다. `Core Service`는 공개·내부 HTTP 인터페이스를 뜻할 때만 씁니다. DEC-41은 별도 콘텐츠·운영 앱을 목표로 확정하지만 실제 앱·포트·DB 소유 전환은 후속 작업입니다. [현재 실행 구조](../architecture.md)를 구분해 읽습니다.
 
 ## MVP 범위
 
@@ -78,7 +78,7 @@ MVP는 팀 시연용 핵심 흐름입니다. [DEC-22~25](decisions.md#결정-목
                              └─ AI: 운영 검사·평가 (연동 계약 미정)
 ```
 
-- 위는 목표 흐름입니다. 현재는 `web`·`core-api`·`ai-service`가 실행되며 콘텐츠는 `core-api` 안에 있습니다. 공개 URL·쿠키·CSRF·응답 계약은 이전 전 보존합니다. Core를 모든 업무 요청의 중앙 프록시로 만들지 않습니다.
+- 위는 목표 흐름입니다. 현재는 `web`·`core-service`·`ai-service`가 실행되며 콘텐츠는 `core-service` 안에 있습니다. 공개 URL·쿠키·CSRF·응답 계약은 이전 전 보존합니다. Core를 모든 업무 요청의 중앙 프록시로 만들지 않습니다.
 - Core는 인증·크레딧·회원 알림, 콘텐츠는 콘텐츠 인가·사용자 채택·저장·발행, 운영은 사건·판단·조치 요청/결과를 소유합니다. 운영이 회원·콘텐츠 정본을 직접 수정하지 않고 소유 서비스가 실제 조치를 적용합니다.
 - AI 문맥의 대상·기준 버전·공개·인물별 인지 범위는 콘텐츠 서비스가 판단합니다. AI 자체에는 정본 쓰기 권한을 부여하지 않습니다. 다만 Content MCP 창구로 AI를 호출한 사용자의 권한 안에서 사용자가 할 수 있는 세계관·작품·회차 작업을 수행합니다(DEC-49, [계약](content-mcp-contract.md)).
 - 2026-12-05 사용자 결정으로 local/dev/demo는 PostgreSQL 인스턴스 하나에서 서비스별 DB를 쓰고 prod는 서비스별 인스턴스를 씁니다. 기존 데이터 이관·배포는 수행하지 않았습니다. 다른 서비스 테이블 쓰기·교차 소유 JPA 트랜잭션은 사용하지 않으며 HTTP 호출의 원자성을 가정하지 않습니다.
@@ -162,7 +162,7 @@ AI가 반환한 시뮬레이션·원고·상태 변화는 후보입니다. 작�
 ## 문서 구성
 
 - [결정 기록](decisions.md): 최신 결정 DEC-26~41과 과거 결정의 관계
-- [Core 및 현행 core-api 설계](services/core-api.md): Core 책임과 콘텐츠 이전 대상·기존 HTTP 계약
+- [Core 및 현행 core-service 설계](services/core-service.md): Core 책임과 콘텐츠 이전 대상·기존 HTTP 계약
 - [AI Service 설계](services/ai-service.md): 집필·시뮬레이션의 제안 경계
 - [Frontend 설계](services/web.md): 작가·독자 상호작용
 - [인프라 설계](services/infrastructure.md): 현재 PostgreSQL·선택 MinIO와 목표 DB 소유 분리·관계 그래프

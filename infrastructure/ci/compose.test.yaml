@@ -32,11 +32,11 @@ services:
       OPENAI_API_KEY: ""
       OPENAI_MODEL: ""
 
-  core-api:
+  core-service:
     # GitHub Actions 캐시에 Docker 레이어를 저장해 바뀐 레이어만 다시 빌드한다.
     build:
-      cache_from: ["type=gha,scope=core-api"]
-      cache_to: ["type=gha,scope=core-api,mode=max"]
+      cache_from: ["type=gha,scope=core-service"]
+      cache_to: ["type=gha,scope=core-service,mode=max"]
     ports: !reset []
     environment:
       AUTH_COOKIE_SECURE: "false"

@@ -109,7 +109,7 @@ def test_health(web):
     assert "STORYFORK" in response.text
     response = web.get("/api/v1/health")
     assert response.status_code == 200
-    assert response.json() == {"status": "up", "service": "storyfork-core-api"}
+    assert response.json() == {"status": "up", "service": "storyfork-core-service"}
     response = web.get("/api/v1/health/ai-service")
     assert response.status_code == 200
     assert response.json() == {"status": "up", "service": "storyfork-ai-service"}
@@ -180,13 +180,13 @@ def test_content_core_auth_timeout_is_not_an_invalid_user_or_cached_success(draf
     client, path = draft_work["client"], draft_work["path"]
     assert client.get(path).status_code == 200
     # stop의 endpoint/DNS 전환 대신 listener·네트워크를 보존하고 응답만 멈춘다.
-    compose("pause", "core-api")
+    compose("pause", "core-service")
     try:
         response = client.get(path)
         assert response.status_code == 504
         assert response.json()["code"] == "CORE_AUTH_TIMEOUT"
     finally:
-        compose("unpause", "core-api")
+        compose("unpause", "core-service")
         deadline = time.monotonic() + 120
         while time.monotonic() < deadline:
             if client.get("/api/v1/health").status_code == 200:

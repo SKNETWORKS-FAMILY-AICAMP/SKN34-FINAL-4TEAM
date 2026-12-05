@@ -6,7 +6,7 @@
 
 ## DEC-41 적용과 현재 구현
 
-[서비스 경계](../service-boundaries.md)를 따릅니다. 현재 `backend/core-api`에는 인증·콘텐츠·첨부 코드와 PostgreSQL/Flyway 저장이 함께 있습니다. [현행 물리 대응](../../content-erd-migration.md)의 일부 논리 후보는 이미 이식됐지만 이 143개 전체 모델·그래프·운영 기능·크레딧이 구현된 것은 아닙니다. 별도 Kotlin 콘텐츠·운영 앱과 DB 소유 전환은 미실행이며 기존 경로·데이터·migration을 보존합니다.
+[서비스 경계](../service-boundaries.md)를 따릅니다. 현재 `backend/core-service`에는 인증·콘텐츠·첨부 코드와 PostgreSQL/Flyway 저장이 함께 있습니다. [현행 물리 대응](../../content-erd-migration.md)의 일부 논리 후보는 이미 이식됐지만 이 143개 전체 모델·그래프·운영 기능·크레딧이 구현된 것은 아닙니다. 별도 Kotlin 콘텐츠·운영 앱과 DB 소유 전환은 미실행이며 기존 경로·데이터·migration을 보존합니다.
 
 이 문서 작업은 엔티티·컬럼·Mermaid 관계·물리 테이블을 변경하지 않고 정본 책임만 구분합니다. PostgreSQL 서버 공동 사용을 출발안으로 소유 범위·계정·Flyway 이력을 분리하며 물리 배치·writer 전환·인증·정산·알림·조치·복구 계약은 후속 설계합니다. 문의·공지·이벤트 등 운영 목표 기능은 현재 143개 ERD에 모두 그려져 있지 않으므로 완전한 서비스 스키마라고 주장하지 않습니다.
 

@@ -96,7 +96,7 @@ AI Service는 DB에 직접 접근하지 않고 정본을 고치지 않으며 권
 | `extractions` | 회차 설정 추출 | 구현 시 결정 |
 | `simulations` | 다중 인물 시뮬레이션 | 10분 |
 
-AI → Core 호출은 [Core 내부 조회 API](../../../services/core-api.md#제공-api)뿐입니다. 시간 기준은 [UC-21](../../../../usecase-spec/UC-21.md)의 업무 기준이며 구현 시 조정합니다.
+AI → Core 호출은 [Core 내부 조회 API](../../../services/core-service.md#제공-api)뿐입니다. 시간 기준은 [UC-21](../../../../usecase-spec/UC-21.md)의 업무 기준이며 구현 시 조정합니다.
 
 ## 실패·보안
 

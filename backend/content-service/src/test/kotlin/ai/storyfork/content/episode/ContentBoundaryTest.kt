@@ -70,8 +70,8 @@ class ContentBoundaryTest {
         assertTrue(work.contains("CREATE TABLE work_hashtag"))
         assertTrue(work.contains("UNIQUE (work_id, position)"))
         assertTrue(work.contains("member_id varchar(200) NOT NULL REFERENCES member(id)"))
-        assertFalse(Files.exists(Path.of("../core-api/src/main/kotlin/ai/storyfork/core/work")))
-        assertFalse(Files.exists(Path.of("../core-api/src/main/resources/db/migration/content")))
+        assertFalse(Files.exists(Path.of("../core-service/src/main/kotlin/ai/storyfork/core/work")))
+        assertFalse(Files.exists(Path.of("../core-service/src/main/resources/db/migration/content")))
     }
 
     @Test fun `work view table follows the search ranking contract`() {

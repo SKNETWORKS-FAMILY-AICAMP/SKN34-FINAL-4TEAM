@@ -6,7 +6,7 @@
 
 ## 1. 이관 범위와 소유권
 
-기존 `core-api`의 소설 관련 콘텐츠 업무는 `backend/content-service`로 이관한다. 구현된 동작부터 이전하고, 목표 기능이 문서에 있다는 이유로 미구현 업무를 새로 만들지 않는다.
+기존 `core-service`의 소설 관련 콘텐츠 업무는 `backend/content-service`로 이관한다. 구현된 동작부터 이전하고, 목표 기능이 문서에 있다는 이유로 미구현 업무를 새로 만들지 않는다.
 
 | 콘텐츠 서비스로 이관 | 현재 코드 확인 출발점 |
 |---|---|
@@ -92,7 +92,7 @@ Core는 회원·인증·세션·크레딧·정산·회원 알림을 유지한다
 - 기존 API와 이전 후 API의 계약·인가·Flyway/데이터·동시 편집 보존을 CI에서 검증한다. HTTP 시스템 성공을 브라우저 E2E 성공으로 표현하지 않는다.
 - 기능표는 동작별 이전 범위와 근거 PR을 기록한다. 병합과 최신 head Required CI 성공을 실제 확인하기 전 완료 체크를 올리지 않는다. 코드 이동·데이터 이전·배포 완료를 각각 구분한다.
 
-참고: [서비스 책임](service-boundaries.md), [콘텐츠 실행·클라이언트 현황](../../backend/content-service/README.md), [Core 구현 지침](../../backend/core-api/AGENTS.md).
+참고: [서비스 책임](service-boundaries.md), [콘텐츠 실행·클라이언트 현황](../../backend/content-service/README.md), [Core 구현 지침](../../backend/core-service/AGENTS.md).
 
 ### 회차 댓글 피드백 분석
 
