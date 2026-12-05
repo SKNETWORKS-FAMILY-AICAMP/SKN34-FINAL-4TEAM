@@ -144,7 +144,7 @@ class SampleImportTest(unittest.TestCase):
     def test_loader_columns_exist_in_owned_migrations(self):
         # A real PostgreSQL apply failed on a CSV-only column; keep loader columns tied to the migration schema.
         import re
-        migrations = ROOT / 'backend/core-api/src/main/resources/db/migration', ROOT / 'backend/content-service/src/main/resources/db/migration'
+        migrations = ROOT / 'backend/core-service/src/main/resources/db/migration', ROOT / 'backend/content-service/src/main/resources/db/migration'
         sql = '\n'.join(p.read_text() for base in migrations for p in sorted(base.rglob('V*.sql')))
         columns = {}
         for table, body in re.findall(r'CREATE TABLE (\w+) \((.*?)\);', sql, re.S):

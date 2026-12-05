@@ -30,7 +30,7 @@
 | ai-service | 내부 Health. 실제 모델·Agent 호출 없음 | 집필·시뮬레이션 등 제안 생성. 필요한 설정은 도구로 Core에서 조회 |
 | 데이터 | 업무 DB 없음 | Core 소유 PostgreSQL 하나. 스키마는 Flyway |
 
-상세: [현재 아키텍처](../../../architecture.md), [Core 설계](../../services/core-api.md), [AI 설계](../../services/ai-service.md), [web 설계](../../services/web.md), [인프라 설계](../../services/infrastructure.md).
+상세: [현재 아키텍처](../../../architecture.md), [Core 설계](../../services/core-service.md), [AI 설계](../../services/ai-service.md), [web 설계](../../services/web.md), [인프라 설계](../../services/infrastructure.md).
 
 ## MVP 범위
 
@@ -199,7 +199,7 @@ MVP는 **팀 시연용**이며(DEC-23) 기획서 핵심 기능을 실제로 보�
 ## 문서 구성
 
 - [결정 기록](../../decisions.md): DEC-16~22와 이전 결정과의 관계
-- [Core API](../../services/core-api.md): 정본·권한·갱신 기록·Fork·AI 작업·조회 API
+- [Core API](../../services/core-service.md): 정본·권한·갱신 기록·Fork·AI 작업·조회 API
 - [AI Service](../../services/ai-service.md): 도구 조회와 생성·시뮬레이션 제안
 - [web](../../services/web.md): 화면·사용자 상호작용과 상태
 - [인프라](../../services/infrastructure.md): PostgreSQL·Flyway·환경 경계

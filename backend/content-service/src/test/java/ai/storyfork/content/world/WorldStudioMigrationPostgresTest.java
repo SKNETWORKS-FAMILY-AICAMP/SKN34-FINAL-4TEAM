@@ -58,7 +58,7 @@ class WorldStudioMigrationPostgresTest {
             var user = System.getenv("TEST_WORLDSTUDIO_DATABASE_USER");
             var password = System.getenv("TEST_WORLDSTUDIO_DATABASE_PASSWORD");
             var auth = Flyway.configure().dataSource(db.url,user,password)
-                .locations("filesystem:" + Path.of("../core-api/src/main/resources/db/migration/auth").toAbsolutePath())
+                .locations("filesystem:" + Path.of("../core-service/src/main/resources/db/migration/auth").toAbsolutePath())
                 .table("flyway_schema_history").load();
             auth.migrate();
             var content = Flyway.configure().dataSource(db.url,user,password)

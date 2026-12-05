@@ -48,7 +48,7 @@ def create_app() -> FastAPI:
     """시작 시 모델 호출 없이 내부 상태·이어쓰기·초기 세계관·원고 API를 조립한다."""
     application = FastAPI(
         title="STORYFORK AI Service",
-        description="STORYFORK Core API가 호출하는 내부 서비스 개발 기반",
+        description="STORYFORK Core Service가 호출하는 내부 서비스 개발 기반",
         version="0.1.0",
         lifespan=lifespan,
     )

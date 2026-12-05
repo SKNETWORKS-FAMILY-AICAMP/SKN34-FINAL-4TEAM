@@ -70,7 +70,7 @@
 
 | 대상 | 범주 | 상세 |
 |---|---|---|
-| 공개 Core API(`/api/v1`) | 인증·탐색·세계관·작품·회차·Fork·AI 작업·피드백 | [core-api 제공 API](../../../services/core-api.md#제공-api) |
+| 공개 Core API(`/api/v1`) | 인증·탐색·세계관·작품·회차·Fork·AI 작업·피드백 | [core-api 제공 API](../../../services/core-service.md#제공-api) |
 
 다른 서비스는 호출하지 않습니다([구성과 호출 방향](../../../design.md#구성과-호출-방향)).
 

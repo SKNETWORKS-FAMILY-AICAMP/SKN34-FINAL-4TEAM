@@ -10,7 +10,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 # Ordinary next-version migrations; once applied they are immutable, so later sample changes need a new version.
 MIGRATIONS = {
-    'core': ROOT / 'backend/core-api/src/main/resources/db/migration/sample/V9__sample_auth_member.sql',
+    'core': ROOT / 'backend/core-service/src/main/resources/db/migration/sample/V9__sample_auth_member.sql',
     'content': ROOT / 'backend/content-service/src/main/resources/db/migration/sample/V16__sample_content.sql',
 }
 # Fixed schema/column allowlist, in FK insertion order. No CSV value becomes an SQL identifier.

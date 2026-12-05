@@ -73,7 +73,7 @@ Flyway 상세 접속 로그와 원인 예외는 출력하지 않고 성공 적�
 ## 보존 대상
 
 - 브랜치: `feature/world-studio-schema`. SQL 보존 전 기준 HEAD: `996bb145bd6e7436a5a7b7ef5f3c1f827a812e39`.
-- 적용 후보: `backend/core-api/src/main/resources/db/migration/worldstudio/V1__independent_worldstudio.sql`.
+- 적용 후보: `backend/core-service/src/main/resources/db/migration/worldstudio/V1__independent_worldstudio.sql`.
 - 검증 SQL SHA-256: `3f0689a58a02a3d7031526dee50619dbe7bdfd5029da03af10020a11d14e0a2a`.
 - 이번 확인에서 현재 SQL·관련 테스트를 앞선 성공 실행의 SHA-256 manifest와 대조해 일치함을 확인했다. SQL을 수정하지 않았고 이번 사전 확인을 새 PostgreSQL 테스트 실행으로 표현하지 않는다.
 - 보존 범위는 SQL, 독립 Flyway 검사 6건·체크섬 단위 검사 1건의 코드, 해당 CI 환경 설정, 이전 SQL 비실행 보관본 및 이 문서다. JPA Service·UI·Auth·Content·이미지·회차 구현은 이 SQL 보존 커밋에 추가하지 않는다. 기존 미커밋 구현은 삭제하거나 초기화하지 않는다.

@@ -5313,19 +5313,19 @@
   ],
   "preserveMigrationBytes": [
     {
-      "file": "backend/core-api/src/main/resources/db/migration/auth/V1__auth_signup.sql",
+      "file": "backend/core-service/src/main/resources/db/migration/auth/V1__auth_signup.sql",
       "sha256": "ad06cdaaf7c74c0f1398ccfb1833100d7e969d21a91827b2a63807dbe47658d4"
     },
     {
-      "file": "backend/core-api/src/main/resources/db/migration/auth/V2__auth_sessions.sql",
+      "file": "backend/core-service/src/main/resources/db/migration/auth/V2__auth_sessions.sql",
       "sha256": "60b5159152cbaf29eebf0c3b1a3a49dbb5df62ddf6cfe251cc53ada6c367e542"
     },
     {
-      "file": "backend/core-api/src/main/resources/db/migration/auth/V3__auth_profile_challenges.sql",
+      "file": "backend/core-service/src/main/resources/db/migration/auth/V3__auth_profile_challenges.sql",
       "sha256": "681e837dd8992e5e885d613542d3928d2e1dd018cdb616d1668e1b0bfeab9858"
     },
     {
-      "file": "backend/core-api/src/main/resources/db/migration/auth/V4__sample_member.sql",
+      "file": "backend/core-service/src/main/resources/db/migration/auth/V4__sample_member.sql",
       "sha256": "3ccde12a56a518a9be904716ca35de32f2afad3dfd7965be9c4b4364d4a2e123"
     },
     {

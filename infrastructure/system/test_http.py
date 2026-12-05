@@ -25,9 +25,9 @@ def compose(*args):
     return subprocess.check_output(["docker", "compose", "--env-file", ".env.example", *args], text=True).strip()
 
 
-def scalar(sql):
+def scalar(database, sql):
     return compose("exec", "-T", "postgres", "psql", "--no-psqlrc", "-U", os.environ["DATABASE_USER"],
-                   "-d", "storyfork_test", "-v", "ON_ERROR_STOP=1", "-At", "-c", sql)
+                   "-d", database, "-v", "ON_ERROR_STOP=1", "-At", "-c", sql)
 
 
 def refresh_csrf(client):
@@ -91,7 +91,7 @@ def draft_work(signed_in):
     assert response.status_code == 201
     work_id = str(uuid.UUID(response.json()["id"]))
     # Real login -> Core verification -> Content ownership, not a mocked principal.
-    assert scalar(f"SELECT owner_id FROM work WHERE id='{work_id}'") == signed_in["id"]
+    assert scalar("storyfork_content", f"SELECT owner_id FROM work WHERE id='{work_id}'") == signed_in["id"]
     path = "/api/v1/works/" + work_id + "/episodes/1"
     response = client.get(path)
     assert response.status_code == 200
@@ -109,19 +109,19 @@ def test_health(web):
     assert "STORYFORK" in response.text
     response = web.get("/api/v1/health")
     assert response.status_code == 200
-    assert response.json() == {"status": "up", "service": "storyfork-core-api"}
+    assert response.json() == {"status": "up", "service": "storyfork-core-service"}
     response = web.get("/api/v1/health/ai-service")
     assert response.status_code == 200
     assert response.json() == {"status": "up", "service": "storyfork-ai-service"}
 
 
 def test_health_worldstudio_startup_migration():
-    """Content 시작 시 WorldStudio 전용 schema가 자기 이력으로 적용되고 Auth/Content 이력과 공존하는지 확인한다."""
-    assert scalar("SELECT count(*) FROM pg_tables WHERE schemaname='worldstudio' AND tablename <> 'world_studio_schema_history'") == "27"
-    assert scalar("SELECT string_agg(version, ',' ORDER BY installed_rank) FROM worldstudio.world_studio_schema_history WHERE success AND type='SQL'") == "1,2,3,4,5,6,7,8,9,10,11,12,14,15,16,17,18,19"
-    for table in ("flyway_schema_history", "content_schema_history"):
-        assert scalar(f"SELECT count(*) FROM public.{table} WHERE NOT success") == "0"
-        assert int(scalar(f"SELECT count(*) FROM public.{table} WHERE success")) > 0
+    """Content와 Core가 각 DB에서 자기 Flyway 이력을 적용했는지 확인한다."""
+    assert scalar("storyfork_content", "SELECT count(*) FROM pg_tables WHERE schemaname='worldstudio' AND tablename <> 'world_studio_schema_history'") == "27"
+    assert scalar("storyfork_content", "SELECT string_agg(version, ',' ORDER BY installed_rank) FROM worldstudio.world_studio_schema_history WHERE success AND type='SQL'") == "1,2,3,4,5,6,7,8,9,10,11,12,14,15,16,17,18,19"
+    for database, table in (("storyfork_core", "flyway_schema_history"), ("storyfork_content", "content_schema_history")):
+        assert scalar(database, f"SELECT count(*) FROM public.{table} WHERE NOT success") == "0"
+        assert int(scalar(database, f"SELECT count(*) FROM public.{table} WHERE success")) > 0
 
 
 def test_auth(signed_in):
@@ -136,7 +136,7 @@ def test_auth(signed_in):
     assert response.status_code == 200
     assert response.json()["email"] == signed_in["email"]
     assert response.json()["id"] == signed_in["id"]
-    assert scalar(f"SELECT count(*) FROM auth_member WHERE id='{signed_in['id']}'") == "1"
+    assert scalar("storyfork_core", f"SELECT count(*) FROM auth_member WHERE id='{signed_in['id']}'") == "1"
 
 
 def test_content(draft_work):
@@ -149,7 +149,7 @@ def test_content(draft_work):
     assert response.json()["draft"] == draft_work["saved"]
     with httpx2.Client(base_url=client.base_url, timeout=15, trust_env=False) as anonymous:
         assert anonymous.get(path).status_code == 401
-    assert scalar("SELECT count(*) FROM episode_draft d JOIN episode e ON e.id=d.episode_id "
+    assert scalar("storyfork_content", "SELECT count(*) FROM episode_draft d JOIN episode e ON e.id=d.episode_id "
                   f"WHERE e.work_id='{draft_work['id']}' AND e.sequence=1 AND d.content='CI persisted manuscript'") == "1"
 
 
@@ -180,13 +180,13 @@ def test_content_core_auth_timeout_is_not_an_invalid_user_or_cached_success(draf
     client, path = draft_work["client"], draft_work["path"]
     assert client.get(path).status_code == 200
     # stop의 endpoint/DNS 전환 대신 listener·네트워크를 보존하고 응답만 멈춘다.
-    compose("pause", "core-api")
+    compose("pause", "core-service")
     try:
         response = client.get(path)
         assert response.status_code == 504
         assert response.json()["code"] == "CORE_AUTH_TIMEOUT"
     finally:
-        compose("unpause", "core-api")
+        compose("unpause", "core-service")
         deadline = time.monotonic() + 120
         while time.monotonic() < deadline:
             if client.get("/api/v1/health").status_code == 200:
@@ -210,7 +210,7 @@ def test_ai_failure(draft_work):
     response = client.get(path)
     assert response.status_code == 200
     assert response.json()["draft"] == before
-    assert scalar("SELECT count(*) FROM ai_job j JOIN ai_model_call c ON c.job_id=j.id "
+    assert scalar("storyfork_content", "SELECT count(*) FROM ai_job j JOIN ai_model_call c ON c.job_id=j.id "
                   f"WHERE j.work_id='{work_id}' AND j.status='failed' AND c.status='failed'") == "1"
     response = client.get(path + "/history")
     assert response.status_code == 200
@@ -246,8 +246,8 @@ def test_content_initial_world_analysis_failure_is_persistent_without_reexecutio
     refresh_csrf(client)
     assert client.post(path, json={**request, "expectedDraftRevision": draft["draftRevision"] + 1}).status_code == 409
     assert client.get(f"/api/v1/world-studios/{world}").json() == draft
-    assert scalar(f"SELECT count(*) FROM worldstudio.initial_analysis WHERE world_id='{world}'") == "1"
-    assert scalar(f"SELECT count(*) FROM worldstudio.initial_candidate WHERE world_id='{world}'") == "0"
+    assert scalar("storyfork_content", f"SELECT count(*) FROM worldstudio.initial_analysis WHERE world_id='{world}'") == "1"
+    assert scalar("storyfork_content", f"SELECT count(*) FROM worldstudio.initial_candidate WHERE world_id='{world}'") == "0"
     assert client.get(path + "/" + str(uuid.uuid4())).status_code == 404
 
 
@@ -276,9 +276,9 @@ def test_content_initial_world_review_survives_relogin_and_keeps_original(signed
     output = {"schemaVersion": "initial-world.v1", "candidates": [content], "diagnostics": []}
     def sql_json(value):
         return json.dumps(value, ensure_ascii=False).replace("'", "''")
-    scalar("INSERT INTO worldstudio.initial_analysis(id,world_id,request_key,request_hash,draft_revision,relationship_version,input_snapshot,execution_token,deadline,execution_status,output) "
+    scalar("storyfork_content", "INSERT INTO worldstudio.initial_analysis(id,world_id,request_key,request_hash,draft_revision,relationship_version,input_snapshot,execution_token,deadline,execution_status,output) "
            f"VALUES ('{analysis}','{world}','review-fixture',repeat('a',64),{basis['draftRevision']},{basis['relationshipVersion']},'{sql_json(snapshot)}','{uuid.uuid4()}',now()+interval '90 seconds','completed','{sql_json(output)}')")
-    scalar("INSERT INTO worldstudio.initial_candidate(id,world_id,analysis_id,local_ref,content) "
+    scalar("storyfork_content", "INSERT INTO worldstudio.initial_candidate(id,world_id,analysis_id,local_ref,content) "
            f"VALUES ('{candidate}','{world}','{analysis}','fact-1','{sql_json(content)}')")
     path = f"/api/v1/world-studios/{world}/analyses/{analysis}"
     endpoint = path + f"/candidates/{candidate}/decisions"
@@ -307,7 +307,7 @@ def test_content_initial_world_review_survives_relogin_and_keeps_original(signed
     assert [d["sequence"] for d in detail["decisions"]] == [1, 2, 3]
     assert detail["decisions"][-1] == approved_edit.json()
     assert client.get(f"/api/v1/world-studios/{world}").json() == draft
-    assert scalar(f"SELECT count(*) FROM worldstudio.initial_decision WHERE candidate_id='{candidate}'") == "3"
+    assert scalar("storyfork_content", f"SELECT count(*) FROM worldstudio.initial_decision WHERE candidate_id='{candidate}'") == "3"
     # Separate application request persists approved author content; approval alone did not change draft.
     application_request = {"key": "apply-reviewed", "expectedDraftRevision": draft["draftRevision"],
                            "candidates": [{"candidateId": candidate, "decisionSequence": 3}]}
@@ -359,7 +359,7 @@ def test_content_initial_world_review_survives_relogin_and_keeps_original(signed
     assert len(client.get(revisions_url).json()) == 2
     assert client.get(revisions_url + "/" + frozen["revisionId"]).json() == frozen
     assert frozen["cards"][0]["card"]["body"] == "작가 수정"
-    scalar(f"UPDATE worldstudio.world_draft SET draft_revision=draft_revision+1 WHERE world_id='{world}'")
+    scalar("storyfork_content", f"UPDATE worldstudio.world_draft SET draft_revision=draft_revision+1 WHERE world_id='{world}'")
     refresh_csrf(client)
     stale = client.post(endpoint, json={**approve, "key": "stale", "expectedDecisionSequence": 3})
     assert stale.status_code == 409 and stale.json()["code"] == "ANALYSIS_STALE"
