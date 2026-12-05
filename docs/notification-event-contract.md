@@ -109,6 +109,6 @@ Core가 켜질 때 교환기·큐·DLQ를 선언한다. 발행 쪽이 먼저 선
 - 앱 안의 STORYFORK WebView에서 로그인·알림함·수신 설정을 그대로 사용합니다. 인증은 기존 웹 세션을 따르고 SecureStore에는 Android 설치 UUID만 저장합니다.
 - Android는 iOS와 같은 알림 목록을 받고 전면에서 로컬 알림을 표시합니다. Android 알림 탭은 앱이 보낸 알림 ID를 웹 세션으로 다시 조회해 읽음 처리하고 `noticeTarget`으로 이동합니다. iOS 시뮬레이터에서 넣는 예시 알림은 기존 대상 데이터로 이동합니다.
 - 읽음 처리는 기존 `PATCH /api/v1/me/notifications/{id}/read`를 사용합니다. Vite를 거쳐 접속하는 개발 WebView의 출처는 Core `APP_CORS_ALLOWED_ORIGIN`에 지정합니다.
-- Android는 FCM V1 기기 토큰을 받은 뒤 현재 웹 인증 세션과 설치 UUID로 `POST /api/v1/me/push-devices`에 등록합니다. 같은 설치의 토큰 갱신은 기존 토큰을 교체합니다. 권한이 꺼지면 `DELETE /api/v1/me/push-devices/{installationId}`로 해제합니다. 세션 폐기 시 연결된 기기도 해제합니다. 회원당 활성 기기는 10개까지이고, 새 설치를 등록해 넘치면 가장 오래된 세션의 기기부터 해제합니다(등록 요청은 그대로 204입니다).
+- Android는 FCM V1 기기 토큰을 받은 뒤 현재 웹 인증 세션과 설치 UUID로 `POST /api/v1/me/push-devices`에 등록합니다. 같은 설치의 토큰 갱신은 기존 토큰을 교체합니다. 권한이 꺼지면 `DELETE /api/v1/me/push-devices/{installationId}`로 해제합니다. 세션 폐기 시 연결된 기기도 해제합니다. 회원당 활성 기기는 10개까지이고, 새 설치나 비활성 세션에 남아 있던 설치를 등록해 넘치면 가장 오래된 세션의 기기부터 해제합니다(등록 요청은 그대로 204입니다).
 - Core는 알림 커밋 뒤 활성 기기에만 AWS SNS로 발송합니다. 선택 가능한 분류는 발송 전 설정을 다시 확인합니다. 화면에 표시하는 내용은 `summary`와 본인 알림 조회용 ID입니다. 비활성 토큰은 정리하며, SNS 실패는 로그로 남기고 알림함 기록을 보존합니다.
 - iOS 경로는 시뮬레이터의 전면 SSE·로컬 알림입니다. 원격 APNs와 앱 스토어 배포는 이 범위에서 다루지 않습니다.
