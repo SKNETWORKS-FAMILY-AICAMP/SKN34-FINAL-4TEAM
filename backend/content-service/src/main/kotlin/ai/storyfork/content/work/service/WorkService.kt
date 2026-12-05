@@ -84,15 +84,14 @@ class WorkService(
     fun ranking(kind: String): WorkListResponse {
         val rankingKind=queryOption(kind,RankingKind.TOP,"kind")
         val counts=viewService.counts()
-        val visible=works.findAllById(counts.keys).sortedByDescending {it.createdAt}.map {access.get(it.id)}.filter {it.publiclyVisible()}
-        val byId=visible.associateBy {it.id}
-        val ranked=rankingIds(rankingKind,visible.map {it.id},counts).map {byId.getValue(it)}
-        return WorkListResponse(withLikes(views(ranked,true).map {it.copy(views=counts.getValue(it.id).recent)}))
+        val ranked=rankingIds(rankingKind,publicIds().map {it.first}.filter {it in counts},counts)
+        return WorkListResponse(withLikes(publicViews(access.getAll(ranked).filter {it.publiclyVisible()}).map {it.copy(views=counts.getValue(it.id).recent)}))
     }
     /**
      * 기간(period)·종류(kind)·범위(type)별 공개 작품 랭킹이다(기능표 45). 점수·제외·동점은 [periodRankingIds]가 정하고,
      * 공개 여부(`publiclyVisible`)와 type은 그 순위를 앞에서부터 훑으며 걸러 limit개를 모은다(상위 N개를 자른 뒤 거르지 않는다).
      * 잘못된 kind·period·type·limit은 어떤 조회보다 먼저 422다. 응답의 views는 그 period의 조회 수, likes는 전체 공개 좋아요 수다.
+     * 후보는 공개 작품만 쿼리 한 번으로 읽고 type도 거기서 거른다. 응답에 싣는 limit개(최대 50)만 [publicViews]가 id 묶음으로 읽으므로 작품 수·limit과 무관하게 SQL 문 수가 같다(NV-09).
      * ponytail: 요청마다 조회·좋아요·발행 기록을 기간 안에서 다시 센다(캐시·배치 없음). 작품 수가 늘면 집계 테이블이나 캐시로 옮긴다.
      */
     fun rankings(kind: String,period: String?,type: String?,limit: String?): WorkRankingResponse {
@@ -102,17 +101,26 @@ class WorkService(
         val counts=viewService.counts(rankPeriod.length)
         val newLikes=if(rankKind==RankKind.POPULAR) likeService.countsSince(now.minus(rankPeriod.length)) else emptyMap()
         val updated=if(rankKind==RankKind.UPDATED) publication.lastPublished() else emptyMap()
-        val ranked=periodRankingIds(rankKind,works.findAll().sortedByDescending {it.createdAt}.map {it.id},counts,newLikes,updated)
-        val shown=ranked.asSequence().map {access.get(it)}.filter {it.publiclyVisible() && matchesType(rankType,it.source!=null)}.take(size).toList()
-        val items=views(shown,true).map {it.copy(views=counts[it.id]?.recent ?: 0,updatedAt=updated[it.id])}
+        val visible=publicIds()
+        val forks=visible.filter {it.second}.map {it.first}.toSet()
+        val ranked=periodRankingIds(rankKind,visible.map {it.first},counts,newLikes,updated)
+        val shown=ranked.asSequence().filter {matchesType(rankType,it in forks)}.take(size).toList()
+        val items=publicViews(access.getAll(shown).filter {it.publiclyVisible()}).map {it.copy(views=counts[it.id]?.recent ?: 0,updatedAt=updated[it.id])}
         return WorkRankingResponse(withLikes(items),now,rankKind.name.lowercase(),rankPeriod.name.lowercase(),rankType.name.lowercase())
     }
     /** 검색 색인이 맞출 공개 작품 전체다(제목·작가명·장르·해시태그를 쓴다). [publicList]의 DB 경로와 같은 읽기다. */
     fun searchable(): List<WorkResponse> = publicWorks(emptyMap())
-    /** 공개 작품이다. [only]가 있으면(색인이 찾은 후보 ID) 그 작품만 읽고 공개 여부 판정은 같다. */
-    private fun publicWorks(counts: Map<String,WorkViews>,only: Collection<String>? = null): List<WorkResponse> =
-        views((if(only==null) works.findAll() else works.findAllById(only)).sortedByDescending {it.createdAt}.map {access.get(it.id)}.filter {it.publiclyVisible()},true)
-            .map {it.copy(views=counts[it.id]?.recent ?: 0)}
+    /**
+     * 공개 작품이다. [only]가 있으면(색인이 찾은 후보 ID) 그 작품만 읽고 공개 여부 판정은 같다.
+     * 공개 작품 id를 쿼리 한 번으로 거른 뒤 [publicViews]가 id 묶음으로 읽으므로, 작품(공개·비공개)이 늘어도 SQL 문 수가 같다(NV-09).
+     */
+    private fun publicWorks(counts: Map<String,WorkViews>,only: Collection<String>? = null): List<WorkResponse> {
+        val wanted=only?.toSet()
+        val ids=publicIds().map {it.first}.filter {wanted==null || it in wanted}
+        return publicViews(access.getAll(ids).filter {it.publiclyVisible()}).map {it.copy(views=counts[it.id]?.recent ?: 0)}
+    }
+    /** 공개 작품의 `id to Fork 여부`를 생성 최신순으로 쿼리 한 번에 읽는다. 비공개·제한·삭제 작품은 작품마다 읽지 않고 여기서 빠진다(NV-09). */
+    private fun publicIds(): List<Pair<String,Boolean>> = works.publicIds().map {it[0] as String to (it[1] as Boolean)}
     fun read(id: String, owner: String): WorkResponse = read(id, owner, false)
     fun read(id: String, owner: String, summary: Boolean): WorkResponse =
         views(listOf(access.own(id, owner))).single().opened(summary)
@@ -254,15 +262,39 @@ class WorkService(
         val row=works.findById(w.id).orElseThrow()
         val genres=genreRows.findAllById(workGenres.findAllByWorkId(w.id).map {it.genreId}).sortedWith(compareBy({it.position},{it.code})).map {it.name}
         val tags=hashtagRows.findAllByWorkIdOrderByPosition(w.id).map {it.tag}
-        val type=CreationType.entries.first {it.code==row.creationType}.name
-        return WorkResponse(w.id,w.title,w.summary,w.visibility,w.allowFork,w.allowForkPublication,w.source,published,draft,
-            hasWritingEpisode=!public && episodes.countWritingAt(w.id,next!!)>0,writingEpisodeNumber=next,creationType=type,genres=genres,hashtags=tags,
+        return response(w,row,authorName,published,genres,tags,
+            if(w.source==null) access.forkable(w.id,published.map {it.number}) else emptyList(),
+            // 표지는 content_image 회차 0 한 행이다(#1096). 이 단건 경로는 작품마다 1회 조회하고, 공개 목록은 [publicViews]가 작품 id 묶음 한 쿼리로 센다.
+            covers.countByWorkIdAndEpisodeNo(w.id,0)>0,public,draft,next,writing=!public && episodes.countWritingAt(w.id,next!!)>0)
+    }
+    /**
+     * 공개 작품 [ws]의 응답이다([view]의 공개 경로와 같은 응답). 작품마다 읽지 않고 id 묶음으로 한 번씩 읽어 작품 수가 늘어도 SQL 문 수가 같다(NV-09).
+     * 작가명은 [views]처럼 소유자 id를 모아 Core에 한 번만 묻는다.
+     * ponytail: 작품 id를 IN 목록 하나로 읽는다(PostgreSQL 바인드 인자 한도 32,767). 공개 작품이 그 근처까지 늘면 id를 나눠 읽는다.
+     */
+    private fun publicViews(ws: List<WorkAccessResult>): List<WorkResponse> {
+        if(ws.isEmpty()) return emptyList()
+        val ids=ws.map {it.id}
+        val rows=works.findAllById(ids).associateBy {it.id}
+        val names=nicknames.nicknames(ws.map {it.ownerId})
+        val episodesOf=publication.publishedEpisodes(ids)
+        val shown=ws.associate {it.id to it.readerEpisodes(episodesOf[it.id].orEmpty())}
+        val forkable=access.forkableAll(ws.filter {it.source==null}.associate {it.id to shown.getValue(it.id).map {e -> e.number}})
+        val linked=workGenres.findAllByWorkIdIn(ids).groupBy {it.workId}
+        val genresById=genreRows.findAllById(linked.values.flatten().map {it.genreId}.toSet()).associateBy {it.id}
+        val tags=hashtagRows.findAllByWorkIdInOrderByPosition(ids).groupBy {it.workId}
+        val covered=covers.workIdsWithCover(ids).toSet()
+        return ws.map {w -> response(w,rows.getValue(w.id),names[w.ownerId] ?: WITHDRAWN_MEMBER_NAME,shown.getValue(w.id),
+            linked[w.id].orEmpty().mapNotNull {genresById[it.genreId]}.sortedWith(compareBy({it.position},{it.code})).map {it.name},
+            tags[w.id].orEmpty().map {it.tag},forkable[w.id].orEmpty(),w.id in covered,public=true)}
+    }
+    /** [view]와 [publicViews]가 같은 응답을 만들도록 필드를 한 곳에서 채운다. 읽기는 호출부가 하고 여기서는 읽지 않는다. */
+    private fun response(w: WorkAccessResult,row: WorkEntity,authorName: String,published: List<PublishedEpisodeResponse>,genres: List<String>,tags: List<String>,
+        forkable: List<Int>,hasCover: Boolean,public: Boolean,draft: DraftResponse? = null,next: Int? = null,writing: Boolean = false) =
+        WorkResponse(w.id,w.title,w.summary,w.visibility,w.allowFork,w.allowForkPublication,w.source,published,draft,
+            hasWritingEpisode=writing,writingEpisodeNumber=next,creationType=CreationType.entries.first {it.code==row.creationType}.name,genres=genres,hashtags=tags,
             slug=row.slug,authorName=authorName,ownerId=w.ownerId,revision=w.revision,theme=row.theme,hook=row.hook,hanja=row.hanja,
             hero=row.heroLine1?.let {listOf(it,row.heroLine2.orEmpty())},heroBg=row.heroBackground,
-            forkableEpisodes=if(w.source==null) access.forkable(w.id,published.map {it.number}) else emptyList(),
-            worldStudioId=if(public) null else row.worldStudioId,worldLinked=row.worldStudioId!=null,
-            // 표지는 content_image 회차 0 한 행이다(#1096). ponytail: 작품마다 1회 조회(view의 다른 조회와 같은 규모), 작품 수가 늘면 작품 id 묶음 한 쿼리로 센다.
-            hasCover=covers.countByWorkIdAndEpisodeNo(w.id,0)>0)
-    }
+            forkableEpisodes=forkable,worldStudioId=if(public) null else row.worldStudioId,worldLinked=row.worldStudioId!=null,hasCover=hasCover)
 
 }

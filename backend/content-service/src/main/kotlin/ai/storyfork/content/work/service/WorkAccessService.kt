@@ -51,12 +51,57 @@ class WorkAccessService(
             visibility.findFirstByWorkIdOrderByRevisionNoDesc(id)?.visibility ?: "private",
             policy?.allowCreation ?: false,policy?.allowPublication ?: false,source,w.restricted,w.deletedAt!=null,w.worldStudioId!=null)
     }
+    /**
+     * [get]을 작품 id 묶음으로 한 번에 읽는다(공개 목록용, NV-09). 작품마다 읽지 않아 작품 수가 늘어도 SQL 문 수가 같다.
+     * 결과는 [ids] 순서이고 없는 작품은 뺀다. 판정·응답은 [get]과 같다(세계관 연결이 없으면 409).
+     */
+    fun getAll(ids: Collection<String>): List<WorkAccessResult> {
+        val rows=works.findAllById(ids).associateBy {it.id}
+        // 이력은 revisionNo 순으로 정렬해 키로 모으면 작품마다 마지막(가장 큰 revisionNo)이 남는다.
+        val policy=policies.findAllByWorkIdIn(ids).sortedBy {it.revisionNo}.associateBy {it.workId}
+        val world=worlds.findAllByWorkIdIn(ids).sortedBy {it.revisionNo}.associateBy {it.workId}
+        val shown=visibility.findAllByWorkIdIn(ids).sortedBy {it.revisionNo}.associateBy {it.workId}
+        val fork=forks.findAllById(ids)
+        val checkpoint=checkpoints.findAllById(fork.map {it.sourceCheckpointId}).associateBy {it.id}
+        val episode=episodes.findAllById(checkpoint.values.map {it.episodeId}).associateBy {it.id}
+        val version=versions.findAllById(checkpoint.values.map {it.basisEpisodeVersionId}).associateBy {it.id}
+        val confirmed=policies.findAllById(fork.mapNotNull {it.confirmedPolicyHistoryId}).associateBy {it.id}
+        val sources=works.findAllById(fork.map {it.sourceWorkId}).associateBy {it.id}
+        val sourceOf=fork.associate {f ->
+            val cp=checkpoint.getValue(f.sourceCheckpointId)
+            f.workId to SourceResponse(f.sourceWorkId,f.sourceTitle,episode.getValue(cp.episodeId).sequence,version.getValue(cp.basisEpisodeVersionId).revisionNo,f.direction,
+                f.confirmedPolicyHistoryId?.let {pid -> confirmed.getValue(pid).revisionNo},f.conditionsConfirmedAt?.toString(),sources.getValue(f.sourceWorkId).deletedAt!=null)
+        }
+        return ids.mapNotNull {id ->
+            val w=rows[id] ?: return@mapNotNull null
+            val p=policy[id]
+            WorkAccessResult(w.id,w.ownerId,w.title,w.description,w.revision,
+                world[id]?.worldId ?: throw ContentFailure(409,"작품의 세계관 연결이 없어요."),
+                shown[id]?.visibility ?: "private",
+                p?.allowCreation ?: false,p?.allowPublication ?: false,sourceOf[id],w.restricted,w.deletedAt!=null,w.worldStudioId!=null)
+        }
+    }
     fun forkable(id: String, published: List<Int>): List<Int> {
         val policy=policies.findFirstByWorkIdOrderByRevisionNoDesc(id) ?: return emptyList()
         val selected=if(policy.episodeScope=="selected") selectedPolicyEpisodes.findAllByPolicyHistoryId(policy.id).map {it.episodeId} else emptyList()
         val rows=episodes.findAllById(selected+listOfNotNull(policy.startEpisodeId)).filter {it.workId==id}
         return ai.storyfork.content.work.domain.forkableEpisodes(policy.allowCreation,policy.episodeScope,
             rows.find {it.id==policy.startEpisodeId}?.sequence,rows.filter {it.id in selected}.map {it.sequence},published)
+    }
+    /**
+     * [forkable]을 작품 id 묶음으로 한 번에 계산한다(공개 목록용, NV-09). [published]는 작품 id → 독자에게 보이는 발행 회차 번호이고, 결과도 같은 키다.
+     */
+    fun forkableAll(published: Map<String, List<Int>>): Map<String, List<Int>> {
+        val policy=policies.findAllByWorkIdIn(published.keys).sortedBy {it.revisionNo}.associateBy {it.workId}
+        val chosen=selectedPolicyEpisodes.findAllByPolicyHistoryIdIn(policy.values.filter {it.episodeScope=="selected"}.map {it.id}).groupBy {it.policyHistoryId}
+        val rows=episodes.findAllById(chosen.values.flatten().map {it.episodeId}+policy.values.mapNotNull {it.startEpisodeId}).associateBy {it.id}
+        return published.mapValues {(id,numbers) ->
+            val p=policy[id] ?: return@mapValues emptyList()
+            val selected=chosen[p.id].orEmpty().map {it.episodeId}
+            val mine=(selected+listOfNotNull(p.startEpisodeId)).mapNotNull {rows[it]}.filter {it.workId==id}
+            ai.storyfork.content.work.domain.forkableEpisodes(p.allowCreation,p.episodeScope,
+                mine.find {it.id==p.startEpisodeId}?.sequence,mine.filter {it.id in selected}.map {it.sequence},numbers)
+        }
     }
     fun own(id: String, owner: String): WorkAccessResult {
         checkContent(owner.isNotBlank() && owner.length<=200,401,"서버 인증이 필요합니다.")
