@@ -72,7 +72,7 @@ NO_WRITING_TARGET = '기획하거나 쓸 작품과 회차를 확인할 수 없�
 CONTEXT_TOO_LONG = '허용 문맥이 너무 길어요. 기준 회차나 원고 분량을 줄여 주세요.'
 NO_WORLD_GUIDE = ' 작품 관리의 세계관 탭에서 원고로 세계관을 만들거나 내 세계관을 연결할 수 있어요.'
 NO_WORLD_SETTINGS = '이 작품에 연결된 세계관이 없어 설정 없이 작성했어요.' + NO_WORLD_GUIDE
-# 세계관이 없어 멈추는 409(World는 연결만 보고, 시뮬레이션·설정 검수는 Fork 상속까지 보고 낸다). 상태와 고정 문구가 모두 같을 때만 안내로 바꾸고 다른 409는 실패로 둔다(#910)
+# 세계관이 없어 멈추는 409(World enrich는 연결만, check·impact와 시뮬레이션·설정 검수는 Fork 상속까지 본다). 상태와 고정 문구가 모두 같을 때만 안내로 바꾼다(#910)
 NO_WORLD_FAILURES = {(409, m) for m in (simulation.NO_LINKED_WORLD, world_review.NO_LINKED_WORLD, manuscript_review.NO_LINKED_WORLD)}
 BAD_WORLD = 'Content 세계관 응답을 확인할 수 없습니다.'
 NO_ISSUES = '검수에서 고칠 문제를 찾지 못해 수정하지 않았어요.'
@@ -161,7 +161,7 @@ NO_WORLD_NAMES = {'manuscript_review': '설정 검수'}  # 원고 검수는 설�
 def _guide_no_world(turn: dict, step: dict) -> None:
     """세계관이 없어 실패한 단계에 다음 행동을 싣는다(#910). 실패 단계 그대로라 메인 에이전트가 함께 실행한 다른 결과와 같이 답하고,
     선택지(worldChoices)는 서비스가 응답 choices에 덧붙인다(두 선택지 모두 작품 관리 세계관 탭으로 간다. 화면이 추출·연결을 진행한다).
-    World는 연결만 보고 409를 내므로 Fork가 이어받는 원작 세계관이 있으면(또는 그것을 확인하지 못하면) 안내하지 않는다.
+    World enrich는 연결만 보고 409를 내므로 Fork가 이어받는 원작 세계관이 있으면(또는 그것을 확인하지 못하면) 안내하지 않는다.
     연결 선택지는 어느 작품에도 연결되지 않은 내 세계관이 있을 때만 보인다. 목록을 읽지 못하면 실제 상태는 탭이 보이므로 그대로 보인다."""
     if not (target := turn.get('target')):
         return
@@ -429,7 +429,7 @@ def ask_manuscript_review(request: Request, runtime: ToolRuntime, check: Literal
 
 @tool
 def ask_world(request: Request, task: Literal['check', 'enrich', 'impact'], runtime: ToolRuntime) -> Command:
-    """세계관(World): 작품에 연결된 설정집 카드를 다룬다(원고 검수는 ask_manuscript_review).
+    """세계관(World): check·impact는 연결 또는 Fork 상속 설정집을 읽고, enrich는 연결된 설정집만 다룬다(원고 검수는 ask_manuscript_review).
 
     check는 카드끼리의 모순·인물 문서의 역할 오류·사건 정보 누락·사건 카드끼리의 시간 순서 모순을 검사한다. enrich는 request가 가리킨 기존 카드의
     본문·인물 문서를 자세히 쓴 보강 제안이다(보강할 카드와 방향을 request에 적는다. 작가가 승인해야 초안에 반영하므로 다른 도구와 함께 부르지 않는다).

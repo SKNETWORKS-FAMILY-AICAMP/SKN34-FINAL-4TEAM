@@ -45,7 +45,7 @@ REAL_WORLD = {name: getattr(world_review, name) for name in ('linked_request', '
 
 
 def real_world(monkeypatch, *names):
-    """fake_agents가 대역으로 바꾼 World 서비스 함수를 실제 함수로 되돌린다. 실제 linked_request는 linked_world를 거치므로 함께 되돌린다."""
+    """fake_agents가 대역으로 바꾼 World 서비스 함수를 실제 함수로 되돌린다."""
     for name in names:
         monkeypatch.setattr(tools.world_review, name, REAL_WORLD[name])
 # 연결 세계관을 읽은 응답(world_studio_read). 카드 하나(인물 카엘)가 있다.
@@ -730,6 +730,39 @@ def test_world_check_step_runs_the_same_service_function_as_the_internal_route(m
     assert ('world_studio_read', {'id': 'w', 'episode': '3'}) in seen and not any(tool == 'work_manuscript_read' for tool, _ in seen)
     assert {token for *_, token in read} == {'Bearer user'}  # 작가 권한으로 읽는다
     assert [c.id for c in sent[0].cards] == ['k'] and result.steps[0].result.reviewedCards == 1
+
+
+@pytest.mark.parametrize('task', ['check', 'impact'])
+def test_world_read_tasks_use_the_forks_inherited_cards(monkeypatch, task):
+    fake_agents(monkeypatch, plan(Step('world', task=task)))
+    real_world(monkeypatch, 'linked_request', task if task == 'impact' else 'review')
+    inherited = {'workId': 'work', 'worldId': 'origin', 'upto': 3, 'relationshipStatus': 'current', 'relationshipVersion': 0,
+                 'cards': [{**WORLD_READ['cards'][0], 'semanticMetadata': {'revealFromEpisode': 1}}], 'relationships': []}
+    context = {'title': '달빛', 'summary': '', 'basisEpisode': 3, 'character': '', 'settings': [], 'draft': '', 'selection': {}, 'episodes': []}
+    reads, sent = [], []
+
+    def content(tool, arguments):
+        reads.append((tool, arguments, tools.content_mcp.AUTHORIZATION.get()))
+        return {'world_studio_list': [], 'work_inherited_world': inherited, 'work_context_read': context, 'story_plan_list': []}[tool]
+
+    def review(data):
+        sent.append(data)
+        return WorldReviewResult(findings=[]), {'model': 'm'}
+
+    def impact(request, data, manuscript, plans):
+        sent.append(data)
+        return ImpactResult(affected=[], conflicts=[], gaps=[]), {'model': 'm'}
+
+    monkeypatch.setattr(tools.content_mcp, 'call', content)
+    monkeypatch.setattr(tools.world_review.agent, 'review', review)
+    monkeypatch.setattr(tools.world_review.agent, 'impact', impact)
+
+    result = write_turn(str(uuid4()), request='설정을 살펴봐줘', target=TARGET)
+
+    assert (result.status, result.steps[0].task, result.steps[0].status) == ('completed', task, 'completed')
+    assert [(c.id, c.body, c.characterDocs) for c in sent[0].cards] == [('k', '북문을 지키는 기사', None)]
+    assert ('work_inherited_world', {'id': 'work', 'upto': '3'}, 'Bearer user') in reads
+    assert all(tool != 'world_studio_read' and token == 'Bearer user' for tool, _, token in reads)
 
 
 @pytest.mark.parametrize('task', ['check', 'enrich', 'impact'])
