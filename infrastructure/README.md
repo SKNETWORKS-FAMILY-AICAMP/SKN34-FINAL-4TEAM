@@ -185,6 +185,13 @@ docker compose -f docker-compose.yaml -f docker-compose.prod.yaml -f docker-comp
 
 main CI가 성공하면 [CD](../.github/workflows/publish-images.yml)가 이미지를 `:main`으로 게시하고 `deploy-demo` job이 시연 서버를 갱신합니다. develop은 지금처럼 개발 서버로만 갑니다.
 
+**댓글 분석 모델 준비와 복구.** CD는 배포 커밋의 `prepare_feedback_multi_release.sh`에 고정된 HF revision을 사용합니다. 시연 EC2의 `$DEMO_DEPLOY_DIR/feedback-releases/<revision>/three-stage/{v13,A,58B}` 캐시 9개를 크기·SHA256으로 검사하고 각 revision 볼륨 안에서 SHA256을 다시 확인합니다. 빈 서버는 배포 계정에 `hf` CLI와 해당 Private 저장소의 읽기 전용 인증을 준비해야 합니다. 캐시가 완전하면 네트워크 인증 없이 검증합니다. 캐시 손상이나 볼륨 불일치가 발생하면 서비스 중지 전에 배포가 실패합니다.
+
+검증을 통과한 볼륨 설정과 feedback-multi 오버레이는 서버의 `feedback-cd/<앱 커밋>/`에 보관합니다. AI readiness가 성공해야 Content 워커가 시작됩니다. CD는 배포 후 인증된 v2 readiness와 Content의 두 활성화 플래그를 다시 검사합니다. 첫 자동 배포 후 작품·회차별 기존 댓글 집계와 원문 보존도 확인하세요.
+
+복구 시 인프라 담당자는 이전 릴리즈의 이미지 digest와 동일 커밋의 base·prod·demo Compose, 보존한 모델 오버레이와 `volumes.env`를 함께 선택합니다. 첫 자동 배포의 직전 수동 릴리즈는 `feedback-releases/<revision>/`에 오버레이와 볼륨 설정이 있습니다. RDS의 서비스별 Flyway 이력과 구버전 호환성을 먼저 확인한 후 이전 구성으로 복구합니다. CD가 실패해도 DB repair, 마이그레이션 되돌리기, 모델 볼륨 삭제를 자동 실행하지 않습니다.
+
+
 1. AWS 로그인(OIDC 역할)을 먼저 해서, 역할·변수가 잘못됐으면 서버를 건드리기 전에 멈춥니다.
 2. 서버(SSH): 이번 커밋의 compose 파일 다섯 개를 `DEMO_DEPLOY_DIR`에 덮어쓰고(서버 `.env`는 건드리지 않음) 바뀐 `:main` 앱 이미지만 받은 뒤 build-tree 라벨을 확인합니다(develop 배포와 같은 규칙). 그다음 web·Core·Content·Operations를 멈추고(새 migration 전에 옛 writer 중지, develop 배포와 같음) `up -d --wait`(600초), `ai-eval-seed` 시작, `restart web` 순서로 올립니다. develop 배포의 E5 모델 실행 확인과 빌드 캐시 정리는 하지 않습니다.
 3. 프런트: 같은 run의 web tree 이미지에서 `/usr/share/nginx/html`을 꺼내 `index.html`을 뺀 나머지를 S3에 `sync`하고, 마지막에 `index.html`을 `no-cache`로 올린 뒤 CloudFront `/*`를 무효화합니다. 이전 빌드의 `assets/`는 지우지 않습니다. web 이미지는 `VITE_CORE_API_BASE_URL=/`로 빌드돼 같은 도메인의 `/api`를 씁니다.

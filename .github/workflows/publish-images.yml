@@ -281,6 +281,11 @@ jobs:
               GITHUB_ACTOR "$GITHUB_ACTOR" GH_TOKEN "$GH_TOKEN" \
               COMPOSE_BASE_YAML "$(< infrastructure/docker-compose.yaml)" \
               COMPOSE_PROD_YAML "$(< infrastructure/docker-compose.prod.yaml)" \
+              RELEASE_SHA "$(git rev-parse HEAD)" \
+              FEEDBACK_OVERLAY "$(< infrastructure/docker-compose.feedback-multi.yaml)" \
+              FEEDBACK_PREPARE "$(< backend/ai-service/scripts/prepare_feedback_multi_release.sh)" \
+              FEEDBACK_STAGE "$(< backend/ai-service/scripts/stage_feedback_models.py)" \
+              FEEDBACK_HASHES "$(< backend/ai-service/scripts/feedback_release/three_stage_sha256.csv)" \
               COMPOSE_DEMO_YAML "$(< infrastructure/docker-compose.demo.yaml)" \
               COMPOSE_LOCAL_YAML "$(< infrastructure/docker-compose.local.yaml)" \
               COMPOSE_LANGFUSE_YAML "$(< infrastructure/docker-compose.langfuse.yaml)"
@@ -298,7 +303,13 @@ jobs:
           printf '%s\n' "$COMPOSE_DEMO_YAML" > docker-compose.demo.yaml
           printf '%s\n' "$COMPOSE_LOCAL_YAML" > docker-compose.local.yaml
           printf '%s\n' "$COMPOSE_LANGFUSE_YAML" > docker-compose.langfuse.yaml
-          dc() { docker compose -f docker-compose.yaml -f docker-compose.prod.yaml -f docker-compose.demo.yaml --env-file .env "$@"; }
+          model_tools="$CD_DIRECTORY/feedback-cd/$RELEASE_SHA"
+          mkdir -p "$model_tools/feedback_release"
+          printf '%s\n' "$FEEDBACK_PREPARE" > "$model_tools/prepare_feedback_multi_release.sh"
+          printf '%s\n' "$FEEDBACK_STAGE" > "$model_tools/stage_feedback_models.py"
+          printf '%s\n' "$FEEDBACK_HASHES" > "$model_tools/feedback_release/three_stage_sha256.csv"
+          printf '%s\n' "$FEEDBACK_OVERLAY" > "$model_tools/docker-compose.feedback-multi.yaml"
+          dc() { docker compose -f docker-compose.yaml -f docker-compose.prod.yaml -f docker-compose.demo.yaml --env-file .env --env-file "$model_tools/volumes.env" -f "$model_tools/docker-compose.feedback-multi.yaml" "$@"; }
 
           export DOCKER_CONFIG
           DOCKER_CONFIG=$(mktemp -d)
@@ -319,6 +330,11 @@ jobs:
             [[ "$(tree_of "$image")" == "$tree" ]] || docker pull "$image"
             [[ "$(tree_of "$image")" == "$tree" ]] || deny
           done
+          # 수동 배포와 같은 고정 revision 캐시를 재검증한다. 모델 준비 실패 시 실행 중인 서비스는 계속 요청을 받는다.
+          export FEEDBACK_HELPER_IMAGE=ghcr.io/sknetworks-family-aicamp/storyfork-ai-service:main
+          sh "$model_tools/prepare_feedback_multi_release.sh" "$CD_DIRECTORY/feedback-releases" > "$DOCKER_CONFIG/volumes.env"
+          install -m 600 "$DOCKER_CONFIG/volumes.env" "$model_tools/volumes.env"
+          dc config -q
           # 새 Content가 공유 DB에 migration을 적용하기 전에 공개 요청과 옛 Core·Content·Operations writer를 멈춘다(develop 배포와 같다).
           dc stop web core-service content-service operations-service
           # 1회성 ai-eval-seed는 --wait 대상에서 빼고(끝난 컨테이너를 실패로 본다) healthy 뒤에 시작만 한다(develop 배포와 같다).
@@ -326,6 +342,8 @@ jobs:
           dc up -d --no-build --pull missing --wait --wait-timeout 600 --scale ai-eval-seed=0 --remove-orphans
           dc up -d --no-build --no-deps ai-eval-seed
           # web의 nginx는 시작할 때 백엔드 주소를 고정한다. 다시 만든 백엔드를 보도록 마지막에 재시작한다.
+          dc exec -T ai-service python -c 'import os, urllib.request as u; assert u.urlopen(u.Request("http://127.0.0.1:8000/internal/v2/comments/feedback/ready", headers={"X-Internal-Token": os.environ["INTERNAL_TOKEN"]}), timeout=10).status == 200'
+          dc exec -T content-service sh -ec 'test "$COMMENT_FEEDBACK_WORKER_ENABLED" = true && test "$COMMENT_FEEDBACK_MULTI_ENABLED" = true'
           dc restart web
           docker image prune --force
           REMOTE

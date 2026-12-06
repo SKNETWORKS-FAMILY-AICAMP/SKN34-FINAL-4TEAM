@@ -393,6 +393,10 @@ class SelectionTest(unittest.TestCase):
         # 새 migration 전에 옛 writer를 멈추고(develop 배포와 같다), web의 nginx는 백엔드 주소를 시작할 때 고정하므로 마지막에 재시작한다.
         stop = demo.index('dc stop web core-service content-service operations-service')
         self.assertLess(demo.index('[[ "$(tree_of "$image")" == "$tree" ]] || deny'), stop)
+        self.assertLess(demo.index('sh "$model_tools/prepare_feedback_multi_release.sh"'), stop)
+        self.assertLess(demo.index('dc config -q'), stop)
+        self.assertIn('-f "$model_tools/docker-compose.feedback-multi.yaml"', demo)
+        self.assertLess(demo.index('dc up -d --no-build --pull missing --wait'), demo.index('COMMENT_FEEDBACK_MULTI_ENABLED'))
         self.assertLess(stop, demo.index('dc up -d --no-build --pull missing --wait'))
         self.assertLess(demo.index('dc up -d --no-build --pull missing --wait'), demo.index('dc restart web'))
         self.assertIn('dc up -d --no-build --pull missing --wait --wait-timeout 600 --scale ai-eval-seed=0 --remove-orphans', demo)
