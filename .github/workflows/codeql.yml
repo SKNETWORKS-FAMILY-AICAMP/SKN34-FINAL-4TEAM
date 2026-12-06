@@ -1,0 +1,67 @@
+name: CodeQL
+
+on:
+  push:
+    branches: [develop, main]
+  pull_request:
+    branches: [develop, main]
+  schedule:
+    - cron: '23 1 * * 1'
+
+permissions:
+  security-events: write
+  contents: read
+  actions: read
+  packages: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  analyze:
+    name: Analyze ${{ matrix.language }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - language: java-kotlin
+            build-mode: manual
+          - language: javascript-typescript
+            build-mode: none
+          - language: python
+            build-mode: none
+          - language: actions
+            build-mode: none
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+        if: ${{ matrix.language == 'java-kotlin' }}
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+          cache-dependency-path: |
+            backend/core-service/*.gradle*
+            backend/core-service/gradle/wrapper/gradle-wrapper.properties
+            backend/content-service/*.gradle*
+            backend/content-service/gradle/wrapper/gradle-wrapper.properties
+            backend/operations-service/*.gradle*
+            backend/operations-service/gradle/wrapper/gradle-wrapper.properties
+      - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.build-mode }}
+      # Gradle 프로젝트가 하위 서비스 디렉터리에 있어 각각 수동으로 빌드한다.
+      - name: Compile Kotlin
+        if: ${{ matrix.language == 'java-kotlin' }}
+        run: |
+          (cd backend/core-service && ./gradlew compileKotlin compileTestKotlin --no-daemon)
+          (cd backend/content-service && ./gradlew compileKotlin compileTestKotlin --no-daemon)
+          (cd backend/operations-service && ./gradlew compileKotlin compileTestKotlin --no-daemon)
+      - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          category: "/language:${{ matrix.language }}"
