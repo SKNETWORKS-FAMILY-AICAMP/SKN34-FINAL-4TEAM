@@ -1,7 +1,7 @@
 import '../../test/testLocks'
 import { afterEach, expect, it, vi } from 'vitest'
 import { login, refresh, logout, getAccessToken, authVersion, protectedRequest } from './auth'
-import { AccountRestricted } from '../../domain/repositories/AuthRepository'
+import { AccountRestricted, InvalidCredentials } from '../../domain/repositories/AuthRepository'
 import { SessionExpired } from '../../domain/repositories/ProfileRepository'
 
 afterEach(() => { vi.unstubAllGlobals() })
@@ -31,6 +31,14 @@ it.each([
   const failure = login('a@b.co', 'password')
   await expect(failure).rejects.toThrow('Authentication request failed')
   await expect(failure).rejects.not.toBeInstanceOf(AccountRestricted)
+})
+
+// NV-14: nginx가 인증 시도 초과에 429를 돌려준다. 비밀번호 오류가 아니라 기존 일반 실패 경로(화면의 '잠시 후 다시 시도' 안내)로 간다.
+it('keeps a login 429 from the nginx rate limit a generic failure, not wrong credentials', async () => {
+  vi.stubGlobal('fetch', vi.fn(async (path: string) => path.endsWith('/csrf') ? Response.json({ csrfToken: 'c' }) : new Response(null, { status: 429 })))
+  const failure = login('a@b.co', 'password')
+  await expect(failure).rejects.toThrow('Authentication request failed')
+  await expect(failure).rejects.not.toBeInstanceOf(InvalidCredentials)
 })
 
 it('shares concurrent refresh and clears the token on failure', async () => {

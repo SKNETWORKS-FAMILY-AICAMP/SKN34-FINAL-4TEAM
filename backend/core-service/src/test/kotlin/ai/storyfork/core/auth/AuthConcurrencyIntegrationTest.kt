@@ -2,9 +2,11 @@ package ai.storyfork.core.auth
 
 import ai.storyfork.core.auth.service.ProfileService
 import ai.storyfork.core.auth.service.SessionService
+import ai.storyfork.core.auth.service.SignupService
 import ai.storyfork.core.auth.service.dto.EmailRequest
 import ai.storyfork.core.auth.service.dto.LoginRequest
 import ai.storyfork.core.auth.service.dto.NicknameRequest
+import ai.storyfork.core.auth.service.dto.SignupRequest
 import org.mockito.ArgumentMatchers.anyString
 import org.mockito.ArgumentMatchers.eq
 import org.mockito.Mockito.doAnswer
@@ -16,6 +18,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
+import java.util.concurrent.atomic.AtomicBoolean
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable
@@ -29,6 +32,7 @@ import org.springframework.mail.javamail.JavaMailSender
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder
 import org.springframework.test.context.bean.override.mockito.MockitoBean
 import org.springframework.transaction.PlatformTransactionManager
+import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.transaction.support.TransactionTemplate
 
 @SpringBootTest
@@ -36,6 +40,7 @@ import org.springframework.transaction.support.TransactionTemplate
 class AuthConcurrencyIntegrationTest {
     @Autowired lateinit var sessions: SessionService
     @Autowired lateinit var profiles: ProfileService
+    @Autowired lateinit var signup: SignupService
     @Autowired lateinit var jdbc: JdbcTemplate
     @Autowired lateinit var transactionManager: PlatformTransactionManager
     @MockitoBean lateinit var mail: JavaMailSender
@@ -177,5 +182,64 @@ class AuthConcurrencyIntegrationTest {
             assertTrue(logout.get(5, TimeUnit.SECONDS))
             assertNull(sessions.refresh(replacement))
         } finally { pool.shutdownNow() }
+    }
+
+    // NV-05: 메일(SMTP)을 보내는 동안 DB 트랜잭션(커넥션)과 행 잠금을 쥐고 있으면 SMTP가 느릴 때 익명 요청이 Core 커넥션 풀을 채운다.
+    // 메일 대역을 발송 중에 멈춰 두고(SMTP 지연 흉내) 보내는 스레드의 트랜잭션 여부와, 다른 연결에서 본 행 잠금을 확인한다.
+    private fun whileSending(request: () -> Unit, probe: () -> Unit = {}) {
+        val inTransaction = AtomicBoolean(true)
+        val sending = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        doAnswer {
+            inTransaction.set(TransactionSynchronizationManager.isActualTransactionActive())
+            sending.countDown()
+            assertTrue(release.await(10, TimeUnit.SECONDS))
+            null
+        }.`when`(mail).send(org.mockito.ArgumentMatchers.any(SimpleMailMessage::class.java))
+        val pool = Executors.newSingleThreadExecutor()
+        try {
+            val call = pool.submit { request() }
+            assertTrue(sending.await(10, TimeUnit.SECONDS), "메일 발송까지 가야 한다")
+            probe()
+            release.countDown()
+            call.get(10, TimeUnit.SECONDS)
+            assertFalse(inTransaction.get(), "SMTP를 부르는 동안 트랜잭션이 열려 있다")
+        } finally {
+            release.countDown()
+            pool.shutdownNow()
+        }
+    }
+
+    // 다른 연결에서 행을 잠가 본다. 이미 다른 트랜잭션이 잠갔으면 0건이다.
+    private fun rowIsFree(table: String, email: String) =
+        jdbc.queryForObject("select count(*) from (select 1 from $table where email = ? for update skip locked) t", Int::class.java, email) == 1
+
+    @Test
+    fun `signup sends the verification mail without holding a transaction`() {
+        val email = "${UUID.randomUUID()}@example.invalid"
+        try {
+            whileSending({ signup.signup(SignupRequest(email, "test-password", "Reader")) })
+        } finally { jdbc.update("delete from auth_signup_challenge where email = ?", email) }
+    }
+
+    @Test
+    fun `signup sends the notice mail for a registered email without holding a transaction`() {
+        val email = member()
+        whileSending({ signup.signup(SignupRequest(email, "test-password", "Reader")) })
+    }
+
+    @Test
+    fun `resend sends the mail without holding a transaction or the candidate row lock`() {
+        val email = "${UUID.randomUUID()}@example.invalid"
+        signup.signup(SignupRequest(email, "test-password", "Reader"))
+        try {
+            whileSending({ signup.resend(EmailRequest(email)) }) { assertTrue(rowIsFree("auth_signup_challenge", email), "후보 행이 잠겨 있다") }
+        } finally { jdbc.update("delete from auth_signup_challenge where email = ?", email) }
+    }
+
+    @Test
+    fun `forgot password sends the mail without holding a transaction or the member row lock`() {
+        val email = member()
+        whileSending({ profiles.forgotPassword(EmailRequest(email)) }) { assertTrue(rowIsFree("auth_member", email), "회원 행이 잠겨 있다") }
     }
 }

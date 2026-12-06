@@ -395,6 +395,7 @@ class SelectionTest(unittest.TestCase):
         self.assertLess(demo.index('[[ "$(tree_of "$image")" == "$tree" ]] || deny'), stop)
         self.assertLess(stop, demo.index('dc up -d --no-build --pull missing --wait'))
         self.assertLess(demo.index('dc up -d --no-build --pull missing --wait'), demo.index('dc restart web'))
+        self.assertIn('dc up -d --no-build --pull missing --wait --wait-timeout 600 --scale ai-eval-seed=0 --remove-orphans', demo)
         # AWS 로그인은 서버를 건드리기 전에 실패하도록 SSH보다 먼저, 프론트는 서버 갱신 뒤에 올린다(AWS 키 없이 OIDC 역할).
         self.assertLess(demo.index('aws-actions/configure-aws-credentials@'), demo.index("'bash -se'"))
         self.assertLess(demo.index("'bash -se'"), demo.index('aws s3 sync'))
@@ -634,32 +635,18 @@ class ComposeSplitTest(unittest.TestCase):
         self.assertIn('service: postgres', service_block(dev, 'postgres'))
         for source in (local, dev):
             self.assertIn('postgres:\n        condition: service_healthy', service_block(source, 'ai-service'))
-        instance = service_block(demo, 'postgres')
-        self.assertIn('service: postgres', instance)
-        self.assertIn('restart: unless-stopped', instance)
-        self.assertIn('ports: !reset []', instance)
-        self.assertNotIn('configs: !reset', instance)
-        self.assertIn('  core-postgres:', demo)
+        # 시연 서버는 기존 외부 RDS를 계속 쓰며 DB 환경과 의존성을 덮어쓰지 않는다.
+        self.assertNotRegex(demo, r'(?m)^  postgres:\s*$')
+        self.assertNotRegex(demo, r'(?m)^  core-postgres:\s*$')
+        self.assertNotRegex(demo, r'(?m)^\s+(?:-\s*)?(?:DATABASE_URL|DATABASE_USER|DATABASE_PASSWORD|AI_CHECKPOINT_DATABASE_URL)(?::|=)')
+        self.assertNotRegex(demo, r'(?m)^ {4,}(?:-\s+)?postgres(?::|\s*$)')
         for service, owner, database in (('core-service', 'CORE', 'storyfork_core'),
                                          ('content-service', 'CONTENT', 'storyfork_content'),
                                          ('operations-service', 'OPERATIONS', 'storyfork_operation')):
             for source in (local, dev):
                 self.assertIn(f'DATABASE_URL: jdbc:postgresql://postgres:5432/{database}', service_block(source, service))
             self.assertIn(f'DATABASE_URL: ${{{owner}_DATABASE_URL:?', service_block(prod, service))
-            self.assertIn(f'DATABASE_URL: jdbc:postgresql://postgres:5432/{database}', service_block(demo, service))
-            self.assertIn('postgres:\n        condition: service_healthy', service_block(demo, service))
             self.assertNotIn('DATABASE_URL:', service_block(ci_overlay, service))
-        self.assertNotIn('  postgres-core:', demo)
-        self.assertNotIn('  postgres-content:', demo)
-        self.assertNotIn('  postgres-operations:', demo)
-        self.assertIn('@postgres:5432/storyfork_ai', service_block(demo, 'ai-worker'))
-        for service in ('ai-service', 'ai-jobs-worker'):
-            self.assertIn('environment: *demo-ai-db', service_block(demo, service))
-        self.assertIn('postgres:\n        condition: service_healthy', service_block(demo, 'ai-service'))
-        self.assertIn('@postgres:5432/langfuse', service_block(demo, 'langfuse-web'))
-        self.assertIn('environment: *demo-langfuse-db', service_block(demo, 'langfuse-worker'))
-        for service in ('langfuse-web', 'langfuse-worker'):
-            self.assertIn('postgres:\n        condition: service_healthy', service_block(demo, service))
         self.assertNotIn('configs: !reset', service_block(ci_overlay, 'postgres'))
 
     def test_dev_and_langfuse_services_cap_container_logs(self):
@@ -938,6 +925,40 @@ class ConfigurationTest(unittest.TestCase):
             with self.subTest(proxy=path):
                 timeout = re.search(r'^\s*proxy_read_timeout\s+(\d+)s;', read(path), re.M)
                 self.assertTrue(timeout and int(timeout.group(1)) > 75, 'proxy must wait beyond the 75s generation deadline')
+
+    def test_web_nginx_limits_anonymous_auth_attempts_per_forwarded_client(self):
+        # NV-14: 로그인·가입·확인 메일 재발송·비밀번호 찾기·재설정만 센다. web 컨테이너의 $remote_addr는 앞단(Docker 게이트웨이)이라
+        # 모두 같은 값이므로 키는 앞단이 붙이는 X-Forwarded-For의 마지막 값이다(앞쪽 값은 클라이언트가 채울 수 있다).
+        # 헤더가 없거나 쓸 수 없는 값이면 $remote_addr로 센다. 키를 비워 두면 헤더만 빼서 제한을 피한다.
+        text = read('frontend/nginx.conf')
+        head, server = text.split('server {', 1)
+        self.assertRegex(head, r'limit_req_zone \$auth_limit_key zone=auth:\d+m rate=30r/m;')
+        self.assertIn('limit_req zone=auth burst=10 nodelay;', server)
+        self.assertIn('limit_req_status 429;', server)
+        block = re.search(r'map "\$uri\|\$http_x_forwarded_for" \$auth_limit_key \{(.*?)\n\}', head, re.S)
+        self.assertTrue(block, 'the auth limit key map must be defined before the server block')
+        entries = re.findall(r'^\s*"~([^"]+)" (\S+);$', block[1], re.M)
+
+        def key(source):
+            # nginx map처럼 정규식을 적힌 순서로 보고 처음 맞는 줄의 값을 쓴다($1은 캡처). 맞는 줄이 없으면 default ""이다.
+            for pattern, value in entries:
+                found = re.search(pattern, source)
+                if found:
+                    return found[1] if value == '$1' else value
+            return ''
+
+        for name in ['login', 'signup', 'resend-verification', 'forgot-password', 'reset-password']:
+            route = '/api/v1/auth/' + name
+            with self.subTest(route=route):
+                self.assertEqual('2.2.2.2', key(route + '|1.1.1.1, 2.2.2.2'))
+                self.assertEqual('9.9.9.9', key(route + '|9.9.9.9'))
+                self.assertEqual('1.1.1.1', key(route + '|6.6.6.6, 1.1.1.1 '))
+                for unusable in ['', ' ', ',', '1.1.1.1,']:
+                    self.assertEqual('$remote_addr', key(route + '|' + unusable), 'a request without a usable forwarded address is counted by its own address')
+        for route in ['/api/v1/auth/refresh', '/api/v1/auth/csrf', '/api/v1/auth/verify-email', '/api/v1/auth/login/x', '/api/v1/works']:
+            for forwarded in ['1.1.1.1', '']:
+                with self.subTest(route=route, forwarded=forwarded):
+                    self.assertEqual('', key(route + '|' + forwarded))
 
     def test_world_studio_graph_public_routes_stay_content_owned(self):
         for path in ['frontend/nginx.conf', 'infrastructure/nginx.dev.conf']:

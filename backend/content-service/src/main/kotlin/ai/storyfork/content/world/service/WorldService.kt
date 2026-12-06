@@ -82,6 +82,7 @@ class WorldService(
     }
     fun historyForContext(id: String): SettingListResponse {
         val loaded=load(access.get(id))
+        if(loaded.state.mode=="following" && loaded.work.source?.deleted==true) return SettingListResponse(emptyList())
         return SettingListResponse(effective(loaded).map {it.toPayload()})
     }
     fun saveDraft(id: String, sid: String, owner: String, data: SettingRequest): WorldResponse {

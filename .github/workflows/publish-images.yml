@@ -322,7 +322,8 @@ jobs:
           # 새 Content가 공유 DB에 migration을 적용하기 전에 공개 요청과 옛 Core·Content·Operations writer를 멈춘다(develop 배포와 같다).
           dc stop web core-service content-service operations-service
           # 1회성 ai-eval-seed는 --wait 대상에서 빼고(끝난 컨테이너를 실패로 본다) healthy 뒤에 시작만 한다(develop 배포와 같다).
-          dc up -d --no-build --pull missing --wait --wait-timeout 600 --scale ai-eval-seed=0
+          # #1113 이름 변경으로 남은 옛 core-api 컨테이너를 정리한다.
+          dc up -d --no-build --pull missing --wait --wait-timeout 600 --scale ai-eval-seed=0 --remove-orphans
           dc up -d --no-build --no-deps ai-eval-seed
           # web의 nginx는 시작할 때 백엔드 주소를 고정한다. 다시 만든 백엔드를 보도록 마지막에 재시작한다.
           dc restart web

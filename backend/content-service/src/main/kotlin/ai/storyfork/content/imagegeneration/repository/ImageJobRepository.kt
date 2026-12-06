@@ -11,4 +11,5 @@ interface ImageJobRepository : JpaRepository<ImageJob,UUID> {
  @Query("select j from ImageJob j where j.id=:id")
  fun lock(@Param("id") id:UUID):ImageJob?
  fun findAllByStatusInAndUpdatedAtBefore(status:Collection<String>, time:Instant):List<ImageJob>
+ fun countByOwnerAndStatusIn(owner:String, status:Collection<String>):Long
 }

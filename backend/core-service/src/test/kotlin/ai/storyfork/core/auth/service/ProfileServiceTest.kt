@@ -16,25 +16,40 @@ import java.util.Optional
 import java.util.UUID
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertThrows
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.mockito.Mockito.RETURNS_DEFAULTS
 import org.mockito.Mockito.inOrder
 import org.mockito.Mockito.mock
+import org.mockito.Mockito.mockingDetails
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.verifyNoInteractions
 import org.mockito.Mockito.verifyNoMoreInteractions
 import org.mockito.Mockito.`when`
 import org.springframework.mail.javamail.JavaMailSender
 import org.springframework.security.crypto.password.PasswordEncoder
+import org.springframework.transaction.PlatformTransactionManager
+import org.springframework.transaction.TransactionStatus
+import org.springframework.transaction.support.SimpleTransactionStatus
+import org.springframework.transaction.support.TransactionTemplate
 
 class ProfileServiceTest {
     private val members = mock(MemberRepository::class.java)
-    private val challenges = mock(ProfileChallengeRepository::class.java)
+    // save는 받은 엔티티를 그대로 돌려준다(널이면 코틀린 널 검사에서 NPE가 난다).
+    private val challenges = mock(ProfileChallengeRepository::class.java) { call ->
+        if (call.method.name == "save") call.arguments[0] else RETURNS_DEFAULTS.answer(call)
+    }
     private val sessions = mock(SessionRepository::class.java)
     private val pushDevices = mock(PushDeviceRepository::class.java)
     private val passwords = mock(PasswordEncoder::class.java)
     private val secrets = AuthTokenHelper()
+    private val mail = mock(JavaMailSender::class.java)
+    // getTransaction만 status를 돌려준다(전부 돌려주면 commit/rollback이 WrongTypeOfReturnValue를 던진다).
+    private val transactionManager = mock(PlatformTransactionManager::class.java) { call ->
+        if (call.method.returnType == TransactionStatus::class.java) SimpleTransactionStatus() else null
+    }
     private val profiles = ProfileService(members, challenges, sessions, pushDevices, passwords, secrets,
-        mock(JavaMailSender::class.java), "https://example.invalid", "dev@example.invalid")
+        TransactionTemplate(transactionManager), mail, "https://example.invalid", "dev@example.invalid")
     private val member = AuthMember(UUID.randomUUID(), "reader@example.invalid", "old-hash", "Reader")
     private val reset = AuthProfileChallenge(ProfileChallengeId(member.id, "reset"), member.email,
         secrets.hash("reset-token"), Instant.now().plusSeconds(3600))
@@ -165,5 +180,19 @@ class ProfileServiceTest {
         `when`(passwords.encode(request.newPassword)).thenReturn("new-hash")
         profiles.resetPassword(request)
         assertEquals("new-hash", member.passwordHash)
+    }
+
+    // NV-05: 비밀번호 찾기 메일(SMTP)은 회원 행을 잠그기 전에 먼저 보낸다. 호출 순서만 본다(실제 DB 점유는 AuthConcurrencyIntegrationTest가 본다).
+    @Test
+    fun `forgot password sends the mail before it locks the member`() {
+        `when`(members.existsByEmail(member.email)).thenReturn(true)
+        `when`(members.lockByEmail(member.email)).thenReturn(member)
+
+        profiles.forgotPassword(EmailRequest(member.email))
+
+        val calls = (mockingDetails(mail).invocations + mockingDetails(members).invocations + mockingDetails(transactionManager).invocations)
+            .sortedBy { it.sequenceNumber }.map { it.method.name }
+        assertTrue(calls.contains("send") && calls.indexOf("send") < calls.indexOf("lockByEmail"), "send must come before lockByEmail: $calls")
+        assertTrue(calls.indexOf("send") < calls.indexOf("getTransaction"), "send must come before getTransaction: $calls")
     }
 }

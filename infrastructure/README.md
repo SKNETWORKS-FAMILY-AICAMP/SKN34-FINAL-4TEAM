@@ -38,7 +38,7 @@ Browser → web nginx
 
 다음은 담당자의 수동 실행 안내이며 로컬 자동 검증에서 앱/DB/컨테이너를 기동하지 않습니다. `cp -n .env.example .env`로 루트 설정을 준비하되 기존 파일은 덮어쓰지 않습니다. 서비스별 `.env`는 만들지 않습니다. 로컬 Compose는 Langfuse도 함께 켜므로 `LANGFUSE_*` 값도 채워야 합니다([로컬에서 켜기](#로컬에서-켜기)).
 
-로컬 Core에는 직접 준비한 `DATABASE_USER/PASSWORD`, `AUTH_MAIL_FROM`, `AUTH_JWT_SECRET`이 필요합니다. JWT 키는 32바이트 이상 무작위 값의 Base64 인코딩이며 Core에만 전달합니다. 기본 비밀번호나 서명 키는 제공하지 않습니다. `AUTH_PUBLIC_ORIGIN`을 실제 web 주소에 맞추고 HTTP 로컬 검증에서만 `AUTH_COOKIE_SECURE=false`를 사용합니다. 로컬 DB URL·SMTP는 Compose 내부 PostgreSQL·Mailpit으로 고정합니다. Mailpit 화면(기본 8025)은 인증 메일을 포함하므로 로컬 전용입니다. dev도 내부 PostgreSQL·Mailpit을 쓰지만 호스트에 노출하지 않으며, prod만 외부 DB·SMTP를 사용합니다. 가입 인증 24시간, 복구·이메일 변경 1시간 계약과 실제 API는 [Core 문서](../backend/core-service/README.md#공개-계약)를 따릅니다.
+로컬 Core에는 직접 준비한 `DATABASE_USER/PASSWORD`, `AUTH_MAIL_FROM`, `AUTH_JWT_SECRET`이 필요합니다. JWT 키는 32바이트 이상 무작위 값의 Base64 인코딩이며 Core에만 전달합니다. 기본 비밀번호나 서명 키는 제공하지 않습니다. `AUTH_PUBLIC_ORIGIN`을 실제 web 주소에 맞추고 HTTP 로컬 검증에서만 `AUTH_COOKIE_SECURE=false`를 사용합니다. 로컬 DB URL·SMTP는 Compose 내부 PostgreSQL·Mailpit으로 고정합니다. Mailpit 화면(기본 8025)은 인증 메일을 포함하므로 로컬 전용입니다. dev도 내부 PostgreSQL·Mailpit을 쓰지만 호스트에 노출하지 않으며, prod·demo는 외부 DB·SMTP를 사용합니다. 가입 인증 24시간, 복구·이메일 변경 1시간 계약과 실제 API는 [Core 문서](../backend/core-service/README.md#공개-계약)를 따릅니다.
 
 Content는 항상 별도 `CONTENT_CORE_AUTH_TOKEN`이 필요합니다. 32자 이상·개행 없는 값을 Core/Content에만 동일하게 설정합니다. 사용자 Bearer·JWT 서명 키·AI의 `INTERNAL_TOKEN`과 다른 자격입니다. 생성은 Content/AI의 동일한 `INTERNAL_TOKEN` 및 AI에만 주입한 키/모델을 사용합니다. 인증 확인에는 캐시·자동 재시도·fallback이 없으며 Core 장애를 사용자 401로 숨기지 않습니다([Content 계약](../backend/content-service/README.md#core-인증-클라이언트--실제-연결)).
 
@@ -46,7 +46,7 @@ local/dev는 PostgreSQL 인스턴스 하나에 Core `storyfork_core`, Content(�
 
 기존 PostgreSQL volume은 초기 SQL이 다시 실행되지 않습니다. 없는 DB마다 해당 스택의 Compose 명령으로 `docker compose exec -T postgres sh -c 'createdb -U "$POSTGRES_USER" "$1"' _ storyfork_core`를 실행하고, DB 이름을 나머지 `storyfork_content`·`storyfork_operation`으로 바꿉니다(기존 데이터 삭제 없음). 필요하면 `storyfork_ai`·`langfuse`도 같은 방식으로 만듭니다.
 
-기존 `storyfork` 데이터는 복사하지 않습니다. 특히 시연 서버를 이 설정으로 재배포해도 기존 회원·작품 등은 새 DB에 없으며, 남아 있는 Neo4j·검색 색인·첨부와의 정합성도 별도 확인이 필요합니다. 실제 데이터 이전·서버 재배포는 수행하지 않았습니다.
+local/dev의 새 DB에는 기존 `storyfork` 데이터를 복사하지 않습니다. 시연 서버는 기존 RDS `storyfork`를 계속 사용하므로 서비스별 DB 분리를 적용하지 않습니다. 실제 데이터 이전·서버 재배포는 수행하지 않았습니다.
 
 ```bash
 # 저장소 루트: 사용자 자격증명을 준비한 뒤 수동 실행, .env 자동 로드
@@ -74,7 +74,7 @@ docker compose down
 | `CORE_AUTH_CONNECT_TIMEOUT` / `CORE_AUTH_READ_TIMEOUT` | `1s` / `3s` | Content 인증 확인 |
 | `CONTENT_CORE_AUTH_TOKEN` | 빈 값 | Core/Content만, 활성화 시 필수 |
 | `DATABASE_USER` / `DATABASE_PASSWORD` / `DATABASE_URL` | 빈 계정, native Core는 `storyfork_core` | local/dev 공통 계정. 네이티브 실행 시 프로세스마다 `DATABASE_URL`을 해당 DB로 지정 |
-| `CORE_DATABASE_URL` / `CONTENT_DATABASE_URL` / `OPERATIONS_DATABASE_URL` | 빈 값 | prod 서비스별 외부 PostgreSQL JDBC URL; demo에서는 내부 PostgreSQL 주소로 덮어씀 |
+| `CORE_DATABASE_URL` / `CONTENT_DATABASE_URL` / `OPERATIONS_DATABASE_URL` | 빈 값 | prod 서비스별 외부 PostgreSQL JDBC URL; demo는 셋 모두 기존 RDS `storyfork` 주소 사용 |
 | `CORE_DATABASE_USER/PASSWORD` / `CONTENT_DATABASE_USER/PASSWORD` / `OPERATIONS_DATABASE_USER/PASSWORD` | 빈 값 | prod 서비스별 선택 자격; 비우면 공통 `DATABASE_USER/PASSWORD` 사용 |
 | `INTERNAL_TOKEN` | 빈 값 | Content·Operations·AI (Content/AI 생성, Operations → AI 작업 접수, AI 작업 워커 → Operations 정기 작업 실행) |
 | `AI_CELERY_BROKER_URL` | Compose는 `CORE_RABBITMQ_*`로 `amqp://<user>:<password>@rabbitmq:5672//`를 조립(비밀번호가 URL에 들어가 영문·숫자 권장), 네이티브는 빈 값 | AI(ai-service·ai-worker)만, 전처리 Celery 큐 |
@@ -123,7 +123,7 @@ docker compose --env-file .env -f infrastructure/docker-compose.yaml -f infrastr
 
 ### 시연 서버 (#919)
 
-시연용 EC2 한 대에는 [`docker-compose.demo.yaml`](docker-compose.demo.yaml)을 prod 위에 더해 PostgreSQL 한 인스턴스와 Neo4j·RabbitMQ·Elasticsearch·MinIO를 켭니다. PostgreSQL은 local 정의를 `extends`로 재사용하고 호스트 포트 없이 전용 volume·healthcheck·재시작 설정을 유지합니다. 업무 서비스의 세 DB와 `storyfork_ai`·`langfuse`도 이 인스턴스에 따로 둡니다. 이 구성은 운영 준비를 뜻하지 않습니다.
+시연용 EC2 한 대에는 [`docker-compose.demo.yaml`](docker-compose.demo.yaml)을 prod 위에 더해 Neo4j·RabbitMQ·Elasticsearch·MinIO를 켭니다. PostgreSQL은 기존 외부 RDS를 계속 쓰며, 업무 서비스는 기존 `storyfork` DB를 공유하고 AI 체크포인트와 Langfuse는 각각 기존 `storyfork_ai`·`langfuse` DB를 사용합니다. 이 구성은 운영 준비를 뜻하지 않습니다.
 
 ```bash
 docker compose -f docker-compose.yaml -f docker-compose.prod.yaml -f docker-compose.demo.yaml --env-file .env up -d --wait
@@ -133,9 +133,9 @@ docker compose -f docker-compose.yaml -f docker-compose.prod.yaml -f docker-comp
 
 서버 `.env`에는 위 prod 표의 값에 더해 다음이 **필수**입니다. demo가 local 파일의 서비스를 가져오므로 Compose가 그 파일의 필수 변수를 모두 검사하고, 하나라도 비면 `up`이 시작 전에 오류로 멈춥니다(합성 값으로 `config`를 돌려 확인).
 
-prod의 필수 URL은 demo가 덮어쓰기 전에도 검사하므로 `CORE_DATABASE_URL=jdbc:postgresql://postgres:5432/storyfork_core`, `CONTENT_DATABASE_URL=jdbc:postgresql://postgres:5432/storyfork_content`, `OPERATIONS_DATABASE_URL=jdbc:postgresql://postgres:5432/storyfork_operation`을 설정합니다. demo는 모든 DB에 `DATABASE_USER/PASSWORD`를 사용하고 AI 체크포인트·Langfuse의 외부 URL도 내부 주소로 덮어씁니다. 두 URL에 자격을 그대로 넣고 자동 인코딩하지 않으므로 URL에 안전한 문자(예: 영문·숫자)를 사용합니다.
+서버 `.env`의 `CORE_DATABASE_URL`·`CONTENT_DATABASE_URL`·`OPERATIONS_DATABASE_URL`은 모두 기존 `DATABASE_URL`과 같은 RDS `storyfork` 주소로 설정합니다. 기존 회원·작품·댓글을 유지하기 위해 시연 서버에는 서비스별 DB 분리를 적용하지 않습니다. `AI_CHECKPOINT_DATABASE_URL`과 `LANGFUSE_DATABASE_URL`은 각각 기존 RDS `storyfork_ai`와 `langfuse` 주소를 사용합니다.
 
-새 PostgreSQL volume은 빈 DB 다섯 개를 만듭니다. 기존 외부 DB나 이전 세 인스턴스의 volume에 있던 데이터는 자동으로 옮기지 않으며, 이전 volume은 삭제하지 않습니다. 기존 단일 PostgreSQL volume을 재사용한다면 위 [수동 DB 생성](#시작과-설정)이 필요합니다.
+시연 구성은 PostgreSQL 컨테이너나 volume을 만들지 않으며 기존 데이터를 이전하거나 삭제하지 않습니다.
 
 | 변수 | 설명 |
 |---|---|
@@ -154,6 +154,8 @@ prod의 필수 URL은 demo가 덮어쓰기 전에도 검사하므로 `CORE_DATAB
 - 이미지는 `:main`이 게시되지 않은 동안 `:develop` 태그를 임시로 썼습니다. 서버의 prod 파일만 `sed -i 's/:main$/:develop/' docker-compose.prod.yaml`로 바꿨고 저장소에는 반영하지 않았습니다. 아래 main CD가 처음 성공하면 서버의 compose 파일을 저장소 파일로 덮어써 `:main`을 씁니다.
 - demo 파일의 모든 서비스에는 `restart: unless-stopped`가 있어 서버 재부팅 뒤 스스로 올라옵니다. 그래도 `web`이 옛 주소를 잡을 수 있으니 재부팅 뒤에는 `restart web`을 한 번 합니다.
 - 프런트엔드는 S3 + CloudFront이고 `/api/*`만 EC2(80 → 호스트 nginx → web 컨테이너 `127.0.0.1:WEB_PORT`)로 보냅니다. 딥링크 새로고침은 CloudFront Function이 `index.html`로 연결합니다. CloudFront Free 요금제는 오리진 응답 시간 제한이 콘솔에서 최대 120초로 보여, 120초를 넘는 AI 요청은 504가 날 수 있습니다. 11/30 측정에서 집필 AI "이어서 한 문단"은 약 28초, "1,500자 장면"은 약 30초였고, 80초가 넘는 요청은 아직 재지 못했습니다.
+- web nginx는 로그인·가입·확인 메일 재발송·비밀번호 찾기·재설정을 `X-Forwarded-For`의 마지막 값별로 분당 30회(burst 10) 제한하고 넘으면 429를 돌려줍니다(NV-14, [프런트엔드 README](../frontend/README.md)). 헤더가 없거나 쓸 수 없는 값이면 접속 주소별로 세므로 헤더를 빼서 피할 수 없습니다. web 컨테이너가 `127.0.0.1`에만 열려 있어 이 헤더는 호스트 nginx만 정하므로 마지막 값을 믿을 수 있습니다.
+- NV-14의 한계: 시연 서버의 호스트 nginx(`/etc/nginx/conf.d/storyfork.conf`, 저장소 밖)는 `proxy_set_header X-Forwarded-For $remote_addr`로 값을 덮어쓴 하나만 넘깁니다(2026-12-05 시연 서버에서 읽기 전용으로 확인). 그래서 CloudFront를 거친 요청은 클라이언트가 아니라 엣지 주소별로 집계돼 같은 엣지의 사용자가 한도를 나눠 쓰고(그래서 한도를 분당 30회로 넉넉히 두었습니다), EC2:80에 직접 접속한 요청만 그 클라이언트 주소별로 집계됩니다. 클라이언트별로 세려면 호스트 nginx가 CloudFront가 준 `X-Forwarded-For`(web nginx는 마지막 값을 쓰므로 그 값이 클라이언트 주소여야 합니다) 또는 `CloudFront-Viewer-Address`를 넘기도록 바꿔야 합니다. `CloudFront-Viewer-Address`(CloudFront 오리진 요청 정책에 넣어야 전달됩니다)는 `IP:포트`(예: `198.51.100.10:46532`, IPv6도 대괄호 없이 `2001:db8::1:46532`)라 그대로 넘기면 web nginx가 포트까지 키로 써서 새 연결마다 새 한도를 받으므로, 호스트 nginx가 마지막 `:` 뒤를 떼고 IP만 `X-Forwarded-For`로 넘겨야 합니다(예: `map $http_cloudfront_viewer_address $viewer_ip { "~^(?<ip>.+):[0-9]+$" $ip; default $remote_addr; }`와 `proxy_set_header X-Forwarded-For $viewer_ip;`). 이 헤더는 EC2:80에 직접 보낸 요청도 꾸밀 수 있으므로 80번 포트가 CloudFront 요청만 받을 때만 클라이언트별 집계가 됩니다. 저장소 밖 설정이라 이 저장소의 변경만으로는 바뀌지 않고, 시연 중 429가 잦으면 `frontend/nginx.conf`의 `rate`·`burst`를 올립니다.
 - 인증 메일을 개인 Gmail 주소로 SES에서 보내면 스팸함으로 분류됩니다(도메인 인증 전).
 
 #### 수동 배포 절차
@@ -318,7 +320,7 @@ docker logs storyfork-develop-cd-content-service-1 2>&1 | grep 'manuscript index
 |---|---|
 | `LANGFUSE_CLICKHOUSE_PASSWORD`·`LANGFUSE_REDIS_PASSWORD`·`LANGFUSE_NEXTAUTH_SECRET`·`LANGFUSE_SALT`·`LANGFUSE_ENCRYPTION_KEY` | Langfuse 서버 전용 비밀값. 각각 `openssl rand -hex 32` |
 | `LANGFUSE_PUBLIC_KEY`·`LANGFUSE_SECRET_KEY` | `pk-lf-<임의값>`·`sk-lf-<임의값>`. Langfuse가 첫 시작 때 같은 키로 조직 `storyfork`·프로젝트 `storyfork-writing-ai`를 만들고, AI·운영 서비스가 같은 값을 씁니다 |
-| (prod만) `LANGFUSE_DATABASE_URL`·`LANGFUSE_S3_ENDPOINT` | 외부 PostgreSQL의 `langfuse` DB 주소와 S3 endpoint. local·dev는 비워 두면 앱 `postgres`·`minio`를 쓰고 demo는 DB 주소를 내부 `postgres`로 덮어씁니다 |
+| (prod·demo) `LANGFUSE_DATABASE_URL`·`LANGFUSE_S3_ENDPOINT` | 외부 PostgreSQL의 `langfuse` DB 주소와 S3 endpoint. local·dev는 비워 두면 앱 `postgres`·`minio`를 쓰며 demo는 기존 RDS DB와 설정된 S3 endpoint(기본 내부 `minio`)를 사용합니다 |
 
 배포 전제는 CD가 확인하지 않습니다. 서버 관리자가 확인합니다(아래 'CI → CD' 전제조건 표에도 있습니다).
 

@@ -64,6 +64,16 @@ class ManuscriptQaTest {
     }
 
     @Test
+    fun `a newly restricted inherited episode never becomes evidence`() {
+        prepare(hit)
+        `when`(episodes.findAllByWorkIdOrderBySequence("fork")).thenReturn(
+            listOf(EpisodeCurrentEntity("episode", "fork", 2, "row", inherited = true, restricted = true)))
+        val result = retrieve()
+        assertEquals("insufficient", result.status)
+        assertTrue(result.excerpts.isEmpty())
+    }
+
+    @Test
     fun `a scope change during search is rejected`() {
         prepare(hit)
         `when`(scopeService.resolve("fork", null, scopeRequest)).thenReturn(scope, scope.copy(episodes=listOf(scope.episodes.last())))
