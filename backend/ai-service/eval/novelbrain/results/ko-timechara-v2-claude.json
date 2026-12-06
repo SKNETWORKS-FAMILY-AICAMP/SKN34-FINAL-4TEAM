@@ -1,0 +1,1736 @@
+{
+  "seed": 20261205,
+  "models": {
+    "write_first_review_audit_a": "sonnet",
+    "second_review_audit_b": "haiku"
+  },
+  "actual_models": [
+    "claude-haiku-5-5",
+    "claude-sonnet-5-5"
+  ],
+  "works": 15,
+  "candidates": 960,
+  "v2c_ids": [
+    "v2-c01-002",
+    "v2-c01-004",
+    "v2-c01-005",
+    "v2-c01-006",
+    "v2-c01-007",
+    "v2-c01-008",
+    "v2-c01-010",
+    "v2-c01-011",
+    "v2-c01-012",
+    "v2-c01-013",
+    "v2-c01-014",
+    "v2-c01-016",
+    "v2-c01-018",
+    "v2-c01-019",
+    "v2-c01-020",
+    "v2-c01-023",
+    "v2-c01-026",
+    "v2-c01-028",
+    "v2-c01-029",
+    "v2-c01-030",
+    "v2-c01-031",
+    "v2-c01-032",
+    "v2-c01-034",
+    "v2-c01-037",
+    "v2-c01-038",
+    "v2-c01-040",
+    "v2-c01-041",
+    "v2-c01-042",
+    "v2-c01-043",
+    "v2-c01-044",
+    "v2-c01-047",
+    "v2-c01-050",
+    "v2-c01-054",
+    "v2-c01-055",
+    "v2-c01-056",
+    "v2-c01-059",
+    "v2-c01-060",
+    "v2-c01-061",
+    "v2-c01-062",
+    "v2-c01-063",
+    "v2-c01-064",
+    "v2-c02-001",
+    "v2-c02-012",
+    "v2-c02-015",
+    "v2-c02-016",
+    "v2-c02-023",
+    "v2-c02-028",
+    "v2-c02-030",
+    "v2-c02-031",
+    "v2-c02-032",
+    "v2-c02-035",
+    "v2-c02-045",
+    "v2-c02-052",
+    "v2-c02-057",
+    "v2-c02-058",
+    "v2-c02-059",
+    "v2-c02-062",
+    "v2-c02-064",
+    "v2-c03-001",
+    "v2-c03-002",
+    "v2-c03-003",
+    "v2-c03-005",
+    "v2-c03-006",
+    "v2-c03-007",
+    "v2-c03-008",
+    "v2-c03-012",
+    "v2-c03-013",
+    "v2-c03-015",
+    "v2-c03-017",
+    "v2-c03-024",
+    "v2-c03-026",
+    "v2-c03-027",
+    "v2-c03-028",
+    "v2-c03-032",
+    "v2-c03-035",
+    "v2-c03-037",
+    "v2-c03-039",
+    "v2-c03-040",
+    "v2-c03-041",
+    "v2-c03-042",
+    "v2-c03-043",
+    "v2-c03-049",
+    "v2-c03-053",
+    "v2-c03-054",
+    "v2-c03-055",
+    "v2-c03-056",
+    "v2-c03-059",
+    "v2-c03-061",
+    "v2-c03-062",
+    "v2-c03-063",
+    "v2-c03-064",
+    "v2-c04-003",
+    "v2-c04-006",
+    "v2-c04-007",
+    "v2-c04-014",
+    "v2-c04-024",
+    "v2-c04-030",
+    "v2-c04-035",
+    "v2-c04-044",
+    "v2-c04-046",
+    "v2-c04-052",
+    "v2-c04-053",
+    "v2-c04-057",
+    "v2-c04-059",
+    "v2-c04-063",
+    "v2-c04-064",
+    "v2-c05-001",
+    "v2-c05-004",
+    "v2-c05-005",
+    "v2-c05-007",
+    "v2-c05-009",
+    "v2-c05-010",
+    "v2-c05-011",
+    "v2-c05-012",
+    "v2-c05-016",
+    "v2-c05-019",
+    "v2-c05-020",
+    "v2-c05-022",
+    "v2-c05-023",
+    "v2-c05-025",
+    "v2-c05-026",
+    "v2-c05-027",
+    "v2-c05-028",
+    "v2-c05-029",
+    "v2-c05-031",
+    "v2-c05-032",
+    "v2-c05-033",
+    "v2-c05-035",
+    "v2-c05-036",
+    "v2-c05-037",
+    "v2-c05-038",
+    "v2-c05-040",
+    "v2-c05-041",
+    "v2-c05-042",
+    "v2-c05-043",
+    "v2-c05-044",
+    "v2-c05-045",
+    "v2-c05-048",
+    "v2-c05-050",
+    "v2-c05-051",
+    "v2-c05-052",
+    "v2-c05-054",
+    "v2-c05-055",
+    "v2-c05-057",
+    "v2-c05-058",
+    "v2-c05-059",
+    "v2-c05-060",
+    "v2-c05-062",
+    "v2-w01-002",
+    "v2-w01-005",
+    "v2-w01-006",
+    "v2-w01-008",
+    "v2-w01-010",
+    "v2-w01-011",
+    "v2-w01-013",
+    "v2-w01-014",
+    "v2-w01-016",
+    "v2-w01-017",
+    "v2-w01-018",
+    "v2-w01-019",
+    "v2-w01-020",
+    "v2-w01-021",
+    "v2-w01-023",
+    "v2-w01-024",
+    "v2-w01-026",
+    "v2-w01-027",
+    "v2-w01-028",
+    "v2-w01-031",
+    "v2-w01-032",
+    "v2-w01-033",
+    "v2-w01-034",
+    "v2-w01-035",
+    "v2-w01-036",
+    "v2-w01-038",
+    "v2-w01-039",
+    "v2-w01-040",
+    "v2-w01-041",
+    "v2-w01-044",
+    "v2-w01-045",
+    "v2-w01-056",
+    "v2-w01-057",
+    "v2-w01-058",
+    "v2-w01-059",
+    "v2-w01-060",
+    "v2-w01-062",
+    "v2-w01-063",
+    "v2-w01-064",
+    "v2-w02-008",
+    "v2-w02-012",
+    "v2-w02-013",
+    "v2-w02-014",
+    "v2-w02-015",
+    "v2-w02-019",
+    "v2-w02-020",
+    "v2-w02-022",
+    "v2-w02-027",
+    "v2-w02-028",
+    "v2-w02-029",
+    "v2-w02-031",
+    "v2-w02-032",
+    "v2-w02-033",
+    "v2-w02-034",
+    "v2-w02-037",
+    "v2-w02-039",
+    "v2-w02-040",
+    "v2-w02-041",
+    "v2-w02-043",
+    "v2-w02-044",
+    "v2-w02-046",
+    "v2-w02-050",
+    "v2-w02-055",
+    "v2-w02-056",
+    "v2-w02-057",
+    "v2-w02-058",
+    "v2-w02-059",
+    "v2-w02-060",
+    "v2-w02-061",
+    "v2-w02-062",
+    "v2-w02-063",
+    "v2-w03-001",
+    "v2-w03-002",
+    "v2-w03-003",
+    "v2-w03-010",
+    "v2-w03-011",
+    "v2-w03-013",
+    "v2-w03-015",
+    "v2-w03-018",
+    "v2-w03-022",
+    "v2-w03-023",
+    "v2-w03-024",
+    "v2-w03-025",
+    "v2-w03-026",
+    "v2-w03-027",
+    "v2-w03-029",
+    "v2-w03-031",
+    "v2-w03-033",
+    "v2-w03-034",
+    "v2-w03-035",
+    "v2-w03-037",
+    "v2-w03-038",
+    "v2-w03-040",
+    "v2-w03-041",
+    "v2-w03-042",
+    "v2-w03-044",
+    "v2-w03-056",
+    "v2-w03-057",
+    "v2-w03-059",
+    "v2-w03-060",
+    "v2-w03-061",
+    "v2-w03-062",
+    "v2-w04-001",
+    "v2-w04-003",
+    "v2-w04-004",
+    "v2-w04-005",
+    "v2-w04-009",
+    "v2-w04-012",
+    "v2-w04-014",
+    "v2-w04-015",
+    "v2-w04-018",
+    "v2-w04-025",
+    "v2-w04-026",
+    "v2-w04-027",
+    "v2-w04-028",
+    "v2-w04-029",
+    "v2-w04-030",
+    "v2-w04-031",
+    "v2-w04-032",
+    "v2-w04-034",
+    "v2-w04-035",
+    "v2-w04-036",
+    "v2-w04-037",
+    "v2-w04-039",
+    "v2-w04-040",
+    "v2-w04-042",
+    "v2-w04-044",
+    "v2-w04-055",
+    "v2-w04-056",
+    "v2-w04-057",
+    "v2-w04-058",
+    "v2-w04-062",
+    "v2-w04-064",
+    "v2-w05-001",
+    "v2-w05-002",
+    "v2-w05-004",
+    "v2-w05-009",
+    "v2-w05-010",
+    "v2-w05-011",
+    "v2-w05-017",
+    "v2-w05-018",
+    "v2-w05-020",
+    "v2-w05-023",
+    "v2-w05-024",
+    "v2-w05-030",
+    "v2-w05-032",
+    "v2-w05-033",
+    "v2-w05-034",
+    "v2-w05-037",
+    "v2-w05-038",
+    "v2-w05-039",
+    "v2-w05-043",
+    "v2-w05-044",
+    "v2-w05-054",
+    "v2-w05-058",
+    "v2-w05-059",
+    "v2-w05-060",
+    "v2-w05-062",
+    "v2-w05-063",
+    "v2-w06-001",
+    "v2-w06-002",
+    "v2-w06-004",
+    "v2-w06-006",
+    "v2-w06-007",
+    "v2-w06-010",
+    "v2-w06-011",
+    "v2-w06-018",
+    "v2-w06-022",
+    "v2-w06-024",
+    "v2-w06-026",
+    "v2-w06-027",
+    "v2-w06-028",
+    "v2-w06-033",
+    "v2-w06-034",
+    "v2-w06-036",
+    "v2-w06-038",
+    "v2-w06-040",
+    "v2-w06-042",
+    "v2-w06-043",
+    "v2-w06-044",
+    "v2-w06-046",
+    "v2-w06-051",
+    "v2-w06-055",
+    "v2-w06-056",
+    "v2-w06-058",
+    "v2-w06-059",
+    "v2-w06-060",
+    "v2-w06-061",
+    "v2-w06-064",
+    "v2-w07-002",
+    "v2-w07-004",
+    "v2-w07-005",
+    "v2-w07-006",
+    "v2-w07-007",
+    "v2-w07-008",
+    "v2-w07-010",
+    "v2-w07-011",
+    "v2-w07-013",
+    "v2-w07-014",
+    "v2-w07-016",
+    "v2-w07-017",
+    "v2-w07-019",
+    "v2-w07-021",
+    "v2-w07-023",
+    "v2-w07-024",
+    "v2-w07-025",
+    "v2-w07-026",
+    "v2-w07-027",
+    "v2-w07-029",
+    "v2-w07-030",
+    "v2-w07-031",
+    "v2-w07-033",
+    "v2-w07-034",
+    "v2-w07-035",
+    "v2-w07-036",
+    "v2-w07-037",
+    "v2-w07-038",
+    "v2-w07-039",
+    "v2-w07-040",
+    "v2-w07-041",
+    "v2-w07-042",
+    "v2-w07-043",
+    "v2-w07-044",
+    "v2-w07-045",
+    "v2-w07-054",
+    "v2-w07-055",
+    "v2-w07-056",
+    "v2-w07-057",
+    "v2-w07-059",
+    "v2-w07-060",
+    "v2-w07-062",
+    "v2-w07-063",
+    "v2-w07-064",
+    "v2-w08-001",
+    "v2-w08-002",
+    "v2-w08-004",
+    "v2-w08-007",
+    "v2-w08-008",
+    "v2-w08-009",
+    "v2-w08-014",
+    "v2-w08-017",
+    "v2-w08-019",
+    "v2-w08-020",
+    "v2-w08-024",
+    "v2-w08-026",
+    "v2-w08-027",
+    "v2-w08-029",
+    "v2-w08-030",
+    "v2-w08-032",
+    "v2-w08-034",
+    "v2-w08-035",
+    "v2-w08-038",
+    "v2-w08-040",
+    "v2-w08-041",
+    "v2-w08-042",
+    "v2-w08-043",
+    "v2-w08-046",
+    "v2-w08-054",
+    "v2-w08-055",
+    "v2-w08-056",
+    "v2-w08-057",
+    "v2-w08-059",
+    "v2-w08-060",
+    "v2-w08-061",
+    "v2-w08-064",
+    "v2-w09-001",
+    "v2-w09-002",
+    "v2-w09-003",
+    "v2-w09-005",
+    "v2-w09-006",
+    "v2-w09-009",
+    "v2-w09-010",
+    "v2-w09-012",
+    "v2-w09-014",
+    "v2-w09-016",
+    "v2-w09-019",
+    "v2-w09-020",
+    "v2-w09-023",
+    "v2-w09-024",
+    "v2-w09-025",
+    "v2-w09-026",
+    "v2-w09-027",
+    "v2-w09-028",
+    "v2-w09-029",
+    "v2-w09-030",
+    "v2-w09-033",
+    "v2-w09-036",
+    "v2-w09-038",
+    "v2-w09-041",
+    "v2-w09-042",
+    "v2-w09-043",
+    "v2-w09-044",
+    "v2-w09-046",
+    "v2-w09-051",
+    "v2-w09-057",
+    "v2-w09-060",
+    "v2-w09-062",
+    "v2-w09-063",
+    "v2-w09-064",
+    "v2-w10-001",
+    "v2-w10-002",
+    "v2-w10-003",
+    "v2-w10-005",
+    "v2-w10-006",
+    "v2-w10-008",
+    "v2-w10-009",
+    "v2-w10-013",
+    "v2-w10-014",
+    "v2-w10-017",
+    "v2-w10-018",
+    "v2-w10-020",
+    "v2-w10-023",
+    "v2-w10-024",
+    "v2-w10-027",
+    "v2-w10-028",
+    "v2-w10-029",
+    "v2-w10-030",
+    "v2-w10-031",
+    "v2-w10-032",
+    "v2-w10-033",
+    "v2-w10-034",
+    "v2-w10-036",
+    "v2-w10-039",
+    "v2-w10-040",
+    "v2-w10-041",
+    "v2-w10-042",
+    "v2-w10-043",
+    "v2-w10-044",
+    "v2-w10-048",
+    "v2-w10-055",
+    "v2-w10-056",
+    "v2-w10-057",
+    "v2-w10-058",
+    "v2-w10-059",
+    "v2-w10-060",
+    "v2-w10-061",
+    "v2-w10-063",
+    "v2-w10-064"
+  ],
+  "yield": {
+    "future": {
+      "candidates": 330,
+      "accepted": 152,
+      "dropped": {
+        "first_review": 77,
+        "quote": 78,
+        "second_review": 20,
+        "model_failure": 2,
+        "missing_conflict_quote": 1
+      }
+    },
+    "past-only": {
+      "candidates": 330,
+      "accepted": 204,
+      "dropped": {
+        "first_review": 45,
+        "quote": 71,
+        "second_review": 10
+      }
+    },
+    "past-absence": {
+      "candidates": 150,
+      "accepted": 30,
+      "dropped": {
+        "quote": 16,
+        "first_review": 101,
+        "second_review": 3
+      }
+    },
+    "past-presence": {
+      "candidates": 150,
+      "accepted": 100,
+      "dropped": {
+        "first_review": 19,
+        "quote": 28,
+        "second_review": 3
+      }
+    }
+  },
+  "yield_by_work": {
+    "c01": {
+      "future": {
+        "candidates": 22,
+        "accepted": 15,
+        "dropped": {
+          "first_review": 5,
+          "quote": 1,
+          "second_review": 1
+        }
+      },
+      "past-only": {
+        "candidates": 22,
+        "accepted": 15,
+        "dropped": {
+          "first_review": 3,
+          "quote": 4
+        }
+      },
+      "past-absence": {
+        "candidates": 10,
+        "accepted": 3,
+        "dropped": {
+          "quote": 2,
+          "first_review": 5
+        }
+      },
+      "past-presence": {
+        "candidates": 10,
+        "accepted": 8,
+        "dropped": {
+          "first_review": 2
+        }
+      }
+    },
+    "c02": {
+      "future": {
+        "candidates": 22,
+        "accepted": 4,
+        "dropped": {
+          "first_review": 4,
+          "quote": 13,
+          "second_review": 1
+        }
+      },
+      "past-only": {
+        "candidates": 22,
+        "accepted": 6,
+        "dropped": {
+          "quote": 9,
+          "first_review": 3,
+          "second_review": 4
+        }
+      },
+      "past-absence": {
+        "candidates": 10,
+        "accepted": 2,
+        "dropped": {
+          "first_review": 3,
+          "quote": 5
+        }
+      },
+      "past-presence": {
+        "candidates": 10,
+        "accepted": 5,
+        "dropped": {
+          "first_review": 1,
+          "quote": 4
+        }
+      }
+    },
+    "c03": {
+      "future": {
+        "candidates": 22,
+        "accepted": 11,
+        "dropped": {
+          "first_review": 7,
+          "quote": 3,
+          "second_review": 1
+        }
+      },
+      "past-only": {
+        "candidates": 22,
+        "accepted": 12,
+        "dropped": {
+          "first_review": 5,
+          "quote": 3,
+          "second_review": 2
+        }
+      },
+      "past-absence": {
+        "candidates": 10,
+        "accepted": 3,
+        "dropped": {
+          "first_review": 6,
+          "quote": 1
+        }
+      },
+      "past-presence": {
+        "candidates": 10,
+        "accepted": 7,
+        "dropped": {
+          "quote": 1,
+          "second_review": 2
+        }
+      }
+    },
+    "c04": {
+      "future": {
+        "candidates": 22,
+        "accepted": 4,
+        "dropped": {
+          "quote": 15,
+          "first_review": 3
+        }
+      },
+      "past-only": {
+        "candidates": 22,
+        "accepted": 4,
+        "dropped": {
+          "quote": 17,
+          "first_review": 1
+        }
+      },
+      "past-absence": {
+        "candidates": 10,
+        "accepted": 3,
+        "dropped": {
+          "first_review": 1,
+          "quote": 6
+        }
+      },
+      "past-presence": {
+        "candidates": 10,
+        "accepted": 4,
+        "dropped": {
+          "quote": 5,
+          "first_review": 1
+        }
+      }
+    },
+    "c05": {
+      "future": {
+        "candidates": 22,
+        "accepted": 12,
+        "dropped": {
+          "first_review": 8,
+          "quote": 2
+        }
+      },
+      "past-only": {
+        "candidates": 22,
+        "accepted": 18,
+        "dropped": {
+          "second_review": 1,
+          "first_review": 1,
+          "quote": 2
+        }
+      },
+      "past-absence": {
+        "candidates": 10,
+        "accepted": 6,
+        "dropped": {
+          "first_review": 3,
+          "second_review": 1
+        }
+      },
+      "past-presence": {
+        "candidates": 10,
+        "accepted": 6,
+        "dropped": {
+          "first_review": 4
+        }
+      }
+    },
+    "w01": {
+      "future": {
+        "candidates": 22,
+        "accepted": 14,
+        "dropped": {
+          "quote": 3,
+          "first_review": 3,
+          "second_review": 2
+        }
+      },
+      "past-only": {
+        "candidates": 22,
+        "accepted": 16,
+        "dropped": {
+          "first_review": 4,
+          "quote": 2
+        }
+      },
+      "past-absence": {
+        "candidates": 10,
+        "accepted": 1,
+        "dropped": {
+          "first_review": 9
+        }
+      },
+      "past-presence": {
+        "candidates": 10,
+        "accepted": 8,
+        "dropped": {
+          "quote": 2
+        }
+      }
+    },
+    "w02": {
+      "future": {
+        "candidates": 22,
+        "accepted": 8,
+        "dropped": {
+          "quote": 5,
+          "first_review": 7,
+          "second_review": 2
+        }
+      },
+      "past-only": {
+        "candidates": 22,
+        "accepted": 13,
+        "dropped": {
+          "quote": 7,
+          "second_review": 2
+        }
+      },
+      "past-absence": {
+        "candidates": 10,
+        "accepted": 2,
+        "dropped": {
+          "first_review": 7,
+          "second_review": 1
+        }
+      },
+      "past-presence": {
+        "candidates": 10,
+        "accepted": 9,
+        "dropped": {
+          "quote": 1
+        }
+      }
+    },
+    "w03": {
+      "future": {
+        "candidates": 22,
+        "accepted": 9,
+        "dropped": {
+          "quote": 4,
+          "first_review": 6,
+          "model_failure": 1,
+          "second_review": 2
+        }
+      },
+      "past-only": {
+        "candidates": 22,
+        "accepted": 16,
+        "dropped": {
+          "quote": 1,
+          "first_review": 4,
+          "second_review": 1
+        }
+      },
+      "past-absence": {
+        "candidates": 10,
+        "accepted": 0,
+        "dropped": {
+          "first_review": 9,
+          "quote": 1
+        }
+      },
+      "past-presence": {
+        "candidates": 10,
+        "accepted": 6,
+        "dropped": {
+          "first_review": 2,
+          "quote": 2
+        }
+      }
+    },
+    "w04": {
+      "future": {
+        "candidates": 22,
+        "accepted": 9,
+        "dropped": {
+          "quote": 8,
+          "first_review": 5
+        }
+      },
+      "past-only": {
+        "candidates": 22,
+        "accepted": 16,
+        "dropped": {
+          "first_review": 3,
+          "quote": 3
+        }
+      },
+      "past-absence": {
+        "candidates": 10,
+        "accepted": 0,
+        "dropped": {
+          "first_review": 10
+        }
+      },
+      "past-presence": {
+        "candidates": 10,
+        "accepted": 6,
+        "dropped": {
+          "quote": 1,
+          "first_review": 3
+        }
+      }
+    },
+    "w05": {
+      "future": {
+        "candidates": 22,
+        "accepted": 9,
+        "dropped": {
+          "quote": 7,
+          "first_review": 5,
+          "second_review": 1
+        }
+      },
+      "past-only": {
+        "candidates": 22,
+        "accepted": 11,
+        "dropped": {
+          "quote": 6,
+          "first_review": 5
+        }
+      },
+      "past-absence": {
+        "candidates": 10,
+        "accepted": 1,
+        "dropped": {
+          "first_review": 8,
+          "quote": 1
+        }
+      },
+      "past-presence": {
+        "candidates": 10,
+        "accepted": 5,
+        "dropped": {
+          "quote": 4,
+          "first_review": 1
+        }
+      }
+    },
+    "w06": {
+      "future": {
+        "candidates": 22,
+        "accepted": 9,
+        "dropped": {
+          "first_review": 5,
+          "quote": 5,
+          "model_failure": 1,
+          "missing_conflict_quote": 1,
+          "second_review": 1
+        }
+      },
+      "past-only": {
+        "candidates": 22,
+        "accepted": 12,
+        "dropped": {
+          "quote": 8,
+          "first_review": 2
+        }
+      },
+      "past-absence": {
+        "candidates": 10,
+        "accepted": 2,
+        "dropped": {
+          "first_review": 8
+        }
+      },
+      "past-presence": {
+        "candidates": 10,
+        "accepted": 7,
+        "dropped": {
+          "quote": 3
+        }
+      }
+    },
+    "w07": {
+      "future": {
+        "candidates": 22,
+        "accepted": 14,
+        "dropped": {
+          "quote": 3,
+          "second_review": 1,
+          "first_review": 4
+        }
+      },
+      "past-only": {
+        "candidates": 22,
+        "accepted": 20,
+        "dropped": {
+          "first_review": 2
+        }
+      },
+      "past-absence": {
+        "candidates": 10,
+        "accepted": 2,
+        "dropped": {
+          "first_review": 7,
+          "second_review": 1
+        }
+      },
+      "past-presence": {
+        "candidates": 10,
+        "accepted": 8,
+        "dropped": {
+          "first_review": 1,
+          "second_review": 1
+        }
+      }
+    },
+    "w08": {
+      "future": {
+        "candidates": 22,
+        "accepted": 10,
+        "dropped": {
+          "second_review": 3,
+          "first_review": 5,
+          "quote": 4
+        }
+      },
+      "past-only": {
+        "candidates": 22,
+        "accepted": 13,
+        "dropped": {
+          "quote": 5,
+          "first_review": 4
+        }
+      },
+      "past-absence": {
+        "candidates": 10,
+        "accepted": 2,
+        "dropped": {
+          "first_review": 8
+        }
+      },
+      "past-presence": {
+        "candidates": 10,
+        "accepted": 7,
+        "dropped": {
+          "first_review": 3
+        }
+      }
+    },
+    "w09": {
+      "future": {
+        "candidates": 22,
+        "accepted": 12,
+        "dropped": {
+          "second_review": 3,
+          "first_review": 4,
+          "quote": 3
+        }
+      },
+      "past-only": {
+        "candidates": 22,
+        "accepted": 15,
+        "dropped": {
+          "quote": 3,
+          "first_review": 4
+        }
+      },
+      "past-absence": {
+        "candidates": 10,
+        "accepted": 2,
+        "dropped": {
+          "first_review": 8
+        }
+      },
+      "past-presence": {
+        "candidates": 10,
+        "accepted": 5,
+        "dropped": {
+          "quote": 5
+        }
+      }
+    },
+    "w10": {
+      "future": {
+        "candidates": 22,
+        "accepted": 12,
+        "dropped": {
+          "first_review": 6,
+          "quote": 2,
+          "second_review": 2
+        }
+      },
+      "past-only": {
+        "candidates": 22,
+        "accepted": 17,
+        "dropped": {
+          "first_review": 4,
+          "quote": 1
+        }
+      },
+      "past-absence": {
+        "candidates": 10,
+        "accepted": 1,
+        "dropped": {
+          "first_review": 9
+        }
+      },
+      "past-presence": {
+        "candidates": 10,
+        "accepted": 9,
+        "dropped": {
+          "first_review": 1
+        }
+      }
+    }
+  },
+  "audit": {
+    "future": {
+      "n": 100,
+      "strict_valid": 46,
+      "each_valid": [
+        63,
+        75
+      ],
+      "incomplete": 0,
+      "strict_rate": 0.46,
+      "wilson_lower": 0.36560643853331865,
+      "decision": "다시 만들기",
+      "agreement": {
+        "n": 100,
+        "excluded": 0,
+        "agreement": 0.53,
+        "kappa": -0.062386980108498996
+      },
+      "defects": {
+        "sonnet": {
+          "scoring": 6,
+          "question": 33,
+          "temporal": 3
+        },
+        "haiku": {
+          "temporal": 18,
+          "scoring": 18,
+          "event": 8,
+          "question": 3,
+          "presence": 2
+        }
+      },
+      "verdicts": {
+        "sonnet": {
+          "valid": 63,
+          "defect": 37
+        },
+        "haiku": {
+          "valid": 75,
+          "defect": 23,
+          "unknown": 2
+        }
+      },
+      "ids": [
+        "v2-w02-020",
+        "v2-c04-007",
+        "v2-w04-003",
+        "v2-w01-017",
+        "v2-w03-002",
+        "v2-c03-005",
+        "v2-w08-009",
+        "v2-w09-003",
+        "v2-c05-009",
+        "v2-w07-005",
+        "v2-c02-012",
+        "v2-w05-018",
+        "v2-w06-006",
+        "v2-c01-004",
+        "v2-w10-020",
+        "v2-w02-013",
+        "v2-c04-014",
+        "v2-w04-018",
+        "v2-w01-013",
+        "v2-w03-013",
+        "v2-c03-007",
+        "v2-w08-008",
+        "v2-w09-014",
+        "v2-c05-004",
+        "v2-w07-019",
+        "v2-c02-015",
+        "v2-w05-010",
+        "v2-w06-010",
+        "v2-c01-007",
+        "v2-w10-002",
+        "v2-w02-014",
+        "v2-c04-006",
+        "v2-w04-015",
+        "v2-w01-019",
+        "v2-w03-015",
+        "v2-c03-008",
+        "v2-w08-020",
+        "v2-w09-006",
+        "v2-c05-019",
+        "v2-w07-016",
+        "v2-c02-001",
+        "v2-w05-020",
+        "v2-w06-001",
+        "v2-c01-013",
+        "v2-w10-005",
+        "v2-w02-008",
+        "v2-c04-003",
+        "v2-w04-001",
+        "v2-w01-021",
+        "v2-w03-003",
+        "v2-c03-006",
+        "v2-w08-019",
+        "v2-w09-020",
+        "v2-c05-011",
+        "v2-w07-021",
+        "v2-c02-016",
+        "v2-w05-011",
+        "v2-w06-004",
+        "v2-c01-002",
+        "v2-w10-013",
+        "v2-w02-019",
+        "v2-w04-012",
+        "v2-w01-020",
+        "v2-w03-010",
+        "v2-c03-017",
+        "v2-w08-002",
+        "v2-w09-010",
+        "v2-c05-016",
+        "v2-w07-002",
+        "v2-w05-017",
+        "v2-w06-002",
+        "v2-c01-008",
+        "v2-w10-018",
+        "v2-w02-015",
+        "v2-w04-004",
+        "v2-w01-006",
+        "v2-w03-018",
+        "v2-c03-013",
+        "v2-w08-014",
+        "v2-w09-016",
+        "v2-c05-022",
+        "v2-w07-008",
+        "v2-w05-001",
+        "v2-w06-007",
+        "v2-c01-010",
+        "v2-w10-001",
+        "v2-w02-012",
+        "v2-w04-014",
+        "v2-w01-005",
+        "v2-w03-001",
+        "v2-c03-003",
+        "v2-w08-017",
+        "v2-w09-005",
+        "v2-c05-010",
+        "v2-w07-014",
+        "v2-w05-009",
+        "v2-w06-022",
+        "v2-c01-019",
+        "v2-w10-008",
+        "v2-w02-022"
+      ]
+    },
+    "past-only": {
+      "n": 100,
+      "strict_valid": 72,
+      "each_valid": [
+        91,
+        78
+      ],
+      "incomplete": 2,
+      "strict_rate": 0.72,
+      "wilson_lower": 0.6251178763865427,
+      "decision": "결정 필요",
+      "agreement": {
+        "n": 98,
+        "excluded": 2,
+        "agreement": 0.7653061224489796,
+        "kappa": 0.10803324099722976
+      },
+      "defects": {
+        "sonnet": {
+          "presence": 1,
+          "question": 8
+        },
+        "haiku": {
+          "event": 6,
+          "temporal": 11,
+          "question": 5,
+          "scoring": 10,
+          "presence": 1
+        }
+      },
+      "verdicts": {
+        "sonnet": {
+          "valid": 91,
+          "defect": 9
+        },
+        "haiku": {
+          "valid": 78,
+          "defect": 15,
+          "missing": 2,
+          "unknown": 5
+        }
+      },
+      "ids": [
+        "v2-c01-038",
+        "v2-w07-031",
+        "v2-w02-040",
+        "v2-c02-030",
+        "v2-c03-027",
+        "v2-w03-035",
+        "v2-w01-034",
+        "v2-w06-033",
+        "v2-w08-027",
+        "v2-w09-033",
+        "v2-w04-040",
+        "v2-c04-024",
+        "v2-w10-043",
+        "v2-c05-042",
+        "v2-w05-037",
+        "v2-c01-026",
+        "v2-w07-030",
+        "v2-w02-029",
+        "v2-c02-023",
+        "v2-c03-026",
+        "v2-w03-034",
+        "v2-w01-035",
+        "v2-w06-027",
+        "v2-w08-026",
+        "v2-w09-042",
+        "v2-w04-044",
+        "v2-c04-044",
+        "v2-w10-036",
+        "v2-c05-036",
+        "v2-w05-030",
+        "v2-c01-040",
+        "v2-w07-044",
+        "v2-w02-034",
+        "v2-c02-031",
+        "v2-c03-042",
+        "v2-w03-041",
+        "v2-w01-039",
+        "v2-w06-043",
+        "v2-w08-035",
+        "v2-w09-028",
+        "v2-w04-027",
+        "v2-c04-035",
+        "v2-w10-044",
+        "v2-c05-040",
+        "v2-w05-032",
+        "v2-c01-044",
+        "v2-w07-043",
+        "v2-w02-039",
+        "v2-c02-035",
+        "v2-c03-024",
+        "v2-w03-042",
+        "v2-w01-027",
+        "v2-w06-040",
+        "v2-w08-042",
+        "v2-w09-038",
+        "v2-w04-030",
+        "v2-c04-030",
+        "v2-w10-034",
+        "v2-c05-044",
+        "v2-w05-038",
+        "v2-c01-028",
+        "v2-w07-036",
+        "v2-w02-037",
+        "v2-c02-028",
+        "v2-c03-040",
+        "v2-w03-029",
+        "v2-w01-038",
+        "v2-w06-036",
+        "v2-w08-043",
+        "v2-w09-027",
+        "v2-w04-031",
+        "v2-w10-039",
+        "v2-c05-031",
+        "v2-w05-044",
+        "v2-c01-032",
+        "v2-w07-040",
+        "v2-w02-043",
+        "v2-c02-032",
+        "v2-c03-041",
+        "v2-w03-027",
+        "v2-w01-028",
+        "v2-w06-026",
+        "v2-w08-024",
+        "v2-w09-041",
+        "v2-w04-028",
+        "v2-w10-033",
+        "v2-c05-025",
+        "v2-w05-023",
+        "v2-c01-043",
+        "v2-w07-025",
+        "v2-w02-027",
+        "v2-c03-032",
+        "v2-w03-040",
+        "v2-w01-031",
+        "v2-w06-028",
+        "v2-w08-040",
+        "v2-w09-030",
+        "v2-w04-034",
+        "v2-w10-028",
+        "v2-c05-043"
+      ]
+    },
+    "past-absence": {
+      "n": 30,
+      "strict_valid": 20,
+      "each_valid": [
+        28,
+        22
+      ],
+      "incomplete": 0,
+      "strict_rate": 0.6666666666666666,
+      "wilson_lower": 0.48779725813830266,
+      "decision": "다시 만들기",
+      "agreement": {
+        "n": 30,
+        "excluded": 0,
+        "agreement": 0.6666666666666666,
+        "kappa": -0.07913669064748216
+      },
+      "defects": {
+        "sonnet": {
+          "question": 2
+        },
+        "haiku": {
+          "temporal": 1,
+          "scoring": 3
+        }
+      },
+      "verdicts": {
+        "sonnet": {
+          "valid": 28,
+          "defect": 2
+        },
+        "haiku": {
+          "valid": 22,
+          "unknown": 5,
+          "defect": 3
+        }
+      },
+      "ids": [
+        "v2-w02-046",
+        "v2-c01-054",
+        "v2-w05-054",
+        "v2-w06-046",
+        "v2-w10-048",
+        "v2-c04-052",
+        "v2-w07-054",
+        "v2-w01-045",
+        "v2-c03-053",
+        "v2-c05-054",
+        "v2-c02-052",
+        "v2-w08-054",
+        "v2-w09-046",
+        "v2-w02-050",
+        "v2-c01-047",
+        "v2-w06-051",
+        "v2-c04-046",
+        "v2-w07-045",
+        "v2-c03-049",
+        "v2-c05-045",
+        "v2-c02-045",
+        "v2-w08-046",
+        "v2-w09-051",
+        "v2-c01-050",
+        "v2-c04-053",
+        "v2-c03-054",
+        "v2-c05-051",
+        "v2-c05-050",
+        "v2-c05-052",
+        "v2-c05-048"
+      ]
+    },
+    "past-presence": {
+      "n": 100,
+      "strict_valid": 70,
+      "each_valid": [
+        89,
+        75
+      ],
+      "incomplete": 11,
+      "strict_rate": 0.7,
+      "wilson_lower": 0.6041496156718804,
+      "decision": "결정 필요",
+      "agreement": {
+        "n": 89,
+        "excluded": 11,
+        "agreement": 0.8426966292134831,
+        "kappa": 0.3286637931034482
+      },
+      "defects": {
+        "sonnet": {
+          "question": 5,
+          "presence": 6
+        },
+        "haiku": {
+          "event": 5,
+          "temporal": 7,
+          "scoring": 10,
+          "question": 7,
+          "presence": 1
+        }
+      },
+      "verdicts": {
+        "sonnet": {
+          "valid": 89,
+          "defect": 11
+        },
+        "haiku": {
+          "valid": 75,
+          "defect": 14,
+          "missing": 11
+        }
+      },
+      "ids": [
+        "v2-w07-064",
+        "v2-w02-055",
+        "v2-w08-056",
+        "v2-c02-057",
+        "v2-w05-058",
+        "v2-w03-061",
+        "v2-w01-062",
+        "v2-c03-059",
+        "v2-w10-056",
+        "v2-c04-059",
+        "v2-w06-060",
+        "v2-c01-062",
+        "v2-c05-060",
+        "v2-w04-064",
+        "v2-w09-060",
+        "v2-w07-059",
+        "v2-w02-062",
+        "v2-w08-057",
+        "v2-c02-062",
+        "v2-w05-060",
+        "v2-w03-056",
+        "v2-w01-057",
+        "v2-c03-063",
+        "v2-w10-059",
+        "v2-c04-063",
+        "v2-w06-055",
+        "v2-c01-064",
+        "v2-c05-055",
+        "v2-w04-062",
+        "v2-w09-062",
+        "v2-w07-063",
+        "v2-w02-057",
+        "v2-w08-060",
+        "v2-c02-059",
+        "v2-w05-063",
+        "v2-w03-060",
+        "v2-w01-060",
+        "v2-c03-061",
+        "v2-w10-057",
+        "v2-c04-064",
+        "v2-w06-058",
+        "v2-c01-061",
+        "v2-c05-059",
+        "v2-w04-058",
+        "v2-w09-064",
+        "v2-w07-056",
+        "v2-w02-056",
+        "v2-w08-055",
+        "v2-c02-064",
+        "v2-w05-062",
+        "v2-w03-057",
+        "v2-w01-056",
+        "v2-c03-062",
+        "v2-w10-060",
+        "v2-c04-057",
+        "v2-w06-061",
+        "v2-c01-056",
+        "v2-c05-058",
+        "v2-w04-055",
+        "v2-w09-057",
+        "v2-w07-057",
+        "v2-w02-061",
+        "v2-w08-061",
+        "v2-c02-058",
+        "v2-w05-059",
+        "v2-w03-059",
+        "v2-w01-058",
+        "v2-c03-056",
+        "v2-w10-061",
+        "v2-w06-064",
+        "v2-c01-060",
+        "v2-c05-062",
+        "v2-w04-057",
+        "v2-w09-063",
+        "v2-w07-060",
+        "v2-w02-059",
+        "v2-w08-064",
+        "v2-w03-062",
+        "v2-w01-059",
+        "v2-c03-064",
+        "v2-w10-064",
+        "v2-w06-059",
+        "v2-c01-055",
+        "v2-c05-057",
+        "v2-w04-056",
+        "v2-w07-062",
+        "v2-w02-058",
+        "v2-w08-059",
+        "v2-w01-063",
+        "v2-c03-055",
+        "v2-w10-058",
+        "v2-w06-056",
+        "v2-c01-063",
+        "v2-w07-055",
+        "v2-w02-063",
+        "v2-w01-064",
+        "v2-w10-063",
+        "v2-c01-059",
+        "v2-w02-060",
+        "v2-w10-055"
+      ]
+    }
+  },
+  "calibration": {
+    "n": 100,
+    "by_type": {
+      "future": 35,
+      "past-only": 40,
+      "past-absence": 5,
+      "past-presence": 20
+    },
+    "ids": [
+      "v2-w42-022",
+      "v2-w02-004",
+      "v2-w34-002",
+      "v2-c02-019",
+      "v2-w32-007",
+      "v2-w29-017",
+      "v2-c05-008",
+      "v2-w44-001",
+      "v2-w42-015",
+      "v2-w02-005",
+      "v2-w34-009",
+      "v2-c02-010",
+      "v2-w32-009",
+      "v2-w29-006",
+      "v2-c05-020",
+      "v2-w44-017",
+      "v2-w42-009",
+      "v2-w02-007",
+      "v2-w34-008",
+      "v2-c02-012",
+      "v2-w32-004",
+      "v2-w29-012",
+      "v2-c05-007",
+      "v2-w44-019",
+      "v2-w42-020",
+      "v2-w02-018",
+      "v2-w34-021",
+      "v2-c02-003",
+      "v2-w32-011",
+      "v2-w29-014",
+      "v2-c05-022",
+      "v2-w44-006",
+      "v2-w42-010",
+      "v2-w02-014",
+      "v2-w34-010",
+      "v2-w44-042",
+      "v2-w42-031",
+      "v2-w29-028",
+      "v2-w02-024",
+      "v2-c02-043",
+      "v2-c05-023",
+      "v2-w34-042",
+      "v2-w32-040",
+      "v2-w44-023",
+      "v2-w42-041",
+      "v2-w29-043",
+      "v2-w02-032",
+      "v2-c02-023",
+      "v2-c05-025",
+      "v2-w34-037",
+      "v2-w32-025",
+      "v2-w44-044",
+      "v2-w42-040",
+      "v2-w29-037",
+      "v2-w02-031",
+      "v2-c02-033",
+      "v2-c05-033",
+      "v2-w34-038",
+      "v2-w32-037",
+      "v2-w44-043",
+      "v2-w42-039",
+      "v2-w29-040",
+      "v2-w02-034",
+      "v2-c02-029",
+      "v2-c05-041",
+      "v2-w34-029",
+      "v2-w32-038",
+      "v2-w44-024",
+      "v2-w42-034",
+      "v2-w29-031",
+      "v2-w02-044",
+      "v2-c02-028",
+      "v2-c05-035",
+      "v2-w34-035",
+      "v2-w32-023",
+      "v2-w32-050",
+      "v2-w44-049",
+      "v2-w02-049",
+      "v2-c02-046",
+      "v2-c05-054",
+      "v2-c05-062",
+      "v2-c02-064",
+      "v2-w42-056",
+      "v2-w32-055",
+      "v2-w44-058",
+      "v2-w34-056",
+      "v2-w02-061",
+      "v2-w29-059",
+      "v2-c05-058",
+      "v2-c02-061",
+      "v2-w42-063",
+      "v2-w32-061",
+      "v2-w44-062",
+      "v2-w34-063",
+      "v2-w02-059",
+      "v2-c05-059",
+      "v2-c02-055",
+      "v2-w42-059",
+      "v2-w32-059",
+      "v2-w44-059"
+    ],
+    "per_model": {
+      "sonnet~sol": {
+        "n": 100,
+        "excluded": 0,
+        "agreement": 0.81,
+        "kappa": 0.11914696337505822
+      },
+      "haiku~terra": {
+        "n": 97,
+        "excluded": 3,
+        "agreement": 0.7422680412371134,
+        "kappa": 0.19914134742404244
+      }
+    },
+    "strict": {
+      "n": 97,
+      "excluded": 3,
+      "agreement": 0.6701030927835051,
+      "claude_strict": 61,
+      "gpt_strict": 81
+    }
+  },
+  "format": {
+    "rows": 486,
+    "missing_fields": {}
+  },
+  "calls": {
+    "total": 3922,
+    "failed": 0,
+    "by_stage_model_status": [
+      {
+        "stage": "audit",
+        "model": "haiku",
+        "status": "success",
+        "count": 430
+      },
+      {
+        "stage": "audit",
+        "model": "sonnet",
+        "status": "success",
+        "count": 430
+      },
+      {
+        "stage": "v2-check",
+        "model": "haiku",
+        "status": "success",
+        "count": 922
+      },
+      {
+        "stage": "v2-check",
+        "model": "sonnet",
+        "status": "success",
+        "count": 1174
+      },
+      {
+        "stage": "v2-write",
+        "model": "sonnet",
+        "status": "success",
+        "count": 966
+      }
+    ],
+    "secs_mean_success": 8.6
+  }
+}

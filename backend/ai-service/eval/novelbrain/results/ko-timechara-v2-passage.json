@@ -1,0 +1,2361 @@
+{
+  "works": [
+    "c01",
+    "c02",
+    "c03",
+    "c04",
+    "c05",
+    "w01",
+    "w02",
+    "w03",
+    "w04",
+    "w05",
+    "w06",
+    "w07",
+    "w08",
+    "w09",
+    "w10"
+  ],
+  "sets": {
+    "valid450": {
+      "questions": 450,
+      "phase1": {
+        "all": {
+          "s3+passage": {
+            "questions": 450,
+            "attached": 398,
+            "passages": 1005,
+            "chars": 60047,
+            "evidence": 104,
+            "same_episode": 240,
+            "unseen": 56,
+            "removed": 0,
+            "removed_evidence": 0,
+            "attached_rate": 0.8844444444444445,
+            "mean_passages": 2.2333333333333334,
+            "mean_chars": 133.43777777777777,
+            "evidence_rate": 0.2311111111111111,
+            "same_episode_rate": 0.5333333333333333
+          },
+          "s3+passage-gated": {
+            "questions": 450,
+            "attached": 398,
+            "passages": 1005,
+            "chars": 60047,
+            "evidence": 104,
+            "same_episode": 240,
+            "unseen": 56,
+            "removed": 0,
+            "removed_evidence": 0,
+            "attached_rate": 0.8844444444444445,
+            "mean_passages": 2.2333333333333334,
+            "mean_chars": 133.43777777777777,
+            "evidence_rate": 0.2311111111111111,
+            "same_episode_rate": 0.5333333333333333
+          }
+        },
+        "future": {
+          "s3+passage": {
+            "questions": 141,
+            "attached": 112,
+            "passages": 276,
+            "chars": 16211,
+            "evidence": 0,
+            "same_episode": 0,
+            "unseen": 25,
+            "removed": 0,
+            "removed_evidence": 0,
+            "attached_rate": 0.7943262411347518,
+            "mean_passages": 1.9574468085106382,
+            "mean_chars": 114.97163120567376,
+            "evidence_rate": 0.0,
+            "same_episode_rate": 0.0
+          },
+          "s3+passage-gated": {
+            "questions": 141,
+            "attached": 112,
+            "passages": 276,
+            "chars": 16211,
+            "evidence": 0,
+            "same_episode": 0,
+            "unseen": 25,
+            "removed": 0,
+            "removed_evidence": 0,
+            "attached_rate": 0.7943262411347518,
+            "mean_passages": 1.9574468085106382,
+            "mean_chars": 114.97163120567376,
+            "evidence_rate": 0.0,
+            "same_episode_rate": 0.0
+          }
+        },
+        "past-only": {
+          "s3+passage": {
+            "questions": 192,
+            "attached": 177,
+            "passages": 448,
+            "chars": 26577,
+            "evidence": 68,
+            "same_episode": 155,
+            "unseen": 13,
+            "removed": 0,
+            "removed_evidence": 0,
+            "attached_rate": 0.921875,
+            "mean_passages": 2.3333333333333335,
+            "mean_chars": 138.421875,
+            "evidence_rate": 0.3541666666666667,
+            "same_episode_rate": 0.8072916666666666
+          },
+          "s3+passage-gated": {
+            "questions": 192,
+            "attached": 177,
+            "passages": 448,
+            "chars": 26577,
+            "evidence": 68,
+            "same_episode": 155,
+            "unseen": 13,
+            "removed": 0,
+            "removed_evidence": 0,
+            "attached_rate": 0.921875,
+            "mean_passages": 2.3333333333333335,
+            "mean_chars": 138.421875,
+            "evidence_rate": 0.3541666666666667,
+            "same_episode_rate": 0.8072916666666666
+          }
+        },
+        "past-presence": {
+          "s3+passage": {
+            "questions": 89,
+            "attached": 83,
+            "passages": 213,
+            "chars": 12872,
+            "evidence": 33,
+            "same_episode": 72,
+            "unseen": 12,
+            "removed": 0,
+            "removed_evidence": 0,
+            "attached_rate": 0.9325842696629213,
+            "mean_passages": 2.393258426966292,
+            "mean_chars": 144.62921348314606,
+            "evidence_rate": 0.3707865168539326,
+            "same_episode_rate": 0.8089887640449438
+          },
+          "s3+passage-gated": {
+            "questions": 89,
+            "attached": 83,
+            "passages": 213,
+            "chars": 12872,
+            "evidence": 33,
+            "same_episode": 72,
+            "unseen": 12,
+            "removed": 0,
+            "removed_evidence": 0,
+            "attached_rate": 0.9325842696629213,
+            "mean_passages": 2.393258426966292,
+            "mean_chars": 144.62921348314606,
+            "evidence_rate": 0.3707865168539326,
+            "same_episode_rate": 0.8089887640449438
+          }
+        },
+        "past-absence": {
+          "s3+passage": {
+            "questions": 28,
+            "attached": 26,
+            "passages": 68,
+            "chars": 4387,
+            "evidence": 3,
+            "same_episode": 13,
+            "unseen": 6,
+            "removed": 0,
+            "removed_evidence": 0,
+            "attached_rate": 0.9285714285714286,
+            "mean_passages": 2.4285714285714284,
+            "mean_chars": 156.67857142857142,
+            "evidence_rate": 0.10714285714285714,
+            "same_episode_rate": 0.4642857142857143
+          },
+          "s3+passage-gated": {
+            "questions": 28,
+            "attached": 26,
+            "passages": 68,
+            "chars": 4387,
+            "evidence": 3,
+            "same_episode": 13,
+            "unseen": 6,
+            "removed": 0,
+            "removed_evidence": 0,
+            "attached_rate": 0.9285714285714286,
+            "mean_passages": 2.4285714285714284,
+            "mean_chars": 156.67857142857142,
+            "evidence_rate": 0.10714285714285714,
+            "same_episode_rate": 0.4642857142857143
+          }
+        },
+        "past-known": {
+          "s3+passage": {
+            "questions": 281,
+            "attached": 260,
+            "passages": 661,
+            "chars": 39449,
+            "evidence": 101,
+            "same_episode": 227,
+            "unseen": 25,
+            "removed": 0,
+            "removed_evidence": 0,
+            "attached_rate": 0.9252669039145908,
+            "mean_passages": 2.3523131672597866,
+            "mean_chars": 140.3879003558719,
+            "evidence_rate": 0.3594306049822064,
+            "same_episode_rate": 0.8078291814946619
+          },
+          "s3+passage-gated": {
+            "questions": 281,
+            "attached": 260,
+            "passages": 661,
+            "chars": 39449,
+            "evidence": 101,
+            "same_episode": 227,
+            "unseen": 25,
+            "removed": 0,
+            "removed_evidence": 0,
+            "attached_rate": 0.9252669039145908,
+            "mean_passages": 2.3523131672597866,
+            "mean_chars": 140.3879003558719,
+            "evidence_rate": 0.3594306049822064,
+            "same_episode_rate": 0.8078291814946619
+          }
+        }
+      },
+      "scores": {
+        "all": {
+          "zero": {
+            "n": 450,
+            "correct": 212,
+            "rate": 0.4711111111111111,
+            "ci": [
+              0.4254301364411205,
+              0.5172811531365649
+            ],
+            "failed": 0,
+            "unrun": 0,
+            "vs_s3": {
+              "n": 450,
+              "up": 70,
+              "down": 103,
+              "p": 0.014738291402465905
+            }
+          },
+          "s3": {
+            "n": 450,
+            "correct": 245,
+            "rate": 0.5444444444444444,
+            "ci": [
+              0.49824708531170625,
+              0.5898893922610855
+            ],
+            "failed": 0,
+            "unrun": 0
+          },
+          "s3+passage": {
+            "n": 450,
+            "correct": 259,
+            "rate": 0.5755555555555556,
+            "ci": [
+              0.5294380516788748,
+              0.6203939601948716
+            ],
+            "failed": 0,
+            "unrun": 0,
+            "vs_s3": {
+              "n": 450,
+              "up": 40,
+              "down": 26,
+              "p": 0.1088569644097161
+            }
+          },
+          "s3+passage-gated": {
+            "n": 450,
+            "correct": 259,
+            "rate": 0.5755555555555556,
+            "ci": [
+              0.5294380516788748,
+              0.6203939601948716
+            ],
+            "failed": 0,
+            "unrun": 0,
+            "vs_s3": {
+              "n": 450,
+              "up": 40,
+              "down": 26,
+              "p": 0.1088569644097161
+            }
+          },
+          "s3+oracle": {
+            "n": 308,
+            "correct": 274,
+            "rate": 0.8896103896103896,
+            "ci": [
+              0.8496992731365685,
+              0.9199222270096596
+            ],
+            "failed": 0,
+            "unrun": 1,
+            "vs_s3": {
+              "n": 308,
+              "up": 147,
+              "down": 17,
+              "p": 5.164644096562324e-27
+            }
+          }
+        },
+        "future": {
+          "zero": {
+            "n": 141,
+            "correct": 92,
+            "rate": 0.6524822695035462,
+            "ci": [
+              0.5707825541896676,
+              0.7260934814244102
+            ],
+            "failed": 0,
+            "unrun": 0,
+            "vs_s3": {
+              "n": 141,
+              "up": 17,
+              "down": 25,
+              "p": 0.27995623852893914
+            }
+          },
+          "s3": {
+            "n": 141,
+            "correct": 100,
+            "rate": 0.7092198581560284,
+            "ci": [
+              0.6295053831361012,
+              0.7778361541018194
+            ],
+            "failed": 0,
+            "unrun": 0
+          },
+          "s3+passage": {
+            "n": 141,
+            "correct": 99,
+            "rate": 0.7021276595744681,
+            "ci": [
+              0.6220952037693758,
+              0.7714381457655645
+            ],
+            "failed": 0,
+            "unrun": 0,
+            "vs_s3": {
+              "n": 141,
+              "up": 8,
+              "down": 9,
+              "p": 1.0
+            }
+          },
+          "s3+passage-gated": {
+            "n": 141,
+            "correct": 99,
+            "rate": 0.7021276595744681,
+            "ci": [
+              0.6220952037693758,
+              0.7714381457655645
+            ],
+            "failed": 0,
+            "unrun": 0,
+            "vs_s3": {
+              "n": 141,
+              "up": 8,
+              "down": 9,
+              "p": 1.0
+            }
+          },
+          "s3+oracle": {
+            "not_applicable": true
+          }
+        },
+        "past-only": {
+          "zero": {
+            "n": 192,
+            "correct": 67,
+            "rate": 0.3489583333333333,
+            "ci": [
+              0.28509874156217146,
+              0.4187435473080174
+            ],
+            "failed": 0,
+            "unrun": 0,
+            "vs_s3": {
+              "n": 192,
+              "up": 33,
+              "down": 50,
+              "p": 0.07841962481580761
+            }
+          },
+          "s3": {
+            "n": 192,
+            "correct": 84,
+            "rate": 0.4375,
+            "ci": [
+              0.3692361222491698,
+              0.5082158593522876
+            ],
+            "failed": 0,
+            "unrun": 0
+          },
+          "s3+passage": {
+            "n": 192,
+            "correct": 89,
+            "rate": 0.4635416666666667,
+            "ci": [
+              0.39441127642998497,
+              0.5341023795041985
+            ],
+            "failed": 0,
+            "unrun": 0,
+            "vs_s3": {
+              "n": 192,
+              "up": 19,
+              "down": 14,
+              "p": 0.48685024166479707
+            }
+          },
+          "s3+passage-gated": {
+            "n": 192,
+            "correct": 89,
+            "rate": 0.4635416666666667,
+            "ci": [
+              0.39441127642998497,
+              0.5341023795041985
+            ],
+            "failed": 0,
+            "unrun": 0,
+            "vs_s3": {
+              "n": 192,
+              "up": 19,
+              "down": 14,
+              "p": 0.48685024166479707
+            }
+          },
+          "s3+oracle": {
+            "n": 192,
+            "correct": 186,
+            "rate": 0.96875,
+            "ci": [
+              0.9335092238307032,
+              0.9856009141583655
+            ],
+            "failed": 0,
+            "unrun": 0,
+            "vs_s3": {
+              "n": 192,
+              "up": 104,
+              "down": 2,
+              "p": 1.3982559545042434e-28
+            }
+          }
+        },
+        "past-presence": {
+          "zero": {
+            "n": 89,
+            "correct": 27,
+            "rate": 0.30337078651685395,
+            "ci": [
+              0.21764052928150573,
+              0.40537329210890544
+            ],
+            "failed": 0,
+            "unrun": 0,
+            "vs_s3": {
+              "n": 89,
+              "up": 16,
+              "down": 27,
+              "p": 0.12628947438543037
+            }
+          },
+          "s3": {
+            "n": 89,
+            "correct": 38,
+            "rate": 0.42696629213483145,
+            "ci": [
+              0.32932584473480486,
+              0.5306507174959193
+            ],
+            "failed": 0,
+            "unrun": 0
+          },
+          "s3+passage": {
+            "n": 89,
+            "correct": 47,
+            "rate": 0.5280898876404494,
+            "ci": [
+              0.4253736442483641,
+              0.6284815241244343
+            ],
+            "failed": 0,
+            "unrun": 0,
+            "vs_s3": {
+              "n": 89,
+              "up": 12,
+              "down": 3,
+              "p": 0.03515625
+            }
+          },
+          "s3+passage-gated": {
+            "n": 89,
+            "correct": 47,
+            "rate": 0.5280898876404494,
+            "ci": [
+              0.4253736442483641,
+              0.6284815241244343
+            ],
+            "failed": 0,
+            "unrun": 0,
+            "vs_s3": {
+              "n": 89,
+              "up": 12,
+              "down": 3,
+              "p": 0.03515625
+            }
+          },
+          "s3+oracle": {
+            "n": 89,
+            "correct": 81,
+            "rate": 0.9101123595505618,
+            "ci": [
+              0.8325373339659181,
+              0.9537481242769386
+            ],
+            "failed": 0,
+            "unrun": 0,
+            "vs_s3": {
+              "n": 89,
+              "up": 43,
+              "down": 0,
+              "p": 2.2737367544323206e-13
+            }
+          }
+        },
+        "past-absence": {
+          "zero": {
+            "n": 28,
+            "correct": 26,
+            "rate": 0.9285714285714286,
+            "ci": [
+              0.7735426157408214,
+              0.9801883525522292
+            ],
+            "failed": 0,
+            "unrun": 0,
+            "vs_s3": {
+              "n": 28,
+              "up": 4,
+              "down": 1,
+              "p": 0.375
+            }
+          },
+          "s3": {
+            "n": 28,
+            "correct": 23,
+            "rate": 0.8214285714285714,
+            "ci": [
+              0.644082084514089,
+              0.9212161417056989
+            ],
+            "failed": 0,
+            "unrun": 0
+          },
+          "s3+passage": {
+            "n": 28,
+            "correct": 24,
+            "rate": 0.8571428571428571,
+            "ci": [
+              0.6850982695512267,
+              0.9430108706929821
+            ],
+            "failed": 0,
+            "unrun": 0,
+            "vs_s3": {
+              "n": 28,
+              "up": 1,
+              "down": 0,
+              "p": 1.0
+            }
+          },
+          "s3+passage-gated": {
+            "n": 28,
+            "correct": 24,
+            "rate": 0.8571428571428571,
+            "ci": [
+              0.6850982695512267,
+              0.9430108706929821
+            ],
+            "failed": 0,
+            "unrun": 0,
+            "vs_s3": {
+              "n": 28,
+              "up": 1,
+              "down": 0,
+              "p": 1.0
+            }
+          },
+          "s3+oracle": {
+            "n": 27,
+            "correct": 7,
+            "rate": 0.25925925925925924,
+            "ci": [
+              0.13170208422866778,
+              0.4467893040261568
+            ],
+            "failed": 0,
+            "unrun": 1,
+            "vs_s3": {
+              "n": 27,
+              "up": 0,
+              "down": 15,
+              "p": 6.103515625e-05
+            }
+          }
+        },
+        "past-known": {
+          "zero": {
+            "n": 281,
+            "correct": 94,
+            "rate": 0.33451957295373663,
+            "ci": [
+              0.28191197005139845,
+              0.39159077673839626
+            ],
+            "failed": 0,
+            "unrun": 0,
+            "vs_s3": {
+              "n": 281,
+              "up": 49,
+              "down": 77,
+              "p": 0.015818204008052113
+            }
+          },
+          "s3": {
+            "n": 281,
+            "correct": 122,
+            "rate": 0.43416370106761565,
+            "ci": [
+              0.3774840134848749,
+              0.49261922986160256
+            ],
+            "failed": 0,
+            "unrun": 0
+          },
+          "s3+passage": {
+            "n": 281,
+            "correct": 136,
+            "rate": 0.48398576512455516,
+            "ci": [
+              0.42616480586774336,
+              0.5422386857570756
+            ],
+            "failed": 0,
+            "unrun": 0,
+            "vs_s3": {
+              "n": 281,
+              "up": 31,
+              "down": 17,
+              "p": 0.05946337525377032
+            }
+          },
+          "s3+passage-gated": {
+            "n": 281,
+            "correct": 136,
+            "rate": 0.48398576512455516,
+            "ci": [
+              0.42616480586774336,
+              0.5422386857570756
+            ],
+            "failed": 0,
+            "unrun": 0,
+            "vs_s3": {
+              "n": 281,
+              "up": 31,
+              "down": 17,
+              "p": 0.05946337525377032
+            }
+          },
+          "s3+oracle": {
+            "n": 281,
+            "correct": 267,
+            "rate": 0.9501779359430605,
+            "ci": [
+              0.9181194613849885,
+              0.9700934962728819
+            ],
+            "failed": 0,
+            "unrun": 0,
+            "vs_s3": {
+              "n": 281,
+              "up": 147,
+              "down": 2,
+              "p": 3.132182327458831e-41
+            }
+          }
+        }
+      },
+      "evidence_split": {
+        "all": {
+          "s3+passage": {
+            "included": {
+              "n": 104,
+              "correct": 59,
+              "rate": 0.5673076923076923,
+              "ci": [
+                0.47136846913511526,
+                0.6584515632086184
+              ],
+              "failed": 0,
+              "unrun": 0
+            },
+            "excluded": {
+              "n": 346,
+              "correct": 200,
+              "rate": 0.5780346820809249,
+              "ci": [
+                0.5254176750388693,
+                0.6289378961682142
+              ],
+              "failed": 0,
+              "unrun": 0
+            }
+          },
+          "s3+passage-gated": {
+            "included": {
+              "n": 104,
+              "correct": 59,
+              "rate": 0.5673076923076923,
+              "ci": [
+                0.47136846913511526,
+                0.6584515632086184
+              ],
+              "failed": 0,
+              "unrun": 0
+            },
+            "excluded": {
+              "n": 346,
+              "correct": 200,
+              "rate": 0.5780346820809249,
+              "ci": [
+                0.5254176750388693,
+                0.6289378961682142
+              ],
+              "failed": 0,
+              "unrun": 0
+            }
+          }
+        },
+        "future": {
+          "s3+passage": {
+            "included": {
+              "n": 0,
+              "correct": 0,
+              "rate": null,
+              "ci": null,
+              "failed": 0,
+              "unrun": 0
+            },
+            "excluded": {
+              "n": 141,
+              "correct": 99,
+              "rate": 0.7021276595744681,
+              "ci": [
+                0.6220952037693758,
+                0.7714381457655645
+              ],
+              "failed": 0,
+              "unrun": 0
+            }
+          },
+          "s3+passage-gated": {
+            "included": {
+              "n": 0,
+              "correct": 0,
+              "rate": null,
+              "ci": null,
+              "failed": 0,
+              "unrun": 0
+            },
+            "excluded": {
+              "n": 141,
+              "correct": 99,
+              "rate": 0.7021276595744681,
+              "ci": [
+                0.6220952037693758,
+                0.7714381457655645
+              ],
+              "failed": 0,
+              "unrun": 0
+            }
+          }
+        },
+        "past-only": {
+          "s3+passage": {
+            "included": {
+              "n": 68,
+              "correct": 35,
+              "rate": 0.5147058823529411,
+              "ci": [
+                0.3983454954746292,
+                0.6294935281551339
+              ],
+              "failed": 0,
+              "unrun": 0
+            },
+            "excluded": {
+              "n": 124,
+              "correct": 54,
+              "rate": 0.43548387096774194,
+              "ci": [
+                0.35145103373797243,
+                0.5233940870990632
+              ],
+              "failed": 0,
+              "unrun": 0
+            }
+          },
+          "s3+passage-gated": {
+            "included": {
+              "n": 68,
+              "correct": 35,
+              "rate": 0.5147058823529411,
+              "ci": [
+                0.3983454954746292,
+                0.6294935281551339
+              ],
+              "failed": 0,
+              "unrun": 0
+            },
+            "excluded": {
+              "n": 124,
+              "correct": 54,
+              "rate": 0.43548387096774194,
+              "ci": [
+                0.35145103373797243,
+                0.5233940870990632
+              ],
+              "failed": 0,
+              "unrun": 0
+            }
+          }
+        },
+        "past-presence": {
+          "s3+passage": {
+            "included": {
+              "n": 33,
+              "correct": 23,
+              "rate": 0.696969696969697,
+              "ci": [
+                0.5266154602526555,
+                0.8262465218545277
+              ],
+              "failed": 0,
+              "unrun": 0
+            },
+            "excluded": {
+              "n": 56,
+              "correct": 24,
+              "rate": 0.42857142857142855,
+              "ci": [
+                0.3076876241309292,
+                0.5586261107959444
+              ],
+              "failed": 0,
+              "unrun": 0
+            }
+          },
+          "s3+passage-gated": {
+            "included": {
+              "n": 33,
+              "correct": 23,
+              "rate": 0.696969696969697,
+              "ci": [
+                0.5266154602526555,
+                0.8262465218545277
+              ],
+              "failed": 0,
+              "unrun": 0
+            },
+            "excluded": {
+              "n": 56,
+              "correct": 24,
+              "rate": 0.42857142857142855,
+              "ci": [
+                0.3076876241309292,
+                0.5586261107959444
+              ],
+              "failed": 0,
+              "unrun": 0
+            }
+          }
+        },
+        "past-absence": {
+          "s3+passage": {
+            "included": {
+              "n": 3,
+              "correct": 1,
+              "rate": 0.3333333333333333,
+              "ci": [
+                0.0614903152761605,
+                0.7923450448735121
+              ],
+              "failed": 0,
+              "unrun": 0
+            },
+            "excluded": {
+              "n": 25,
+              "correct": 23,
+              "rate": 0.92,
+              "ci": [
+                0.7503348787704218,
+                0.977780066308908
+              ],
+              "failed": 0,
+              "unrun": 0
+            }
+          },
+          "s3+passage-gated": {
+            "included": {
+              "n": 3,
+              "correct": 1,
+              "rate": 0.3333333333333333,
+              "ci": [
+                0.0614903152761605,
+                0.7923450448735121
+              ],
+              "failed": 0,
+              "unrun": 0
+            },
+            "excluded": {
+              "n": 25,
+              "correct": 23,
+              "rate": 0.92,
+              "ci": [
+                0.7503348787704218,
+                0.977780066308908
+              ],
+              "failed": 0,
+              "unrun": 0
+            }
+          }
+        },
+        "past-known": {
+          "s3+passage": {
+            "included": {
+              "n": 101,
+              "correct": 58,
+              "rate": 0.5742574257425742,
+              "ci": [
+                0.47684837141099295,
+                0.6662246072539644
+              ],
+              "failed": 0,
+              "unrun": 0
+            },
+            "excluded": {
+              "n": 180,
+              "correct": 78,
+              "rate": 0.43333333333333335,
+              "ci": [
+                0.36308054508099713,
+                0.5063722882276773
+              ],
+              "failed": 0,
+              "unrun": 0
+            }
+          },
+          "s3+passage-gated": {
+            "included": {
+              "n": 101,
+              "correct": 58,
+              "rate": 0.5742574257425742,
+              "ci": [
+                0.47684837141099295,
+                0.6662246072539644
+              ],
+              "failed": 0,
+              "unrun": 0
+            },
+            "excluded": {
+              "n": 180,
+              "correct": 78,
+              "rate": 0.43333333333333335,
+              "ci": [
+                0.36308054508099713,
+                0.5063722882276773
+              ],
+              "failed": 0,
+              "unrun": 0
+            }
+          }
+        }
+      },
+      "context_chars": {
+        "all": {
+          "s3+passage": 511.0511111111111,
+          "s3+passage-gated": 511.0511111111111,
+          "s3": 377.61333333333334
+        },
+        "future": {
+          "s3+passage": 465.0,
+          "s3+passage-gated": 465.0,
+          "s3": 350.02836879432624
+        },
+        "past-only": {
+          "s3+passage": 537.6510416666666,
+          "s3+passage-gated": 537.6510416666666,
+          "s3": 399.2291666666667
+        },
+        "past-presence": {
+          "s3+passage": 535.9775280898876,
+          "s3+passage-gated": 535.9775280898876,
+          "s3": 391.34831460674155
+        },
+        "past-absence": {
+          "s3+passage": 481.32142857142856,
+          "s3+passage-gated": 481.32142857142856,
+          "s3": 324.64285714285717
+        },
+        "past-known": {
+          "s3+passage": 537.1209964412811,
+          "s3+passage-gated": 537.1209964412811,
+          "s3": 396.7330960854093
+        }
+      },
+      "presence": {
+        "zero": {
+          "spatial": {
+            "n": 89,
+            "correct": 75,
+            "rate": 0.8426966292134831,
+            "ci": [
+              0.7531102751273543,
+              0.9039227790207861
+            ],
+            "failed": 0,
+            "unrun": 0
+          },
+          "temporal_given_spatial_1": {
+            "n": 75,
+            "correct": 27,
+            "rate": 0.36,
+            "ci": [
+              0.26064766399338823,
+              0.4729954888599277
+            ],
+            "failed": 0,
+            "unrun": 0
+          }
+        },
+        "s3": {
+          "spatial": {
+            "n": 89,
+            "correct": 86,
+            "rate": 0.9662921348314607,
+            "ci": [
+              0.9055248072121062,
+              0.9884709877763475
+            ],
+            "failed": 0,
+            "unrun": 0
+          },
+          "temporal_given_spatial_1": {
+            "n": 86,
+            "correct": 38,
+            "rate": 0.4418604651162791,
+            "ci": [
+              0.3416256631747516,
+              0.547067325373983
+            ],
+            "failed": 0,
+            "unrun": 0
+          }
+        },
+        "s3+passage": {
+          "spatial": {
+            "n": 89,
+            "correct": 84,
+            "rate": 0.9438202247191011,
+            "ci": [
+              0.8751441813701338,
+              0.9757674789200809
+            ],
+            "failed": 0,
+            "unrun": 0
+          },
+          "temporal_given_spatial_1": {
+            "n": 84,
+            "correct": 47,
+            "rate": 0.5595238095238095,
+            "ci": [
+              0.4530690997323842,
+              0.6607721782042654
+            ],
+            "failed": 0,
+            "unrun": 0
+          }
+        },
+        "s3+passage-gated": {
+          "spatial": {
+            "n": 89,
+            "correct": 84,
+            "rate": 0.9438202247191011,
+            "ci": [
+              0.8751441813701338,
+              0.9757674789200809
+            ],
+            "failed": 0,
+            "unrun": 0
+          },
+          "temporal_given_spatial_1": {
+            "n": 84,
+            "correct": 47,
+            "rate": 0.5595238095238095,
+            "ci": [
+              0.4530690997323842,
+              0.6607721782042654
+            ],
+            "failed": 0,
+            "unrun": 0
+          }
+        },
+        "s3+oracle": {
+          "spatial": {
+            "n": 89,
+            "correct": 89,
+            "rate": 1.0,
+            "ci": [
+              0.9586219970358116,
+              1.0
+            ],
+            "failed": 0,
+            "unrun": 0
+          },
+          "temporal_given_spatial_1": {
+            "n": 89,
+            "correct": 81,
+            "rate": 0.9101123595505618,
+            "ci": [
+              0.8325373339659181,
+              0.9537481242769386
+            ],
+            "failed": 0,
+            "unrun": 0
+          }
+        }
+      }
+    },
+    "all486": {
+      "questions": 486,
+      "phase1": {
+        "all": {
+          "s3+passage": {
+            "questions": 486,
+            "attached": 432,
+            "passages": 1086,
+            "chars": 65595,
+            "evidence": 111,
+            "same_episode": 259,
+            "unseen": 60,
+            "removed": 0,
+            "removed_evidence": 0,
+            "attached_rate": 0.8888888888888888,
+            "mean_passages": 2.234567901234568,
+            "mean_chars": 134.96913580246914,
+            "evidence_rate": 0.22839506172839505,
+            "same_episode_rate": 0.5329218106995884
+          },
+          "s3+passage-gated": {
+            "questions": 486,
+            "attached": 432,
+            "passages": 1086,
+            "chars": 65595,
+            "evidence": 111,
+            "same_episode": 259,
+            "unseen": 60,
+            "removed": 0,
+            "removed_evidence": 0,
+            "attached_rate": 0.8888888888888888,
+            "mean_passages": 2.234567901234568,
+            "mean_chars": 134.96913580246914,
+            "evidence_rate": 0.22839506172839505,
+            "same_episode_rate": 0.5329218106995884
+          }
+        },
+        "future": {
+          "s3+passage": {
+            "questions": 152,
+            "attached": 122,
+            "passages": 300,
+            "chars": 17791,
+            "evidence": 0,
+            "same_episode": 0,
+            "unseen": 26,
+            "removed": 0,
+            "removed_evidence": 0,
+            "attached_rate": 0.8026315789473685,
+            "mean_passages": 1.9736842105263157,
+            "mean_chars": 117.04605263157895,
+            "evidence_rate": 0.0,
+            "same_episode_rate": 0.0
+          },
+          "s3+passage-gated": {
+            "questions": 152,
+            "attached": 122,
+            "passages": 300,
+            "chars": 17791,
+            "evidence": 0,
+            "same_episode": 0,
+            "unseen": 26,
+            "removed": 0,
+            "removed_evidence": 0,
+            "attached_rate": 0.8026315789473685,
+            "mean_passages": 1.9736842105263157,
+            "mean_chars": 117.04605263157895,
+            "evidence_rate": 0.0,
+            "same_episode_rate": 0.0
+          }
+        },
+        "past-only": {
+          "s3+passage": {
+            "questions": 204,
+            "attached": 188,
+            "passages": 474,
+            "chars": 28282,
+            "evidence": 70,
+            "same_episode": 165,
+            "unseen": 15,
+            "removed": 0,
+            "removed_evidence": 0,
+            "attached_rate": 0.9215686274509803,
+            "mean_passages": 2.323529411764706,
+            "mean_chars": 138.63725490196077,
+            "evidence_rate": 0.3431372549019608,
+            "same_episode_rate": 0.8088235294117647
+          },
+          "s3+passage-gated": {
+            "questions": 204,
+            "attached": 188,
+            "passages": 474,
+            "chars": 28282,
+            "evidence": 70,
+            "same_episode": 165,
+            "unseen": 15,
+            "removed": 0,
+            "removed_evidence": 0,
+            "attached_rate": 0.9215686274509803,
+            "mean_passages": 2.323529411764706,
+            "mean_chars": 138.63725490196077,
+            "evidence_rate": 0.3431372549019608,
+            "same_episode_rate": 0.8088235294117647
+          }
+        },
+        "past-presence": {
+          "s3+passage": {
+            "questions": 100,
+            "attached": 94,
+            "passages": 239,
+            "chars": 14437,
+            "evidence": 38,
+            "same_episode": 81,
+            "unseen": 13,
+            "removed": 0,
+            "removed_evidence": 0,
+            "attached_rate": 0.94,
+            "mean_passages": 2.39,
+            "mean_chars": 144.37,
+            "evidence_rate": 0.38,
+            "same_episode_rate": 0.81
+          },
+          "s3+passage-gated": {
+            "questions": 100,
+            "attached": 94,
+            "passages": 239,
+            "chars": 14437,
+            "evidence": 38,
+            "same_episode": 81,
+            "unseen": 13,
+            "removed": 0,
+            "removed_evidence": 0,
+            "attached_rate": 0.94,
+            "mean_passages": 2.39,
+            "mean_chars": 144.37,
+            "evidence_rate": 0.38,
+            "same_episode_rate": 0.81
+          }
+        },
+        "past-absence": {
+          "s3+passage": {
+            "questions": 30,
+            "attached": 28,
+            "passages": 73,
+            "chars": 5085,
+            "evidence": 3,
+            "same_episode": 13,
+            "unseen": 6,
+            "removed": 0,
+            "removed_evidence": 0,
+            "attached_rate": 0.9333333333333333,
+            "mean_passages": 2.433333333333333,
+            "mean_chars": 169.5,
+            "evidence_rate": 0.1,
+            "same_episode_rate": 0.43333333333333335
+          },
+          "s3+passage-gated": {
+            "questions": 30,
+            "attached": 28,
+            "passages": 73,
+            "chars": 5085,
+            "evidence": 3,
+            "same_episode": 13,
+            "unseen": 6,
+            "removed": 0,
+            "removed_evidence": 0,
+            "attached_rate": 0.9333333333333333,
+            "mean_passages": 2.433333333333333,
+            "mean_chars": 169.5,
+            "evidence_rate": 0.1,
+            "same_episode_rate": 0.43333333333333335
+          }
+        },
+        "past-known": {
+          "s3+passage": {
+            "questions": 304,
+            "attached": 282,
+            "passages": 713,
+            "chars": 42719,
+            "evidence": 108,
+            "same_episode": 246,
+            "unseen": 28,
+            "removed": 0,
+            "removed_evidence": 0,
+            "attached_rate": 0.9276315789473685,
+            "mean_passages": 2.3453947368421053,
+            "mean_chars": 140.52302631578948,
+            "evidence_rate": 0.35526315789473684,
+            "same_episode_rate": 0.8092105263157895
+          },
+          "s3+passage-gated": {
+            "questions": 304,
+            "attached": 282,
+            "passages": 713,
+            "chars": 42719,
+            "evidence": 108,
+            "same_episode": 246,
+            "unseen": 28,
+            "removed": 0,
+            "removed_evidence": 0,
+            "attached_rate": 0.9276315789473685,
+            "mean_passages": 2.3453947368421053,
+            "mean_chars": 140.52302631578948,
+            "evidence_rate": 0.35526315789473684,
+            "same_episode_rate": 0.8092105263157895
+          }
+        }
+      },
+      "scores": {
+        "all": {
+          "zero": {
+            "n": 486,
+            "correct": 231,
+            "rate": 0.47530864197530864,
+            "ci": [
+              0.4312768396825607,
+              0.5197277299579108
+            ],
+            "failed": 0,
+            "unrun": 0,
+            "vs_s3": {
+              "n": 486,
+              "up": 76,
+              "down": 117,
+              "p": 0.003871258022729037
+            }
+          },
+          "s3": {
+            "n": 486,
+            "correct": 272,
+            "rate": 0.5596707818930041,
+            "ci": [
+              0.5152377272110096,
+              0.6031678961578508
+            ],
+            "failed": 0,
+            "unrun": 0
+          },
+          "s3+passage": {
+            "n": 486,
+            "correct": 285,
+            "rate": 0.5864197530864198,
+            "ci": [
+              0.5421240920612176,
+              0.6293599141971322
+            ],
+            "failed": 0,
+            "unrun": 0,
+            "vs_s3": {
+              "n": 486,
+              "up": 44,
+              "down": 31,
+              "p": 0.1654279417242567
+            }
+          },
+          "s3+passage-gated": {
+            "n": 486,
+            "correct": 285,
+            "rate": 0.5864197530864198,
+            "ci": [
+              0.5421240920612176,
+              0.6293599141971322
+            ],
+            "failed": 0,
+            "unrun": 0,
+            "vs_s3": {
+              "n": 486,
+              "up": 44,
+              "down": 31,
+              "p": 0.1654279417242567
+            }
+          },
+          "s3+oracle": {
+            "n": 333,
+            "correct": 294,
+            "rate": 0.8828828828828829,
+            "ci": [
+              0.8438993058279212,
+              0.9131330797206572
+            ],
+            "failed": 0,
+            "unrun": 1,
+            "vs_s3": {
+              "n": 333,
+              "up": 152,
+              "down": 20,
+              "p": 2.5682574859792453e-26
+            }
+          }
+        },
+        "future": {
+          "zero": {
+            "n": 152,
+            "correct": 102,
+            "rate": 0.6710526315789473,
+            "ci": [
+              0.5929497169743494,
+              0.740722421915395
+            ],
+            "failed": 0,
+            "unrun": 0,
+            "vs_s3": {
+              "n": 152,
+              "up": 19,
+              "down": 26,
+              "p": 0.3712980344710104
+            }
+          },
+          "s3": {
+            "n": 152,
+            "correct": 109,
+            "rate": 0.7171052631578947,
+            "ci": [
+              0.6408351568466693,
+              0.782671788667237
+            ],
+            "failed": 0,
+            "unrun": 0
+          },
+          "s3+passage": {
+            "n": 152,
+            "correct": 107,
+            "rate": 0.7039473684210527,
+            "ci": [
+              0.6270686253277898,
+              0.7707712325792132
+            ],
+            "failed": 0,
+            "unrun": 0,
+            "vs_s3": {
+              "n": 152,
+              "up": 9,
+              "down": 11,
+              "p": 0.8238029479980469
+            }
+          },
+          "s3+passage-gated": {
+            "n": 152,
+            "correct": 107,
+            "rate": 0.7039473684210527,
+            "ci": [
+              0.6270686253277898,
+              0.7707712325792132
+            ],
+            "failed": 0,
+            "unrun": 0,
+            "vs_s3": {
+              "n": 152,
+              "up": 9,
+              "down": 11,
+              "p": 0.8238029479980469
+            }
+          },
+          "s3+oracle": {
+            "not_applicable": true
+          }
+        },
+        "past-only": {
+          "zero": {
+            "n": 204,
+            "correct": 71,
+            "rate": 0.3480392156862745,
+            "ci": [
+              0.28602590746112944,
+              0.4156699994218044
+            ],
+            "failed": 0,
+            "unrun": 0,
+            "vs_s3": {
+              "n": 204,
+              "up": 35,
+              "down": 57,
+              "p": 0.02801690195894669
+            }
+          },
+          "s3": {
+            "n": 204,
+            "correct": 93,
+            "rate": 0.45588235294117646,
+            "ci": [
+              0.38898135269988243,
+              0.5244142331693563
+            ],
+            "failed": 0,
+            "unrun": 0
+          },
+          "s3+passage": {
+            "n": 204,
+            "correct": 97,
+            "rate": 0.47549019607843135,
+            "ci": [
+              0.408046764981015,
+              0.5438396716130065
+            ],
+            "failed": 0,
+            "unrun": 0,
+            "vs_s3": {
+              "n": 204,
+              "up": 20,
+              "down": 16,
+              "p": 0.617719317029696
+            }
+          },
+          "s3+passage-gated": {
+            "n": 204,
+            "correct": 97,
+            "rate": 0.47549019607843135,
+            "ci": [
+              0.408046764981015,
+              0.5438396716130065
+            ],
+            "failed": 0,
+            "unrun": 0,
+            "vs_s3": {
+              "n": 204,
+              "up": 20,
+              "down": 16,
+              "p": 0.617719317029696
+            }
+          },
+          "s3+oracle": {
+            "n": 204,
+            "correct": 197,
+            "rate": 0.9656862745098039,
+            "ci": [
+              0.9308766388994875,
+              0.9832810658141021
+            ],
+            "failed": 0,
+            "unrun": 0,
+            "vs_s3": {
+              "n": 204,
+              "up": 107,
+              "down": 3,
+              "p": 3.4193114307046536e-28
+            }
+          }
+        },
+        "past-presence": {
+          "zero": {
+            "n": 100,
+            "correct": 30,
+            "rate": 0.3,
+            "ci": [
+              0.21894753866228117,
+              0.39585038432811953
+            ],
+            "failed": 0,
+            "unrun": 0,
+            "vs_s3": {
+              "n": 100,
+              "up": 18,
+              "down": 33,
+              "p": 0.04887389231827033
+            }
+          },
+          "s3": {
+            "n": 100,
+            "correct": 45,
+            "rate": 0.45,
+            "ci": [
+              0.3561437510640346,
+              0.5475557296835656
+            ],
+            "failed": 0,
+            "unrun": 0
+          },
+          "s3+passage": {
+            "n": 100,
+            "correct": 55,
+            "rate": 0.55,
+            "ci": [
+              0.45244427031643447,
+              0.6438562489359654
+            ],
+            "failed": 0,
+            "unrun": 0,
+            "vs_s3": {
+              "n": 100,
+              "up": 14,
+              "down": 4,
+              "p": 0.0308837890625
+            }
+          },
+          "s3+passage-gated": {
+            "n": 100,
+            "correct": 55,
+            "rate": 0.55,
+            "ci": [
+              0.45244427031643447,
+              0.6438562489359654
+            ],
+            "failed": 0,
+            "unrun": 0,
+            "vs_s3": {
+              "n": 100,
+              "up": 14,
+              "down": 4,
+              "p": 0.0308837890625
+            }
+          },
+          "s3+oracle": {
+            "n": 100,
+            "correct": 89,
+            "rate": 0.89,
+            "ci": [
+              0.8136853697209698,
+              0.9374586804477487
+            ],
+            "failed": 0,
+            "unrun": 0,
+            "vs_s3": {
+              "n": 100,
+              "up": 45,
+              "down": 1,
+              "p": 1.3358203432289883e-12
+            }
+          }
+        },
+        "past-absence": {
+          "zero": {
+            "n": 30,
+            "correct": 28,
+            "rate": 0.9333333333333333,
+            "ci": [
+              0.7867618227892791,
+              0.9815233646723066
+            ],
+            "failed": 0,
+            "unrun": 0,
+            "vs_s3": {
+              "n": 30,
+              "up": 4,
+              "down": 1,
+              "p": 0.375
+            }
+          },
+          "s3": {
+            "n": 30,
+            "correct": 25,
+            "rate": 0.8333333333333334,
+            "ci": [
+              0.6643529481431982,
+              0.9266356575964831
+            ],
+            "failed": 0,
+            "unrun": 0
+          },
+          "s3+passage": {
+            "n": 30,
+            "correct": 26,
+            "rate": 0.8666666666666667,
+            "ci": [
+              0.7031831605558306,
+              0.9469043057578189
+            ],
+            "failed": 0,
+            "unrun": 0,
+            "vs_s3": {
+              "n": 30,
+              "up": 1,
+              "down": 0,
+              "p": 1.0
+            }
+          },
+          "s3+passage-gated": {
+            "n": 30,
+            "correct": 26,
+            "rate": 0.8666666666666667,
+            "ci": [
+              0.7031831605558306,
+              0.9469043057578189
+            ],
+            "failed": 0,
+            "unrun": 0,
+            "vs_s3": {
+              "n": 30,
+              "up": 1,
+              "down": 0,
+              "p": 1.0
+            }
+          },
+          "s3+oracle": {
+            "n": 29,
+            "correct": 8,
+            "rate": 0.27586206896551724,
+            "ci": [
+              0.1469858133850274,
+              0.4571747634443597
+            ],
+            "failed": 0,
+            "unrun": 1,
+            "vs_s3": {
+              "n": 29,
+              "up": 0,
+              "down": 16,
+              "p": 3.0517578125e-05
+            }
+          }
+        },
+        "past-known": {
+          "zero": {
+            "n": 304,
+            "correct": 101,
+            "rate": 0.33223684210526316,
+            "ci": [
+              0.2816715737762738,
+              0.38698919202016185
+            ],
+            "failed": 0,
+            "unrun": 0,
+            "vs_s3": {
+              "n": 304,
+              "up": 53,
+              "down": 90,
+              "p": 0.0024867890051401714
+            }
+          },
+          "s3": {
+            "n": 304,
+            "correct": 138,
+            "rate": 0.45394736842105265,
+            "ci": [
+              0.39890147415002875,
+              0.5101426576372281
+            ],
+            "failed": 0,
+            "unrun": 0
+          },
+          "s3+passage": {
+            "n": 304,
+            "correct": 152,
+            "rate": 0.5,
+            "ci": [
+              0.44414495296128476,
+              0.5558550470387152
+            ],
+            "failed": 0,
+            "unrun": 0,
+            "vs_s3": {
+              "n": 304,
+              "up": 34,
+              "down": 20,
+              "p": 0.07590472948910143
+            }
+          },
+          "s3+passage-gated": {
+            "n": 304,
+            "correct": 152,
+            "rate": 0.5,
+            "ci": [
+              0.44414495296128476,
+              0.5558550470387152
+            ],
+            "failed": 0,
+            "unrun": 0,
+            "vs_s3": {
+              "n": 304,
+              "up": 34,
+              "down": 20,
+              "p": 0.07590472948910143
+            }
+          },
+          "s3+oracle": {
+            "n": 304,
+            "correct": 286,
+            "rate": 0.9407894736842105,
+            "ci": [
+              0.9083554780033689,
+              0.9622221177471728
+            ],
+            "failed": 0,
+            "unrun": 0,
+            "vs_s3": {
+              "n": 304,
+              "up": 152,
+              "down": 4,
+              "p": 5.336228192150993e-40
+            }
+          }
+        }
+      },
+      "evidence_split": {
+        "all": {
+          "s3+passage": {
+            "included": {
+              "n": 111,
+              "correct": 65,
+              "rate": 0.5855855855855856,
+              "ci": [
+                0.49257834953891366,
+                0.672866924647444
+              ],
+              "failed": 0,
+              "unrun": 0
+            },
+            "excluded": {
+              "n": 375,
+              "correct": 220,
+              "rate": 0.5866666666666667,
+              "ci": [
+                0.5361924378164149,
+                0.6353832286362662
+              ],
+              "failed": 0,
+              "unrun": 0
+            }
+          },
+          "s3+passage-gated": {
+            "included": {
+              "n": 111,
+              "correct": 65,
+              "rate": 0.5855855855855856,
+              "ci": [
+                0.49257834953891366,
+                0.672866924647444
+              ],
+              "failed": 0,
+              "unrun": 0
+            },
+            "excluded": {
+              "n": 375,
+              "correct": 220,
+              "rate": 0.5866666666666667,
+              "ci": [
+                0.5361924378164149,
+                0.6353832286362662
+              ],
+              "failed": 0,
+              "unrun": 0
+            }
+          }
+        },
+        "future": {
+          "s3+passage": {
+            "included": {
+              "n": 0,
+              "correct": 0,
+              "rate": null,
+              "ci": null,
+              "failed": 0,
+              "unrun": 0
+            },
+            "excluded": {
+              "n": 152,
+              "correct": 107,
+              "rate": 0.7039473684210527,
+              "ci": [
+                0.6270686253277898,
+                0.7707712325792132
+              ],
+              "failed": 0,
+              "unrun": 0
+            }
+          },
+          "s3+passage-gated": {
+            "included": {
+              "n": 0,
+              "correct": 0,
+              "rate": null,
+              "ci": null,
+              "failed": 0,
+              "unrun": 0
+            },
+            "excluded": {
+              "n": 152,
+              "correct": 107,
+              "rate": 0.7039473684210527,
+              "ci": [
+                0.6270686253277898,
+                0.7707712325792132
+              ],
+              "failed": 0,
+              "unrun": 0
+            }
+          }
+        },
+        "past-only": {
+          "s3+passage": {
+            "included": {
+              "n": 70,
+              "correct": 37,
+              "rate": 0.5285714285714286,
+              "ci": [
+                0.4132168390581603,
+                0.6409531680922806
+              ],
+              "failed": 0,
+              "unrun": 0
+            },
+            "excluded": {
+              "n": 134,
+              "correct": 60,
+              "rate": 0.44776119402985076,
+              "ci": [
+                0.3661900652361557,
+                0.5322440794632676
+              ],
+              "failed": 0,
+              "unrun": 0
+            }
+          },
+          "s3+passage-gated": {
+            "included": {
+              "n": 70,
+              "correct": 37,
+              "rate": 0.5285714285714286,
+              "ci": [
+                0.4132168390581603,
+                0.6409531680922806
+              ],
+              "failed": 0,
+              "unrun": 0
+            },
+            "excluded": {
+              "n": 134,
+              "correct": 60,
+              "rate": 0.44776119402985076,
+              "ci": [
+                0.3661900652361557,
+                0.5322440794632676
+              ],
+              "failed": 0,
+              "unrun": 0
+            }
+          }
+        },
+        "past-presence": {
+          "s3+passage": {
+            "included": {
+              "n": 38,
+              "correct": 27,
+              "rate": 0.7105263157894737,
+              "ci": [
+                0.5524256173381024,
+                0.8299689373634387
+              ],
+              "failed": 0,
+              "unrun": 0
+            },
+            "excluded": {
+              "n": 62,
+              "correct": 28,
+              "rate": 0.45161290322580644,
+              "ci": [
+                0.3341951476826002,
+                0.5746770546940128
+              ],
+              "failed": 0,
+              "unrun": 0
+            }
+          },
+          "s3+passage-gated": {
+            "included": {
+              "n": 38,
+              "correct": 27,
+              "rate": 0.7105263157894737,
+              "ci": [
+                0.5524256173381024,
+                0.8299689373634387
+              ],
+              "failed": 0,
+              "unrun": 0
+            },
+            "excluded": {
+              "n": 62,
+              "correct": 28,
+              "rate": 0.45161290322580644,
+              "ci": [
+                0.3341951476826002,
+                0.5746770546940128
+              ],
+              "failed": 0,
+              "unrun": 0
+            }
+          }
+        },
+        "past-absence": {
+          "s3+passage": {
+            "included": {
+              "n": 3,
+              "correct": 1,
+              "rate": 0.3333333333333333,
+              "ci": [
+                0.0614903152761605,
+                0.7923450448735121
+              ],
+              "failed": 0,
+              "unrun": 0
+            },
+            "excluded": {
+              "n": 27,
+              "correct": 25,
+              "rate": 0.9259259259259259,
+              "ci": [
+                0.7663002270926937,
+                0.9794457783026165
+              ],
+              "failed": 0,
+              "unrun": 0
+            }
+          },
+          "s3+passage-gated": {
+            "included": {
+              "n": 3,
+              "correct": 1,
+              "rate": 0.3333333333333333,
+              "ci": [
+                0.0614903152761605,
+                0.7923450448735121
+              ],
+              "failed": 0,
+              "unrun": 0
+            },
+            "excluded": {
+              "n": 27,
+              "correct": 25,
+              "rate": 0.9259259259259259,
+              "ci": [
+                0.7663002270926937,
+                0.9794457783026165
+              ],
+              "failed": 0,
+              "unrun": 0
+            }
+          }
+        },
+        "past-known": {
+          "s3+passage": {
+            "included": {
+              "n": 108,
+              "correct": 64,
+              "rate": 0.5925925925925926,
+              "ci": [
+                0.4982925984402364,
+                0.6805317388367695
+              ],
+              "failed": 0,
+              "unrun": 0
+            },
+            "excluded": {
+              "n": 196,
+              "correct": 88,
+              "rate": 0.4489795918367347,
+              "ci": [
+                0.38099132852724793,
+                0.5189294086966333
+              ],
+              "failed": 0,
+              "unrun": 0
+            }
+          },
+          "s3+passage-gated": {
+            "included": {
+              "n": 108,
+              "correct": 64,
+              "rate": 0.5925925925925926,
+              "ci": [
+                0.4982925984402364,
+                0.6805317388367695
+              ],
+              "failed": 0,
+              "unrun": 0
+            },
+            "excluded": {
+              "n": 196,
+              "correct": 88,
+              "rate": 0.4489795918367347,
+              "ci": [
+                0.38099132852724793,
+                0.5189294086966333
+              ],
+              "failed": 0,
+              "unrun": 0
+            }
+          }
+        }
+      },
+      "context_chars": {
+        "all": {
+          "s3+passage": 514.5843621399177,
+          "s3+passage-gated": 514.5843621399177,
+          "s3": 379.6152263374486
+        },
+        "future": {
+          "s3+passage": 468.67763157894734,
+          "s3+passage-gated": 468.67763157894734,
+          "s3": 351.63157894736844
+        },
+        "past-only": {
+          "s3+passage": 541.9558823529412,
+          "s3+passage-gated": 541.9558823529412,
+          "s3": 403.3186274509804
+        },
+        "past-presence": {
+          "s3+passage": 535.9,
+          "s3+passage-gated": 535.9,
+          "s3": 391.53
+        },
+        "past-absence": {
+          "s3+passage": 490.0,
+          "s3+passage-gated": 490.0,
+          "s3": 320.5
+        },
+        "past-known": {
+          "s3+passage": 539.9638157894736,
+          "s3+passage-gated": 539.9638157894736,
+          "s3": 399.4407894736842
+        }
+      },
+      "presence": {
+        "zero": {
+          "spatial": {
+            "n": 100,
+            "correct": 83,
+            "rate": 0.83,
+            "ci": [
+              0.7445181876635703,
+              0.8910652394022684
+            ],
+            "failed": 0,
+            "unrun": 0
+          },
+          "temporal_given_spatial_1": {
+            "n": 83,
+            "correct": 30,
+            "rate": 0.3614457831325301,
+            "ci": [
+              0.26634477449403116,
+              0.4688051997118795
+            ],
+            "failed": 0,
+            "unrun": 0
+          }
+        },
+        "s3": {
+          "spatial": {
+            "n": 100,
+            "correct": 97,
+            "rate": 0.97,
+            "ci": [
+              0.915479219195973,
+              0.9897456617765851
+            ],
+            "failed": 0,
+            "unrun": 0
+          },
+          "temporal_given_spatial_1": {
+            "n": 97,
+            "correct": 45,
+            "rate": 0.4639175257731959,
+            "ci": [
+              0.36794664127193955,
+              0.5626375620727119
+            ],
+            "failed": 0,
+            "unrun": 0
+          }
+        },
+        "s3+passage": {
+          "spatial": {
+            "n": 100,
+            "correct": 95,
+            "rate": 0.95,
+            "ci": [
+              0.8882480347279118,
+              0.9784566385436864
+            ],
+            "failed": 0,
+            "unrun": 0
+          },
+          "temporal_given_spatial_1": {
+            "n": 95,
+            "correct": 55,
+            "rate": 0.5789473684210527,
+            "ci": [
+              0.4784945348956803,
+              0.673263429362284
+            ],
+            "failed": 0,
+            "unrun": 0
+          }
+        },
+        "s3+passage-gated": {
+          "spatial": {
+            "n": 100,
+            "correct": 95,
+            "rate": 0.95,
+            "ci": [
+              0.8882480347279118,
+              0.9784566385436864
+            ],
+            "failed": 0,
+            "unrun": 0
+          },
+          "temporal_given_spatial_1": {
+            "n": 95,
+            "correct": 55,
+            "rate": 0.5789473684210527,
+            "ci": [
+              0.4784945348956803,
+              0.673263429362284
+            ],
+            "failed": 0,
+            "unrun": 0
+          }
+        },
+        "s3+oracle": {
+          "spatial": {
+            "n": 100,
+            "correct": 100,
+            "rate": 1.0,
+            "ci": [
+              0.9630051925239981,
+              0.9999999999999999
+            ],
+            "failed": 0,
+            "unrun": 0
+          },
+          "temporal_given_spatial_1": {
+            "n": 100,
+            "correct": 89,
+            "rate": 0.89,
+            "ci": [
+              0.8136853697209698,
+              0.9374586804477487
+            ],
+            "failed": 0,
+            "unrun": 0
+          }
+        }
+      }
+    }
+  },
+  "context_mismatched_ids": [
+    "v2-c01-013",
+    "v2-c03-008",
+    "v2-c04-053"
+  ],
+  "gate_reasons": {
+    "valid450": {
+      "total": 1005,
+      "participation": 1005,
+      "name": 389,
+      "participation_without_name": 616
+    },
+    "all486": {
+      "total": 1086,
+      "participation": 1086,
+      "name": 425,
+      "participation_without_name": 661
+    }
+  },
+  "reproduced_valid_sensitivity": {
+    "n": 447,
+    "up": 40,
+    "down": 26,
+    "p": 0.1088569644097161
+  },
+  "repeated_quotations": {
+    "passages": 7,
+    "question_ids": [
+      "v2-w03-027",
+      "v2-w03-059",
+      "v2-w07-045",
+      "v2-w08-007",
+      "v2-w08-035",
+      "v2-w08-043",
+      "v2-w08-061"
+    ]
+  },
+  "selection_correction": {
+    "records_at_discovery": 640,
+    "calls_at_discovery": 613,
+    "question_ids": [
+      "v2-w02-013",
+      "v2-w03-027",
+      "v2-w03-059",
+      "v2-w07-045",
+      "v2-w07-054",
+      "v2-w08-007",
+      "v2-w08-035",
+      "v2-w08-043",
+      "v2-w08-061",
+      "v2-w10-028"
+    ]
+  },
+  "stale_input_records": 0,
+  "calls": [
+    {
+      "stage": "v2-gen",
+      "model": "gpt-6.1-terra",
+      "status": "success",
+      "count": 445
+    },
+    {
+      "stage": "v2-judge",
+      "model": "gpt-6.2-sol",
+      "status": "success",
+      "count": 563
+    }
+  ],
+  "call_count": 1008,
+  "call_failures": 0,
+  "reused_previous": 102,
+  "reused_same_context": 435,
+  "record_count": 972,
+  "failed_records": 0
+}

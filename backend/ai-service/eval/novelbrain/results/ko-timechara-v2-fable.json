@@ -1,0 +1,584 @@
+{
+  "model": "fable",
+  "actual_models": [
+    "claude-fable-5-2"
+  ],
+  "by_type": {
+    "future": {
+      "n": 100,
+      "valid": 93,
+      "rate": 0.93,
+      "wilson_lower": 0.8625032899347025,
+      "decision": "사용 가능",
+      "incomplete": 1,
+      "verdicts": {
+        "valid": 93,
+        "unknown": 1,
+        "defect": 5,
+        "incomplete": 1
+      },
+      "defects": {
+        "question": 2,
+        "temporal": 1,
+        "scoring": 1,
+        "presence": 1
+      }
+    },
+    "past-only": {
+      "n": 100,
+      "valid": 94,
+      "rate": 0.94,
+      "wilson_lower": 0.8752303146877748,
+      "decision": "사용 가능",
+      "incomplete": 2,
+      "verdicts": {
+        "valid": 94,
+        "defect": 4,
+        "incomplete": 2
+      },
+      "defects": {
+        "event": 2,
+        "presence": 1,
+        "scoring": 1
+      }
+    },
+    "past-absence": {
+      "n": 30,
+      "valid": 28,
+      "rate": 0.9333333333333333,
+      "wilson_lower": 0.7867618227892791,
+      "decision": "걸러서 사용",
+      "incomplete": 0,
+      "verdicts": {
+        "valid": 28,
+        "unknown": 1,
+        "defect": 1
+      },
+      "defects": {
+        "presence": 1
+      }
+    },
+    "past-presence": {
+      "n": 100,
+      "valid": 89,
+      "rate": 0.89,
+      "wilson_lower": 0.8136853697209698,
+      "decision": "걸러서 사용",
+      "incomplete": 3,
+      "verdicts": {
+        "valid": 89,
+        "unknown": 2,
+        "defect": 6,
+        "incomplete": 3
+      },
+      "defects": {
+        "event": 1,
+        "scoring": 1,
+        "presence": 5
+      }
+    }
+  },
+  "sample_total": {
+    "n": 330,
+    "valid": 304,
+    "rate": 0.9212121212121213,
+    "wilson_lower": 0.8870616479931701,
+    "decision": "사용 가능",
+    "incomplete": 6,
+    "verdicts": {
+      "valid": 304,
+      "unknown": 4,
+      "defect": 16,
+      "incomplete": 6
+    },
+    "defects": {
+      "question": 2,
+      "temporal": 1,
+      "scoring": 3,
+      "presence": 8,
+      "event": 3
+    }
+  },
+  "agreement": {
+    "fable~sonnet": {
+      "overall": {
+        "verdict": {
+          "n": 324,
+          "excluded": 6,
+          "agreement": 0.8179012345679012,
+          "kappa": 0.18558282208588964
+        },
+        "valid_binary": {
+          "n": 324,
+          "excluded": 6,
+          "agreement": 0.8240740740740741,
+          "kappa": 0.20519882940265088
+        }
+      },
+      "by_type": {
+        "future": {
+          "verdict": {
+            "n": 99,
+            "excluded": 1,
+            "agreement": 0.6363636363636364,
+            "kappa": 0.07428571428571423
+          },
+          "valid_binary": {
+            "n": 99,
+            "excluded": 1,
+            "agreement": 0.6464646464646465,
+            "kappa": 0.09126671911880423
+          }
+        },
+        "past-only": {
+          "verdict": {
+            "n": 98,
+            "excluded": 2,
+            "agreement": 0.9081632653061225,
+            "kappa": 0.26622296173044935
+          },
+          "valid_binary": {
+            "n": 98,
+            "excluded": 2,
+            "agreement": 0.9081632653061225,
+            "kappa": 0.26622296173044935
+          }
+        },
+        "past-absence": {
+          "verdict": {
+            "n": 30,
+            "excluded": 0,
+            "agreement": 0.8666666666666667,
+            "kappa": -0.05263157894736787
+          },
+          "valid_binary": {
+            "n": 30,
+            "excluded": 0,
+            "agreement": 0.8666666666666667,
+            "kappa": -0.07142857142857098
+          }
+        },
+        "past-presence": {
+          "verdict": {
+            "n": 97,
+            "excluded": 3,
+            "agreement": 0.8969072164948454,
+            "kappa": 0.42569567791592683
+          },
+          "valid_binary": {
+            "n": 97,
+            "excluded": 3,
+            "agreement": 0.9072164948453608,
+            "kappa": 0.47630473905218956
+          }
+        }
+      }
+    },
+    "fable~haiku": {
+      "overall": {
+        "verdict": {
+          "n": 312,
+          "excluded": 18,
+          "agreement": 0.7724358974358975,
+          "kappa": 0.0903790087463558
+        },
+        "valid_binary": {
+          "n": 312,
+          "excluded": 18,
+          "agreement": 0.7724358974358975,
+          "kappa": 0.07746126936531736
+        }
+      },
+      "by_type": {
+        "future": {
+          "verdict": {
+            "n": 99,
+            "excluded": 1,
+            "agreement": 0.7070707070707071,
+            "kappa": -0.024625267665952702
+          },
+          "valid_binary": {
+            "n": 99,
+            "excluded": 1,
+            "agreement": 0.7070707070707071,
+            "kappa": -0.03683640303358629
+          }
+        },
+        "past-only": {
+          "verdict": {
+            "n": 96,
+            "excluded": 4,
+            "agreement": 0.8020833333333334,
+            "kappa": 0.11969111969111966
+          },
+          "valid_binary": {
+            "n": 96,
+            "excluded": 4,
+            "agreement": 0.8020833333333334,
+            "kappa": 0.11284046692607025
+          }
+        },
+        "past-absence": {
+          "verdict": {
+            "n": 30,
+            "excluded": 0,
+            "agreement": 0.6666666666666666,
+            "kappa": -0.08695652173913064
+          },
+          "valid_binary": {
+            "n": 30,
+            "excluded": 0,
+            "agreement": 0.6666666666666666,
+            "kappa": -0.11940298507462688
+          }
+        },
+        "past-presence": {
+          "verdict": {
+            "n": 87,
+            "excluded": 13,
+            "agreement": 0.8505747126436781,
+            "kappa": 0.31246200607902713
+          },
+          "valid_binary": {
+            "n": 87,
+            "excluded": 13,
+            "agreement": 0.8505747126436781,
+            "kappa": 0.30656039239730226
+          }
+        }
+      }
+    }
+  },
+  "majority_valid": {
+    "future": {
+      "valid": 87,
+      "n": 100
+    },
+    "past-only": {
+      "valid": 96,
+      "n": 100
+    },
+    "past-absence": {
+      "valid": 30,
+      "n": 30
+    },
+    "past-presence": {
+      "valid": 93,
+      "n": 100
+    }
+  },
+  "all_486": {
+    "judged": 476,
+    "verdicts": {
+      "valid": 450,
+      "unknown": 4,
+      "defect": 22,
+      "incomplete": 10
+    },
+    "valid_by_type": {
+      "future": 141,
+      "past-only": 192,
+      "past-absence": 28,
+      "past-presence": 89
+    }
+  },
+  "calibration": {
+    "n": 100,
+    "judged": 100,
+    "by_gpt": {
+      "gpt-6.2-sol": {
+        "verdict": {
+          "n": 100,
+          "excluded": 0,
+          "agreement": 0.9,
+          "kappa": -0.04166666666666671
+        },
+        "valid_binary": {
+          "n": 100,
+          "excluded": 0,
+          "agreement": 0.9,
+          "kappa": -0.05263157894736848
+        }
+      },
+      "gpt-6.1-terra": {
+        "verdict": {
+          "n": 100,
+          "excluded": 0,
+          "agreement": 0.81,
+          "kappa": 0.02564102564102567
+        },
+        "valid_binary": {
+          "n": 100,
+          "excluded": 0,
+          "agreement": 0.81,
+          "kappa": 0.02061855670103095
+        }
+      }
+    },
+    "strict": {
+      "n": 100,
+      "agreement": 0.8,
+      "binary": {
+        "n": 100,
+        "excluded": 0,
+        "agreement": 0.8,
+        "kappa": 0.014778325123152726
+      }
+    }
+  },
+  "repro": {
+    "n": 60,
+    "by_type": {
+      "future": 15,
+      "past-only": 15,
+      "past-absence": 15,
+      "past-presence": 15
+    },
+    "verdict": {
+      "n": 60,
+      "excluded": 0,
+      "agreement": 1.0,
+      "kappa": 1.0
+    },
+    "valid_binary": {
+      "n": 60,
+      "excluded": 0,
+      "agreement": 1.0,
+      "kappa": 1.0
+    }
+  },
+  "calls": {
+    "total": 656,
+    "failed": 20,
+    "by_status": {
+      "success": 636,
+      "error": 20
+    },
+    "secs_mean_success": 9.7
+  },
+  "valid_set": {
+    "n": 450,
+    "by_work": {
+      "c01": {
+        "future": 15,
+        "past-only": 15,
+        "past-absence": 3,
+        "past-presence": 8,
+        "total": 41
+      },
+      "c02": {
+        "future": 4,
+        "past-only": 6,
+        "past-absence": 2,
+        "past-presence": 5,
+        "total": 17
+      },
+      "c03": {
+        "future": 10,
+        "past-only": 11,
+        "past-absence": 2,
+        "past-presence": 7,
+        "total": 30
+      },
+      "c04": {
+        "future": 3,
+        "past-only": 4,
+        "past-absence": 3,
+        "past-presence": 3,
+        "total": 13
+      },
+      "c05": {
+        "future": 11,
+        "past-only": 18,
+        "past-absence": 5,
+        "past-presence": 6,
+        "total": 40
+      },
+      "w01": {
+        "future": 13,
+        "past-only": 8,
+        "past-absence": 1,
+        "past-presence": 4,
+        "total": 26
+      },
+      "w02": {
+        "future": 8,
+        "past-only": 13,
+        "past-absence": 2,
+        "past-presence": 8,
+        "total": 31
+      },
+      "w03": {
+        "future": 5,
+        "past-only": 14,
+        "past-absence": 0,
+        "past-presence": 4,
+        "total": 23
+      },
+      "w04": {
+        "future": 8,
+        "past-only": 16,
+        "past-absence": 0,
+        "past-presence": 6,
+        "total": 30
+      },
+      "w05": {
+        "future": 8,
+        "past-only": 11,
+        "past-absence": 1,
+        "past-presence": 4,
+        "total": 24
+      },
+      "w06": {
+        "future": 9,
+        "past-only": 12,
+        "past-absence": 2,
+        "past-presence": 7,
+        "total": 30
+      },
+      "w07": {
+        "future": 13,
+        "past-only": 20,
+        "past-absence": 2,
+        "past-presence": 7,
+        "total": 42
+      },
+      "w08": {
+        "future": 10,
+        "past-only": 13,
+        "past-absence": 2,
+        "past-presence": 7,
+        "total": 32
+      },
+      "w09": {
+        "future": 12,
+        "past-only": 15,
+        "past-absence": 2,
+        "past-presence": 5,
+        "total": 34
+      },
+      "w10": {
+        "future": 12,
+        "past-only": 16,
+        "past-absence": 1,
+        "past-presence": 8,
+        "total": 37
+      }
+    },
+    "all_by_work": {
+      "c01": {
+        "future": 15,
+        "past-only": 15,
+        "past-absence": 3,
+        "past-presence": 8,
+        "total": 41
+      },
+      "c02": {
+        "future": 4,
+        "past-only": 6,
+        "past-absence": 2,
+        "past-presence": 5,
+        "total": 17
+      },
+      "c03": {
+        "future": 11,
+        "past-only": 12,
+        "past-absence": 3,
+        "past-presence": 7,
+        "total": 33
+      },
+      "c04": {
+        "future": 4,
+        "past-only": 4,
+        "past-absence": 3,
+        "past-presence": 4,
+        "total": 15
+      },
+      "c05": {
+        "future": 12,
+        "past-only": 18,
+        "past-absence": 6,
+        "past-presence": 6,
+        "total": 42
+      },
+      "w01": {
+        "future": 14,
+        "past-only": 16,
+        "past-absence": 1,
+        "past-presence": 8,
+        "total": 39
+      },
+      "w02": {
+        "future": 8,
+        "past-only": 13,
+        "past-absence": 2,
+        "past-presence": 9,
+        "total": 32
+      },
+      "w03": {
+        "future": 9,
+        "past-only": 16,
+        "past-absence": 0,
+        "past-presence": 6,
+        "total": 31
+      },
+      "w04": {
+        "future": 9,
+        "past-only": 16,
+        "past-absence": 0,
+        "past-presence": 6,
+        "total": 31
+      },
+      "w05": {
+        "future": 9,
+        "past-only": 11,
+        "past-absence": 1,
+        "past-presence": 5,
+        "total": 26
+      },
+      "w06": {
+        "future": 9,
+        "past-only": 12,
+        "past-absence": 2,
+        "past-presence": 7,
+        "total": 30
+      },
+      "w07": {
+        "future": 14,
+        "past-only": 20,
+        "past-absence": 2,
+        "past-presence": 8,
+        "total": 44
+      },
+      "w08": {
+        "future": 10,
+        "past-only": 13,
+        "past-absence": 2,
+        "past-presence": 7,
+        "total": 32
+      },
+      "w09": {
+        "future": 12,
+        "past-only": 15,
+        "past-absence": 2,
+        "past-presence": 5,
+        "total": 34
+      },
+      "w10": {
+        "future": 12,
+        "past-only": 17,
+        "past-absence": 1,
+        "past-presence": 9,
+        "total": 39
+      }
+    }
+  },
+  "human_review": {
+    "n": 40,
+    "verdicts": {
+      "valid": 38,
+      "unknown": 1,
+      "defect": 1
+    }
+  }
+}

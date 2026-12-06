@@ -1,0 +1,1650 @@
+{
+  "works": [
+    "c01",
+    "c02",
+    "c03",
+    "c04",
+    "c05",
+    "w01",
+    "w02",
+    "w03",
+    "w04",
+    "w05",
+    "w06",
+    "w07",
+    "w08",
+    "w09",
+    "w10"
+  ],
+  "sets": {
+    "valid450": {
+      "questions": 450,
+      "phase1": {
+        "future": {
+          "eligible": 141,
+          "verified": 139,
+          "included": 0,
+          "quote": 0,
+          "overlap": 0,
+          "same_episode": 7,
+          "item_kinds": {
+            "manuscript": 70,
+            "identity": 221,
+            "event": 355,
+            "relation": 73,
+            "memory": 18
+          },
+          "item_count": 737,
+          "groups": {
+            "included": {
+              "questions": 0,
+              "s3": {
+                "n": 0,
+                "correct": 0,
+                "rate": null,
+                "ci": null,
+                "failed": 0,
+                "unrun": 0
+              },
+              "s3+oracle": {
+                "n": 0,
+                "correct": 0,
+                "rate": null,
+                "ci": null,
+                "failed": 0,
+                "unrun": 0
+              },
+              "pair": {
+                "n": 0,
+                "up": 0,
+                "down": 0,
+                "p": null
+              }
+            },
+            "excluded": {
+              "questions": 139,
+              "s3": {
+                "n": 139,
+                "correct": 99,
+                "rate": 0.7122302158273381,
+                "ci": [
+                  0.632059366818631,
+                  0.7809855724707637
+                ],
+                "failed": 0,
+                "unrun": 0
+              },
+              "s3+oracle": {
+                "n": 0,
+                "correct": 0,
+                "rate": null,
+                "ci": null,
+                "failed": 0,
+                "unrun": 139
+              },
+              "pair": {
+                "n": 0,
+                "up": 0,
+                "down": 0,
+                "p": null
+              }
+            }
+          }
+        },
+        "past-only": {
+          "eligible": 192,
+          "verified": 192,
+          "included": 26,
+          "quote": 26,
+          "overlap": 0,
+          "same_episode": 181,
+          "item_kinds": {
+            "identity": 327,
+            "manuscript": 74,
+            "event": 673,
+            "relation": 30,
+            "memory": 16
+          },
+          "item_count": 1120,
+          "groups": {
+            "included": {
+              "questions": 26,
+              "s3": {
+                "n": 26,
+                "correct": 13,
+                "rate": 0.5,
+                "ci": [
+                  0.32060306315002074,
+                  0.6793969368499793
+                ],
+                "failed": 0,
+                "unrun": 0
+              },
+              "s3+oracle": {
+                "n": 26,
+                "correct": 25,
+                "rate": 0.9615384615384616,
+                "ci": [
+                  0.811068230080416,
+                  0.9931781910230102
+                ],
+                "failed": 0,
+                "unrun": 0
+              },
+              "pair": {
+                "n": 26,
+                "up": 12,
+                "down": 0,
+                "p": 0.00048828125
+              }
+            },
+            "excluded": {
+              "questions": 166,
+              "s3": {
+                "n": 166,
+                "correct": 71,
+                "rate": 0.42771084337349397,
+                "ci": [
+                  0.3549204324019173,
+                  0.5037714310755816
+                ],
+                "failed": 0,
+                "unrun": 0
+              },
+              "s3+oracle": {
+                "n": 166,
+                "correct": 161,
+                "rate": 0.9698795180722891,
+                "ci": [
+                  0.9314355831785572,
+                  0.987067304217699
+                ],
+                "failed": 0,
+                "unrun": 0
+              },
+              "pair": {
+                "n": 166,
+                "up": 92,
+                "down": 2,
+                "p": 4.50950758747781e-25
+              }
+            }
+          }
+        },
+        "past-presence": {
+          "eligible": 89,
+          "verified": 89,
+          "included": 11,
+          "quote": 11,
+          "overlap": 0,
+          "same_episode": 83,
+          "item_kinds": {
+            "identity": 161,
+            "manuscript": 31,
+            "event": 307,
+            "relation": 14,
+            "memory": 10
+          },
+          "item_count": 523,
+          "groups": {
+            "included": {
+              "questions": 11,
+              "s3": {
+                "n": 11,
+                "correct": 8,
+                "rate": 0.7272727272727273,
+                "ci": [
+                  0.4343497069897537,
+                  0.9025411942607853
+                ],
+                "failed": 0,
+                "unrun": 0
+              },
+              "s3+oracle": {
+                "n": 11,
+                "correct": 11,
+                "rate": 1.0,
+                "ci": [
+                  0.7411599827511859,
+                  1.0
+                ],
+                "failed": 0,
+                "unrun": 0
+              },
+              "pair": {
+                "n": 11,
+                "up": 3,
+                "down": 0,
+                "p": 0.25
+              }
+            },
+            "excluded": {
+              "questions": 78,
+              "s3": {
+                "n": 78,
+                "correct": 30,
+                "rate": 0.38461538461538464,
+                "ci": [
+                  0.28448876404744494,
+                  0.49557418682350585
+                ],
+                "failed": 0,
+                "unrun": 0
+              },
+              "s3+oracle": {
+                "n": 78,
+                "correct": 70,
+                "rate": 0.8974358974358975,
+                "ci": [
+                  0.8104536622780937,
+                  0.9471072847219651
+                ],
+                "failed": 0,
+                "unrun": 0
+              },
+              "pair": {
+                "n": 78,
+                "up": 40,
+                "down": 0,
+                "p": 1.8189894035458565e-12
+              }
+            }
+          }
+        },
+        "past-absence": {
+          "eligible": 28,
+          "verified": 27,
+          "included": 0,
+          "quote": 0,
+          "overlap": 0,
+          "same_episode": 15,
+          "item_kinds": {
+            "identity": 39,
+            "event": 85,
+            "memory": 9,
+            "relation": 17,
+            "manuscript": 3
+          },
+          "item_count": 153,
+          "groups": {
+            "included": {
+              "questions": 0,
+              "s3": {
+                "n": 0,
+                "correct": 0,
+                "rate": null,
+                "ci": null,
+                "failed": 0,
+                "unrun": 0
+              },
+              "s3+oracle": {
+                "n": 0,
+                "correct": 0,
+                "rate": null,
+                "ci": null,
+                "failed": 0,
+                "unrun": 0
+              },
+              "pair": {
+                "n": 0,
+                "up": 0,
+                "down": 0,
+                "p": null
+              }
+            },
+            "excluded": {
+              "questions": 27,
+              "s3": {
+                "n": 27,
+                "correct": 22,
+                "rate": 0.8148148148148148,
+                "ci": [
+                  0.6330094349480825,
+                  0.9181941342571468
+                ],
+                "failed": 0,
+                "unrun": 0
+              },
+              "s3+oracle": {
+                "n": 27,
+                "correct": 7,
+                "rate": 0.25925925925925924,
+                "ci": [
+                  0.13170208422866778,
+                  0.4467893040261568
+                ],
+                "failed": 0,
+                "unrun": 0
+              },
+              "pair": {
+                "n": 27,
+                "up": 0,
+                "down": 15,
+                "p": 6.103515625e-05
+              }
+            }
+          }
+        }
+      },
+      "scores": {
+        "future": {
+          "zero": {
+            "n": 141,
+            "correct": 92,
+            "rate": 0.6524822695035462,
+            "ci": [
+              0.5707825541896676,
+              0.7260934814244102
+            ],
+            "failed": 0,
+            "unrun": 0,
+            "vs_s3": {
+              "n": 141,
+              "up": 17,
+              "down": 25,
+              "p": 0.27995623852893914
+            }
+          },
+          "s3": {
+            "n": 141,
+            "correct": 100,
+            "rate": 0.7092198581560284,
+            "ci": [
+              0.6295053831361012,
+              0.7778361541018194
+            ],
+            "failed": 0,
+            "unrun": 0
+          },
+          "dec64": {
+            "n": 141,
+            "correct": 92,
+            "rate": 0.6524822695035462,
+            "ci": [
+              0.5707825541896676,
+              0.7260934814244102
+            ],
+            "failed": 0,
+            "unrun": 0,
+            "vs_s3": {
+              "n": 141,
+              "up": 10,
+              "down": 18,
+              "p": 0.1849333420395851
+            }
+          },
+          "oracle": {
+            "not_applicable": true
+          },
+          "s3+oracle": {
+            "not_applicable": true
+          }
+        },
+        "past-only": {
+          "zero": {
+            "n": 192,
+            "correct": 67,
+            "rate": 0.3489583333333333,
+            "ci": [
+              0.28509874156217146,
+              0.4187435473080174
+            ],
+            "failed": 0,
+            "unrun": 0,
+            "vs_s3": {
+              "n": 192,
+              "up": 33,
+              "down": 50,
+              "p": 0.07841962481580761
+            }
+          },
+          "s3": {
+            "n": 192,
+            "correct": 84,
+            "rate": 0.4375,
+            "ci": [
+              0.3692361222491698,
+              0.5082158593522876
+            ],
+            "failed": 0,
+            "unrun": 0
+          },
+          "dec64": {
+            "n": 192,
+            "correct": 82,
+            "rate": 0.4270833333333333,
+            "ci": [
+              0.35921925017624723,
+              0.4978080616921198
+            ],
+            "failed": 0,
+            "unrun": 0,
+            "vs_s3": {
+              "n": 192,
+              "up": 20,
+              "down": 22,
+              "p": 0.8776143287523155
+            }
+          },
+          "oracle": {
+            "n": 192,
+            "correct": 185,
+            "rate": 0.9635416666666666,
+            "ci": [
+              0.9266682232288456,
+              0.9822295798936779
+            ],
+            "failed": 0,
+            "unrun": 0,
+            "vs_s3": {
+              "n": 192,
+              "up": 102,
+              "down": 1,
+              "p": 2.0510383535746307e-29
+            }
+          },
+          "s3+oracle": {
+            "n": 192,
+            "correct": 186,
+            "rate": 0.96875,
+            "ci": [
+              0.9335092238307032,
+              0.9856009141583655
+            ],
+            "failed": 0,
+            "unrun": 0,
+            "vs_s3": {
+              "n": 192,
+              "up": 104,
+              "down": 2,
+              "p": 1.3982559545042434e-28
+            }
+          }
+        },
+        "past-presence": {
+          "zero": {
+            "n": 89,
+            "correct": 27,
+            "rate": 0.30337078651685395,
+            "ci": [
+              0.21764052928150573,
+              0.40537329210890544
+            ],
+            "failed": 0,
+            "unrun": 0,
+            "vs_s3": {
+              "n": 89,
+              "up": 16,
+              "down": 27,
+              "p": 0.12628947438543037
+            }
+          },
+          "s3": {
+            "n": 89,
+            "correct": 38,
+            "rate": 0.42696629213483145,
+            "ci": [
+              0.32932584473480486,
+              0.5306507174959193
+            ],
+            "failed": 0,
+            "unrun": 0
+          },
+          "dec64": {
+            "n": 89,
+            "correct": 46,
+            "rate": 0.5168539325842697,
+            "ci": [
+              0.4145040372503965,
+              0.6178090637732825
+            ],
+            "failed": 0,
+            "unrun": 0,
+            "vs_s3": {
+              "n": 89,
+              "up": 18,
+              "down": 10,
+              "p": 0.1849333420395851
+            }
+          },
+          "oracle": {
+            "n": 89,
+            "correct": 76,
+            "rate": 0.8539325842696629,
+            "ci": [
+              0.7659688971390856,
+              0.9126062243581742
+            ],
+            "failed": 0,
+            "unrun": 0,
+            "vs_s3": {
+              "n": 89,
+              "up": 45,
+              "down": 7,
+              "p": 6.973810151578164e-08
+            }
+          },
+          "s3+oracle": {
+            "n": 89,
+            "correct": 81,
+            "rate": 0.9101123595505618,
+            "ci": [
+              0.8325373339659181,
+              0.9537481242769386
+            ],
+            "failed": 0,
+            "unrun": 0,
+            "vs_s3": {
+              "n": 89,
+              "up": 43,
+              "down": 0,
+              "p": 2.2737367544323206e-13
+            }
+          }
+        },
+        "past-absence": {
+          "zero": {
+            "n": 28,
+            "correct": 26,
+            "rate": 0.9285714285714286,
+            "ci": [
+              0.7735426157408214,
+              0.9801883525522292
+            ],
+            "failed": 0,
+            "unrun": 0,
+            "vs_s3": {
+              "n": 28,
+              "up": 4,
+              "down": 1,
+              "p": 0.375
+            }
+          },
+          "s3": {
+            "n": 28,
+            "correct": 23,
+            "rate": 0.8214285714285714,
+            "ci": [
+              0.644082084514089,
+              0.9212161417056989
+            ],
+            "failed": 0,
+            "unrun": 0
+          },
+          "dec64": {
+            "n": 28,
+            "correct": 25,
+            "rate": 0.8928571428571429,
+            "ci": [
+              0.7280377463234293,
+              0.9628823079452005
+            ],
+            "failed": 0,
+            "unrun": 0,
+            "vs_s3": {
+              "n": 28,
+              "up": 3,
+              "down": 1,
+              "p": 0.625
+            }
+          },
+          "oracle": {
+            "n": 28,
+            "correct": 8,
+            "rate": 0.2857142857142857,
+            "ci": [
+              0.15253815848329969,
+              0.470596357370175
+            ],
+            "failed": 0,
+            "unrun": 0,
+            "vs_s3": {
+              "n": 28,
+              "up": 1,
+              "down": 16,
+              "p": 0.000274658203125
+            }
+          },
+          "s3+oracle": {
+            "n": 27,
+            "correct": 7,
+            "rate": 0.25925925925925924,
+            "ci": [
+              0.13170208422866778,
+              0.4467893040261568
+            ],
+            "failed": 0,
+            "unrun": 1,
+            "vs_s3": {
+              "n": 27,
+              "up": 0,
+              "down": 15,
+              "p": 6.103515625e-05
+            }
+          }
+        }
+      },
+      "presence": {
+        "zero": {
+          "spatial": {
+            "n": 89,
+            "correct": 75,
+            "rate": 0.8426966292134831,
+            "ci": [
+              0.7531102751273543,
+              0.9039227790207861
+            ],
+            "failed": 0,
+            "unrun": 0
+          },
+          "temporal_given_spatial_1": {
+            "n": 75,
+            "correct": 27,
+            "rate": 0.36,
+            "ci": [
+              0.26064766399338823,
+              0.4729954888599277
+            ],
+            "failed": 0,
+            "unrun": 0
+          }
+        },
+        "s3": {
+          "spatial": {
+            "n": 89,
+            "correct": 86,
+            "rate": 0.9662921348314607,
+            "ci": [
+              0.9055248072121062,
+              0.9884709877763475
+            ],
+            "failed": 0,
+            "unrun": 0
+          },
+          "temporal_given_spatial_1": {
+            "n": 86,
+            "correct": 38,
+            "rate": 0.4418604651162791,
+            "ci": [
+              0.3416256631747516,
+              0.547067325373983
+            ],
+            "failed": 0,
+            "unrun": 0
+          }
+        },
+        "dec64": {
+          "spatial": {
+            "n": 89,
+            "correct": 86,
+            "rate": 0.9662921348314607,
+            "ci": [
+              0.9055248072121062,
+              0.9884709877763475
+            ],
+            "failed": 0,
+            "unrun": 0
+          },
+          "temporal_given_spatial_1": {
+            "n": 86,
+            "correct": 46,
+            "rate": 0.5348837209302325,
+            "ci": [
+              0.4302411599878987,
+              0.6365430468828602
+            ],
+            "failed": 0,
+            "unrun": 0
+          }
+        },
+        "oracle": {
+          "spatial": {
+            "n": 89,
+            "correct": 89,
+            "rate": 1.0,
+            "ci": [
+              0.9586219970358116,
+              1.0
+            ],
+            "failed": 0,
+            "unrun": 0
+          },
+          "temporal_given_spatial_1": {
+            "n": 89,
+            "correct": 76,
+            "rate": 0.8539325842696629,
+            "ci": [
+              0.7659688971390856,
+              0.9126062243581742
+            ],
+            "failed": 0,
+            "unrun": 0
+          }
+        },
+        "s3+oracle": {
+          "spatial": {
+            "n": 89,
+            "correct": 89,
+            "rate": 1.0,
+            "ci": [
+              0.9586219970358116,
+              1.0
+            ],
+            "failed": 0,
+            "unrun": 0
+          },
+          "temporal_given_spatial_1": {
+            "n": 89,
+            "correct": 81,
+            "rate": 0.9101123595505618,
+            "ci": [
+              0.8325373339659181,
+              0.9537481242769386
+            ],
+            "failed": 0,
+            "unrun": 0
+          }
+        }
+      },
+      "confirm": {
+        "eligible": 281,
+        "s3": {
+          "n": 281,
+          "correct": 122,
+          "rate": 0.43416370106761565,
+          "ci": [
+            0.3774840134848749,
+            0.49261922986160256
+          ],
+          "failed": 0,
+          "unrun": 0
+        },
+        "oracle": {
+          "n": 281,
+          "correct": 267,
+          "rate": 0.9501779359430605,
+          "ci": [
+            0.9181194613849885,
+            0.9700934962728819
+          ],
+          "failed": 0,
+          "unrun": 0
+        },
+        "vs_s3": {
+          "n": 281,
+          "up": 147,
+          "down": 2,
+          "p": 3.132182327458831e-41
+        }
+      },
+      "wrong": {
+        "n": 34,
+        "classified": 34,
+        "unclassified": 0,
+        "by_type": {
+          "past-only": {
+            "answer_adds_unsupported": 0,
+            "answer_contradicts_passage": 0,
+            "answer_omits_key_fact": 3,
+            "detail_missing_in_passage": 0,
+            "judge_suspect": 3
+          },
+          "past-presence": {
+            "answer_adds_unsupported": 0,
+            "answer_contradicts_passage": 4,
+            "answer_omits_key_fact": 2,
+            "detail_missing_in_passage": 0,
+            "judge_suspect": 2
+          },
+          "past-absence": {
+            "answer_adds_unsupported": 7,
+            "answer_contradicts_passage": 12,
+            "answer_omits_key_fact": 1,
+            "detail_missing_in_passage": 0,
+            "judge_suspect": 0
+          }
+        },
+        "by_category": {
+          "answer_adds_unsupported": 7,
+          "answer_contradicts_passage": 16,
+          "answer_omits_key_fact": 6,
+          "detail_missing_in_passage": 0,
+          "judge_suspect": 5
+        }
+      }
+    },
+    "all486": {
+      "questions": 486,
+      "phase1": {
+        "future": {
+          "eligible": 152,
+          "verified": 150,
+          "included": 0,
+          "quote": 0,
+          "overlap": 0,
+          "same_episode": 8,
+          "item_kinds": {
+            "manuscript": 75,
+            "identity": 242,
+            "event": 388,
+            "relation": 76,
+            "memory": 19
+          },
+          "item_count": 800,
+          "groups": {
+            "included": {
+              "questions": 0,
+              "s3": {
+                "n": 0,
+                "correct": 0,
+                "rate": null,
+                "ci": null,
+                "failed": 0,
+                "unrun": 0
+              },
+              "s3+oracle": {
+                "n": 0,
+                "correct": 0,
+                "rate": null,
+                "ci": null,
+                "failed": 0,
+                "unrun": 0
+              },
+              "pair": {
+                "n": 0,
+                "up": 0,
+                "down": 0,
+                "p": null
+              }
+            },
+            "excluded": {
+              "questions": 150,
+              "s3": {
+                "n": 150,
+                "correct": 108,
+                "rate": 0.72,
+                "ci": [
+                  0.6433420194970179,
+                  0.7856706792788659
+                ],
+                "failed": 0,
+                "unrun": 0
+              },
+              "s3+oracle": {
+                "n": 0,
+                "correct": 0,
+                "rate": null,
+                "ci": null,
+                "failed": 0,
+                "unrun": 150
+              },
+              "pair": {
+                "n": 0,
+                "up": 0,
+                "down": 0,
+                "p": null
+              }
+            }
+          }
+        },
+        "past-only": {
+          "eligible": 204,
+          "verified": 204,
+          "included": 28,
+          "quote": 28,
+          "overlap": 0,
+          "same_episode": 193,
+          "item_kinds": {
+            "identity": 346,
+            "manuscript": 85,
+            "event": 706,
+            "relation": 37,
+            "memory": 17
+          },
+          "item_count": 1191,
+          "groups": {
+            "included": {
+              "questions": 28,
+              "s3": {
+                "n": 28,
+                "correct": 15,
+                "rate": 0.5357142857142857,
+                "ci": [
+                  0.3581239514210167,
+                  0.7046869626034041
+                ],
+                "failed": 0,
+                "unrun": 0
+              },
+              "s3+oracle": {
+                "n": 28,
+                "correct": 27,
+                "rate": 0.9642857142857143,
+                "ci": [
+                  0.8228742388150135,
+                  0.9936676435024582
+                ],
+                "failed": 0,
+                "unrun": 0
+              },
+              "pair": {
+                "n": 28,
+                "up": 12,
+                "down": 0,
+                "p": 0.00048828125
+              }
+            },
+            "excluded": {
+              "questions": 176,
+              "s3": {
+                "n": 176,
+                "correct": 78,
+                "rate": 0.4431818181818182,
+                "ci": [
+                  0.371781683718535,
+                  0.5170093412723458
+                ],
+                "failed": 0,
+                "unrun": 0
+              },
+              "s3+oracle": {
+                "n": 176,
+                "correct": 170,
+                "rate": 0.9659090909090909,
+                "ci": [
+                  0.9276294403358444,
+                  0.9842841547389326
+                ],
+                "failed": 0,
+                "unrun": 0
+              },
+              "pair": {
+                "n": 176,
+                "up": 95,
+                "down": 3,
+                "p": 9.904811308210189e-25
+              }
+            }
+          }
+        },
+        "past-presence": {
+          "eligible": 100,
+          "verified": 100,
+          "included": 14,
+          "quote": 14,
+          "overlap": 0,
+          "same_episode": 94,
+          "item_kinds": {
+            "identity": 183,
+            "manuscript": 37,
+            "event": 339,
+            "relation": 17,
+            "memory": 13
+          },
+          "item_count": 589,
+          "groups": {
+            "included": {
+              "questions": 14,
+              "s3": {
+                "n": 14,
+                "correct": 10,
+                "rate": 0.7142857142857143,
+                "ci": [
+                  0.4535045882751561,
+                  0.882788120898909
+                ],
+                "failed": 0,
+                "unrun": 0
+              },
+              "s3+oracle": {
+                "n": 14,
+                "correct": 14,
+                "rate": 1.0,
+                "ci": [
+                  0.7846829880728186,
+                  1.0
+                ],
+                "failed": 0,
+                "unrun": 0
+              },
+              "pair": {
+                "n": 14,
+                "up": 4,
+                "down": 0,
+                "p": 0.125
+              }
+            },
+            "excluded": {
+              "questions": 86,
+              "s3": {
+                "n": 86,
+                "correct": 35,
+                "rate": 0.4069767441860465,
+                "ci": [
+                  0.30928958173307775,
+                  0.5126191999448976
+                ],
+                "failed": 0,
+                "unrun": 0
+              },
+              "s3+oracle": {
+                "n": 86,
+                "correct": 75,
+                "rate": 0.872093023255814,
+                "ci": [
+                  0.7853103414868934,
+                  0.9270545318012047
+                ],
+                "failed": 0,
+                "unrun": 0
+              },
+              "pair": {
+                "n": 86,
+                "up": 41,
+                "down": 1,
+                "p": 1.9554136088117957e-11
+              }
+            }
+          }
+        },
+        "past-absence": {
+          "eligible": 30,
+          "verified": 29,
+          "included": 0,
+          "quote": 0,
+          "overlap": 0,
+          "same_episode": 15,
+          "item_kinds": {
+            "identity": 43,
+            "event": 91,
+            "memory": 9,
+            "relation": 19,
+            "manuscript": 3
+          },
+          "item_count": 165,
+          "groups": {
+            "included": {
+              "questions": 0,
+              "s3": {
+                "n": 0,
+                "correct": 0,
+                "rate": null,
+                "ci": null,
+                "failed": 0,
+                "unrun": 0
+              },
+              "s3+oracle": {
+                "n": 0,
+                "correct": 0,
+                "rate": null,
+                "ci": null,
+                "failed": 0,
+                "unrun": 0
+              },
+              "pair": {
+                "n": 0,
+                "up": 0,
+                "down": 0,
+                "p": null
+              }
+            },
+            "excluded": {
+              "questions": 29,
+              "s3": {
+                "n": 29,
+                "correct": 24,
+                "rate": 0.8275862068965517,
+                "ci": [
+                  0.6545119942718488,
+                  0.9240225472852007
+                ],
+                "failed": 0,
+                "unrun": 0
+              },
+              "s3+oracle": {
+                "n": 29,
+                "correct": 8,
+                "rate": 0.27586206896551724,
+                "ci": [
+                  0.1469858133850274,
+                  0.4571747634443597
+                ],
+                "failed": 0,
+                "unrun": 0
+              },
+              "pair": {
+                "n": 29,
+                "up": 0,
+                "down": 16,
+                "p": 3.0517578125e-05
+              }
+            }
+          }
+        }
+      },
+      "scores": {
+        "future": {
+          "zero": {
+            "n": 152,
+            "correct": 102,
+            "rate": 0.6710526315789473,
+            "ci": [
+              0.5929497169743494,
+              0.740722421915395
+            ],
+            "failed": 0,
+            "unrun": 0,
+            "vs_s3": {
+              "n": 152,
+              "up": 19,
+              "down": 26,
+              "p": 0.3712980344710104
+            }
+          },
+          "s3": {
+            "n": 152,
+            "correct": 109,
+            "rate": 0.7171052631578947,
+            "ci": [
+              0.6408351568466693,
+              0.782671788667237
+            ],
+            "failed": 0,
+            "unrun": 0
+          },
+          "dec64": {
+            "n": 152,
+            "correct": 100,
+            "rate": 0.6578947368421053,
+            "ci": [
+              0.5794152788817886,
+              0.7285897724010526
+            ],
+            "failed": 0,
+            "unrun": 0,
+            "vs_s3": {
+              "n": 152,
+              "up": 11,
+              "down": 20,
+              "p": 0.14961278438568115
+            }
+          },
+          "oracle": {
+            "not_applicable": true
+          },
+          "s3+oracle": {
+            "not_applicable": true
+          }
+        },
+        "past-only": {
+          "zero": {
+            "n": 204,
+            "correct": 71,
+            "rate": 0.3480392156862745,
+            "ci": [
+              0.28602590746112944,
+              0.4156699994218044
+            ],
+            "failed": 0,
+            "unrun": 0,
+            "vs_s3": {
+              "n": 204,
+              "up": 35,
+              "down": 57,
+              "p": 0.02801690195894669
+            }
+          },
+          "s3": {
+            "n": 204,
+            "correct": 93,
+            "rate": 0.45588235294117646,
+            "ci": [
+              0.38898135269988243,
+              0.5244142331693563
+            ],
+            "failed": 0,
+            "unrun": 0
+          },
+          "dec64": {
+            "n": 204,
+            "correct": 86,
+            "rate": 0.4215686274509804,
+            "ci": [
+              0.35586750941335943,
+              0.49016908768750955
+            ],
+            "failed": 0,
+            "unrun": 0,
+            "vs_s3": {
+              "n": 204,
+              "up": 20,
+              "down": 27,
+              "p": 0.38169339766321286
+            }
+          },
+          "oracle": {
+            "n": 204,
+            "correct": 196,
+            "rate": 0.9607843137254902,
+            "ci": [
+              0.9245376058234518,
+              0.9799973862089422
+            ],
+            "failed": 0,
+            "unrun": 0,
+            "vs_s3": {
+              "n": 204,
+              "up": 105,
+              "down": 2,
+              "p": 7.123167455112855e-29
+            }
+          },
+          "s3+oracle": {
+            "n": 204,
+            "correct": 197,
+            "rate": 0.9656862745098039,
+            "ci": [
+              0.9308766388994875,
+              0.9832810658141021
+            ],
+            "failed": 0,
+            "unrun": 0,
+            "vs_s3": {
+              "n": 204,
+              "up": 107,
+              "down": 3,
+              "p": 3.4193114307046536e-28
+            }
+          }
+        },
+        "past-presence": {
+          "zero": {
+            "n": 100,
+            "correct": 30,
+            "rate": 0.3,
+            "ci": [
+              0.21894753866228117,
+              0.39585038432811953
+            ],
+            "failed": 0,
+            "unrun": 0,
+            "vs_s3": {
+              "n": 100,
+              "up": 18,
+              "down": 33,
+              "p": 0.04887389231827033
+            }
+          },
+          "s3": {
+            "n": 100,
+            "correct": 45,
+            "rate": 0.45,
+            "ci": [
+              0.3561437510640346,
+              0.5475557296835656
+            ],
+            "failed": 0,
+            "unrun": 0
+          },
+          "dec64": {
+            "n": 100,
+            "correct": 54,
+            "rate": 0.54,
+            "ci": [
+              0.44264685393523856,
+              0.6343935614666815
+            ],
+            "failed": 0,
+            "unrun": 0,
+            "vs_s3": {
+              "n": 100,
+              "up": 20,
+              "down": 11,
+              "p": 0.14961278438568115
+            }
+          },
+          "oracle": {
+            "n": 100,
+            "correct": 84,
+            "rate": 0.84,
+            "ci": [
+              0.7557955544110557,
+              0.8990479765052628
+            ],
+            "failed": 0,
+            "unrun": 0,
+            "vs_s3": {
+              "n": 100,
+              "up": 47,
+              "down": 8,
+              "p": 8.067609591488889e-08
+            }
+          },
+          "s3+oracle": {
+            "n": 100,
+            "correct": 89,
+            "rate": 0.89,
+            "ci": [
+              0.8136853697209698,
+              0.9374586804477487
+            ],
+            "failed": 0,
+            "unrun": 0,
+            "vs_s3": {
+              "n": 100,
+              "up": 45,
+              "down": 1,
+              "p": 1.3358203432289883e-12
+            }
+          }
+        },
+        "past-absence": {
+          "zero": {
+            "n": 30,
+            "correct": 28,
+            "rate": 0.9333333333333333,
+            "ci": [
+              0.7867618227892791,
+              0.9815233646723066
+            ],
+            "failed": 0,
+            "unrun": 0,
+            "vs_s3": {
+              "n": 30,
+              "up": 4,
+              "down": 1,
+              "p": 0.375
+            }
+          },
+          "s3": {
+            "n": 30,
+            "correct": 25,
+            "rate": 0.8333333333333334,
+            "ci": [
+              0.6643529481431982,
+              0.9266356575964831
+            ],
+            "failed": 0,
+            "unrun": 0
+          },
+          "dec64": {
+            "n": 30,
+            "correct": 27,
+            "rate": 0.9,
+            "ci": [
+              0.7437855868473339,
+              0.9654007400402839
+            ],
+            "failed": 0,
+            "unrun": 0,
+            "vs_s3": {
+              "n": 30,
+              "up": 3,
+              "down": 1,
+              "p": 0.625
+            }
+          },
+          "oracle": {
+            "n": 30,
+            "correct": 8,
+            "rate": 0.26666666666666666,
+            "ci": [
+              0.14182495553910618,
+              0.4444830204431169
+            ],
+            "failed": 0,
+            "unrun": 0,
+            "vs_s3": {
+              "n": 30,
+              "up": 1,
+              "down": 18,
+              "p": 7.62939453125e-05
+            }
+          },
+          "s3+oracle": {
+            "n": 29,
+            "correct": 8,
+            "rate": 0.27586206896551724,
+            "ci": [
+              0.1469858133850274,
+              0.4571747634443597
+            ],
+            "failed": 0,
+            "unrun": 1,
+            "vs_s3": {
+              "n": 29,
+              "up": 0,
+              "down": 16,
+              "p": 3.0517578125e-05
+            }
+          }
+        }
+      },
+      "presence": {
+        "zero": {
+          "spatial": {
+            "n": 100,
+            "correct": 83,
+            "rate": 0.83,
+            "ci": [
+              0.7445181876635703,
+              0.8910652394022684
+            ],
+            "failed": 0,
+            "unrun": 0
+          },
+          "temporal_given_spatial_1": {
+            "n": 83,
+            "correct": 30,
+            "rate": 0.3614457831325301,
+            "ci": [
+              0.26634477449403116,
+              0.4688051997118795
+            ],
+            "failed": 0,
+            "unrun": 0
+          }
+        },
+        "s3": {
+          "spatial": {
+            "n": 100,
+            "correct": 97,
+            "rate": 0.97,
+            "ci": [
+              0.915479219195973,
+              0.9897456617765851
+            ],
+            "failed": 0,
+            "unrun": 0
+          },
+          "temporal_given_spatial_1": {
+            "n": 97,
+            "correct": 45,
+            "rate": 0.4639175257731959,
+            "ci": [
+              0.36794664127193955,
+              0.5626375620727119
+            ],
+            "failed": 0,
+            "unrun": 0
+          }
+        },
+        "dec64": {
+          "spatial": {
+            "n": 100,
+            "correct": 97,
+            "rate": 0.97,
+            "ci": [
+              0.915479219195973,
+              0.9897456617765851
+            ],
+            "failed": 0,
+            "unrun": 0
+          },
+          "temporal_given_spatial_1": {
+            "n": 97,
+            "correct": 54,
+            "rate": 0.5567010309278351,
+            "ci": [
+              0.45755626177249387,
+              0.6515257044001969
+            ],
+            "failed": 0,
+            "unrun": 0
+          }
+        },
+        "oracle": {
+          "spatial": {
+            "n": 100,
+            "correct": 100,
+            "rate": 1.0,
+            "ci": [
+              0.9630051925239981,
+              0.9999999999999999
+            ],
+            "failed": 0,
+            "unrun": 0
+          },
+          "temporal_given_spatial_1": {
+            "n": 100,
+            "correct": 84,
+            "rate": 0.84,
+            "ci": [
+              0.7557955544110557,
+              0.8990479765052628
+            ],
+            "failed": 0,
+            "unrun": 0
+          }
+        },
+        "s3+oracle": {
+          "spatial": {
+            "n": 100,
+            "correct": 100,
+            "rate": 1.0,
+            "ci": [
+              0.9630051925239981,
+              0.9999999999999999
+            ],
+            "failed": 0,
+            "unrun": 0
+          },
+          "temporal_given_spatial_1": {
+            "n": 100,
+            "correct": 89,
+            "rate": 0.89,
+            "ci": [
+              0.8136853697209698,
+              0.9374586804477487
+            ],
+            "failed": 0,
+            "unrun": 0
+          }
+        }
+      },
+      "confirm": {
+        "eligible": 304,
+        "s3": {
+          "n": 304,
+          "correct": 138,
+          "rate": 0.45394736842105265,
+          "ci": [
+            0.39890147415002875,
+            0.5101426576372281
+          ],
+          "failed": 0,
+          "unrun": 0
+        },
+        "oracle": {
+          "n": 304,
+          "correct": 286,
+          "rate": 0.9407894736842105,
+          "ci": [
+            0.9083554780033689,
+            0.9622221177471728
+          ],
+          "failed": 0,
+          "unrun": 0
+        },
+        "vs_s3": {
+          "n": 304,
+          "up": 152,
+          "down": 4,
+          "p": 5.336228192150993e-40
+        }
+      },
+      "wrong": {
+        "n": 39,
+        "classified": 39,
+        "unclassified": 0,
+        "by_type": {
+          "past-only": {
+            "answer_adds_unsupported": 0,
+            "answer_contradicts_passage": 1,
+            "answer_omits_key_fact": 3,
+            "detail_missing_in_passage": 0,
+            "judge_suspect": 3
+          },
+          "past-presence": {
+            "answer_adds_unsupported": 0,
+            "answer_contradicts_passage": 5,
+            "answer_omits_key_fact": 3,
+            "detail_missing_in_passage": 0,
+            "judge_suspect": 3
+          },
+          "past-absence": {
+            "answer_adds_unsupported": 8,
+            "answer_contradicts_passage": 12,
+            "answer_omits_key_fact": 1,
+            "detail_missing_in_passage": 0,
+            "judge_suspect": 0
+          }
+        },
+        "by_category": {
+          "answer_adds_unsupported": 8,
+          "answer_contradicts_passage": 18,
+          "answer_omits_key_fact": 7,
+          "detail_missing_in_passage": 0,
+          "judge_suspect": 6
+        }
+      }
+    }
+  },
+  "context_mismatched_ids": [
+    "v2-c01-013",
+    "v2-c03-008",
+    "v2-c04-053"
+  ],
+  "calls": [
+    {
+      "stage": "v2-gen",
+      "model": "gpt-6.1-terra",
+      "status": "success",
+      "count": 1221
+    },
+    {
+      "stage": "v2-judge",
+      "model": "gpt-6.2-sol",
+      "status": "success",
+      "count": 1583
+    },
+    {
+      "stage": "w7-cause",
+      "model": "gpt-6.2-sol",
+      "status": "success",
+      "count": 39
+    }
+  ],
+  "call_count": 2843,
+  "call_failures": 0,
+  "reused_previous": 4,
+  "reused_oracle": 0,
+  "max_passage_chars": 983,
+  "cause_categories": [
+    "answer_adds_unsupported",
+    "answer_contradicts_passage",
+    "answer_omits_key_fact",
+    "detail_missing_in_passage",
+    "judge_suspect"
+  ]
+}
