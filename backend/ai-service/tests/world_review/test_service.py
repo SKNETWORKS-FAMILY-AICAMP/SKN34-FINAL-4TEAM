@@ -224,6 +224,65 @@ def test_an_episode_with_no_visible_card_sends_no_cards(monkeypatch):
     assert data.cards == [] and data.relationships == []
 
 
+def test_an_episode_request_reads_the_forks_inherited_world(monkeypatch):
+    # Content의 InheritedWorldResponse에는 name·description·draftRevision·인물 문서가 없다.
+    inherited = {'workId': 'work-1', 'worldId': 'origin', 'upto': 3, 'relationshipStatus': 'current', 'relationshipVersion': 2,
+                 'cards': [payload('seoyun', 'character', '약초꾼', meta={'revealFromEpisode': 1}, area='society'),
+                           payload('war', 'event', '[북방](card:aaaaaaaa-2222-3333-4444-555555555555)', area='history')],
+                 'relationships': [link('rel-1', 'seoyun', 'war')]}
+    calls = []
+
+    def call(tool, arguments):
+        calls.append((tool, arguments))
+        return {'world_studio_list': [], 'work_inherited_world': inherited}[tool]
+
+    monkeypatch.setattr(service.content_mcp, 'call', call)
+
+    data = service.linked_request('work-1', 3, '서윤')
+
+    assert calls == [('world_studio_list', {}), ('work_inherited_world', {'id': 'work-1', 'upto': '3'})]
+    assert (data.worldName, data.worldDescription) == ('', '')
+    assert [(c.id, c.body, c.characterDocs) for c in data.cards] == [('seoyun', '약초꾼', None), ('war', '북방', None)]
+    assert [(r.id, r.sourceCardId, r.targetCardId) for r in data.relationships] == [('rel-1', 'seoyun', 'war')]
+
+
+def test_an_episode_request_without_a_linked_or_inherited_world_is_409(monkeypatch):
+    calls = []
+
+    def call(tool, arguments):
+        calls.append((tool, arguments))
+        return {'world_studio_list': [], 'work_inherited_world': {'workId': 'work-1', 'worldId': None, 'upto': 0}}[tool]
+
+    monkeypatch.setattr(service.content_mcp, 'call', call)
+    with pytest.raises(WorldReviewFailure) as error:
+        service.linked_request('work-1', 3)
+    assert (error.value.status, str(error.value)) == (409, service.NO_LINKED_WORLD)
+    assert calls == [('world_studio_list', {}), ('work_inherited_world', {'id': 'work-1', 'upto': '3'})]
+
+
+@pytest.mark.parametrize('world', [[], {'worldId': 'w', 'cards': []},
+                                  {**read([payload('a')]), 'cards': [{k: v for k, v in payload('a').items() if k != 'areaCode'}]}])
+def test_an_episode_request_rejects_malformed_worlds(monkeypatch, world):
+    monkeypatch.setattr(service.content_mcp, 'linked_world', lambda work_id, episode: world)
+    with pytest.raises(WorldReviewFailure) as error:
+        service.linked_request('work-1', 3)
+    assert (error.value.status, str(error.value)) == (502, service.BAD_CONTENT)
+
+
+def test_an_episode_request_propagates_content_mcp_failures(monkeypatch):
+    failure = ContentMcpFailure(503, '원작 세계관의 관계를 읽을 수 없어요.')
+
+    def call(tool, arguments):
+        if tool == 'world_studio_list':
+            return []
+        raise failure
+
+    monkeypatch.setattr(service.content_mcp, 'call', call)
+    with pytest.raises(ContentMcpFailure) as error:
+        service.linked_request('work-1', 3)
+    assert error.value is failure
+
+
 def test_linked_request_does_not_send_cards_over_the_limits(monkeypatch):
     cards = [payload(f'c{i}') for i in range(MAX_CARDS + 5)]
     cards[1] = payload('long', body='가' * (MAX_CARD_CHARS + 1))
@@ -265,6 +324,20 @@ def test_content_failures_keep_their_status_and_message(monkeypatch):
 
 
 # --- linked_world: enrich가 반영할 세계관의 id와 읽은 초안 revision ---------------------------------------------------------------
+
+def test_enrich_does_not_read_a_forks_inherited_world(monkeypatch):
+    calls = []
+
+    def call(tool, arguments):
+        calls.append(tool)
+        return {'world_studio_list': [], 'work_inherited_world': {'worldId': 'origin', 'relationshipStatus': 'current'}}[tool]
+
+    monkeypatch.setattr(service.content_mcp, 'call', call)
+    with pytest.raises(WorldReviewFailure) as error:
+        service.linked_world('work-1')
+    assert (error.value.status, str(error.value)) == (409, service.NO_LINKED_WORLD)
+    assert calls == ['world_studio_list']
+
 
 def test_linked_world_returns_the_request_with_the_linked_world_id_and_the_draft_revision_it_read(monkeypatch):
     fake_content(monkeypatch, read([payload('seoyun', 'character', '29세', area='society')]))
