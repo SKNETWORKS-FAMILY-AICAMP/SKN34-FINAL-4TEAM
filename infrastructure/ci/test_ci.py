@@ -395,6 +395,7 @@ class SelectionTest(unittest.TestCase):
         self.assertLess(demo.index('[[ "$(tree_of "$image")" == "$tree" ]] || deny'), stop)
         self.assertLess(stop, demo.index('dc up -d --no-build --pull missing --wait'))
         self.assertLess(demo.index('dc up -d --no-build --pull missing --wait'), demo.index('dc restart web'))
+        self.assertIn('dc up -d --no-build --pull missing --wait --wait-timeout 600 --scale ai-eval-seed=0 --remove-orphans', demo)
         # AWS 로그인은 서버를 건드리기 전에 실패하도록 SSH보다 먼저, 프론트는 서버 갱신 뒤에 올린다(AWS 키 없이 OIDC 역할).
         self.assertLess(demo.index('aws-actions/configure-aws-credentials@'), demo.index("'bash -se'"))
         self.assertLess(demo.index("'bash -se'"), demo.index('aws s3 sync'))
@@ -634,32 +635,18 @@ class ComposeSplitTest(unittest.TestCase):
         self.assertIn('service: postgres', service_block(dev, 'postgres'))
         for source in (local, dev):
             self.assertIn('postgres:\n        condition: service_healthy', service_block(source, 'ai-service'))
-        instance = service_block(demo, 'postgres')
-        self.assertIn('service: postgres', instance)
-        self.assertIn('restart: unless-stopped', instance)
-        self.assertIn('ports: !reset []', instance)
-        self.assertNotIn('configs: !reset', instance)
-        self.assertIn('  core-postgres:', demo)
+        # 시연 서버는 기존 외부 RDS를 계속 쓰며 DB 환경과 의존성을 덮어쓰지 않는다.
+        self.assertNotRegex(demo, r'(?m)^  postgres:\s*$')
+        self.assertNotRegex(demo, r'(?m)^  core-postgres:\s*$')
+        self.assertNotRegex(demo, r'(?m)^\s+(?:-\s*)?(?:DATABASE_URL|DATABASE_USER|DATABASE_PASSWORD|AI_CHECKPOINT_DATABASE_URL)(?::|=)')
+        self.assertNotRegex(demo, r'(?m)^ {4,}(?:-\s+)?postgres(?::|\s*$)')
         for service, owner, database in (('core-service', 'CORE', 'storyfork_core'),
                                          ('content-service', 'CONTENT', 'storyfork_content'),
                                          ('operations-service', 'OPERATIONS', 'storyfork_operation')):
             for source in (local, dev):
                 self.assertIn(f'DATABASE_URL: jdbc:postgresql://postgres:5432/{database}', service_block(source, service))
             self.assertIn(f'DATABASE_URL: ${{{owner}_DATABASE_URL:?', service_block(prod, service))
-            self.assertIn(f'DATABASE_URL: jdbc:postgresql://postgres:5432/{database}', service_block(demo, service))
-            self.assertIn('postgres:\n        condition: service_healthy', service_block(demo, service))
             self.assertNotIn('DATABASE_URL:', service_block(ci_overlay, service))
-        self.assertNotIn('  postgres-core:', demo)
-        self.assertNotIn('  postgres-content:', demo)
-        self.assertNotIn('  postgres-operations:', demo)
-        self.assertIn('@postgres:5432/storyfork_ai', service_block(demo, 'ai-worker'))
-        for service in ('ai-service', 'ai-jobs-worker'):
-            self.assertIn('environment: *demo-ai-db', service_block(demo, service))
-        self.assertIn('postgres:\n        condition: service_healthy', service_block(demo, 'ai-service'))
-        self.assertIn('@postgres:5432/langfuse', service_block(demo, 'langfuse-web'))
-        self.assertIn('environment: *demo-langfuse-db', service_block(demo, 'langfuse-worker'))
-        for service in ('langfuse-web', 'langfuse-worker'):
-            self.assertIn('postgres:\n        condition: service_healthy', service_block(demo, service))
         self.assertNotIn('configs: !reset', service_block(ci_overlay, 'postgres'))
 
     def test_dev_and_langfuse_services_cap_container_logs(self):

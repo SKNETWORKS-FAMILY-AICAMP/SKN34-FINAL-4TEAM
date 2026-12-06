@@ -48,7 +48,7 @@ Web / 모바일 클라이언트
 
 ## 4. DB·트랜잭션·실패 경계
 
-- 2026-12-05 사용자 결정: local/dev/demo Compose는 PostgreSQL 인스턴스 하나에 Core·Content·Operations DB를 분리하고 AI·Langfuse도 같은 인스턴스의 별도 DB를 쓴다. prod는 서비스별 외부 인스턴스를 사용한다. 기존 `storyfork` 데이터는 복사하지 않으며 실제 DB 준비·배포는 별도 작업이다. WorldStudio는 Content DB를 그대로 사용한다.
+- local/dev Compose는 PostgreSQL 인스턴스 하나에 Core·Content·Operations DB를 분리하고 AI·Langfuse도 같은 인스턴스의 별도 DB를 쓴다. prod는 서비스별 외부 인스턴스를 사용한다. 시연 서버는 외부 RDS의 기존 `storyfork` 주소를 `CORE_DATABASE_URL`·`CONTENT_DATABASE_URL`·`OPERATIONS_DATABASE_URL`에 모두 사용해 기존 데이터를 유지하며 서비스별 DB 분리를 적용하지 않는다. 실제 DB 준비·배포는 별도 작업이다. WorldStudio는 Content DB를 그대로 사용한다.
 - 각 서비스는 자기 테이블과 Flyway migration·이력을 소유한다. 다른 서비스 DB를 직접 UPDATE하거나 교차 소유 JPA Entity/트랜잭션에 의존하지 않으며, HTTP 호출의 원자성을 가정하지 않는다.
 - 사용자가 개발용 Content fresh 이력 재작성을 승인했다. Content는 7개 업무 leaf의 전역 V1~V9/`content_schema_history`를 사용하며 통합 `db/migration/content`와 legacy importer를 제거했다. 과거 Content 이력과 호환되지 않는다. Auth·첨부·독립 WorldStudio SQL 바이트/이력은 유지한다. 정확한 대상·보존 범위·복구·중단 시간을 승인하기 전 실제 DB/volume 삭제나 자동 repair/clean은 하지 않는다.
 - 운영 결정 → 제한 적용, AI 결과 → 크레딧 정산, 업무 성공 → 알림 전달은 서비스 간 부분 실패가 가능하다. 안정적인 작업/사건 ID·멱등성·대기/실패 상태·재시도·복구 계약을 정한다. 일반 `@Transactional`이 HTTP 상대 서비스까지 롤백한다고 표현하지 않는다.
