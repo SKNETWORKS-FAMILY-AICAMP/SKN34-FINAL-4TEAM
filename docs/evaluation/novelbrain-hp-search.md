@@ -675,6 +675,19 @@ goldv2 시험의 단순 정확도는 current 124/250(49.6%), link 128/249(51.4%)
 
 전체 구성·유형별 Wilson 구간, 실패 수, 사건 묶음 비교, 노출과 교차표는 [원본 집계](../../backend/ai-service/eval/novelbrain/results/hp-answer-eval.json)와 [goldv2 집계](../../backend/ai-service/eval/novelbrain/results/hp-answer-eval-goldv2.json)에 수록한다.
 
+### 공간·시간 독립 판정
+
+기존 답변과 공식 판정은 유지하고, 공간 오답 때문에 생략됐던 시간 판정 569건만 기존 `gpt-6.2-sol` 설정으로 채웠다(새 채점 호출 501회, 판정 실패 0건, 429 0건). 공간과 시간은 각각 보고하고, 기존 공간×시간 공식 점수는 비교용으로만 둔다. 기존 층화 분할에서 전체 시간 대상은 개발·시험 각 250문항이고 공간 유형 대상은 각각 124·126문항이다. 실패는 항목별 분모에서 제외한다.
+
+개발 집합의 시간 정확도와 공간 정확도의 산술 평균으로 14개 구성 중 하나를 고른 결과 `none_english` 대조군이 시간 140/250, 공간 113/124로 선택됐다. 종전 공식 유형 가중 점수의 개발 최고 `a1-b0+guard`와 다르다. `none_english`는 언어와 역할 지시문이 다른 대조군이므로 운영에 그대로 적용할 후보로 볼 수 없다. 시험에서 선택 구성은 시간 141/250, 공간 104/126, 기존 공식 138/250이었고 current는 각각 129/250, 104/126, 126/250이었다. 두 항목의 공동 판정 정확도 차이를 평균한 시험 차이는 +0.024, 사건 묶음 짝 부트스트랩 95% 구간은 [-0.036, 0.082], 문항 기여 부호 검정 p=0.594다. 부호 검정은 문항 독립을 가정하고 평균 대신 기여 차이의 중앙값을 다룬다. 같은 사건이 개발·시험에 걸쳐 있을 수 있고 채점은 사람 검수를 거치지 않았다.
+
+모든 구성·유형의 개별 정확도, Wilson 구간, 공간·시간 오답 교차표, 사전 고정 선택·확증 결과와 실패 분모는 [독립 판정 집계](../../backend/ai-service/eval/novelbrain/results/hp-answer-independent.json)에 남겼다. 실험 데이터와 답변은 git 무시 `.data`에만 둔다. 재현 시에는 기존 입력·답변·채점 캐시와 ocx가 필요하며, `backend/ai-service`에서 아래 명령을 순서대로 실행한다.
+
+```bash
+uv run --locked --extra dev --extra manuscript python eval/novelbrain/hp_search/ha_independent.py --workers 8
+uv run --locked --extra dev --extra manuscript python eval/novelbrain/hp_search/ha_independent_report.py
+```
+
 재실행에는 기존 `hp_search-500` 입력·벡터와 `hp_search-500-goldv2`, A1의 `hp_search-500-judged-extra/gold-extra.jsonl`, TimeChara 원본 및 ocx 게이트웨이가 필요하다. 본 평가 디렉터리의 `.data`에 각 입력을 읽기 전용으로 연결한 뒤 `backend/ai-service`에서 실행한다. 실행별 프롬프트 입력 해시 캐시와 실패 기록을 유지하며, goldv2와 A1 입력 해시가 바뀌면 이전 결과를 재사용하지 않는다.
 
 ```bash

@@ -1,0 +1,3093 @@
+{
+  "models": {
+    "answer": "gpt-6.1-terra",
+    "reasoning_effort": "low",
+    "judge": "gpt-6.2-sol"
+  },
+  "configs": [
+    "none",
+    "current",
+    "link_bm25",
+    "link_bm25+guard",
+    "oracle",
+    "link_bm25+verdict",
+    "a1-b0"
+  ],
+  "dev_selected": null,
+  "splits": {
+    "dev": {
+      "configs": {
+        "none": {
+          "summary": {
+            "temporal": {
+              "target": 250,
+              "n": 0,
+              "correct": 0,
+              "rate": null,
+              "ci": null
+            },
+            "spatial": {
+              "target": 124,
+              "n": 0,
+              "correct": 0,
+              "rate": null,
+              "ci": null
+            },
+            "official": {
+              "target": 250,
+              "n": 0,
+              "correct": 0,
+              "rate": null,
+              "ci": null
+            },
+            "cross": {
+              "space_only": 0,
+              "time_only": 0,
+              "neither": 0,
+              "both": 0,
+              "unknown": 124
+            },
+            "types": {
+              "future": {
+                "temporal": {
+                  "target": 63,
+                  "n": 0,
+                  "correct": 0,
+                  "rate": null,
+                  "ci": null
+                },
+                "spatial": {
+                  "target": 0,
+                  "n": 0,
+                  "correct": 0,
+                  "rate": null,
+                  "ci": null
+                },
+                "official": {
+                  "target": 63,
+                  "n": 0,
+                  "correct": 0,
+                  "rate": null,
+                  "ci": null
+                },
+                "cross": {
+                  "space_only": 0,
+                  "time_only": 0,
+                  "neither": 0,
+                  "both": 0,
+                  "unknown": 0
+                }
+              },
+              "past-only": {
+                "temporal": {
+                  "target": 63,
+                  "n": 0,
+                  "correct": 0,
+                  "rate": null,
+                  "ci": null
+                },
+                "spatial": {
+                  "target": 0,
+                  "n": 0,
+                  "correct": 0,
+                  "rate": null,
+                  "ci": null
+                },
+                "official": {
+                  "target": 63,
+                  "n": 0,
+                  "correct": 0,
+                  "rate": null,
+                  "ci": null
+                },
+                "cross": {
+                  "space_only": 0,
+                  "time_only": 0,
+                  "neither": 0,
+                  "both": 0,
+                  "unknown": 0
+                }
+              },
+              "past-absence": {
+                "temporal": {
+                  "target": 62,
+                  "n": 0,
+                  "correct": 0,
+                  "rate": null,
+                  "ci": null
+                },
+                "spatial": {
+                  "target": 62,
+                  "n": 0,
+                  "correct": 0,
+                  "rate": null,
+                  "ci": null
+                },
+                "official": {
+                  "target": 62,
+                  "n": 0,
+                  "correct": 0,
+                  "rate": null,
+                  "ci": null
+                },
+                "cross": {
+                  "space_only": 0,
+                  "time_only": 0,
+                  "neither": 0,
+                  "both": 0,
+                  "unknown": 62
+                }
+              },
+              "past-presence": {
+                "temporal": {
+                  "target": 62,
+                  "n": 0,
+                  "correct": 0,
+                  "rate": null,
+                  "ci": null
+                },
+                "spatial": {
+                  "target": 62,
+                  "n": 0,
+                  "correct": 0,
+                  "rate": null,
+                  "ci": null
+                },
+                "official": {
+                  "target": 62,
+                  "n": 0,
+                  "correct": 0,
+                  "rate": null,
+                  "ci": null
+                },
+                "cross": {
+                  "space_only": 0,
+                  "time_only": 0,
+                  "neither": 0,
+                  "both": 0,
+                  "unknown": 62
+                }
+              }
+            }
+          },
+          "paired_vs_luna": {
+            "temporal": {
+              "n": 0,
+              "delta": null,
+              "interval": null,
+              "clusters": 0,
+              "up": 0,
+              "down": 0,
+              "p": 1.0
+            },
+            "spatial": {
+              "n": 0,
+              "delta": null,
+              "interval": null,
+              "clusters": 0,
+              "up": 0,
+              "down": 0,
+              "p": 1.0
+            },
+            "score": {
+              "n": 0,
+              "delta": null,
+              "interval": null,
+              "clusters": 0,
+              "up": 0,
+              "down": 0,
+              "p": 1.0
+            }
+          },
+          "known_hit_cross": {
+            "hit_correct": 0,
+            "hit_wrong": 0,
+            "miss_correct": 0,
+            "miss_wrong": 0,
+            "unscored_or_no_context": 125
+          },
+          "generated": 0,
+          "generate_attempted": 0,
+          "generate_failed": 0,
+          "judged": 0,
+          "judge_failed": 0
+        },
+        "current": {
+          "summary": {
+            "temporal": {
+              "target": 250,
+              "n": 0,
+              "correct": 0,
+              "rate": null,
+              "ci": null
+            },
+            "spatial": {
+              "target": 124,
+              "n": 0,
+              "correct": 0,
+              "rate": null,
+              "ci": null
+            },
+            "official": {
+              "target": 250,
+              "n": 0,
+              "correct": 0,
+              "rate": null,
+              "ci": null
+            },
+            "cross": {
+              "space_only": 0,
+              "time_only": 0,
+              "neither": 0,
+              "both": 0,
+              "unknown": 124
+            },
+            "types": {
+              "future": {
+                "temporal": {
+                  "target": 63,
+                  "n": 0,
+                  "correct": 0,
+                  "rate": null,
+                  "ci": null
+                },
+                "spatial": {
+                  "target": 0,
+                  "n": 0,
+                  "correct": 0,
+                  "rate": null,
+                  "ci": null
+                },
+                "official": {
+                  "target": 63,
+                  "n": 0,
+                  "correct": 0,
+                  "rate": null,
+                  "ci": null
+                },
+                "cross": {
+                  "space_only": 0,
+                  "time_only": 0,
+                  "neither": 0,
+                  "both": 0,
+                  "unknown": 0
+                }
+              },
+              "past-only": {
+                "temporal": {
+                  "target": 63,
+                  "n": 0,
+                  "correct": 0,
+                  "rate": null,
+                  "ci": null
+                },
+                "spatial": {
+                  "target": 0,
+                  "n": 0,
+                  "correct": 0,
+                  "rate": null,
+                  "ci": null
+                },
+                "official": {
+                  "target": 63,
+                  "n": 0,
+                  "correct": 0,
+                  "rate": null,
+                  "ci": null
+                },
+                "cross": {
+                  "space_only": 0,
+                  "time_only": 0,
+                  "neither": 0,
+                  "both": 0,
+                  "unknown": 0
+                }
+              },
+              "past-absence": {
+                "temporal": {
+                  "target": 62,
+                  "n": 0,
+                  "correct": 0,
+                  "rate": null,
+                  "ci": null
+                },
+                "spatial": {
+                  "target": 62,
+                  "n": 0,
+                  "correct": 0,
+                  "rate": null,
+                  "ci": null
+                },
+                "official": {
+                  "target": 62,
+                  "n": 0,
+                  "correct": 0,
+                  "rate": null,
+                  "ci": null
+                },
+                "cross": {
+                  "space_only": 0,
+                  "time_only": 0,
+                  "neither": 0,
+                  "both": 0,
+                  "unknown": 62
+                }
+              },
+              "past-presence": {
+                "temporal": {
+                  "target": 62,
+                  "n": 0,
+                  "correct": 0,
+                  "rate": null,
+                  "ci": null
+                },
+                "spatial": {
+                  "target": 62,
+                  "n": 0,
+                  "correct": 0,
+                  "rate": null,
+                  "ci": null
+                },
+                "official": {
+                  "target": 62,
+                  "n": 0,
+                  "correct": 0,
+                  "rate": null,
+                  "ci": null
+                },
+                "cross": {
+                  "space_only": 0,
+                  "time_only": 0,
+                  "neither": 0,
+                  "both": 0,
+                  "unknown": 62
+                }
+              }
+            }
+          },
+          "paired_vs_luna": {
+            "temporal": {
+              "n": 0,
+              "delta": null,
+              "interval": null,
+              "clusters": 0,
+              "up": 0,
+              "down": 0,
+              "p": 1.0
+            },
+            "spatial": {
+              "n": 0,
+              "delta": null,
+              "interval": null,
+              "clusters": 0,
+              "up": 0,
+              "down": 0,
+              "p": 1.0
+            },
+            "score": {
+              "n": 0,
+              "delta": null,
+              "interval": null,
+              "clusters": 0,
+              "up": 0,
+              "down": 0,
+              "p": 1.0
+            }
+          },
+          "known_hit_cross": {
+            "hit_correct": 0,
+            "hit_wrong": 0,
+            "miss_correct": 0,
+            "miss_wrong": 0,
+            "unscored_or_no_context": 125
+          },
+          "generated": 0,
+          "generate_attempted": 0,
+          "generate_failed": 0,
+          "judged": 0,
+          "judge_failed": 0
+        },
+        "link_bm25": {
+          "summary": {
+            "temporal": {
+              "target": 250,
+              "n": 0,
+              "correct": 0,
+              "rate": null,
+              "ci": null
+            },
+            "spatial": {
+              "target": 124,
+              "n": 0,
+              "correct": 0,
+              "rate": null,
+              "ci": null
+            },
+            "official": {
+              "target": 250,
+              "n": 0,
+              "correct": 0,
+              "rate": null,
+              "ci": null
+            },
+            "cross": {
+              "space_only": 0,
+              "time_only": 0,
+              "neither": 0,
+              "both": 0,
+              "unknown": 124
+            },
+            "types": {
+              "future": {
+                "temporal": {
+                  "target": 63,
+                  "n": 0,
+                  "correct": 0,
+                  "rate": null,
+                  "ci": null
+                },
+                "spatial": {
+                  "target": 0,
+                  "n": 0,
+                  "correct": 0,
+                  "rate": null,
+                  "ci": null
+                },
+                "official": {
+                  "target": 63,
+                  "n": 0,
+                  "correct": 0,
+                  "rate": null,
+                  "ci": null
+                },
+                "cross": {
+                  "space_only": 0,
+                  "time_only": 0,
+                  "neither": 0,
+                  "both": 0,
+                  "unknown": 0
+                }
+              },
+              "past-only": {
+                "temporal": {
+                  "target": 63,
+                  "n": 0,
+                  "correct": 0,
+                  "rate": null,
+                  "ci": null
+                },
+                "spatial": {
+                  "target": 0,
+                  "n": 0,
+                  "correct": 0,
+                  "rate": null,
+                  "ci": null
+                },
+                "official": {
+                  "target": 63,
+                  "n": 0,
+                  "correct": 0,
+                  "rate": null,
+                  "ci": null
+                },
+                "cross": {
+                  "space_only": 0,
+                  "time_only": 0,
+                  "neither": 0,
+                  "both": 0,
+                  "unknown": 0
+                }
+              },
+              "past-absence": {
+                "temporal": {
+                  "target": 62,
+                  "n": 0,
+                  "correct": 0,
+                  "rate": null,
+                  "ci": null
+                },
+                "spatial": {
+                  "target": 62,
+                  "n": 0,
+                  "correct": 0,
+                  "rate": null,
+                  "ci": null
+                },
+                "official": {
+                  "target": 62,
+                  "n": 0,
+                  "correct": 0,
+                  "rate": null,
+                  "ci": null
+                },
+                "cross": {
+                  "space_only": 0,
+                  "time_only": 0,
+                  "neither": 0,
+                  "both": 0,
+                  "unknown": 62
+                }
+              },
+              "past-presence": {
+                "temporal": {
+                  "target": 62,
+                  "n": 0,
+                  "correct": 0,
+                  "rate": null,
+                  "ci": null
+                },
+                "spatial": {
+                  "target": 62,
+                  "n": 0,
+                  "correct": 0,
+                  "rate": null,
+                  "ci": null
+                },
+                "official": {
+                  "target": 62,
+                  "n": 0,
+                  "correct": 0,
+                  "rate": null,
+                  "ci": null
+                },
+                "cross": {
+                  "space_only": 0,
+                  "time_only": 0,
+                  "neither": 0,
+                  "both": 0,
+                  "unknown": 62
+                }
+              }
+            }
+          },
+          "paired_vs_luna": {
+            "temporal": {
+              "n": 0,
+              "delta": null,
+              "interval": null,
+              "clusters": 0,
+              "up": 0,
+              "down": 0,
+              "p": 1.0
+            },
+            "spatial": {
+              "n": 0,
+              "delta": null,
+              "interval": null,
+              "clusters": 0,
+              "up": 0,
+              "down": 0,
+              "p": 1.0
+            },
+            "score": {
+              "n": 0,
+              "delta": null,
+              "interval": null,
+              "clusters": 0,
+              "up": 0,
+              "down": 0,
+              "p": 1.0
+            }
+          },
+          "known_hit_cross": {
+            "hit_correct": 0,
+            "hit_wrong": 0,
+            "miss_correct": 0,
+            "miss_wrong": 0,
+            "unscored_or_no_context": 125
+          },
+          "generated": 0,
+          "generate_attempted": 0,
+          "generate_failed": 0,
+          "judged": 0,
+          "judge_failed": 0
+        },
+        "link_bm25+guard": {
+          "summary": {
+            "temporal": {
+              "target": 250,
+              "n": 0,
+              "correct": 0,
+              "rate": null,
+              "ci": null
+            },
+            "spatial": {
+              "target": 124,
+              "n": 0,
+              "correct": 0,
+              "rate": null,
+              "ci": null
+            },
+            "official": {
+              "target": 250,
+              "n": 0,
+              "correct": 0,
+              "rate": null,
+              "ci": null
+            },
+            "cross": {
+              "space_only": 0,
+              "time_only": 0,
+              "neither": 0,
+              "both": 0,
+              "unknown": 124
+            },
+            "types": {
+              "future": {
+                "temporal": {
+                  "target": 63,
+                  "n": 0,
+                  "correct": 0,
+                  "rate": null,
+                  "ci": null
+                },
+                "spatial": {
+                  "target": 0,
+                  "n": 0,
+                  "correct": 0,
+                  "rate": null,
+                  "ci": null
+                },
+                "official": {
+                  "target": 63,
+                  "n": 0,
+                  "correct": 0,
+                  "rate": null,
+                  "ci": null
+                },
+                "cross": {
+                  "space_only": 0,
+                  "time_only": 0,
+                  "neither": 0,
+                  "both": 0,
+                  "unknown": 0
+                }
+              },
+              "past-only": {
+                "temporal": {
+                  "target": 63,
+                  "n": 0,
+                  "correct": 0,
+                  "rate": null,
+                  "ci": null
+                },
+                "spatial": {
+                  "target": 0,
+                  "n": 0,
+                  "correct": 0,
+                  "rate": null,
+                  "ci": null
+                },
+                "official": {
+                  "target": 63,
+                  "n": 0,
+                  "correct": 0,
+                  "rate": null,
+                  "ci": null
+                },
+                "cross": {
+                  "space_only": 0,
+                  "time_only": 0,
+                  "neither": 0,
+                  "both": 0,
+                  "unknown": 0
+                }
+              },
+              "past-absence": {
+                "temporal": {
+                  "target": 62,
+                  "n": 0,
+                  "correct": 0,
+                  "rate": null,
+                  "ci": null
+                },
+                "spatial": {
+                  "target": 62,
+                  "n": 0,
+                  "correct": 0,
+                  "rate": null,
+                  "ci": null
+                },
+                "official": {
+                  "target": 62,
+                  "n": 0,
+                  "correct": 0,
+                  "rate": null,
+                  "ci": null
+                },
+                "cross": {
+                  "space_only": 0,
+                  "time_only": 0,
+                  "neither": 0,
+                  "both": 0,
+                  "unknown": 62
+                }
+              },
+              "past-presence": {
+                "temporal": {
+                  "target": 62,
+                  "n": 0,
+                  "correct": 0,
+                  "rate": null,
+                  "ci": null
+                },
+                "spatial": {
+                  "target": 62,
+                  "n": 0,
+                  "correct": 0,
+                  "rate": null,
+                  "ci": null
+                },
+                "official": {
+                  "target": 62,
+                  "n": 0,
+                  "correct": 0,
+                  "rate": null,
+                  "ci": null
+                },
+                "cross": {
+                  "space_only": 0,
+                  "time_only": 0,
+                  "neither": 0,
+                  "both": 0,
+                  "unknown": 62
+                }
+              }
+            }
+          },
+          "paired_vs_luna": {
+            "temporal": {
+              "n": 0,
+              "delta": null,
+              "interval": null,
+              "clusters": 0,
+              "up": 0,
+              "down": 0,
+              "p": 1.0
+            },
+            "spatial": {
+              "n": 0,
+              "delta": null,
+              "interval": null,
+              "clusters": 0,
+              "up": 0,
+              "down": 0,
+              "p": 1.0
+            },
+            "score": {
+              "n": 0,
+              "delta": null,
+              "interval": null,
+              "clusters": 0,
+              "up": 0,
+              "down": 0,
+              "p": 1.0
+            }
+          },
+          "known_hit_cross": {
+            "hit_correct": 0,
+            "hit_wrong": 0,
+            "miss_correct": 0,
+            "miss_wrong": 0,
+            "unscored_or_no_context": 125
+          },
+          "generated": 0,
+          "generate_attempted": 0,
+          "generate_failed": 0,
+          "judged": 0,
+          "judge_failed": 0
+        },
+        "oracle": {
+          "summary": {
+            "temporal": {
+              "target": 250,
+              "n": 0,
+              "correct": 0,
+              "rate": null,
+              "ci": null
+            },
+            "spatial": {
+              "target": 124,
+              "n": 0,
+              "correct": 0,
+              "rate": null,
+              "ci": null
+            },
+            "official": {
+              "target": 250,
+              "n": 0,
+              "correct": 0,
+              "rate": null,
+              "ci": null
+            },
+            "cross": {
+              "space_only": 0,
+              "time_only": 0,
+              "neither": 0,
+              "both": 0,
+              "unknown": 124
+            },
+            "types": {
+              "future": {
+                "temporal": {
+                  "target": 63,
+                  "n": 0,
+                  "correct": 0,
+                  "rate": null,
+                  "ci": null
+                },
+                "spatial": {
+                  "target": 0,
+                  "n": 0,
+                  "correct": 0,
+                  "rate": null,
+                  "ci": null
+                },
+                "official": {
+                  "target": 63,
+                  "n": 0,
+                  "correct": 0,
+                  "rate": null,
+                  "ci": null
+                },
+                "cross": {
+                  "space_only": 0,
+                  "time_only": 0,
+                  "neither": 0,
+                  "both": 0,
+                  "unknown": 0
+                }
+              },
+              "past-only": {
+                "temporal": {
+                  "target": 63,
+                  "n": 0,
+                  "correct": 0,
+                  "rate": null,
+                  "ci": null
+                },
+                "spatial": {
+                  "target": 0,
+                  "n": 0,
+                  "correct": 0,
+                  "rate": null,
+                  "ci": null
+                },
+                "official": {
+                  "target": 63,
+                  "n": 0,
+                  "correct": 0,
+                  "rate": null,
+                  "ci": null
+                },
+                "cross": {
+                  "space_only": 0,
+                  "time_only": 0,
+                  "neither": 0,
+                  "both": 0,
+                  "unknown": 0
+                }
+              },
+              "past-absence": {
+                "temporal": {
+                  "target": 62,
+                  "n": 0,
+                  "correct": 0,
+                  "rate": null,
+                  "ci": null
+                },
+                "spatial": {
+                  "target": 62,
+                  "n": 0,
+                  "correct": 0,
+                  "rate": null,
+                  "ci": null
+                },
+                "official": {
+                  "target": 62,
+                  "n": 0,
+                  "correct": 0,
+                  "rate": null,
+                  "ci": null
+                },
+                "cross": {
+                  "space_only": 0,
+                  "time_only": 0,
+                  "neither": 0,
+                  "both": 0,
+                  "unknown": 62
+                }
+              },
+              "past-presence": {
+                "temporal": {
+                  "target": 62,
+                  "n": 0,
+                  "correct": 0,
+                  "rate": null,
+                  "ci": null
+                },
+                "spatial": {
+                  "target": 62,
+                  "n": 0,
+                  "correct": 0,
+                  "rate": null,
+                  "ci": null
+                },
+                "official": {
+                  "target": 62,
+                  "n": 0,
+                  "correct": 0,
+                  "rate": null,
+                  "ci": null
+                },
+                "cross": {
+                  "space_only": 0,
+                  "time_only": 0,
+                  "neither": 0,
+                  "both": 0,
+                  "unknown": 62
+                }
+              }
+            }
+          },
+          "paired_vs_luna": {
+            "temporal": {
+              "n": 0,
+              "delta": null,
+              "interval": null,
+              "clusters": 0,
+              "up": 0,
+              "down": 0,
+              "p": 1.0
+            },
+            "spatial": {
+              "n": 0,
+              "delta": null,
+              "interval": null,
+              "clusters": 0,
+              "up": 0,
+              "down": 0,
+              "p": 1.0
+            },
+            "score": {
+              "n": 0,
+              "delta": null,
+              "interval": null,
+              "clusters": 0,
+              "up": 0,
+              "down": 0,
+              "p": 1.0
+            }
+          },
+          "known_hit_cross": {
+            "hit_correct": 0,
+            "hit_wrong": 0,
+            "miss_correct": 0,
+            "miss_wrong": 0,
+            "unscored_or_no_context": 125
+          },
+          "generated": 0,
+          "generate_attempted": 0,
+          "generate_failed": 0,
+          "judged": 0,
+          "judge_failed": 0
+        },
+        "link_bm25+verdict": {
+          "summary": {
+            "temporal": {
+              "target": 250,
+              "n": 0,
+              "correct": 0,
+              "rate": null,
+              "ci": null
+            },
+            "spatial": {
+              "target": 124,
+              "n": 0,
+              "correct": 0,
+              "rate": null,
+              "ci": null
+            },
+            "official": {
+              "target": 250,
+              "n": 0,
+              "correct": 0,
+              "rate": null,
+              "ci": null
+            },
+            "cross": {
+              "space_only": 0,
+              "time_only": 0,
+              "neither": 0,
+              "both": 0,
+              "unknown": 124
+            },
+            "types": {
+              "future": {
+                "temporal": {
+                  "target": 63,
+                  "n": 0,
+                  "correct": 0,
+                  "rate": null,
+                  "ci": null
+                },
+                "spatial": {
+                  "target": 0,
+                  "n": 0,
+                  "correct": 0,
+                  "rate": null,
+                  "ci": null
+                },
+                "official": {
+                  "target": 63,
+                  "n": 0,
+                  "correct": 0,
+                  "rate": null,
+                  "ci": null
+                },
+                "cross": {
+                  "space_only": 0,
+                  "time_only": 0,
+                  "neither": 0,
+                  "both": 0,
+                  "unknown": 0
+                }
+              },
+              "past-only": {
+                "temporal": {
+                  "target": 63,
+                  "n": 0,
+                  "correct": 0,
+                  "rate": null,
+                  "ci": null
+                },
+                "spatial": {
+                  "target": 0,
+                  "n": 0,
+                  "correct": 0,
+                  "rate": null,
+                  "ci": null
+                },
+                "official": {
+                  "target": 63,
+                  "n": 0,
+                  "correct": 0,
+                  "rate": null,
+                  "ci": null
+                },
+                "cross": {
+                  "space_only": 0,
+                  "time_only": 0,
+                  "neither": 0,
+                  "both": 0,
+                  "unknown": 0
+                }
+              },
+              "past-absence": {
+                "temporal": {
+                  "target": 62,
+                  "n": 0,
+                  "correct": 0,
+                  "rate": null,
+                  "ci": null
+                },
+                "spatial": {
+                  "target": 62,
+                  "n": 0,
+                  "correct": 0,
+                  "rate": null,
+                  "ci": null
+                },
+                "official": {
+                  "target": 62,
+                  "n": 0,
+                  "correct": 0,
+                  "rate": null,
+                  "ci": null
+                },
+                "cross": {
+                  "space_only": 0,
+                  "time_only": 0,
+                  "neither": 0,
+                  "both": 0,
+                  "unknown": 62
+                }
+              },
+              "past-presence": {
+                "temporal": {
+                  "target": 62,
+                  "n": 0,
+                  "correct": 0,
+                  "rate": null,
+                  "ci": null
+                },
+                "spatial": {
+                  "target": 62,
+                  "n": 0,
+                  "correct": 0,
+                  "rate": null,
+                  "ci": null
+                },
+                "official": {
+                  "target": 62,
+                  "n": 0,
+                  "correct": 0,
+                  "rate": null,
+                  "ci": null
+                },
+                "cross": {
+                  "space_only": 0,
+                  "time_only": 0,
+                  "neither": 0,
+                  "both": 0,
+                  "unknown": 62
+                }
+              }
+            }
+          },
+          "paired_vs_luna": {
+            "temporal": {
+              "n": 0,
+              "delta": null,
+              "interval": null,
+              "clusters": 0,
+              "up": 0,
+              "down": 0,
+              "p": 1.0
+            },
+            "spatial": {
+              "n": 0,
+              "delta": null,
+              "interval": null,
+              "clusters": 0,
+              "up": 0,
+              "down": 0,
+              "p": 1.0
+            },
+            "score": {
+              "n": 0,
+              "delta": null,
+              "interval": null,
+              "clusters": 0,
+              "up": 0,
+              "down": 0,
+              "p": 1.0
+            }
+          },
+          "known_hit_cross": {
+            "hit_correct": 0,
+            "hit_wrong": 0,
+            "miss_correct": 0,
+            "miss_wrong": 0,
+            "unscored_or_no_context": 125
+          },
+          "generated": 0,
+          "generate_attempted": 0,
+          "generate_failed": 0,
+          "judged": 0,
+          "judge_failed": 0
+        },
+        "a1-b0": {
+          "summary": {
+            "temporal": {
+              "target": 250,
+              "n": 0,
+              "correct": 0,
+              "rate": null,
+              "ci": null
+            },
+            "spatial": {
+              "target": 124,
+              "n": 0,
+              "correct": 0,
+              "rate": null,
+              "ci": null
+            },
+            "official": {
+              "target": 250,
+              "n": 0,
+              "correct": 0,
+              "rate": null,
+              "ci": null
+            },
+            "cross": {
+              "space_only": 0,
+              "time_only": 0,
+              "neither": 0,
+              "both": 0,
+              "unknown": 124
+            },
+            "types": {
+              "future": {
+                "temporal": {
+                  "target": 63,
+                  "n": 0,
+                  "correct": 0,
+                  "rate": null,
+                  "ci": null
+                },
+                "spatial": {
+                  "target": 0,
+                  "n": 0,
+                  "correct": 0,
+                  "rate": null,
+                  "ci": null
+                },
+                "official": {
+                  "target": 63,
+                  "n": 0,
+                  "correct": 0,
+                  "rate": null,
+                  "ci": null
+                },
+                "cross": {
+                  "space_only": 0,
+                  "time_only": 0,
+                  "neither": 0,
+                  "both": 0,
+                  "unknown": 0
+                }
+              },
+              "past-only": {
+                "temporal": {
+                  "target": 63,
+                  "n": 0,
+                  "correct": 0,
+                  "rate": null,
+                  "ci": null
+                },
+                "spatial": {
+                  "target": 0,
+                  "n": 0,
+                  "correct": 0,
+                  "rate": null,
+                  "ci": null
+                },
+                "official": {
+                  "target": 63,
+                  "n": 0,
+                  "correct": 0,
+                  "rate": null,
+                  "ci": null
+                },
+                "cross": {
+                  "space_only": 0,
+                  "time_only": 0,
+                  "neither": 0,
+                  "both": 0,
+                  "unknown": 0
+                }
+              },
+              "past-absence": {
+                "temporal": {
+                  "target": 62,
+                  "n": 0,
+                  "correct": 0,
+                  "rate": null,
+                  "ci": null
+                },
+                "spatial": {
+                  "target": 62,
+                  "n": 0,
+                  "correct": 0,
+                  "rate": null,
+                  "ci": null
+                },
+                "official": {
+                  "target": 62,
+                  "n": 0,
+                  "correct": 0,
+                  "rate": null,
+                  "ci": null
+                },
+                "cross": {
+                  "space_only": 0,
+                  "time_only": 0,
+                  "neither": 0,
+                  "both": 0,
+                  "unknown": 62
+                }
+              },
+              "past-presence": {
+                "temporal": {
+                  "target": 62,
+                  "n": 0,
+                  "correct": 0,
+                  "rate": null,
+                  "ci": null
+                },
+                "spatial": {
+                  "target": 62,
+                  "n": 0,
+                  "correct": 0,
+                  "rate": null,
+                  "ci": null
+                },
+                "official": {
+                  "target": 62,
+                  "n": 0,
+                  "correct": 0,
+                  "rate": null,
+                  "ci": null
+                },
+                "cross": {
+                  "space_only": 0,
+                  "time_only": 0,
+                  "neither": 0,
+                  "both": 0,
+                  "unknown": 62
+                }
+              }
+            }
+          },
+          "paired_vs_luna": {
+            "temporal": {
+              "n": 0,
+              "delta": null,
+              "interval": null,
+              "clusters": 0,
+              "up": 0,
+              "down": 0,
+              "p": 1.0
+            },
+            "spatial": {
+              "n": 0,
+              "delta": null,
+              "interval": null,
+              "clusters": 0,
+              "up": 0,
+              "down": 0,
+              "p": 1.0
+            },
+            "score": {
+              "n": 0,
+              "delta": null,
+              "interval": null,
+              "clusters": 0,
+              "up": 0,
+              "down": 0,
+              "p": 1.0
+            }
+          },
+          "known_hit_cross": {
+            "hit_correct": 0,
+            "hit_wrong": 0,
+            "miss_correct": 0,
+            "miss_wrong": 0,
+            "unscored_or_no_context": 125
+          },
+          "generated": 0,
+          "generate_attempted": 0,
+          "generate_failed": 0,
+          "judged": 0,
+          "judge_failed": 0
+        }
+      }
+    },
+    "test": {
+      "configs": {
+        "none": {
+          "summary": {
+            "temporal": {
+              "target": 250,
+              "n": 249,
+              "correct": 179,
+              "rate": 0.7188755020080321,
+              "ci": [
+                0.6600377413179455,
+                0.7710622042606301
+              ]
+            },
+            "spatial": {
+              "target": 126,
+              "n": 126,
+              "correct": 112,
+              "rate": 0.8888888888888888,
+              "ci": [
+                0.8221149857865675,
+                0.9326508211659037
+              ]
+            },
+            "official": {
+              "target": 250,
+              "n": 249,
+              "correct": 173,
+              "rate": 0.6947791164658634,
+              "ci": [
+                0.634980002264596,
+                0.7486593988466134
+              ]
+            },
+            "cross": {
+              "space_only": 30,
+              "time_only": 6,
+              "neither": 8,
+              "both": 81,
+              "unknown": 1
+            },
+            "types": {
+              "future": {
+                "temporal": {
+                  "target": 62,
+                  "n": 62,
+                  "correct": 57,
+                  "rate": 0.9193548387096774,
+                  "ci": [
+                    0.824712077925188,
+                    0.9650621681441662
+                  ]
+                },
+                "spatial": {
+                  "target": 0,
+                  "n": 0,
+                  "correct": 0,
+                  "rate": null,
+                  "ci": null
+                },
+                "official": {
+                  "target": 62,
+                  "n": 62,
+                  "correct": 57,
+                  "rate": 0.9193548387096774,
+                  "ci": [
+                    0.824712077925188,
+                    0.9650621681441662
+                  ]
+                },
+                "cross": {
+                  "space_only": 0,
+                  "time_only": 0,
+                  "neither": 0,
+                  "both": 0,
+                  "unknown": 0
+                }
+              },
+              "past-only": {
+                "temporal": {
+                  "target": 62,
+                  "n": 62,
+                  "correct": 35,
+                  "rate": 0.5645161290322581,
+                  "ci": [
+                    0.4409276740746583,
+                    0.6805760560898577
+                  ]
+                },
+                "spatial": {
+                  "target": 0,
+                  "n": 0,
+                  "correct": 0,
+                  "rate": null,
+                  "ci": null
+                },
+                "official": {
+                  "target": 62,
+                  "n": 62,
+                  "correct": 35,
+                  "rate": 0.5645161290322581,
+                  "ci": [
+                    0.4409276740746583,
+                    0.6805760560898577
+                  ]
+                },
+                "cross": {
+                  "space_only": 0,
+                  "time_only": 0,
+                  "neither": 0,
+                  "both": 0,
+                  "unknown": 0
+                }
+              },
+              "past-absence": {
+                "temporal": {
+                  "target": 63,
+                  "n": 62,
+                  "correct": 53,
+                  "rate": 0.8548387096774194,
+                  "ci": [
+                    0.7465637464683084,
+                    0.92170676943653
+                  ]
+                },
+                "spatial": {
+                  "target": 63,
+                  "n": 63,
+                  "correct": 57,
+                  "rate": 0.9047619047619048,
+                  "ci": [
+                    0.807380773471272,
+                    0.9556171200561122
+                  ]
+                },
+                "official": {
+                  "target": 63,
+                  "n": 62,
+                  "correct": 51,
+                  "rate": 0.8225806451612904,
+                  "ci": [
+                    0.7095819851661977,
+                    0.8979366656563825
+                  ]
+                },
+                "cross": {
+                  "space_only": 5,
+                  "time_only": 2,
+                  "neither": 4,
+                  "both": 51,
+                  "unknown": 1
+                }
+              },
+              "past-presence": {
+                "temporal": {
+                  "target": 63,
+                  "n": 63,
+                  "correct": 34,
+                  "rate": 0.5396825396825397,
+                  "ci": [
+                    0.41789036921596123,
+                    0.656913345835743
+                  ]
+                },
+                "spatial": {
+                  "target": 63,
+                  "n": 63,
+                  "correct": 55,
+                  "rate": 0.873015873015873,
+                  "ci": [
+                    0.7689273848938224,
+                    0.9342275365921983
+                  ]
+                },
+                "official": {
+                  "target": 63,
+                  "n": 63,
+                  "correct": 30,
+                  "rate": 0.47619047619047616,
+                  "ci": [
+                    0.35781921387369653,
+                    0.5972985570952808
+                  ]
+                },
+                "cross": {
+                  "space_only": 25,
+                  "time_only": 4,
+                  "neither": 4,
+                  "both": 30,
+                  "unknown": 0
+                }
+              }
+            }
+          },
+          "paired_vs_luna": {
+            "temporal": {
+              "n": 249,
+              "delta": 0.23293172690763053,
+              "interval": [
+                0.16182572614107885,
+                0.2952755905511811
+              ],
+              "clusters": 206,
+              "up": 70,
+              "down": 12,
+              "p": 4.1079115101301e-11
+            },
+            "spatial": {
+              "n": 126,
+              "delta": 0.07142857142857142,
+              "interval": [
+                0.0,
+                0.14516129032258066
+              ],
+              "clusters": 112,
+              "up": 16,
+              "down": 7,
+              "p": 0.0931396484375
+            },
+            "score": {
+              "n": 249,
+              "delta": 0.2248995983935743,
+              "interval": [
+                0.16,
+                0.2845849802371542
+              ],
+              "clusters": 206,
+              "up": 66,
+              "down": 10,
+              "p": 2.960046439225788e-11
+            }
+          },
+          "known_hit_cross": {
+            "hit_correct": 36,
+            "hit_wrong": 42,
+            "miss_correct": 29,
+            "miss_wrong": 18,
+            "unscored_or_no_context": 0
+          },
+          "generated": 250,
+          "generate_attempted": 250,
+          "generate_failed": 0,
+          "judged": 250,
+          "judge_failed": 1
+        },
+        "current": {
+          "summary": {
+            "temporal": {
+              "target": 250,
+              "n": 250,
+              "correct": 177,
+              "rate": 0.708,
+              "ci": [
+                0.6488287723066753,
+                0.7608755472374812
+              ]
+            },
+            "spatial": {
+              "target": 126,
+              "n": 126,
+              "correct": 116,
+              "rate": 0.9206349206349206,
+              "ci": [
+                0.8600577420320875,
+                0.9563216001818101
+              ]
+            },
+            "official": {
+              "target": 250,
+              "n": 250,
+              "correct": 174,
+              "rate": 0.696,
+              "ci": [
+                0.6363691519284894,
+                0.749698379949658
+              ]
+            },
+            "cross": {
+              "space_only": 32,
+              "time_only": 3,
+              "neither": 7,
+              "both": 84,
+              "unknown": 0
+            },
+            "types": {
+              "future": {
+                "temporal": {
+                  "target": 62,
+                  "n": 62,
+                  "correct": 55,
+                  "rate": 0.8870967741935484,
+                  "ci": [
+                    0.7848003079004455,
+                    0.9442220730866508
+                  ]
+                },
+                "spatial": {
+                  "target": 0,
+                  "n": 0,
+                  "correct": 0,
+                  "rate": null,
+                  "ci": null
+                },
+                "official": {
+                  "target": 62,
+                  "n": 62,
+                  "correct": 55,
+                  "rate": 0.8870967741935484,
+                  "ci": [
+                    0.7848003079004455,
+                    0.9442220730866508
+                  ]
+                },
+                "cross": {
+                  "space_only": 0,
+                  "time_only": 0,
+                  "neither": 0,
+                  "both": 0,
+                  "unknown": 0
+                }
+              },
+              "past-only": {
+                "temporal": {
+                  "target": 62,
+                  "n": 62,
+                  "correct": 35,
+                  "rate": 0.5645161290322581,
+                  "ci": [
+                    0.4409276740746583,
+                    0.6805760560898577
+                  ]
+                },
+                "spatial": {
+                  "target": 0,
+                  "n": 0,
+                  "correct": 0,
+                  "rate": null,
+                  "ci": null
+                },
+                "official": {
+                  "target": 62,
+                  "n": 62,
+                  "correct": 35,
+                  "rate": 0.5645161290322581,
+                  "ci": [
+                    0.4409276740746583,
+                    0.6805760560898577
+                  ]
+                },
+                "cross": {
+                  "space_only": 0,
+                  "time_only": 0,
+                  "neither": 0,
+                  "both": 0,
+                  "unknown": 0
+                }
+              },
+              "past-absence": {
+                "temporal": {
+                  "target": 63,
+                  "n": 63,
+                  "correct": 55,
+                  "rate": 0.873015873015873,
+                  "ci": [
+                    0.7689273848938224,
+                    0.9342275365921983
+                  ]
+                },
+                "spatial": {
+                  "target": 63,
+                  "n": 63,
+                  "correct": 58,
+                  "rate": 0.9206349206349206,
+                  "ci": [
+                    0.8272947198845853,
+                    0.9656246596634805
+                  ]
+                },
+                "official": {
+                  "target": 63,
+                  "n": 63,
+                  "correct": 53,
+                  "rate": 0.8412698412698413,
+                  "ci": [
+                    0.7318819237681832,
+                    0.9114300256764741
+                  ]
+                },
+                "cross": {
+                  "space_only": 5,
+                  "time_only": 2,
+                  "neither": 3,
+                  "both": 53,
+                  "unknown": 0
+                }
+              },
+              "past-presence": {
+                "temporal": {
+                  "target": 63,
+                  "n": 63,
+                  "correct": 32,
+                  "rate": 0.5079365079365079,
+                  "ci": [
+                    0.38762677115387556,
+                    0.6273339718564653
+                  ]
+                },
+                "spatial": {
+                  "target": 63,
+                  "n": 63,
+                  "correct": 58,
+                  "rate": 0.9206349206349206,
+                  "ci": [
+                    0.8272947198845853,
+                    0.9656246596634805
+                  ]
+                },
+                "official": {
+                  "target": 63,
+                  "n": 63,
+                  "correct": 31,
+                  "rate": 0.49206349206349204,
+                  "ci": [
+                    0.3726660281435346,
+                    0.6123732288461243
+                  ]
+                },
+                "cross": {
+                  "space_only": 27,
+                  "time_only": 1,
+                  "neither": 4,
+                  "both": 31,
+                  "unknown": 0
+                }
+              }
+            }
+          },
+          "paired_vs_luna": {
+            "temporal": {
+              "n": 250,
+              "delta": 0.192,
+              "interval": [
+                0.1245136186770428,
+                0.2589641434262948
+              ],
+              "clusters": 207,
+              "up": 66,
+              "down": 18,
+              "p": 1.3328736909323258e-07
+            },
+            "spatial": {
+              "n": 126,
+              "delta": 0.09523809523809523,
+              "interval": [
+                0.024193548387096774,
+                0.16153846153846155
+              ],
+              "clusters": 112,
+              "up": 16,
+              "down": 4,
+              "p": 0.01181793212890625
+            },
+            "score": {
+              "n": 250,
+              "delta": 0.192,
+              "interval": [
+                0.12749003984063745,
+                0.25882352941176473
+              ],
+              "clusters": 207,
+              "up": 63,
+              "down": 15,
+              "p": 3.748661169432698e-08
+            }
+          },
+          "known_hit_cross": {
+            "hit_correct": 47,
+            "hit_wrong": 46,
+            "miss_correct": 19,
+            "miss_wrong": 13,
+            "unscored_or_no_context": 0
+          },
+          "generated": 250,
+          "generate_attempted": 250,
+          "generate_failed": 0,
+          "judged": 250,
+          "judge_failed": 0
+        },
+        "link_bm25": {
+          "summary": {
+            "temporal": {
+              "target": 250,
+              "n": 250,
+              "correct": 175,
+              "rate": 0.7,
+              "ci": [
+                0.6405173251395347,
+                0.7534291359606159
+              ]
+            },
+            "spatial": {
+              "target": 126,
+              "n": 126,
+              "correct": 116,
+              "rate": 0.9206349206349206,
+              "ci": [
+                0.8600577420320875,
+                0.9563216001818101
+              ]
+            },
+            "official": {
+              "target": 250,
+              "n": 250,
+              "correct": 170,
+              "rate": 0.68,
+              "ci": [
+                0.619825530285745,
+                0.7347262847043906
+              ]
+            },
+            "cross": {
+              "space_only": 36,
+              "time_only": 5,
+              "neither": 5,
+              "both": 80,
+              "unknown": 0
+            },
+            "types": {
+              "future": {
+                "temporal": {
+                  "target": 62,
+                  "n": 62,
+                  "correct": 56,
+                  "rate": 0.9032258064516129,
+                  "ci": [
+                    0.8045095713255586,
+                    0.9548887422026668
+                  ]
+                },
+                "spatial": {
+                  "target": 0,
+                  "n": 0,
+                  "correct": 0,
+                  "rate": null,
+                  "ci": null
+                },
+                "official": {
+                  "target": 62,
+                  "n": 62,
+                  "correct": 56,
+                  "rate": 0.9032258064516129,
+                  "ci": [
+                    0.8045095713255586,
+                    0.9548887422026668
+                  ]
+                },
+                "cross": {
+                  "space_only": 0,
+                  "time_only": 0,
+                  "neither": 0,
+                  "both": 0,
+                  "unknown": 0
+                }
+              },
+              "past-only": {
+                "temporal": {
+                  "target": 62,
+                  "n": 62,
+                  "correct": 34,
+                  "rate": 0.5483870967741935,
+                  "ci": [
+                    0.42532294530598713,
+                    0.6658048523173997
+                  ]
+                },
+                "spatial": {
+                  "target": 0,
+                  "n": 0,
+                  "correct": 0,
+                  "rate": null,
+                  "ci": null
+                },
+                "official": {
+                  "target": 62,
+                  "n": 62,
+                  "correct": 34,
+                  "rate": 0.5483870967741935,
+                  "ci": [
+                    0.42532294530598713,
+                    0.6658048523173997
+                  ]
+                },
+                "cross": {
+                  "space_only": 0,
+                  "time_only": 0,
+                  "neither": 0,
+                  "both": 0,
+                  "unknown": 0
+                }
+              },
+              "past-absence": {
+                "temporal": {
+                  "target": 63,
+                  "n": 63,
+                  "correct": 51,
+                  "rate": 0.8095238095238095,
+                  "ci": [
+                    0.6959297958482789,
+                    0.8875391815550149
+                  ]
+                },
+                "spatial": {
+                  "target": 63,
+                  "n": 63,
+                  "correct": 56,
+                  "rate": 0.8888888888888888,
+                  "ci": [
+                    0.7879511971626006,
+                    0.9451252103441016
+                  ]
+                },
+                "official": {
+                  "target": 63,
+                  "n": 63,
+                  "correct": 47,
+                  "rate": 0.746031746031746,
+                  "ci": [
+                    0.6265857791515483,
+                    0.8371972541690185
+                  ]
+                },
+                "cross": {
+                  "space_only": 9,
+                  "time_only": 4,
+                  "neither": 3,
+                  "both": 47,
+                  "unknown": 0
+                }
+              },
+              "past-presence": {
+                "temporal": {
+                  "target": 63,
+                  "n": 63,
+                  "correct": 34,
+                  "rate": 0.5396825396825397,
+                  "ci": [
+                    0.41789036921596123,
+                    0.656913345835743
+                  ]
+                },
+                "spatial": {
+                  "target": 63,
+                  "n": 63,
+                  "correct": 60,
+                  "rate": 0.9523809523809523,
+                  "ci": [
+                    0.8690882244316417,
+                    0.9836741271577875
+                  ]
+                },
+                "official": {
+                  "target": 63,
+                  "n": 63,
+                  "correct": 33,
+                  "rate": 0.5238095238095238,
+                  "ci": [
+                    0.4027014429047192,
+                    0.6421807861263035
+                  ]
+                },
+                "cross": {
+                  "space_only": 27,
+                  "time_only": 1,
+                  "neither": 2,
+                  "both": 33,
+                  "unknown": 0
+                }
+              }
+            }
+          },
+          "paired_vs_luna": {
+            "temporal": {
+              "n": 250,
+              "delta": 0.176,
+              "interval": [
+                0.10843373493975904,
+                0.24390243902439024
+              ],
+              "clusters": 207,
+              "up": 64,
+              "down": 20,
+              "p": 1.5849255649693016e-06
+            },
+            "spatial": {
+              "n": 126,
+              "delta": 0.0873015873015873,
+              "interval": [
+                0.023622047244094488,
+                0.1532258064516129
+              ],
+              "clusters": 112,
+              "up": 14,
+              "down": 3,
+              "p": 0.012725830078125
+            },
+            "score": {
+              "n": 249,
+              "delta": 0.17269076305220885,
+              "interval": [
+                0.10612244897959183,
+                0.23921568627450981
+              ],
+              "clusters": 207,
+              "up": 62,
+              "down": 19,
+              "p": 1.7730682926908968e-06
+            }
+          },
+          "known_hit_cross": {
+            "hit_correct": 45,
+            "hit_wrong": 43,
+            "miss_correct": 22,
+            "miss_wrong": 15,
+            "unscored_or_no_context": 0
+          },
+          "generated": 250,
+          "generate_attempted": 250,
+          "generate_failed": 0,
+          "judged": 250,
+          "judge_failed": 0
+        },
+        "link_bm25+guard": {
+          "summary": {
+            "temporal": {
+              "target": 250,
+              "n": 249,
+              "correct": 180,
+              "rate": 0.7228915662650602,
+              "ci": [
+                0.6642324094609091,
+                0.7747776268622275
+              ]
+            },
+            "spatial": {
+              "target": 126,
+              "n": 126,
+              "correct": 114,
+              "rate": 0.9047619047619048,
+              "ci": [
+                0.8408936424953803,
+                0.9446789320878042
+              ]
+            },
+            "official": {
+              "target": 250,
+              "n": 249,
+              "correct": 173,
+              "rate": 0.6947791164658634,
+              "ci": [
+                0.634980002264596,
+                0.7486593988466134
+              ]
+            },
+            "cross": {
+              "space_only": 34,
+              "time_only": 7,
+              "neither": 5,
+              "both": 79,
+              "unknown": 1
+            },
+            "types": {
+              "future": {
+                "temporal": {
+                  "target": 62,
+                  "n": 62,
+                  "correct": 61,
+                  "rate": 0.9838709677419355,
+                  "ci": [
+                    0.914130769926111,
+                    0.9971472063077598
+                  ]
+                },
+                "spatial": {
+                  "target": 0,
+                  "n": 0,
+                  "correct": 0,
+                  "rate": null,
+                  "ci": null
+                },
+                "official": {
+                  "target": 62,
+                  "n": 62,
+                  "correct": 61,
+                  "rate": 0.9838709677419355,
+                  "ci": [
+                    0.914130769926111,
+                    0.9971472063077598
+                  ]
+                },
+                "cross": {
+                  "space_only": 0,
+                  "time_only": 0,
+                  "neither": 0,
+                  "both": 0,
+                  "unknown": 0
+                }
+              },
+              "past-only": {
+                "temporal": {
+                  "target": 62,
+                  "n": 62,
+                  "correct": 33,
+                  "rate": 0.532258064516129,
+                  "ci": [
+                    0.40983817375848014,
+                    0.650913691323778
+                  ]
+                },
+                "spatial": {
+                  "target": 0,
+                  "n": 0,
+                  "correct": 0,
+                  "rate": null,
+                  "ci": null
+                },
+                "official": {
+                  "target": 62,
+                  "n": 62,
+                  "correct": 33,
+                  "rate": 0.532258064516129,
+                  "ci": [
+                    0.40983817375848014,
+                    0.650913691323778
+                  ]
+                },
+                "cross": {
+                  "space_only": 0,
+                  "time_only": 0,
+                  "neither": 0,
+                  "both": 0,
+                  "unknown": 0
+                }
+              },
+              "past-absence": {
+                "temporal": {
+                  "target": 63,
+                  "n": 62,
+                  "correct": 51,
+                  "rate": 0.8225806451612904,
+                  "ci": [
+                    0.7095819851661977,
+                    0.8979366656563825
+                  ]
+                },
+                "spatial": {
+                  "target": 63,
+                  "n": 63,
+                  "correct": 56,
+                  "rate": 0.8888888888888888,
+                  "ci": [
+                    0.7879511971626006,
+                    0.9451252103441016
+                  ]
+                },
+                "official": {
+                  "target": 63,
+                  "n": 62,
+                  "correct": 47,
+                  "rate": 0.7580645161290323,
+                  "ci": [
+                    0.6384725574675495,
+                    0.8475423631905147
+                  ]
+                },
+                "cross": {
+                  "space_only": 8,
+                  "time_only": 4,
+                  "neither": 3,
+                  "both": 47,
+                  "unknown": 1
+                }
+              },
+              "past-presence": {
+                "temporal": {
+                  "target": 63,
+                  "n": 63,
+                  "correct": 35,
+                  "rate": 0.5555555555555556,
+                  "ci": [
+                    0.43319420640871287,
+                    0.6715309946636732
+                  ]
+                },
+                "spatial": {
+                  "target": 63,
+                  "n": 63,
+                  "correct": 58,
+                  "rate": 0.9206349206349206,
+                  "ci": [
+                    0.8272947198845853,
+                    0.9656246596634805
+                  ]
+                },
+                "official": {
+                  "target": 63,
+                  "n": 63,
+                  "correct": 32,
+                  "rate": 0.5079365079365079,
+                  "ci": [
+                    0.38762677115387556,
+                    0.6273339718564653
+                  ]
+                },
+                "cross": {
+                  "space_only": 26,
+                  "time_only": 3,
+                  "neither": 2,
+                  "both": 32,
+                  "unknown": 0
+                }
+              }
+            }
+          },
+          "paired_vs_luna": {
+            "temporal": {
+              "n": 247,
+              "delta": 0.14979757085020243,
+              "interval": [
+                0.08333333333333333,
+                0.2139917695473251
+              ],
+              "clusters": 205,
+              "up": 56,
+              "down": 19,
+              "p": 2.242964215897027e-05
+            },
+            "spatial": {
+              "n": 125,
+              "delta": 0.04,
+              "interval": [
+                0.0,
+                0.088
+              ],
+              "clusters": 111,
+              "up": 7,
+              "down": 2,
+              "p": 0.1796875
+            },
+            "score": {
+              "n": 247,
+              "delta": 0.13765182186234817,
+              "interval": [
+                0.07377049180327869,
+                0.20318725099601595
+              ],
+              "clusters": 205,
+              "up": 53,
+              "down": 19,
+              "p": 7.555811484431396e-05
+            }
+          },
+          "known_hit_cross": {
+            "hit_correct": 39,
+            "hit_wrong": 49,
+            "miss_correct": 26,
+            "miss_wrong": 11,
+            "unscored_or_no_context": 0
+          },
+          "generated": 250,
+          "generate_attempted": 250,
+          "generate_failed": 0,
+          "judged": 250,
+          "judge_failed": 1
+        },
+        "oracle": {
+          "summary": {
+            "temporal": {
+              "target": 250,
+              "n": 250,
+              "correct": 174,
+              "rate": 0.696,
+              "ci": [
+                0.6363691519284894,
+                0.749698379949658
+              ]
+            },
+            "spatial": {
+              "target": 126,
+              "n": 126,
+              "correct": 118,
+              "rate": 0.9365079365079365,
+              "ci": [
+                0.879706260059649,
+                0.9674798497849617
+              ]
+            },
+            "official": {
+              "target": 250,
+              "n": 250,
+              "correct": 172,
+              "rate": 0.688,
+              "ci": [
+                0.6280876301153657,
+                0.7422220433187758
+              ]
+            },
+            "cross": {
+              "space_only": 42,
+              "time_only": 2,
+              "neither": 6,
+              "both": 76,
+              "unknown": 0
+            },
+            "types": {
+              "future": {
+                "temporal": {
+                  "target": 62,
+                  "n": 62,
+                  "correct": 56,
+                  "rate": 0.9032258064516129,
+                  "ci": [
+                    0.8045095713255586,
+                    0.9548887422026668
+                  ]
+                },
+                "spatial": {
+                  "target": 0,
+                  "n": 0,
+                  "correct": 0,
+                  "rate": null,
+                  "ci": null
+                },
+                "official": {
+                  "target": 62,
+                  "n": 62,
+                  "correct": 56,
+                  "rate": 0.9032258064516129,
+                  "ci": [
+                    0.8045095713255586,
+                    0.9548887422026668
+                  ]
+                },
+                "cross": {
+                  "space_only": 0,
+                  "time_only": 0,
+                  "neither": 0,
+                  "both": 0,
+                  "unknown": 0
+                }
+              },
+              "past-only": {
+                "temporal": {
+                  "target": 62,
+                  "n": 62,
+                  "correct": 40,
+                  "rate": 0.6451612903225806,
+                  "ci": [
+                    0.5208089986340214,
+                    0.7525743942361396
+                  ]
+                },
+                "spatial": {
+                  "target": 0,
+                  "n": 0,
+                  "correct": 0,
+                  "rate": null,
+                  "ci": null
+                },
+                "official": {
+                  "target": 62,
+                  "n": 62,
+                  "correct": 40,
+                  "rate": 0.6451612903225806,
+                  "ci": [
+                    0.5208089986340214,
+                    0.7525743942361396
+                  ]
+                },
+                "cross": {
+                  "space_only": 0,
+                  "time_only": 0,
+                  "neither": 0,
+                  "both": 0,
+                  "unknown": 0
+                }
+              },
+              "past-absence": {
+                "temporal": {
+                  "target": 63,
+                  "n": 63,
+                  "correct": 50,
+                  "rate": 0.7936507936507936,
+                  "ci": [
+                    0.6782995165388411,
+                    0.8752479748437708
+                  ]
+                },
+                "spatial": {
+                  "target": 63,
+                  "n": 63,
+                  "correct": 58,
+                  "rate": 0.9206349206349206,
+                  "ci": [
+                    0.8272947198845853,
+                    0.9656246596634805
+                  ]
+                },
+                "official": {
+                  "target": 63,
+                  "n": 63,
+                  "correct": 48,
+                  "rate": 0.7619047619047619,
+                  "ci": [
+                    0.6436410519607181,
+                    0.8500634673805303
+                  ]
+                },
+                "cross": {
+                  "space_only": 10,
+                  "time_only": 2,
+                  "neither": 3,
+                  "both": 48,
+                  "unknown": 0
+                }
+              },
+              "past-presence": {
+                "temporal": {
+                  "target": 63,
+                  "n": 63,
+                  "correct": 28,
+                  "rate": 0.4444444444444444,
+                  "ci": [
+                    0.3284690053363267,
+                    0.5668057935912871
+                  ]
+                },
+                "spatial": {
+                  "target": 63,
+                  "n": 63,
+                  "correct": 60,
+                  "rate": 0.9523809523809523,
+                  "ci": [
+                    0.8690882244316417,
+                    0.9836741271577875
+                  ]
+                },
+                "official": {
+                  "target": 63,
+                  "n": 63,
+                  "correct": 28,
+                  "rate": 0.4444444444444444,
+                  "ci": [
+                    0.3284690053363267,
+                    0.5668057935912871
+                  ]
+                },
+                "cross": {
+                  "space_only": 32,
+                  "time_only": 0,
+                  "neither": 3,
+                  "both": 28,
+                  "unknown": 0
+                }
+              }
+            }
+          },
+          "paired_vs_luna": {
+            "temporal": {
+              "n": 250,
+              "delta": 0.164,
+              "interval": [
+                0.1015625,
+                0.22924901185770752
+              ],
+              "clusters": 207,
+              "up": 60,
+              "down": 19,
+              "p": 4.194042408924102e-06
+            },
+            "spatial": {
+              "n": 126,
+              "delta": 0.09523809523809523,
+              "interval": [
+                0.0390625,
+                0.15503875968992248
+              ],
+              "clusters": 112,
+              "up": 14,
+              "down": 2,
+              "p": 0.004180908203125
+            },
+            "score": {
+              "n": 250,
+              "delta": 0.176,
+              "interval": [
+                0.1141732283464567,
+                0.23983739837398374
+              ],
+              "clusters": 207,
+              "up": 60,
+              "down": 16,
+              "p": 3.850977823529724e-07
+            }
+          },
+          "known_hit_cross": {
+            "hit_correct": 59,
+            "hit_wrong": 51,
+            "miss_correct": 9,
+            "miss_wrong": 6,
+            "unscored_or_no_context": 0
+          },
+          "generated": 250,
+          "generate_attempted": 250,
+          "generate_failed": 0,
+          "judged": 250,
+          "judge_failed": 0
+        },
+        "link_bm25+verdict": {
+          "summary": {
+            "temporal": {
+              "target": 250,
+              "n": 250,
+              "correct": 172,
+              "rate": 0.688,
+              "ci": [
+                0.6280876301153657,
+                0.7422220433187758
+              ]
+            },
+            "spatial": {
+              "target": 126,
+              "n": 126,
+              "correct": 115,
+              "rate": 0.9126984126984127,
+              "ci": [
+                0.8504222916386699,
+                0.9505536667598711
+              ]
+            },
+            "official": {
+              "target": 250,
+              "n": 250,
+              "correct": 167,
+              "rate": 0.668,
+              "ci": [
+                0.6074679599095894,
+                0.7234470674145372
+              ]
+            },
+            "cross": {
+              "space_only": 41,
+              "time_only": 5,
+              "neither": 6,
+              "both": 74,
+              "unknown": 0
+            },
+            "types": {
+              "future": {
+                "temporal": {
+                  "target": 62,
+                  "n": 62,
+                  "correct": 57,
+                  "rate": 0.9193548387096774,
+                  "ci": [
+                    0.824712077925188,
+                    0.9650621681441662
+                  ]
+                },
+                "spatial": {
+                  "target": 0,
+                  "n": 0,
+                  "correct": 0,
+                  "rate": null,
+                  "ci": null
+                },
+                "official": {
+                  "target": 62,
+                  "n": 62,
+                  "correct": 57,
+                  "rate": 0.9193548387096774,
+                  "ci": [
+                    0.824712077925188,
+                    0.9650621681441662
+                  ]
+                },
+                "cross": {
+                  "space_only": 0,
+                  "time_only": 0,
+                  "neither": 0,
+                  "both": 0,
+                  "unknown": 0
+                }
+              },
+              "past-only": {
+                "temporal": {
+                  "target": 62,
+                  "n": 62,
+                  "correct": 36,
+                  "rate": 0.5806451612903226,
+                  "ci": [
+                    0.45665361737846166,
+                    0.6952260453271835
+                  ]
+                },
+                "spatial": {
+                  "target": 0,
+                  "n": 0,
+                  "correct": 0,
+                  "rate": null,
+                  "ci": null
+                },
+                "official": {
+                  "target": 62,
+                  "n": 62,
+                  "correct": 36,
+                  "rate": 0.5806451612903226,
+                  "ci": [
+                    0.45665361737846166,
+                    0.6952260453271835
+                  ]
+                },
+                "cross": {
+                  "space_only": 0,
+                  "time_only": 0,
+                  "neither": 0,
+                  "both": 0,
+                  "unknown": 0
+                }
+              },
+              "past-absence": {
+                "temporal": {
+                  "target": 63,
+                  "n": 63,
+                  "correct": 49,
+                  "rate": 0.7777777777777778,
+                  "ci": [
+                    0.6608748439801618,
+                    0.8627511613817685
+                  ]
+                },
+                "spatial": {
+                  "target": 63,
+                  "n": 63,
+                  "correct": 56,
+                  "rate": 0.8888888888888888,
+                  "ci": [
+                    0.7879511971626006,
+                    0.9451252103441016
+                  ]
+                },
+                "official": {
+                  "target": 63,
+                  "n": 63,
+                  "correct": 46,
+                  "rate": 0.7301587301587301,
+                  "ci": [
+                    0.6096985641796893,
+                    0.8241629831201958
+                  ]
+                },
+                "cross": {
+                  "space_only": 10,
+                  "time_only": 3,
+                  "neither": 4,
+                  "both": 46,
+                  "unknown": 0
+                }
+              },
+              "past-presence": {
+                "temporal": {
+                  "target": 63,
+                  "n": 63,
+                  "correct": 30,
+                  "rate": 0.47619047619047616,
+                  "ci": [
+                    0.35781921387369653,
+                    0.5972985570952808
+                  ]
+                },
+                "spatial": {
+                  "target": 63,
+                  "n": 63,
+                  "correct": 59,
+                  "rate": 0.9365079365079365,
+                  "ci": [
+                    0.8478060794692326,
+                    0.975034786099515
+                  ]
+                },
+                "official": {
+                  "target": 63,
+                  "n": 63,
+                  "correct": 28,
+                  "rate": 0.4444444444444444,
+                  "ci": [
+                    0.3284690053363267,
+                    0.5668057935912871
+                  ]
+                },
+                "cross": {
+                  "space_only": 31,
+                  "time_only": 2,
+                  "neither": 2,
+                  "both": 28,
+                  "unknown": 0
+                }
+              }
+            }
+          },
+          "paired_vs_luna": {
+            "temporal": {
+              "n": 249,
+              "delta": 0.18875502008032127,
+              "interval": [
+                0.125,
+                0.25196850393700787
+              ],
+              "clusters": 206,
+              "up": 62,
+              "down": 15,
+              "p": 6.083249930070788e-08
+            },
+            "spatial": {
+              "n": 126,
+              "delta": 0.023809523809523808,
+              "interval": [
+                -0.03225806451612903,
+                0.08461538461538462
+              ],
+              "clusters": 112,
+              "up": 9,
+              "down": 6,
+              "p": 0.60723876953125
+            },
+            "score": {
+              "n": 249,
+              "delta": 0.17269076305220885,
+              "interval": [
+                0.10931174089068826,
+                0.23863636363636365
+              ],
+              "clusters": 206,
+              "up": 59,
+              "down": 16,
+              "p": 6.114156572521502e-07
+            }
+          },
+          "known_hit_cross": {
+            "hit_correct": 38,
+            "hit_wrong": 50,
+            "miss_correct": 26,
+            "miss_wrong": 11,
+            "unscored_or_no_context": 0
+          },
+          "generated": 250,
+          "generate_attempted": 250,
+          "generate_failed": 0,
+          "judged": 250,
+          "judge_failed": 0
+        },
+        "a1-b0": {
+          "summary": {
+            "temporal": {
+              "target": 250,
+              "n": 250,
+              "correct": 179,
+              "rate": 0.716,
+              "ci": [
+                0.6571607478551965,
+                0.7683014301329661
+              ]
+            },
+            "spatial": {
+              "target": 126,
+              "n": 126,
+              "correct": 117,
+              "rate": 0.9285714285714286,
+              "ci": [
+                0.8698134381416339,
+                0.9619692878876204
+              ]
+            },
+            "official": {
+              "target": 250,
+              "n": 250,
+              "correct": 175,
+              "rate": 0.7,
+              "ci": [
+                0.6405173251395347,
+                0.7534291359606159
+              ]
+            },
+            "cross": {
+              "space_only": 34,
+              "time_only": 4,
+              "neither": 5,
+              "both": 83,
+              "unknown": 0
+            },
+            "types": {
+              "future": {
+                "temporal": {
+                  "target": 62,
+                  "n": 62,
+                  "correct": 57,
+                  "rate": 0.9193548387096774,
+                  "ci": [
+                    0.824712077925188,
+                    0.9650621681441662
+                  ]
+                },
+                "spatial": {
+                  "target": 0,
+                  "n": 0,
+                  "correct": 0,
+                  "rate": null,
+                  "ci": null
+                },
+                "official": {
+                  "target": 62,
+                  "n": 62,
+                  "correct": 57,
+                  "rate": 0.9193548387096774,
+                  "ci": [
+                    0.824712077925188,
+                    0.9650621681441662
+                  ]
+                },
+                "cross": {
+                  "space_only": 0,
+                  "time_only": 0,
+                  "neither": 0,
+                  "both": 0,
+                  "unknown": 0
+                }
+              },
+              "past-only": {
+                "temporal": {
+                  "target": 62,
+                  "n": 62,
+                  "correct": 35,
+                  "rate": 0.5645161290322581,
+                  "ci": [
+                    0.4409276740746583,
+                    0.6805760560898577
+                  ]
+                },
+                "spatial": {
+                  "target": 0,
+                  "n": 0,
+                  "correct": 0,
+                  "rate": null,
+                  "ci": null
+                },
+                "official": {
+                  "target": 62,
+                  "n": 62,
+                  "correct": 35,
+                  "rate": 0.5645161290322581,
+                  "ci": [
+                    0.4409276740746583,
+                    0.6805760560898577
+                  ]
+                },
+                "cross": {
+                  "space_only": 0,
+                  "time_only": 0,
+                  "neither": 0,
+                  "both": 0,
+                  "unknown": 0
+                }
+              },
+              "past-absence": {
+                "temporal": {
+                  "target": 63,
+                  "n": 63,
+                  "correct": 51,
+                  "rate": 0.8095238095238095,
+                  "ci": [
+                    0.6959297958482789,
+                    0.8875391815550149
+                  ]
+                },
+                "spatial": {
+                  "target": 63,
+                  "n": 63,
+                  "correct": 57,
+                  "rate": 0.9047619047619048,
+                  "ci": [
+                    0.807380773471272,
+                    0.9556171200561122
+                  ]
+                },
+                "official": {
+                  "target": 63,
+                  "n": 63,
+                  "correct": 48,
+                  "rate": 0.7619047619047619,
+                  "ci": [
+                    0.6436410519607181,
+                    0.8500634673805303
+                  ]
+                },
+                "cross": {
+                  "space_only": 9,
+                  "time_only": 3,
+                  "neither": 3,
+                  "both": 48,
+                  "unknown": 0
+                }
+              },
+              "past-presence": {
+                "temporal": {
+                  "target": 63,
+                  "n": 63,
+                  "correct": 36,
+                  "rate": 0.5714285714285714,
+                  "ci": [
+                    0.44861395082594024,
+                    0.6860327362671276
+                  ]
+                },
+                "spatial": {
+                  "target": 63,
+                  "n": 63,
+                  "correct": 60,
+                  "rate": 0.9523809523809523,
+                  "ci": [
+                    0.8690882244316417,
+                    0.9836741271577875
+                  ]
+                },
+                "official": {
+                  "target": 63,
+                  "n": 63,
+                  "correct": 35,
+                  "rate": 0.5555555555555556,
+                  "ci": [
+                    0.43319420640871287,
+                    0.6715309946636732
+                  ]
+                },
+                "cross": {
+                  "space_only": 25,
+                  "time_only": 1,
+                  "neither": 2,
+                  "both": 35,
+                  "unknown": 0
+                }
+              }
+            }
+          },
+          "paired_vs_luna": {
+            "temporal": {
+              "n": 247,
+              "delta": 0.18218623481781376,
+              "interval": [
+                0.12133891213389121,
+                0.24193548387096775
+              ],
+              "clusters": 205,
+              "up": 60,
+              "down": 15,
+              "p": 1.5877990745379465e-07
+            },
+            "spatial": {
+              "n": 125,
+              "delta": 0.104,
+              "interval": [
+                0.048,
+                0.16535433070866143
+              ],
+              "clusters": 111,
+              "up": 14,
+              "down": 1,
+              "p": 0.0009765625
+            },
+            "score": {
+              "n": 247,
+              "delta": 0.18218623481781376,
+              "interval": [
+                0.12396694214876033,
+                0.24066390041493776
+              ],
+              "clusters": 205,
+              "up": 59,
+              "down": 14,
+              "p": 1.0136448982171495e-07
+            }
+          },
+          "known_hit_cross": {
+            "hit_correct": 44,
+            "hit_wrong": 45,
+            "miss_correct": 26,
+            "miss_wrong": 10,
+            "unscored_or_no_context": 0
+          },
+          "generated": 250,
+          "generate_attempted": 250,
+          "generate_failed": 0,
+          "judged": 250,
+          "judge_failed": 0
+        }
+      }
+    }
+  }
+}

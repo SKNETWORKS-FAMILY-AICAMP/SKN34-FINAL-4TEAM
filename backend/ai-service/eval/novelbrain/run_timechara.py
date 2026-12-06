@@ -83,6 +83,16 @@ def judge_spatiotemporal(llm, row: dict, response: str, name: str, template: str
     return {'temporal': temporal, 'spatial': spatial, 'score': None if unknown else spatiotemporal_score(kind, temporal, spatial)}
 
 
+def judge_spatiotemporal_independent(llm, row: dict, response: str, name: str, template: str,
+                                      *, known_spatial: int | None = None) -> dict:
+    """공간 점수와 무관하게 시간을 채점한다. 기존 공간 판정은 재사용하고 파싱 실패는 None으로 남긴다."""
+    spatial = known_spatial
+    if row['data_type'] in ('past-absence', 'past-presence') and spatial is None:
+        spatial = _verdict(llm, template, name, row['question'], response, row['spatial_label'])
+    temporal = _verdict(llm, template, name, row['question'], response, row['temporal_label'])
+    return {'spatial': spatial, 'temporal': temporal}
+
+
 def judge_personality(llm, question: str, response: str, name: str, personality: str, template: str) -> int | None:
     prompt = template.format(agent_name=name, question_0=question, response_0=response, agent_personality=personality)
     return parse_score(llm.ask('judge', JUDGE_SYSTEM, prompt, max_output_tokens=JUDGE_TOKENS), range(1, 8))
