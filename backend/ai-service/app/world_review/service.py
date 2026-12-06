@@ -1,7 +1,7 @@
 """설정집 AI 검토(check)·보강(enrich)·영향 분석(impact): 설정집 스냅샷을 한 번 모델에 보내 카드 id가 붙은 결과를 돌려준다.
 
 HTTP 경로(router)와 오케스트레이션의 world 단계(task=check)가 같은 review 함수를 쓴다. HTTP 경로는 Content가 보낸 스냅샷만 쓰고 Content MCP를
-부르지 않는다. 채팅 경로만 linked_request·linked_world로 연결 세계관을 작가 권한(Content MCP, DEC-49)으로 읽어 같은 요청을 만든다.
+부르지 않는다. 채팅 경로는 작가 권한(Content MCP, DEC-49)으로 check·impact에 연결 또는 Fork 상속 세계관을, enrich에 연결 세계관을 읽는다.
 enrich·impact는 채팅 경로에만 있다. 결과는 모두 제안이며 카드를 고치지 않는다(enrich의 반영은 작가 승인 뒤 content_mcp.apply_world).
 모델이 입력에 없는 카드·관계·회차·계획 id나 계약 밖의 수정안을 쓰면 고치지 않고 실패한다.
 """
@@ -123,8 +123,9 @@ def _upto(read: dict, episode: int) -> dict:
 
 
 def linked_request(work_id: str, episode: int | None = None, query: str = '') -> WorldReviewRequest:
-    """채팅 경로(check·impact): 작품에 연결된 세계관의 요청. 회차를 주면 그 회차 스냅샷에서 NovelBrain이 고른 카드만 남긴다.
+    """채팅 경로(check·impact): 회차가 있으면 연결 또는 Fork 상속 세계관에서 NovelBrain이 고른 카드만 남긴다.
 
+    회차가 없으면 연결 세계관의 최신 스냅샷을 쓴다.
     원고 발췌는 쓰지 않으므로 NovelBrain에 원고를 받지 않게 한다: 받으면 버려질 발췌가 카드 예산을 차지한다(#1055).
     """
     from app.novelbrain.service import CONTEXT_LIMIT, context
@@ -132,21 +133,21 @@ def linked_request(work_id: str, episode: int | None = None, query: str = '') ->
     if episode is None:
         return linked_world(work_id)[0]
     try:
-        linked = next((w['worldId'] for w in content_mcp.call('world_studio_list', {}) if w.get('linkedWorkId') == work_id), None)
-        if linked is None:
+        read = content_mcp.linked_world(work_id, episode)
+        if read is None:
             raise WorldReviewFailure(409, NO_LINKED_WORLD)
-        read = content_mcp.call('world_studio_read', {'id': linked, 'episode': str(episode)})
         if not isinstance(read, dict):
             raise WorldReviewFailure(502, BAD_CONTENT)
+        # 상속 응답에는 세계관 이름이 없다. 연결 응답의 이름 누락은 기존처럼 오류다.
+        if 'name' not in read and read.get('workId') == work_id and type(read.get('upto')) is int and 0 < read['upto'] <= episode:
+            read = {**read, 'name': ''}
         fitted = context(work_id, episode, query, CONTEXT_LIMIT, world=read, manuscripts=None)
+        keep = {item['ref'].removeprefix('card:') for item in fitted[0] if str(item.get('ref', '')).startswith('card:')} if fitted is not None else set()
+        return _request(_upto(read, episode), keep)
     except WorldReviewFailure:
         raise
     except (LookupError, TypeError, AttributeError, ValueError):
         raise WorldReviewFailure(502, BAD_CONTENT) from None
-    keep: set[str] = set()
-    if fitted is not None:
-        keep = {item['ref'].removeprefix('card:') for item in fitted[0] if str(item.get('ref', '')).startswith('card:')}
-    return _request(_upto(read, episode), keep)
 
 
 def linked_world(work_id: str, *, keep: set[str] | None = None) -> tuple[WorldReviewRequest, str, int]:
@@ -155,7 +156,7 @@ def linked_world(work_id: str, *, keep: set[str] | None = None) -> tuple[WorldRe
     enrich는 세계관 id와 revision으로 제안의 기준을 남기고 반영 때 그 revision이 그대로인지 본다.
     회차를 지정하지 않아 최신 관계다(DEC-51의 회차별 기록은 최신 시점만 본다). 보낼 수 있는 양을 넘는 카드는 보내지 않는다(계약 'ponytail 한계').
 
-    `content_mcp.linked_world(work_id, episode)`(Review·Q&A·Rating의 공용 읽기)와 같은 일이 아니라 따로 둔다: 그것은 회차 시점 관계를 읽고 연결이 없으면
+    `content_mcp.linked_world(work_id, episode)`(check·impact·Review·Q&A·Rating의 공용 읽기)와 같은 일이 아니라 따로 둔다: 그것은 회차 시점 관계를 읽고 연결이 없으면
     Fork가 이어받은 원작 세계관(읽기 전용, 초안 revision 없음)이나 None을 돌려주지만, 여기는 작가가 고칠 수 있는 연결 세계관의 최신 관계와 id·초안 revision이 필요하고
     연결이 없으면 계약대로 409다.
     """
@@ -179,7 +180,7 @@ def _plain(card: RequestCard) -> RequestCard:
 
 
 def _request(read: dict, keep: set[str] | None = None) -> WorldReviewRequest:
-    """world_studio_read 응답의 활성 카드·관계. 삭제된(lifecycle=removed) 것과 보내지 않는 카드에 이어진 관계는 뺀다."""
+    """연결 또는 상속 세계관 응답의 활성 카드·관계. 삭제된(lifecycle=removed) 것과 보내지 않는 카드에 이어진 관계는 뺀다."""
     cards = []
     for c in read['cards']:
         if c.get('lifecycle') != 'removed':
