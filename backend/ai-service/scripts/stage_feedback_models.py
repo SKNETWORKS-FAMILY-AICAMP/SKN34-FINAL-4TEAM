@@ -55,8 +55,9 @@ def stage(repo, revision, destination, image, multi=False):
         raise ValueError("invalid release file list")
     directory = destination.resolve() / revision
     # Keep stdout reserved for the two Compose settings.
-    subprocess.run(["hf", "download", repo, *paths, "--revision", revision, "--local-dir", str(directory)],
-                   check=True, stdout=sys.stderr)
+    if not multi or not all((directory / path).is_file() for path in paths):
+        subprocess.run(["hf", "download", repo, *paths, "--revision", revision, "--local-dir", str(directory)],
+                       check=True, stdout=sys.stderr)
     for r in entries:
         verify(directory / r["path"], int(r["bytes"]), r["sha256"])
     subprocess.run(["docker", "image", "inspect", image], check=True, stdout=subprocess.DEVNULL)
@@ -72,7 +73,7 @@ def stage(repo, revision, destination, image, multi=False):
             raise ValueError(f"volume ownership mismatch: {name}")
         sums = "\n".join(r["sha256"] + "  " + Path(r["path"]).name for r in entries
                          if r["path"].startswith(bundle + "/"))
-        args = ["docker", "run", "--rm", "--pull=never", "--network=none", "--read-only",
+        args = ["docker", "run", "--rm", "--user", "0:0", "--pull=never", "--network=none", "--read-only",
                 "--mount", f"type=volume,source={name},target=/volume,volume-nocopy"]
         if os.name == "nt" and multi:
             # Docker Desktop may have no host mount for a removable Windows drive.

@@ -77,3 +77,25 @@ def test_volume_load_retry_and_corruption(tmp_path, monkeypatch):
     finally:
         for volume in volumes:
             subprocess.run(["docker", "volume", "rm", volume], check=False)
+
+def test_cached_multi_release_rejects_corruption_without_network(tmp_path, monkeypatch):
+    import csv
+
+    revision = "a" * 40
+    manifest = tmp_path / "three_stage_sha256.csv"
+    with manifest.open("w", newline="") as f:
+        writer = csv.writer(f)
+        writer.writerow(["path", "bytes", "sha256"])
+        for aspect in ("v13", "A", "58B"):
+            for name in stage.FILES:
+                path = f"three-stage/{aspect}/{name}"
+                file = tmp_path / revision / path
+                file.parent.mkdir(parents=True, exist_ok=True)
+                file.write_bytes(b"bad")
+                writer.writerow([path, 3, hashlib.sha256(b"yes").hexdigest()])
+    monkeypatch.setattr(stage, "MANIFEST", manifest)
+    run = Mock()
+    monkeypatch.setattr(stage.subprocess, "run", run)
+    with pytest.raises(ValueError, match="SHA256"):
+        stage.stage("org/model", revision, tmp_path, "helper", multi=True)
+    run.assert_not_called()

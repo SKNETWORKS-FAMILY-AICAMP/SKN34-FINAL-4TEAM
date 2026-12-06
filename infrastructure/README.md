@@ -185,6 +185,13 @@ docker compose -f docker-compose.yaml -f docker-compose.prod.yaml -f docker-comp
 
 main CI가 성공하면 [CD](../.github/workflows/publish-images.yml)가 이미지를 `:main`으로 게시하고 `deploy-demo` job이 시연 서버를 갱신합니다. develop은 지금처럼 개발 서버로만 갑니다.
 
+**댓글 분석 모델 준비와 복구.** CD는 배포 커밋의 `prepare_feedback_multi_release.sh`에 고정된 HF revision을 사용합니다. 시연 EC2의 `$DEMO_DEPLOY_DIR/feedback-releases/<revision>/three-stage/{v13,A,58B}` 캐시 9개를 크기·SHA256으로 검사하고 각 revision 볼륨 안에서 SHA256을 다시 확인합니다. 빈 서버는 배포 계정에 `hf` CLI와 해당 Private 저장소의 읽기 전용 인증을 준비해야 합니다. 캐시가 완전하면 네트워크 인증 없이 검증합니다. 캐시 손상이나 볼륨 불일치가 발생하면 서비스 중지 전에 배포가 실패합니다.
+
+검증을 통과한 볼륨 설정과 feedback-multi 오버레이는 서버의 `feedback-cd/<앱 커밋>/`에 보관합니다. AI readiness가 성공해야 Content 워커가 시작됩니다. CD는 배포 후 인증된 v2 readiness와 Content의 두 활성화 플래그를 다시 검사합니다. 첫 자동 배포 후 작품·회차별 기존 댓글 집계와 원문 보존도 확인하세요.
+
+복구 시 인프라 담당자는 이전 릴리즈의 이미지 digest와 동일 커밋의 base·prod·demo Compose, 보존한 모델 오버레이와 `volumes.env`를 함께 선택합니다. 첫 자동 배포의 직전 수동 릴리즈는 `feedback-releases/<revision>/`에 오버레이와 볼륨 설정이 있습니다. RDS의 서비스별 Flyway 이력과 구버전 호환성을 먼저 확인한 후 이전 구성으로 복구합니다. CD가 실패해도 DB repair, 마이그레이션 되돌리기, 모델 볼륨 삭제를 자동 실행하지 않습니다.
+
+
 1. AWS 로그인(OIDC 역할)을 먼저 해서, 역할·변수가 잘못됐으면 서버를 건드리기 전에 멈춥니다.
 2. 서버(SSH): 이번 커밋의 compose 파일 다섯 개를 `DEMO_DEPLOY_DIR`에 덮어쓰고(서버 `.env`는 건드리지 않음) 바뀐 `:main` 앱 이미지만 받은 뒤 build-tree 라벨을 확인합니다(develop 배포와 같은 규칙). 그다음 web·Core·Content·Operations를 멈추고(새 migration 전에 옛 writer 중지, develop 배포와 같음) `up -d --wait`(600초), `ai-eval-seed` 시작, `restart web` 순서로 올립니다. develop 배포의 E5 모델 실행 확인과 빌드 캐시 정리는 하지 않습니다.
 3. 프런트: 같은 run의 web tree 이미지에서 `/usr/share/nginx/html`을 꺼내 `index.html`을 뺀 나머지를 S3에 `sync`하고, 마지막에 `index.html`을 `no-cache`로 올린 뒤 CloudFront `/*`를 무효화합니다. 이전 빌드의 `assets/`는 지우지 않습니다. web 이미지는 `VITE_CORE_API_BASE_URL=/`로 빌드돼 같은 도메인의 `/api`를 씁니다.
@@ -206,7 +213,7 @@ AWS 쪽 전제(서울 계정 IAM, 12/1 생성):
 - 배포 역할 `storyfork-demo-github-deploy`: 신뢰 정책의 `token.actions.githubusercontent.com:sub`에 `deploy-demo`가 보내는 값을 정확히 넣습니다. 이 저장소는 GitHub가 조직·저장소 이름 뒤에 고유 ID를 붙여 `repo:SKNETWORKS-FAMILY-AICAMP@<조직 ID>/SKN34-FINAL-4TEAM@<저장소 ID>:environment:production-cd` 형식으로 보냅니다. ID 없는 `repo:<조직>/<저장소>:environment:production-cd`만 넣으면 `Not authorized to perform sts:AssumeRoleWithWebIdentity`로 거절됩니다(12/2 첫 배포에서 겪음). 실제 값은 CloudTrail 이벤트 기록에서 `AssumeRoleWithWebIdentity` 이벤트의 `userIdentity.userName`으로 확인합니다. 인라인 정책은 프런트 버킷의 `ListBucket`·`GetObject`·`PutObject`·`DeleteObject`와 해당 배포의 `CreateInvalidation`·`GetInvalidation`뿐입니다. EC2 갱신은 SSH라 AWS 권한을 주지 않습니다.
 - EC2 보안 그룹이 GitHub Actions 러너에서 22번 포트로 들어오는 접속을 허용해야 합니다. 러너 IP가 고정되지 않아 시연 기간에는 0.0.0.0/0을 열고 키 인증만 받습니다. 시연 후 정리할 때 닫습니다.
 
-`workflow_run`은 기본 브랜치의 워크플로 정의와 ref로 실행됩니다. 그래서 기본 브랜치를 main으로 바꾸고 이 변경이 main에 있어야 main CI가 CD를 시작하고, `production-cd`의 브랜치 제한(main)도 통과합니다. 기본 브랜치가 develop인 동안에는 이 job이 environment 단계에서 거절됩니다. 댓글 분석 모델 준비(`prepare_feedback_release.sh`·feedback compose)는 Hugging Face 읽기 토큰을 받은 뒤 이 job에 더합니다. 모바일 CD는 main 전환 여부가 정해지지 않아 develop만 받습니다.
+`workflow_run`은 기본 브랜치의 워크플로 정의와 ref로 실행됩니다. 그래서 기본 브랜치를 main으로 바꾸고 이 변경이 main에 있어야 main CI가 CD를 시작하고, `production-cd`의 브랜치 제한(main)도 통과합니다. 기본 브랜치가 develop인 동안에는 이 job이 environment 단계에서 거절됩니다. 모바일 CD는 main 전환 여부가 정해지지 않아 develop만 받습니다.
 
 ## 로컬 설정 첨부 저장소 (#87)
 
