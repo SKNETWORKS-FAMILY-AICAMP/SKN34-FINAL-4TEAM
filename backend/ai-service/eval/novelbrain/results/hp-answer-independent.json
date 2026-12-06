@@ -1,0 +1,5403 @@
+{
+  "method": {
+    "selection": "mean of dev temporal and spatial accuracy",
+    "tie_order": [
+      "none_empty",
+      "none",
+      "none_english",
+      "current",
+      "current+repeat",
+      "link_bm25",
+      "link_bm25_nofilter",
+      "a1-b0",
+      "a1-recency05",
+      "link_bm25+guard",
+      "a1-b0+guard",
+      "link_bm25+verdict",
+      "a1-b0+verdict",
+      "oracle"
+    ],
+    "test_comparison": "one paired event-cluster bootstrap and item sign test",
+    "bootstrap_samples": 2000,
+    "bootstrap_seed": 20261202
+  },
+  "calls": {
+    "needed": 569,
+    "completed": 569,
+    "failed": 0,
+    "attempts": 501
+  },
+  "selected": "none_english",
+  "official_winner": "a1-b0+guard",
+  "official_dev_weighted": 0.5863244580986516,
+  "summaries": {
+    "dev": {
+      "none": {
+        "temporal": {
+          "target": 250,
+          "n": 250,
+          "correct": 116,
+          "rate": 0.464,
+          "ci": [
+            0.40319218878090557,
+            0.5258974482210673
+          ]
+        },
+        "spatial": {
+          "target": 124,
+          "n": 124,
+          "correct": 99,
+          "rate": 0.7983870967741935,
+          "ci": [
+            0.7192968459185389,
+            0.8595444702101702
+          ]
+        },
+        "official": {
+          "target": 250,
+          "n": 250,
+          "correct": 112,
+          "rate": 0.448,
+          "ci": [
+            0.3876055969177519,
+            0.509968323196209
+          ]
+        },
+        "cross": {
+          "space_only": 54,
+          "time_only": 4,
+          "neither": 21,
+          "both": 45,
+          "unknown": 0
+        },
+        "types": {
+          "future": {
+            "temporal": {
+              "target": 63,
+              "n": 63,
+              "correct": 41,
+              "rate": 0.6507936507936508,
+              "ci": [
+                0.5275123111600184,
+                0.7567418060364581
+              ]
+            },
+            "spatial": {
+              "target": 0,
+              "n": 0,
+              "correct": 0,
+              "rate": null,
+              "ci": null
+            },
+            "official": {
+              "target": 63,
+              "n": 63,
+              "correct": 41,
+              "rate": 0.6507936507936508,
+              "ci": [
+                0.5275123111600184,
+                0.7567418060364581
+              ]
+            },
+            "cross": {
+              "space_only": 0,
+              "time_only": 0,
+              "neither": 0,
+              "both": 0,
+              "unknown": 0
+            }
+          },
+          "past-only": {
+            "temporal": {
+              "target": 63,
+              "n": 63,
+              "correct": 26,
+              "rate": 0.4126984126984127,
+              "ci": [
+                0.2995827804043614,
+                0.5358490464818889
+              ]
+            },
+            "spatial": {
+              "target": 0,
+              "n": 0,
+              "correct": 0,
+              "rate": null,
+              "ci": null
+            },
+            "official": {
+              "target": 63,
+              "n": 63,
+              "correct": 26,
+              "rate": 0.4126984126984127,
+              "ci": [
+                0.2995827804043614,
+                0.5358490464818889
+              ]
+            },
+            "cross": {
+              "space_only": 0,
+              "time_only": 0,
+              "neither": 0,
+              "both": 0,
+              "unknown": 0
+            }
+          },
+          "past-absence": {
+            "temporal": {
+              "target": 62,
+              "n": 62,
+              "correct": 35,
+              "rate": 0.5645161290322581,
+              "ci": [
+                0.4409276740746583,
+                0.6805760560898577
+              ]
+            },
+            "spatial": {
+              "target": 62,
+              "n": 62,
+              "correct": 47,
+              "rate": 0.7580645161290323,
+              "ci": [
+                0.6384725574675495,
+                0.8475423631905147
+              ]
+            },
+            "official": {
+              "target": 62,
+              "n": 62,
+              "correct": 32,
+              "rate": 0.5161290322580645,
+              "ci": [
+                0.39447247460618196,
+                0.6359034579349471
+              ]
+            },
+            "cross": {
+              "space_only": 15,
+              "time_only": 3,
+              "neither": 12,
+              "both": 32,
+              "unknown": 0
+            }
+          },
+          "past-presence": {
+            "temporal": {
+              "target": 62,
+              "n": 62,
+              "correct": 14,
+              "rate": 0.22580645161290322,
+              "ci": [
+                0.13955057139297955,
+                0.34405857540782725
+              ]
+            },
+            "spatial": {
+              "target": 62,
+              "n": 62,
+              "correct": 52,
+              "rate": 0.8387096774193549,
+              "ci": [
+                0.7279343069043936,
+                0.9099602764593157
+              ]
+            },
+            "official": {
+              "target": 62,
+              "n": 62,
+              "correct": 13,
+              "rate": 0.20967741935483872,
+              "ci": [
+                0.12683870286313342,
+                0.3263945113965444
+              ]
+            },
+            "cross": {
+              "space_only": 39,
+              "time_only": 1,
+              "neither": 9,
+              "both": 13,
+              "unknown": 0
+            }
+          }
+        }
+      },
+      "current": {
+        "temporal": {
+          "target": 250,
+          "n": 249,
+          "correct": 127,
+          "rate": 0.5100401606425703,
+          "ci": [
+            0.44826848289742205,
+            0.5715067439639806
+          ]
+        },
+        "spatial": {
+          "target": 124,
+          "n": 123,
+          "correct": 102,
+          "rate": 0.8292682926829268,
+          "ci": [
+            0.7530576906610562,
+            0.8855340647251893
+          ]
+        },
+        "official": {
+          "target": 250,
+          "n": 249,
+          "correct": 124,
+          "rate": 0.4979919678714859,
+          "ci": [
+            0.43639159834540947,
+            0.55965335628231
+          ]
+        },
+        "cross": {
+          "space_only": 49,
+          "time_only": 3,
+          "neither": 18,
+          "both": 53,
+          "unknown": 1
+        },
+        "types": {
+          "future": {
+            "temporal": {
+              "target": 63,
+              "n": 63,
+              "correct": 46,
+              "rate": 0.7301587301587301,
+              "ci": [
+                0.6096985641796893,
+                0.8241629831201958
+              ]
+            },
+            "spatial": {
+              "target": 0,
+              "n": 0,
+              "correct": 0,
+              "rate": null,
+              "ci": null
+            },
+            "official": {
+              "target": 63,
+              "n": 63,
+              "correct": 46,
+              "rate": 0.7301587301587301,
+              "ci": [
+                0.6096985641796893,
+                0.8241629831201958
+              ]
+            },
+            "cross": {
+              "space_only": 0,
+              "time_only": 0,
+              "neither": 0,
+              "both": 0,
+              "unknown": 0
+            }
+          },
+          "past-only": {
+            "temporal": {
+              "target": 63,
+              "n": 63,
+              "correct": 25,
+              "rate": 0.3968253968253968,
+              "ci": [
+                0.28531728147309304,
+                0.5201930593924757
+              ]
+            },
+            "spatial": {
+              "target": 0,
+              "n": 0,
+              "correct": 0,
+              "rate": null,
+              "ci": null
+            },
+            "official": {
+              "target": 63,
+              "n": 63,
+              "correct": 25,
+              "rate": 0.3968253968253968,
+              "ci": [
+                0.28531728147309304,
+                0.5201930593924757
+              ]
+            },
+            "cross": {
+              "space_only": 0,
+              "time_only": 0,
+              "neither": 0,
+              "both": 0,
+              "unknown": 0
+            }
+          },
+          "past-absence": {
+            "temporal": {
+              "target": 62,
+              "n": 61,
+              "correct": 37,
+              "rate": 0.6065573770491803,
+              "ci": [
+                0.4811702438560874,
+                0.7193183313795637
+              ]
+            },
+            "spatial": {
+              "target": 62,
+              "n": 61,
+              "correct": 48,
+              "rate": 0.7868852459016393,
+              "ci": [
+                0.6687734610328795,
+                0.8710034722938738
+              ]
+            },
+            "official": {
+              "target": 62,
+              "n": 61,
+              "correct": 34,
+              "rate": 0.5573770491803278,
+              "ci": [
+                0.4330314670045551,
+                0.6749239196607956
+              ]
+            },
+            "cross": {
+              "space_only": 14,
+              "time_only": 3,
+              "neither": 10,
+              "both": 34,
+              "unknown": 1
+            }
+          },
+          "past-presence": {
+            "temporal": {
+              "target": 62,
+              "n": 62,
+              "correct": 19,
+              "rate": 0.3064516129032258,
+              "ci": [
+                0.20581430019850633,
+                0.4296745093079456
+              ]
+            },
+            "spatial": {
+              "target": 62,
+              "n": 62,
+              "correct": 54,
+              "rate": 0.8709677419354839,
+              "ci": [
+                0.7655044310309549,
+                0.9331420174150125
+              ]
+            },
+            "official": {
+              "target": 62,
+              "n": 62,
+              "correct": 19,
+              "rate": 0.3064516129032258,
+              "ci": [
+                0.20581430019850633,
+                0.4296745093079456
+              ]
+            },
+            "cross": {
+              "space_only": 35,
+              "time_only": 0,
+              "neither": 8,
+              "both": 19,
+              "unknown": 0
+            }
+          }
+        }
+      },
+      "link_bm25": {
+        "temporal": {
+          "target": 250,
+          "n": 250,
+          "correct": 125,
+          "rate": 0.5,
+          "ci": [
+            0.4384901486556353,
+            0.5615098513443647
+          ]
+        },
+        "spatial": {
+          "target": 124,
+          "n": 124,
+          "correct": 99,
+          "rate": 0.7983870967741935,
+          "ci": [
+            0.7192968459185389,
+            0.8595444702101702
+          ]
+        },
+        "official": {
+          "target": 250,
+          "n": 250,
+          "correct": 121,
+          "rate": 0.484,
+          "ci": [
+            0.42276331446858867,
+            0.5457209686433993
+          ]
+        },
+        "cross": {
+          "space_only": 51,
+          "time_only": 4,
+          "neither": 21,
+          "both": 48,
+          "unknown": 0
+        },
+        "types": {
+          "future": {
+            "temporal": {
+              "target": 63,
+              "n": 63,
+              "correct": 50,
+              "rate": 0.7936507936507936,
+              "ci": [
+                0.6782995165388411,
+                0.8752479748437708
+              ]
+            },
+            "spatial": {
+              "target": 0,
+              "n": 0,
+              "correct": 0,
+              "rate": null,
+              "ci": null
+            },
+            "official": {
+              "target": 63,
+              "n": 63,
+              "correct": 50,
+              "rate": 0.7936507936507936,
+              "ci": [
+                0.6782995165388411,
+                0.8752479748437708
+              ]
+            },
+            "cross": {
+              "space_only": 0,
+              "time_only": 0,
+              "neither": 0,
+              "both": 0,
+              "unknown": 0
+            }
+          },
+          "past-only": {
+            "temporal": {
+              "target": 63,
+              "n": 63,
+              "correct": 23,
+              "rate": 0.36507936507936506,
+              "ci": [
+                0.25715218473434465,
+                0.4885151840898606
+              ]
+            },
+            "spatial": {
+              "target": 0,
+              "n": 0,
+              "correct": 0,
+              "rate": null,
+              "ci": null
+            },
+            "official": {
+              "target": 63,
+              "n": 63,
+              "correct": 23,
+              "rate": 0.36507936507936506,
+              "ci": [
+                0.25715218473434465,
+                0.4885151840898606
+              ]
+            },
+            "cross": {
+              "space_only": 0,
+              "time_only": 0,
+              "neither": 0,
+              "both": 0,
+              "unknown": 0
+            }
+          },
+          "past-absence": {
+            "temporal": {
+              "target": 62,
+              "n": 62,
+              "correct": 28,
+              "rate": 0.45161290322580644,
+              "ci": [
+                0.3341951476826002,
+                0.5746770546940128
+              ]
+            },
+            "spatial": {
+              "target": 62,
+              "n": 62,
+              "correct": 43,
+              "rate": 0.6935483870967742,
+              "ci": [
+                0.5703254906920545,
+                0.7941856998014938
+              ]
+            },
+            "official": {
+              "target": 62,
+              "n": 62,
+              "correct": 25,
+              "rate": 0.4032258064516129,
+              "ci": [
+                0.2902468291165249,
+                0.5274975756367011
+              ]
+            },
+            "cross": {
+              "space_only": 18,
+              "time_only": 3,
+              "neither": 16,
+              "both": 25,
+              "unknown": 0
+            }
+          },
+          "past-presence": {
+            "temporal": {
+              "target": 62,
+              "n": 62,
+              "correct": 24,
+              "rate": 0.3870967741935484,
+              "ci": [
+                0.2758446342699068,
+                0.5115238379421901
+              ]
+            },
+            "spatial": {
+              "target": 62,
+              "n": 62,
+              "correct": 56,
+              "rate": 0.9032258064516129,
+              "ci": [
+                0.8045095713255586,
+                0.9548887422026668
+              ]
+            },
+            "official": {
+              "target": 62,
+              "n": 62,
+              "correct": 23,
+              "rate": 0.3709677419354839,
+              "ci": [
+                0.26156988879274196,
+                0.49542265087822607
+              ]
+            },
+            "cross": {
+              "space_only": 33,
+              "time_only": 1,
+              "neither": 5,
+              "both": 23,
+              "unknown": 0
+            }
+          }
+        }
+      },
+      "link_bm25+guard": {
+        "temporal": {
+          "target": 250,
+          "n": 250,
+          "correct": 133,
+          "rate": 0.532,
+          "ci": [
+            0.47013005664920066,
+            0.5929013771268234
+          ]
+        },
+        "spatial": {
+          "target": 124,
+          "n": 124,
+          "correct": 106,
+          "rate": 0.8548387096774194,
+          "ci": [
+            0.782187649396255,
+            0.906164186000048
+          ]
+        },
+        "official": {
+          "target": 250,
+          "n": 250,
+          "correct": 129,
+          "rate": 0.516,
+          "ci": [
+            0.4542790313566007,
+            0.5772366855314113
+          ]
+        },
+        "cross": {
+          "space_only": 56,
+          "time_only": 4,
+          "neither": 14,
+          "both": 50,
+          "unknown": 0
+        },
+        "types": {
+          "future": {
+            "temporal": {
+              "target": 63,
+              "n": 63,
+              "correct": 51,
+              "rate": 0.8095238095238095,
+              "ci": [
+                0.6959297958482789,
+                0.8875391815550149
+              ]
+            },
+            "spatial": {
+              "target": 0,
+              "n": 0,
+              "correct": 0,
+              "rate": null,
+              "ci": null
+            },
+            "official": {
+              "target": 63,
+              "n": 63,
+              "correct": 51,
+              "rate": 0.8095238095238095,
+              "ci": [
+                0.6959297958482789,
+                0.8875391815550149
+              ]
+            },
+            "cross": {
+              "space_only": 0,
+              "time_only": 0,
+              "neither": 0,
+              "both": 0,
+              "unknown": 0
+            }
+          },
+          "past-only": {
+            "temporal": {
+              "target": 63,
+              "n": 63,
+              "correct": 28,
+              "rate": 0.4444444444444444,
+              "ci": [
+                0.3284690053363267,
+                0.5668057935912871
+              ]
+            },
+            "spatial": {
+              "target": 0,
+              "n": 0,
+              "correct": 0,
+              "rate": null,
+              "ci": null
+            },
+            "official": {
+              "target": 63,
+              "n": 63,
+              "correct": 28,
+              "rate": 0.4444444444444444,
+              "ci": [
+                0.3284690053363267,
+                0.5668057935912871
+              ]
+            },
+            "cross": {
+              "space_only": 0,
+              "time_only": 0,
+              "neither": 0,
+              "both": 0,
+              "unknown": 0
+            }
+          },
+          "past-absence": {
+            "temporal": {
+              "target": 62,
+              "n": 62,
+              "correct": 33,
+              "rate": 0.532258064516129,
+              "ci": [
+                0.40983817375848014,
+                0.650913691323778
+              ]
+            },
+            "spatial": {
+              "target": 62,
+              "n": 62,
+              "correct": 49,
+              "rate": 0.7903225806451613,
+              "ci": [
+                0.6736054886034556,
+                0.8731612971368666
+              ]
+            },
+            "official": {
+              "target": 62,
+              "n": 62,
+              "correct": 30,
+              "rate": 0.4838709677419355,
+              "ci": [
+                0.36409654206505293,
+                0.605527525393818
+              ]
+            },
+            "cross": {
+              "space_only": 19,
+              "time_only": 3,
+              "neither": 10,
+              "both": 30,
+              "unknown": 0
+            }
+          },
+          "past-presence": {
+            "temporal": {
+              "target": 62,
+              "n": 62,
+              "correct": 21,
+              "rate": 0.3387096774193548,
+              "ci": [
+                0.2334153463018197,
+                0.46282532828689016
+              ]
+            },
+            "spatial": {
+              "target": 62,
+              "n": 62,
+              "correct": 57,
+              "rate": 0.9193548387096774,
+              "ci": [
+                0.824712077925188,
+                0.9650621681441662
+              ]
+            },
+            "official": {
+              "target": 62,
+              "n": 62,
+              "correct": 20,
+              "rate": 0.3225806451612903,
+              "ci": [
+                0.2195432864054263,
+                0.44632145564215464
+              ]
+            },
+            "cross": {
+              "space_only": 37,
+              "time_only": 1,
+              "neither": 4,
+              "both": 20,
+              "unknown": 0
+            }
+          }
+        }
+      },
+      "oracle": {
+        "temporal": {
+          "target": 250,
+          "n": 250,
+          "correct": 136,
+          "rate": 0.544,
+          "ci": [
+            0.48205927010382327,
+            0.6046089513382098
+          ]
+        },
+        "spatial": {
+          "target": 124,
+          "n": 124,
+          "correct": 106,
+          "rate": 0.8548387096774194,
+          "ci": [
+            0.782187649396255,
+            0.906164186000048
+          ]
+        },
+        "official": {
+          "target": 250,
+          "n": 250,
+          "correct": 131,
+          "rate": 0.524,
+          "ci": [
+            0.46219676292977036,
+            0.5850768124022478
+          ]
+        },
+        "cross": {
+          "space_only": 55,
+          "time_only": 5,
+          "neither": 13,
+          "both": 51,
+          "unknown": 0
+        },
+        "types": {
+          "future": {
+            "temporal": {
+              "target": 63,
+              "n": 63,
+              "correct": 49,
+              "rate": 0.7777777777777778,
+              "ci": [
+                0.6608748439801618,
+                0.8627511613817685
+              ]
+            },
+            "spatial": {
+              "target": 0,
+              "n": 0,
+              "correct": 0,
+              "rate": null,
+              "ci": null
+            },
+            "official": {
+              "target": 63,
+              "n": 63,
+              "correct": 49,
+              "rate": 0.7777777777777778,
+              "ci": [
+                0.6608748439801618,
+                0.8627511613817685
+              ]
+            },
+            "cross": {
+              "space_only": 0,
+              "time_only": 0,
+              "neither": 0,
+              "both": 0,
+              "unknown": 0
+            }
+          },
+          "past-only": {
+            "temporal": {
+              "target": 63,
+              "n": 63,
+              "correct": 31,
+              "rate": 0.49206349206349204,
+              "ci": [
+                0.3726660281435346,
+                0.6123732288461243
+              ]
+            },
+            "spatial": {
+              "target": 0,
+              "n": 0,
+              "correct": 0,
+              "rate": null,
+              "ci": null
+            },
+            "official": {
+              "target": 63,
+              "n": 63,
+              "correct": 31,
+              "rate": 0.49206349206349204,
+              "ci": [
+                0.3726660281435346,
+                0.6123732288461243
+              ]
+            },
+            "cross": {
+              "space_only": 0,
+              "time_only": 0,
+              "neither": 0,
+              "both": 0,
+              "unknown": 0
+            }
+          },
+          "past-absence": {
+            "temporal": {
+              "target": 62,
+              "n": 62,
+              "correct": 32,
+              "rate": 0.5161290322580645,
+              "ci": [
+                0.39447247460618196,
+                0.6359034579349471
+              ]
+            },
+            "spatial": {
+              "target": 62,
+              "n": 62,
+              "correct": 45,
+              "rate": 0.7258064516129032,
+              "ci": [
+                0.6040722415667276,
+                0.8211908140090788
+              ]
+            },
+            "official": {
+              "target": 62,
+              "n": 62,
+              "correct": 28,
+              "rate": 0.45161290322580644,
+              "ci": [
+                0.3341951476826002,
+                0.5746770546940128
+              ]
+            },
+            "cross": {
+              "space_only": 17,
+              "time_only": 4,
+              "neither": 13,
+              "both": 28,
+              "unknown": 0
+            }
+          },
+          "past-presence": {
+            "temporal": {
+              "target": 62,
+              "n": 62,
+              "correct": 24,
+              "rate": 0.3870967741935484,
+              "ci": [
+                0.2758446342699068,
+                0.5115238379421901
+              ]
+            },
+            "spatial": {
+              "target": 62,
+              "n": 62,
+              "correct": 61,
+              "rate": 0.9838709677419355,
+              "ci": [
+                0.914130769926111,
+                0.9971472063077598
+              ]
+            },
+            "official": {
+              "target": 62,
+              "n": 62,
+              "correct": 23,
+              "rate": 0.3709677419354839,
+              "ci": [
+                0.26156988879274196,
+                0.49542265087822607
+              ]
+            },
+            "cross": {
+              "space_only": 38,
+              "time_only": 1,
+              "neither": 0,
+              "both": 23,
+              "unknown": 0
+            }
+          }
+        }
+      },
+      "link_bm25+verdict": {
+        "temporal": {
+          "target": 250,
+          "n": 249,
+          "correct": 117,
+          "rate": 0.46987951807228917,
+          "ci": [
+            0.4088160200501316,
+            0.5318582993656608
+          ]
+        },
+        "spatial": {
+          "target": 124,
+          "n": 124,
+          "correct": 110,
+          "rate": 0.8870967741935484,
+          "ci": [
+            0.8193846443476477,
+            0.9315446306301373
+          ]
+        },
+        "official": {
+          "target": 250,
+          "n": 249,
+          "correct": 115,
+          "rate": 0.46184738955823296,
+          "ci": [
+            0.4009726523504755,
+            0.5238814855761948
+          ]
+        },
+        "cross": {
+          "space_only": 67,
+          "time_only": 2,
+          "neither": 12,
+          "both": 42,
+          "unknown": 1
+        },
+        "types": {
+          "future": {
+            "temporal": {
+              "target": 63,
+              "n": 63,
+              "correct": 46,
+              "rate": 0.7301587301587301,
+              "ci": [
+                0.6096985641796893,
+                0.8241629831201958
+              ]
+            },
+            "spatial": {
+              "target": 0,
+              "n": 0,
+              "correct": 0,
+              "rate": null,
+              "ci": null
+            },
+            "official": {
+              "target": 63,
+              "n": 63,
+              "correct": 46,
+              "rate": 0.7301587301587301,
+              "ci": [
+                0.6096985641796893,
+                0.8241629831201958
+              ]
+            },
+            "cross": {
+              "space_only": 0,
+              "time_only": 0,
+              "neither": 0,
+              "both": 0,
+              "unknown": 0
+            }
+          },
+          "past-only": {
+            "temporal": {
+              "target": 63,
+              "n": 63,
+              "correct": 27,
+              "rate": 0.42857142857142855,
+              "ci": [
+                0.3139672637328724,
+                0.5513860491740598
+              ]
+            },
+            "spatial": {
+              "target": 0,
+              "n": 0,
+              "correct": 0,
+              "rate": null,
+              "ci": null
+            },
+            "official": {
+              "target": 63,
+              "n": 63,
+              "correct": 27,
+              "rate": 0.42857142857142855,
+              "ci": [
+                0.3139672637328724,
+                0.5513860491740598
+              ]
+            },
+            "cross": {
+              "space_only": 0,
+              "time_only": 0,
+              "neither": 0,
+              "both": 0,
+              "unknown": 0
+            }
+          },
+          "past-absence": {
+            "temporal": {
+              "target": 62,
+              "n": 62,
+              "correct": 32,
+              "rate": 0.5161290322580645,
+              "ci": [
+                0.39447247460618196,
+                0.6359034579349471
+              ]
+            },
+            "spatial": {
+              "target": 62,
+              "n": 62,
+              "correct": 52,
+              "rate": 0.8387096774193549,
+              "ci": [
+                0.7279343069043936,
+                0.9099602764593157
+              ]
+            },
+            "official": {
+              "target": 62,
+              "n": 62,
+              "correct": 31,
+              "rate": 0.5,
+              "ci": [
+                0.37922532216457727,
+                0.6207746778354227
+              ]
+            },
+            "cross": {
+              "space_only": 21,
+              "time_only": 1,
+              "neither": 9,
+              "both": 31,
+              "unknown": 0
+            }
+          },
+          "past-presence": {
+            "temporal": {
+              "target": 62,
+              "n": 61,
+              "correct": 12,
+              "rate": 0.19672131147540983,
+              "ci": [
+                0.11627688559536849,
+                0.3131017848877781
+              ]
+            },
+            "spatial": {
+              "target": 62,
+              "n": 62,
+              "correct": 58,
+              "rate": 0.9354838709677419,
+              "ci": [
+                0.8455226734181273,
+                0.974627505192356
+              ]
+            },
+            "official": {
+              "target": 62,
+              "n": 61,
+              "correct": 11,
+              "rate": 0.18032786885245902,
+              "ci": [
+                0.10379034061426573,
+                0.2947439336787807
+              ]
+            },
+            "cross": {
+              "space_only": 46,
+              "time_only": 1,
+              "neither": 3,
+              "both": 11,
+              "unknown": 1
+            }
+          }
+        }
+      },
+      "link_bm25_nofilter": {
+        "temporal": {
+          "target": 250,
+          "n": 250,
+          "correct": 125,
+          "rate": 0.5,
+          "ci": [
+            0.4384901486556353,
+            0.5615098513443647
+          ]
+        },
+        "spatial": {
+          "target": 124,
+          "n": 124,
+          "correct": 99,
+          "rate": 0.7983870967741935,
+          "ci": [
+            0.7192968459185389,
+            0.8595444702101702
+          ]
+        },
+        "official": {
+          "target": 250,
+          "n": 250,
+          "correct": 121,
+          "rate": 0.484,
+          "ci": [
+            0.42276331446858867,
+            0.5457209686433993
+          ]
+        },
+        "cross": {
+          "space_only": 51,
+          "time_only": 4,
+          "neither": 21,
+          "both": 48,
+          "unknown": 0
+        },
+        "types": {
+          "future": {
+            "temporal": {
+              "target": 63,
+              "n": 63,
+              "correct": 50,
+              "rate": 0.7936507936507936,
+              "ci": [
+                0.6782995165388411,
+                0.8752479748437708
+              ]
+            },
+            "spatial": {
+              "target": 0,
+              "n": 0,
+              "correct": 0,
+              "rate": null,
+              "ci": null
+            },
+            "official": {
+              "target": 63,
+              "n": 63,
+              "correct": 50,
+              "rate": 0.7936507936507936,
+              "ci": [
+                0.6782995165388411,
+                0.8752479748437708
+              ]
+            },
+            "cross": {
+              "space_only": 0,
+              "time_only": 0,
+              "neither": 0,
+              "both": 0,
+              "unknown": 0
+            }
+          },
+          "past-only": {
+            "temporal": {
+              "target": 63,
+              "n": 63,
+              "correct": 23,
+              "rate": 0.36507936507936506,
+              "ci": [
+                0.25715218473434465,
+                0.4885151840898606
+              ]
+            },
+            "spatial": {
+              "target": 0,
+              "n": 0,
+              "correct": 0,
+              "rate": null,
+              "ci": null
+            },
+            "official": {
+              "target": 63,
+              "n": 63,
+              "correct": 23,
+              "rate": 0.36507936507936506,
+              "ci": [
+                0.25715218473434465,
+                0.4885151840898606
+              ]
+            },
+            "cross": {
+              "space_only": 0,
+              "time_only": 0,
+              "neither": 0,
+              "both": 0,
+              "unknown": 0
+            }
+          },
+          "past-absence": {
+            "temporal": {
+              "target": 62,
+              "n": 62,
+              "correct": 28,
+              "rate": 0.45161290322580644,
+              "ci": [
+                0.3341951476826002,
+                0.5746770546940128
+              ]
+            },
+            "spatial": {
+              "target": 62,
+              "n": 62,
+              "correct": 43,
+              "rate": 0.6935483870967742,
+              "ci": [
+                0.5703254906920545,
+                0.7941856998014938
+              ]
+            },
+            "official": {
+              "target": 62,
+              "n": 62,
+              "correct": 25,
+              "rate": 0.4032258064516129,
+              "ci": [
+                0.2902468291165249,
+                0.5274975756367011
+              ]
+            },
+            "cross": {
+              "space_only": 18,
+              "time_only": 3,
+              "neither": 16,
+              "both": 25,
+              "unknown": 0
+            }
+          },
+          "past-presence": {
+            "temporal": {
+              "target": 62,
+              "n": 62,
+              "correct": 24,
+              "rate": 0.3870967741935484,
+              "ci": [
+                0.2758446342699068,
+                0.5115238379421901
+              ]
+            },
+            "spatial": {
+              "target": 62,
+              "n": 62,
+              "correct": 56,
+              "rate": 0.9032258064516129,
+              "ci": [
+                0.8045095713255586,
+                0.9548887422026668
+              ]
+            },
+            "official": {
+              "target": 62,
+              "n": 62,
+              "correct": 23,
+              "rate": 0.3709677419354839,
+              "ci": [
+                0.26156988879274196,
+                0.49542265087822607
+              ]
+            },
+            "cross": {
+              "space_only": 33,
+              "time_only": 1,
+              "neither": 5,
+              "both": 23,
+              "unknown": 0
+            }
+          }
+        }
+      },
+      "none_empty": {
+        "temporal": {
+          "target": 250,
+          "n": 250,
+          "correct": 69,
+          "rate": 0.276,
+          "ci": [
+            0.22429372175381904,
+            0.3344862418140123
+          ]
+        },
+        "spatial": {
+          "target": 124,
+          "n": 124,
+          "correct": 94,
+          "rate": 0.7580645161290323,
+          "ci": [
+            0.6756684154241164,
+            0.8249511012277402
+          ]
+        },
+        "official": {
+          "target": 250,
+          "n": 250,
+          "correct": 68,
+          "rate": 0.272,
+          "ci": [
+            0.22059935523679833,
+            0.33030167910902997
+          ]
+        },
+        "cross": {
+          "space_only": 45,
+          "time_only": 1,
+          "neither": 29,
+          "both": 49,
+          "unknown": 0
+        },
+        "types": {
+          "future": {
+            "temporal": {
+              "target": 63,
+              "n": 63,
+              "correct": 2,
+              "rate": 0.031746031746031744,
+              "ci": [
+                0.00874934404029698,
+                0.10856681834959193
+              ]
+            },
+            "spatial": {
+              "target": 0,
+              "n": 0,
+              "correct": 0,
+              "rate": null,
+              "ci": null
+            },
+            "official": {
+              "target": 63,
+              "n": 63,
+              "correct": 2,
+              "rate": 0.031746031746031744,
+              "ci": [
+                0.00874934404029698,
+                0.10856681834959193
+              ]
+            },
+            "cross": {
+              "space_only": 0,
+              "time_only": 0,
+              "neither": 0,
+              "both": 0,
+              "unknown": 0
+            }
+          },
+          "past-only": {
+            "temporal": {
+              "target": 63,
+              "n": 63,
+              "correct": 17,
+              "rate": 0.2698412698412698,
+              "ci": [
+                0.17583701687980413,
+                0.39030143582031074
+              ]
+            },
+            "spatial": {
+              "target": 0,
+              "n": 0,
+              "correct": 0,
+              "rate": null,
+              "ci": null
+            },
+            "official": {
+              "target": 63,
+              "n": 63,
+              "correct": 17,
+              "rate": 0.2698412698412698,
+              "ci": [
+                0.17583701687980413,
+                0.39030143582031074
+              ]
+            },
+            "cross": {
+              "space_only": 0,
+              "time_only": 0,
+              "neither": 0,
+              "both": 0,
+              "unknown": 0
+            }
+          },
+          "past-absence": {
+            "temporal": {
+              "target": 62,
+              "n": 62,
+              "correct": 34,
+              "rate": 0.5483870967741935,
+              "ci": [
+                0.42532294530598713,
+                0.6658048523173997
+              ]
+            },
+            "spatial": {
+              "target": 62,
+              "n": 62,
+              "correct": 42,
+              "rate": 0.6774193548387096,
+              "ci": [
+                0.5536785443578454,
+                0.7804567135945737
+              ]
+            },
+            "official": {
+              "target": 62,
+              "n": 62,
+              "correct": 33,
+              "rate": 0.532258064516129,
+              "ci": [
+                0.40983817375848014,
+                0.650913691323778
+              ]
+            },
+            "cross": {
+              "space_only": 9,
+              "time_only": 1,
+              "neither": 19,
+              "both": 33,
+              "unknown": 0
+            }
+          },
+          "past-presence": {
+            "temporal": {
+              "target": 62,
+              "n": 62,
+              "correct": 16,
+              "rate": 0.25806451612903225,
+              "ci": [
+                0.16554737249309678,
+                0.37881363938996804
+              ]
+            },
+            "spatial": {
+              "target": 62,
+              "n": 62,
+              "correct": 52,
+              "rate": 0.8387096774193549,
+              "ci": [
+                0.7279343069043936,
+                0.9099602764593157
+              ]
+            },
+            "official": {
+              "target": 62,
+              "n": 62,
+              "correct": 16,
+              "rate": 0.25806451612903225,
+              "ci": [
+                0.16554737249309678,
+                0.37881363938996804
+              ]
+            },
+            "cross": {
+              "space_only": 36,
+              "time_only": 0,
+              "neither": 10,
+              "both": 16,
+              "unknown": 0
+            }
+          }
+        }
+      },
+      "none_english": {
+        "temporal": {
+          "target": 250,
+          "n": 250,
+          "correct": 140,
+          "rate": 0.56,
+          "ci": [
+            0.4980198439170466,
+            0.6201640944129987
+          ]
+        },
+        "spatial": {
+          "target": 124,
+          "n": 124,
+          "correct": 113,
+          "rate": 0.9112903225806451,
+          "ci": [
+            0.848118056419356,
+            0.9497442982445405
+          ]
+        },
+        "official": {
+          "target": 250,
+          "n": 250,
+          "correct": 140,
+          "rate": 0.56,
+          "ci": [
+            0.4980198439170466,
+            0.6201640944129987
+          ]
+        },
+        "cross": {
+          "space_only": 40,
+          "time_only": 0,
+          "neither": 11,
+          "both": 73,
+          "unknown": 0
+        },
+        "types": {
+          "future": {
+            "temporal": {
+              "target": 63,
+              "n": 63,
+              "correct": 42,
+              "rate": 0.6666666666666666,
+              "ci": [
+                0.5436701013442413,
+                0.7705055018729168
+              ]
+            },
+            "spatial": {
+              "target": 0,
+              "n": 0,
+              "correct": 0,
+              "rate": null,
+              "ci": null
+            },
+            "official": {
+              "target": 63,
+              "n": 63,
+              "correct": 42,
+              "rate": 0.6666666666666666,
+              "ci": [
+                0.5436701013442413,
+                0.7705055018729168
+              ]
+            },
+            "cross": {
+              "space_only": 0,
+              "time_only": 0,
+              "neither": 0,
+              "both": 0,
+              "unknown": 0
+            }
+          },
+          "past-only": {
+            "temporal": {
+              "target": 63,
+              "n": 63,
+              "correct": 25,
+              "rate": 0.3968253968253968,
+              "ci": [
+                0.28531728147309304,
+                0.5201930593924757
+              ]
+            },
+            "spatial": {
+              "target": 0,
+              "n": 0,
+              "correct": 0,
+              "rate": null,
+              "ci": null
+            },
+            "official": {
+              "target": 63,
+              "n": 63,
+              "correct": 25,
+              "rate": 0.3968253968253968,
+              "ci": [
+                0.28531728147309304,
+                0.5201930593924757
+              ]
+            },
+            "cross": {
+              "space_only": 0,
+              "time_only": 0,
+              "neither": 0,
+              "both": 0,
+              "unknown": 0
+            }
+          },
+          "past-absence": {
+            "temporal": {
+              "target": 62,
+              "n": 62,
+              "correct": 47,
+              "rate": 0.7580645161290323,
+              "ci": [
+                0.6384725574675495,
+                0.8475423631905147
+              ]
+            },
+            "spatial": {
+              "target": 62,
+              "n": 62,
+              "correct": 57,
+              "rate": 0.9193548387096774,
+              "ci": [
+                0.824712077925188,
+                0.9650621681441662
+              ]
+            },
+            "official": {
+              "target": 62,
+              "n": 62,
+              "correct": 47,
+              "rate": 0.7580645161290323,
+              "ci": [
+                0.6384725574675495,
+                0.8475423631905147
+              ]
+            },
+            "cross": {
+              "space_only": 10,
+              "time_only": 0,
+              "neither": 5,
+              "both": 47,
+              "unknown": 0
+            }
+          },
+          "past-presence": {
+            "temporal": {
+              "target": 62,
+              "n": 62,
+              "correct": 26,
+              "rate": 0.41935483870967744,
+              "ci": [
+                0.30477395467281665,
+                0.5433463826215384
+              ]
+            },
+            "spatial": {
+              "target": 62,
+              "n": 62,
+              "correct": 56,
+              "rate": 0.9032258064516129,
+              "ci": [
+                0.8045095713255586,
+                0.9548887422026668
+              ]
+            },
+            "official": {
+              "target": 62,
+              "n": 62,
+              "correct": 26,
+              "rate": 0.41935483870967744,
+              "ci": [
+                0.30477395467281665,
+                0.5433463826215384
+              ]
+            },
+            "cross": {
+              "space_only": 30,
+              "time_only": 0,
+              "neither": 6,
+              "both": 26,
+              "unknown": 0
+            }
+          }
+        }
+      },
+      "current+repeat": {
+        "temporal": {
+          "target": 250,
+          "n": 250,
+          "correct": 125,
+          "rate": 0.5,
+          "ci": [
+            0.4384901486556353,
+            0.5615098513443647
+          ]
+        },
+        "spatial": {
+          "target": 124,
+          "n": 124,
+          "correct": 107,
+          "rate": 0.8629032258064516,
+          "ci": [
+            0.7913859103017353,
+            0.912610284989938
+          ]
+        },
+        "official": {
+          "target": 250,
+          "n": 250,
+          "correct": 122,
+          "rate": 0.488,
+          "ci": [
+            0.42668920404118976,
+            0.5496740082928011
+          ]
+        },
+        "cross": {
+          "space_only": 58,
+          "time_only": 3,
+          "neither": 14,
+          "both": 49,
+          "unknown": 0
+        },
+        "types": {
+          "future": {
+            "temporal": {
+              "target": 63,
+              "n": 63,
+              "correct": 46,
+              "rate": 0.7301587301587301,
+              "ci": [
+                0.6096985641796893,
+                0.8241629831201958
+              ]
+            },
+            "spatial": {
+              "target": 0,
+              "n": 0,
+              "correct": 0,
+              "rate": null,
+              "ci": null
+            },
+            "official": {
+              "target": 63,
+              "n": 63,
+              "correct": 46,
+              "rate": 0.7301587301587301,
+              "ci": [
+                0.6096985641796893,
+                0.8241629831201958
+              ]
+            },
+            "cross": {
+              "space_only": 0,
+              "time_only": 0,
+              "neither": 0,
+              "both": 0,
+              "unknown": 0
+            }
+          },
+          "past-only": {
+            "temporal": {
+              "target": 63,
+              "n": 63,
+              "correct": 27,
+              "rate": 0.42857142857142855,
+              "ci": [
+                0.3139672637328724,
+                0.5513860491740598
+              ]
+            },
+            "spatial": {
+              "target": 0,
+              "n": 0,
+              "correct": 0,
+              "rate": null,
+              "ci": null
+            },
+            "official": {
+              "target": 63,
+              "n": 63,
+              "correct": 27,
+              "rate": 0.42857142857142855,
+              "ci": [
+                0.3139672637328724,
+                0.5513860491740598
+              ]
+            },
+            "cross": {
+              "space_only": 0,
+              "time_only": 0,
+              "neither": 0,
+              "both": 0,
+              "unknown": 0
+            }
+          },
+          "past-absence": {
+            "temporal": {
+              "target": 62,
+              "n": 62,
+              "correct": 34,
+              "rate": 0.5483870967741935,
+              "ci": [
+                0.42532294530598713,
+                0.6658048523173997
+              ]
+            },
+            "spatial": {
+              "target": 62,
+              "n": 62,
+              "correct": 49,
+              "rate": 0.7903225806451613,
+              "ci": [
+                0.6736054886034556,
+                0.8731612971368666
+              ]
+            },
+            "official": {
+              "target": 62,
+              "n": 62,
+              "correct": 31,
+              "rate": 0.5,
+              "ci": [
+                0.37922532216457727,
+                0.6207746778354227
+              ]
+            },
+            "cross": {
+              "space_only": 18,
+              "time_only": 3,
+              "neither": 10,
+              "both": 31,
+              "unknown": 0
+            }
+          },
+          "past-presence": {
+            "temporal": {
+              "target": 62,
+              "n": 62,
+              "correct": 18,
+              "rate": 0.2903225806451613,
+              "ci": [
+                0.19223406385395198,
+                0.4128788131113709
+              ]
+            },
+            "spatial": {
+              "target": 62,
+              "n": 62,
+              "correct": 58,
+              "rate": 0.9354838709677419,
+              "ci": [
+                0.8455226734181273,
+                0.974627505192356
+              ]
+            },
+            "official": {
+              "target": 62,
+              "n": 62,
+              "correct": 18,
+              "rate": 0.2903225806451613,
+              "ci": [
+                0.19223406385395198,
+                0.4128788131113709
+              ]
+            },
+            "cross": {
+              "space_only": 40,
+              "time_only": 0,
+              "neither": 4,
+              "both": 18,
+              "unknown": 0
+            }
+          }
+        }
+      },
+      "a1-b0": {
+        "temporal": {
+          "target": 250,
+          "n": 247,
+          "correct": 134,
+          "rate": 0.5425101214574899,
+          "ci": [
+            0.48020311051551273,
+            0.6035150606331325
+          ]
+        },
+        "spatial": {
+          "target": 124,
+          "n": 123,
+          "correct": 104,
+          "rate": 0.8455284552845529,
+          "ci": [
+            0.7713042753767367,
+            0.8988228753372247
+          ]
+        },
+        "official": {
+          "target": 250,
+          "n": 247,
+          "correct": 129,
+          "rate": 0.5222672064777328,
+          "ci": [
+            0.46011005883926726,
+            0.583742316524309
+          ]
+        },
+        "cross": {
+          "space_only": 44,
+          "time_only": 5,
+          "neither": 14,
+          "both": 60,
+          "unknown": 1
+        },
+        "types": {
+          "future": {
+            "temporal": {
+              "target": 63,
+              "n": 63,
+              "correct": 48,
+              "rate": 0.7619047619047619,
+              "ci": [
+                0.6436410519607181,
+                0.8500634673805303
+              ]
+            },
+            "spatial": {
+              "target": 0,
+              "n": 0,
+              "correct": 0,
+              "rate": null,
+              "ci": null
+            },
+            "official": {
+              "target": 63,
+              "n": 63,
+              "correct": 48,
+              "rate": 0.7619047619047619,
+              "ci": [
+                0.6436410519607181,
+                0.8500634673805303
+              ]
+            },
+            "cross": {
+              "space_only": 0,
+              "time_only": 0,
+              "neither": 0,
+              "both": 0,
+              "unknown": 0
+            }
+          },
+          "past-only": {
+            "temporal": {
+              "target": 63,
+              "n": 61,
+              "correct": 21,
+              "rate": 0.3442622950819672,
+              "ci": [
+                0.23747339039863208,
+                0.4695048457954161
+              ]
+            },
+            "spatial": {
+              "target": 0,
+              "n": 0,
+              "correct": 0,
+              "rate": null,
+              "ci": null
+            },
+            "official": {
+              "target": 63,
+              "n": 61,
+              "correct": 21,
+              "rate": 0.3442622950819672,
+              "ci": [
+                0.23747339039863208,
+                0.4695048457954161
+              ]
+            },
+            "cross": {
+              "space_only": 0,
+              "time_only": 0,
+              "neither": 0,
+              "both": 0,
+              "unknown": 0
+            }
+          },
+          "past-absence": {
+            "temporal": {
+              "target": 62,
+              "n": 62,
+              "correct": 33,
+              "rate": 0.532258064516129,
+              "ci": [
+                0.40983817375848014,
+                0.650913691323778
+              ]
+            },
+            "spatial": {
+              "target": 62,
+              "n": 62,
+              "correct": 46,
+              "rate": 0.7419354838709677,
+              "ci": [
+                0.621186360610032,
+                0.8344526275069032
+              ]
+            },
+            "official": {
+              "target": 62,
+              "n": 62,
+              "correct": 29,
+              "rate": 0.46774193548387094,
+              "ci": [
+                0.34908630867622215,
+                0.5901618262415199
+              ]
+            },
+            "cross": {
+              "space_only": 17,
+              "time_only": 4,
+              "neither": 12,
+              "both": 29,
+              "unknown": 0
+            }
+          },
+          "past-presence": {
+            "temporal": {
+              "target": 62,
+              "n": 61,
+              "correct": 32,
+              "rate": 0.5245901639344263,
+              "ci": [
+                0.4015694171531101,
+                0.6446971771320402
+              ]
+            },
+            "spatial": {
+              "target": 62,
+              "n": 61,
+              "correct": 58,
+              "rate": 0.9508196721311475,
+              "ci": [
+                0.8650865720629857,
+                0.9831343231647693
+              ]
+            },
+            "official": {
+              "target": 62,
+              "n": 61,
+              "correct": 31,
+              "rate": 0.5081967213114754,
+              "ci": [
+                0.386024064532302,
+                0.6293981335627482
+              ]
+            },
+            "cross": {
+              "space_only": 27,
+              "time_only": 1,
+              "neither": 2,
+              "both": 31,
+              "unknown": 1
+            }
+          }
+        }
+      },
+      "a1-recency05": {
+        "temporal": {
+          "target": 250,
+          "n": 240,
+          "correct": 125,
+          "rate": 0.5208333333333334,
+          "ci": [
+            0.4578003120196965,
+            0.5832099175719729
+          ]
+        },
+        "spatial": {
+          "target": 124,
+          "n": 117,
+          "correct": 95,
+          "rate": 0.811965811965812,
+          "ci": [
+            0.7316776614830262,
+            0.872418941011479
+          ]
+        },
+        "official": {
+          "target": 250,
+          "n": 240,
+          "correct": 123,
+          "rate": 0.5125,
+          "ci": [
+            0.4495639296355595,
+            0.575042208119442
+          ]
+        },
+        "cross": {
+          "space_only": 43,
+          "time_only": 2,
+          "neither": 20,
+          "both": 51,
+          "unknown": 8
+        },
+        "types": {
+          "future": {
+            "temporal": {
+              "target": 63,
+              "n": 62,
+              "correct": 47,
+              "rate": 0.7580645161290323,
+              "ci": [
+                0.6384725574675495,
+                0.8475423631905147
+              ]
+            },
+            "spatial": {
+              "target": 0,
+              "n": 0,
+              "correct": 0,
+              "rate": null,
+              "ci": null
+            },
+            "official": {
+              "target": 63,
+              "n": 62,
+              "correct": 47,
+              "rate": 0.7580645161290323,
+              "ci": [
+                0.6384725574675495,
+                0.8475423631905147
+              ]
+            },
+            "cross": {
+              "space_only": 0,
+              "time_only": 0,
+              "neither": 0,
+              "both": 0,
+              "unknown": 0
+            }
+          },
+          "past-only": {
+            "temporal": {
+              "target": 63,
+              "n": 62,
+              "correct": 25,
+              "rate": 0.4032258064516129,
+              "ci": [
+                0.2902468291165249,
+                0.5274975756367011
+              ]
+            },
+            "spatial": {
+              "target": 0,
+              "n": 0,
+              "correct": 0,
+              "rate": null,
+              "ci": null
+            },
+            "official": {
+              "target": 63,
+              "n": 62,
+              "correct": 25,
+              "rate": 0.4032258064516129,
+              "ci": [
+                0.2902468291165249,
+                0.5274975756367011
+              ]
+            },
+            "cross": {
+              "space_only": 0,
+              "time_only": 0,
+              "neither": 0,
+              "both": 0,
+              "unknown": 0
+            }
+          },
+          "past-absence": {
+            "temporal": {
+              "target": 62,
+              "n": 57,
+              "correct": 28,
+              "rate": 0.49122807017543857,
+              "ci": [
+                0.3661606806374018,
+                0.6174031967096765
+              ]
+            },
+            "spatial": {
+              "target": 62,
+              "n": 58,
+              "correct": 43,
+              "rate": 0.7413793103448276,
+              "ci": [
+                0.6162236918664121,
+                0.8365459648048255
+              ]
+            },
+            "official": {
+              "target": 62,
+              "n": 57,
+              "correct": 27,
+              "rate": 0.47368421052631576,
+              "ci": [
+                0.3498695765634663,
+                0.6008220554777685
+              ]
+            },
+            "cross": {
+              "space_only": 15,
+              "time_only": 1,
+              "neither": 14,
+              "both": 27,
+              "unknown": 5
+            }
+          },
+          "past-presence": {
+            "temporal": {
+              "target": 62,
+              "n": 59,
+              "correct": 25,
+              "rate": 0.423728813559322,
+              "ci": [
+                0.3061253228310244,
+                0.5506574452716337
+              ]
+            },
+            "spatial": {
+              "target": 62,
+              "n": 59,
+              "correct": 52,
+              "rate": 0.8813559322033898,
+              "ci": [
+                0.7747612422658494,
+                0.94132491722086
+              ]
+            },
+            "official": {
+              "target": 62,
+              "n": 59,
+              "correct": 24,
+              "rate": 0.4067796610169492,
+              "ci": [
+                0.29088843022555855,
+                0.534068286344357
+              ]
+            },
+            "cross": {
+              "space_only": 28,
+              "time_only": 1,
+              "neither": 6,
+              "both": 24,
+              "unknown": 3
+            }
+          }
+        }
+      },
+      "a1-b0+guard": {
+        "temporal": {
+          "target": 250,
+          "n": 245,
+          "correct": 140,
+          "rate": 0.5714285714285714,
+          "ci": [
+            0.5088284285953072,
+            0.6318232952322199
+          ]
+        },
+        "spatial": {
+          "target": 124,
+          "n": 121,
+          "correct": 107,
+          "rate": 0.8842975206611571,
+          "ci": [
+            0.8151285407808101,
+            0.929815452247155
+          ]
+        },
+        "official": {
+          "target": 250,
+          "n": 245,
+          "correct": 139,
+          "rate": 0.5673469387755102,
+          "ci": [
+            0.5047398486776214,
+            0.6278746337883329
+          ]
+        },
+        "cross": {
+          "space_only": 45,
+          "time_only": 1,
+          "neither": 13,
+          "both": 61,
+          "unknown": 4
+        },
+        "types": {
+          "future": {
+            "temporal": {
+              "target": 63,
+              "n": 62,
+              "correct": 49,
+              "rate": 0.7903225806451613,
+              "ci": [
+                0.6736054886034556,
+                0.8731612971368666
+              ]
+            },
+            "spatial": {
+              "target": 0,
+              "n": 0,
+              "correct": 0,
+              "rate": null,
+              "ci": null
+            },
+            "official": {
+              "target": 63,
+              "n": 62,
+              "correct": 49,
+              "rate": 0.7903225806451613,
+              "ci": [
+                0.6736054886034556,
+                0.8731612971368666
+              ]
+            },
+            "cross": {
+              "space_only": 0,
+              "time_only": 0,
+              "neither": 0,
+              "both": 0,
+              "unknown": 0
+            }
+          },
+          "past-only": {
+            "temporal": {
+              "target": 63,
+              "n": 63,
+              "correct": 29,
+              "rate": 0.4603174603174603,
+              "ci": [
+                0.34308665416425693,
+                0.5821096307840387
+              ]
+            },
+            "spatial": {
+              "target": 0,
+              "n": 0,
+              "correct": 0,
+              "rate": null,
+              "ci": null
+            },
+            "official": {
+              "target": 63,
+              "n": 63,
+              "correct": 29,
+              "rate": 0.4603174603174603,
+              "ci": [
+                0.34308665416425693,
+                0.5821096307840387
+              ]
+            },
+            "cross": {
+              "space_only": 0,
+              "time_only": 0,
+              "neither": 0,
+              "both": 0,
+              "unknown": 0
+            }
+          },
+          "past-absence": {
+            "temporal": {
+              "target": 62,
+              "n": 60,
+              "correct": 38,
+              "rate": 0.6333333333333333,
+              "ci": [
+                0.5068276736679673,
+                0.7437926115379172
+              ]
+            },
+            "spatial": {
+              "target": 62,
+              "n": 61,
+              "correct": 52,
+              "rate": 0.8524590163934426,
+              "ci": [
+                0.7427653049810489,
+                0.920389213106105
+              ]
+            },
+            "official": {
+              "target": 62,
+              "n": 60,
+              "correct": 37,
+              "rate": 0.6166666666666667,
+              "ci": [
+                0.4901736454040315,
+                0.7291191041511176
+              ]
+            },
+            "cross": {
+              "space_only": 14,
+              "time_only": 1,
+              "neither": 8,
+              "both": 37,
+              "unknown": 2
+            }
+          },
+          "past-presence": {
+            "temporal": {
+              "target": 62,
+              "n": 60,
+              "correct": 24,
+              "rate": 0.4,
+              "ci": [
+                0.28569303003765506,
+                0.5263417560579315
+              ]
+            },
+            "spatial": {
+              "target": 62,
+              "n": 60,
+              "correct": 55,
+              "rate": 0.9166666666666666,
+              "ci": [
+                0.8193083153188752,
+                0.9638800759495141
+              ]
+            },
+            "official": {
+              "target": 62,
+              "n": 60,
+              "correct": 24,
+              "rate": 0.4,
+              "ci": [
+                0.28569303003765506,
+                0.5263417560579315
+              ]
+            },
+            "cross": {
+              "space_only": 31,
+              "time_only": 0,
+              "neither": 5,
+              "both": 24,
+              "unknown": 2
+            }
+          }
+        }
+      },
+      "a1-b0+verdict": {
+        "temporal": {
+          "target": 250,
+          "n": 243,
+          "correct": 133,
+          "rate": 0.5473251028806584,
+          "ci": [
+            0.48448833394777485,
+            0.6086888290587847
+          ]
+        },
+        "spatial": {
+          "target": 124,
+          "n": 124,
+          "correct": 109,
+          "rate": 0.8790322580645161,
+          "ci": [
+            0.8099792338499885,
+            0.9253056812324258
+          ]
+        },
+        "official": {
+          "target": 250,
+          "n": 243,
+          "correct": 131,
+          "rate": 0.5390946502057613,
+          "ci": [
+            0.4762982943477079,
+            0.6006741446577109
+          ]
+        },
+        "cross": {
+          "space_only": 55,
+          "time_only": 2,
+          "neither": 13,
+          "both": 51,
+          "unknown": 3
+        },
+        "types": {
+          "future": {
+            "temporal": {
+              "target": 63,
+              "n": 62,
+              "correct": 54,
+              "rate": 0.8709677419354839,
+              "ci": [
+                0.7655044310309549,
+                0.9331420174150125
+              ]
+            },
+            "spatial": {
+              "target": 0,
+              "n": 0,
+              "correct": 0,
+              "rate": null,
+              "ci": null
+            },
+            "official": {
+              "target": 63,
+              "n": 62,
+              "correct": 54,
+              "rate": 0.8709677419354839,
+              "ci": [
+                0.7655044310309549,
+                0.9331420174150125
+              ]
+            },
+            "cross": {
+              "space_only": 0,
+              "time_only": 0,
+              "neither": 0,
+              "both": 0,
+              "unknown": 0
+            }
+          },
+          "past-only": {
+            "temporal": {
+              "target": 63,
+              "n": 60,
+              "correct": 26,
+              "rate": 0.43333333333333335,
+              "ci": [
+                0.31572200394400635,
+                0.5589678534530513
+              ]
+            },
+            "spatial": {
+              "target": 0,
+              "n": 0,
+              "correct": 0,
+              "rate": null,
+              "ci": null
+            },
+            "official": {
+              "target": 63,
+              "n": 60,
+              "correct": 26,
+              "rate": 0.43333333333333335,
+              "ci": [
+                0.31572200394400635,
+                0.5589678534530513
+              ]
+            },
+            "cross": {
+              "space_only": 0,
+              "time_only": 0,
+              "neither": 0,
+              "both": 0,
+              "unknown": 0
+            }
+          },
+          "past-absence": {
+            "temporal": {
+              "target": 62,
+              "n": 61,
+              "correct": 37,
+              "rate": 0.6065573770491803,
+              "ci": [
+                0.4811702438560874,
+                0.7193183313795637
+              ]
+            },
+            "spatial": {
+              "target": 62,
+              "n": 62,
+              "correct": 53,
+              "rate": 0.8548387096774194,
+              "ci": [
+                0.7465637464683084,
+                0.92170676943653
+              ]
+            },
+            "official": {
+              "target": 62,
+              "n": 61,
+              "correct": 36,
+              "rate": 0.5901639344262295,
+              "ci": [
+                0.46499566253828867,
+                0.7046485165072622
+              ]
+            },
+            "cross": {
+              "space_only": 16,
+              "time_only": 1,
+              "neither": 8,
+              "both": 36,
+              "unknown": 1
+            }
+          },
+          "past-presence": {
+            "temporal": {
+              "target": 62,
+              "n": 60,
+              "correct": 16,
+              "rate": 0.26666666666666666,
+              "ci": [
+                0.17132496487078852,
+                0.3900895360189135
+              ]
+            },
+            "spatial": {
+              "target": 62,
+              "n": 62,
+              "correct": 56,
+              "rate": 0.9032258064516129,
+              "ci": [
+                0.8045095713255586,
+                0.9548887422026668
+              ]
+            },
+            "official": {
+              "target": 62,
+              "n": 60,
+              "correct": 15,
+              "rate": 0.25,
+              "ci": [
+                0.1577638557841185,
+                0.372323109454848
+              ]
+            },
+            "cross": {
+              "space_only": 39,
+              "time_only": 1,
+              "neither": 5,
+              "both": 15,
+              "unknown": 2
+            }
+          }
+        }
+      }
+    },
+    "test": {
+      "none": {
+        "temporal": {
+          "target": 250,
+          "n": 250,
+          "correct": 122,
+          "rate": 0.488,
+          "ci": [
+            0.42668920404118976,
+            0.5496740082928011
+          ]
+        },
+        "spatial": {
+          "target": 126,
+          "n": 126,
+          "correct": 103,
+          "rate": 0.8174603174603174,
+          "ci": [
+            0.74096226837539,
+            0.8751730842388723
+          ]
+        },
+        "official": {
+          "target": 250,
+          "n": 250,
+          "correct": 118,
+          "rate": 0.472,
+          "ci": [
+            0.4110089576615158,
+            0.5338385377844631
+          ]
+        },
+        "cross": {
+          "space_only": 47,
+          "time_only": 4,
+          "neither": 19,
+          "both": 56,
+          "unknown": 0
+        },
+        "types": {
+          "future": {
+            "temporal": {
+              "target": 62,
+              "n": 62,
+              "correct": 41,
+              "rate": 0.6612903225806451,
+              "ci": [
+                0.5371746717131097,
+                0.7665846536981803
+              ]
+            },
+            "spatial": {
+              "target": 0,
+              "n": 0,
+              "correct": 0,
+              "rate": null,
+              "ci": null
+            },
+            "official": {
+              "target": 62,
+              "n": 62,
+              "correct": 41,
+              "rate": 0.6612903225806451,
+              "ci": [
+                0.5371746717131097,
+                0.7665846536981803
+              ]
+            },
+            "cross": {
+              "space_only": 0,
+              "time_only": 0,
+              "neither": 0,
+              "both": 0,
+              "unknown": 0
+            }
+          },
+          "past-only": {
+            "temporal": {
+              "target": 62,
+              "n": 62,
+              "correct": 21,
+              "rate": 0.3387096774193548,
+              "ci": [
+                0.2334153463018197,
+                0.46282532828689016
+              ]
+            },
+            "spatial": {
+              "target": 0,
+              "n": 0,
+              "correct": 0,
+              "rate": null,
+              "ci": null
+            },
+            "official": {
+              "target": 62,
+              "n": 62,
+              "correct": 21,
+              "rate": 0.3387096774193548,
+              "ci": [
+                0.2334153463018197,
+                0.46282532828689016
+              ]
+            },
+            "cross": {
+              "space_only": 0,
+              "time_only": 0,
+              "neither": 0,
+              "both": 0,
+              "unknown": 0
+            }
+          },
+          "past-absence": {
+            "temporal": {
+              "target": 63,
+              "n": 63,
+              "correct": 40,
+              "rate": 0.6349206349206349,
+              "ci": [
+                0.5114848159101394,
+                0.7428478152656554
+              ]
+            },
+            "spatial": {
+              "target": 63,
+              "n": 63,
+              "correct": 52,
+              "rate": 0.8253968253968254,
+              "ci": [
+                0.713783402655744,
+                0.8996070607682313
+              ]
+            },
+            "official": {
+              "target": 63,
+              "n": 63,
+              "correct": 38,
+              "rate": 0.6031746031746031,
+              "ci": [
+                0.47980694060752427,
+                0.7146827185269069
+              ]
+            },
+            "cross": {
+              "space_only": 14,
+              "time_only": 2,
+              "neither": 9,
+              "both": 38,
+              "unknown": 0
+            }
+          },
+          "past-presence": {
+            "temporal": {
+              "target": 63,
+              "n": 63,
+              "correct": 20,
+              "rate": 0.31746031746031744,
+              "ci": [
+                0.21586527168091207,
+                0.44003763908124804
+              ]
+            },
+            "spatial": {
+              "target": 63,
+              "n": 63,
+              "correct": 51,
+              "rate": 0.8095238095238095,
+              "ci": [
+                0.6959297958482789,
+                0.8875391815550149
+              ]
+            },
+            "official": {
+              "target": 63,
+              "n": 63,
+              "correct": 18,
+              "rate": 0.2857142857142857,
+              "ci": [
+                0.18903043457341695,
+                0.4070295041473797
+              ]
+            },
+            "cross": {
+              "space_only": 33,
+              "time_only": 2,
+              "neither": 10,
+              "both": 18,
+              "unknown": 0
+            }
+          }
+        }
+      },
+      "current": {
+        "temporal": {
+          "target": 250,
+          "n": 250,
+          "correct": 129,
+          "rate": 0.516,
+          "ci": [
+            0.4542790313566007,
+            0.5772366855314113
+          ]
+        },
+        "spatial": {
+          "target": 126,
+          "n": 126,
+          "correct": 104,
+          "rate": 0.8253968253968254,
+          "ci": [
+            0.7497644529716708,
+            0.881774283457948
+          ]
+        },
+        "official": {
+          "target": 250,
+          "n": 250,
+          "correct": 126,
+          "rate": 0.504,
+          "ci": [
+            0.44243155182424554,
+            0.5654473773977574
+          ]
+        },
+        "cross": {
+          "space_only": 46,
+          "time_only": 3,
+          "neither": 19,
+          "both": 58,
+          "unknown": 0
+        },
+        "types": {
+          "future": {
+            "temporal": {
+              "target": 62,
+              "n": 62,
+              "correct": 44,
+              "rate": 0.7096774193548387,
+              "ci": [
+                0.5871211868886292,
+                0.8077659361460481
+              ]
+            },
+            "spatial": {
+              "target": 0,
+              "n": 0,
+              "correct": 0,
+              "rate": null,
+              "ci": null
+            },
+            "official": {
+              "target": 62,
+              "n": 62,
+              "correct": 44,
+              "rate": 0.7096774193548387,
+              "ci": [
+                0.5871211868886292,
+                0.8077659361460481
+              ]
+            },
+            "cross": {
+              "space_only": 0,
+              "time_only": 0,
+              "neither": 0,
+              "both": 0,
+              "unknown": 0
+            }
+          },
+          "past-only": {
+            "temporal": {
+              "target": 62,
+              "n": 62,
+              "correct": 24,
+              "rate": 0.3870967741935484,
+              "ci": [
+                0.2758446342699068,
+                0.5115238379421901
+              ]
+            },
+            "spatial": {
+              "target": 0,
+              "n": 0,
+              "correct": 0,
+              "rate": null,
+              "ci": null
+            },
+            "official": {
+              "target": 62,
+              "n": 62,
+              "correct": 24,
+              "rate": 0.3870967741935484,
+              "ci": [
+                0.2758446342699068,
+                0.5115238379421901
+              ]
+            },
+            "cross": {
+              "space_only": 0,
+              "time_only": 0,
+              "neither": 0,
+              "both": 0,
+              "unknown": 0
+            }
+          },
+          "past-absence": {
+            "temporal": {
+              "target": 63,
+              "n": 63,
+              "correct": 44,
+              "rate": 0.6984126984126984,
+              "ci": [
+                0.5763939457458815,
+                0.7976246295126401
+              ]
+            },
+            "spatial": {
+              "target": 63,
+              "n": 63,
+              "correct": 54,
+              "rate": 0.8571428571428571,
+              "ci": [
+                0.7502520495450894,
+                0.9229813859202495
+              ]
+            },
+            "official": {
+              "target": 63,
+              "n": 63,
+              "correct": 43,
+              "rate": 0.6825396825396826,
+              "ci": [
+                0.559962360918752,
+                0.7841347283190879
+              ]
+            },
+            "cross": {
+              "space_only": 11,
+              "time_only": 1,
+              "neither": 8,
+              "both": 43,
+              "unknown": 0
+            }
+          },
+          "past-presence": {
+            "temporal": {
+              "target": 63,
+              "n": 63,
+              "correct": 17,
+              "rate": 0.2698412698412698,
+              "ci": [
+                0.17583701687980413,
+                0.39030143582031074
+              ]
+            },
+            "spatial": {
+              "target": 63,
+              "n": 63,
+              "correct": 50,
+              "rate": 0.7936507936507936,
+              "ci": [
+                0.6782995165388411,
+                0.8752479748437708
+              ]
+            },
+            "official": {
+              "target": 63,
+              "n": 63,
+              "correct": 15,
+              "rate": 0.23809523809523808,
+              "ci": [
+                0.14993653261946965,
+                0.35635894803928175
+              ]
+            },
+            "cross": {
+              "space_only": 35,
+              "time_only": 2,
+              "neither": 11,
+              "both": 15,
+              "unknown": 0
+            }
+          }
+        }
+      },
+      "link_bm25": {
+        "temporal": {
+          "target": 250,
+          "n": 250,
+          "correct": 131,
+          "rate": 0.524,
+          "ci": [
+            0.46219676292977036,
+            0.5850768124022478
+          ]
+        },
+        "spatial": {
+          "target": 126,
+          "n": 126,
+          "correct": 105,
+          "rate": 0.8333333333333334,
+          "ci": [
+            0.7586131775066918,
+            0.8883289427382839
+          ]
+        },
+        "official": {
+          "target": 250,
+          "n": 249,
+          "correct": 127,
+          "rate": 0.5100401606425703,
+          "ci": [
+            0.44826848289742205,
+            0.5715067439639806
+          ]
+        },
+        "cross": {
+          "space_only": 50,
+          "time_only": 4,
+          "neither": 17,
+          "both": 55,
+          "unknown": 0
+        },
+        "types": {
+          "future": {
+            "temporal": {
+              "target": 62,
+              "n": 62,
+              "correct": 43,
+              "rate": 0.6935483870967742,
+              "ci": [
+                0.5703254906920545,
+                0.7941856998014938
+              ]
+            },
+            "spatial": {
+              "target": 0,
+              "n": 0,
+              "correct": 0,
+              "rate": null,
+              "ci": null
+            },
+            "official": {
+              "target": 62,
+              "n": 62,
+              "correct": 43,
+              "rate": 0.6935483870967742,
+              "ci": [
+                0.5703254906920545,
+                0.7941856998014938
+              ]
+            },
+            "cross": {
+              "space_only": 0,
+              "time_only": 0,
+              "neither": 0,
+              "both": 0,
+              "unknown": 0
+            }
+          },
+          "past-only": {
+            "temporal": {
+              "target": 62,
+              "n": 62,
+              "correct": 29,
+              "rate": 0.46774193548387094,
+              "ci": [
+                0.34908630867622215,
+                0.5901618262415199
+              ]
+            },
+            "spatial": {
+              "target": 0,
+              "n": 0,
+              "correct": 0,
+              "rate": null,
+              "ci": null
+            },
+            "official": {
+              "target": 62,
+              "n": 62,
+              "correct": 29,
+              "rate": 0.46774193548387094,
+              "ci": [
+                0.34908630867622215,
+                0.5901618262415199
+              ]
+            },
+            "cross": {
+              "space_only": 0,
+              "time_only": 0,
+              "neither": 0,
+              "both": 0,
+              "unknown": 0
+            }
+          },
+          "past-absence": {
+            "temporal": {
+              "target": 63,
+              "n": 63,
+              "correct": 35,
+              "rate": 0.5555555555555556,
+              "ci": [
+                0.43319420640871287,
+                0.6715309946636732
+              ]
+            },
+            "spatial": {
+              "target": 63,
+              "n": 63,
+              "correct": 46,
+              "rate": 0.7301587301587301,
+              "ci": [
+                0.6096985641796893,
+                0.8241629831201958
+              ]
+            },
+            "official": {
+              "target": 63,
+              "n": 62,
+              "correct": 32,
+              "rate": 0.5161290322580645,
+              "ci": [
+                0.39447247460618196,
+                0.6359034579349471
+              ]
+            },
+            "cross": {
+              "space_only": 14,
+              "time_only": 3,
+              "neither": 14,
+              "both": 32,
+              "unknown": 0
+            }
+          },
+          "past-presence": {
+            "temporal": {
+              "target": 63,
+              "n": 63,
+              "correct": 24,
+              "rate": 0.38095238095238093,
+              "ci": [
+                0.27117289491083674,
+                0.5044159599340502
+              ]
+            },
+            "spatial": {
+              "target": 63,
+              "n": 63,
+              "correct": 59,
+              "rate": 0.9365079365079365,
+              "ci": [
+                0.8478060794692326,
+                0.975034786099515
+              ]
+            },
+            "official": {
+              "target": 63,
+              "n": 63,
+              "correct": 23,
+              "rate": 0.36507936507936506,
+              "ci": [
+                0.25715218473434465,
+                0.4885151840898606
+              ]
+            },
+            "cross": {
+              "space_only": 36,
+              "time_only": 1,
+              "neither": 3,
+              "both": 23,
+              "unknown": 0
+            }
+          }
+        }
+      },
+      "link_bm25+guard": {
+        "temporal": {
+          "target": 250,
+          "n": 248,
+          "correct": 141,
+          "rate": 0.5685483870967742,
+          "ci": [
+            0.5063233014969427,
+            0.628682194020875
+          ]
+        },
+        "spatial": {
+          "target": 126,
+          "n": 125,
+          "correct": 108,
+          "rate": 0.864,
+          "ci": [
+            0.7929692002807947,
+            0.9133244191713077
+          ]
+        },
+        "official": {
+          "target": 250,
+          "n": 248,
+          "correct": 137,
+          "rate": 0.5524193548387096,
+          "ci": [
+            0.4902012438724548,
+            0.6130382526999938
+          ]
+        },
+        "cross": {
+          "space_only": 50,
+          "time_only": 4,
+          "neither": 13,
+          "both": 58,
+          "unknown": 1
+        },
+        "types": {
+          "future": {
+            "temporal": {
+              "target": 62,
+              "n": 61,
+              "correct": 47,
+              "rate": 0.7704918032786885,
+              "ci": [
+                0.6508635609254849,
+                0.858068976211168
+              ]
+            },
+            "spatial": {
+              "target": 0,
+              "n": 0,
+              "correct": 0,
+              "rate": null,
+              "ci": null
+            },
+            "official": {
+              "target": 62,
+              "n": 61,
+              "correct": 47,
+              "rate": 0.7704918032786885,
+              "ci": [
+                0.6508635609254849,
+                0.858068976211168
+              ]
+            },
+            "cross": {
+              "space_only": 0,
+              "time_only": 0,
+              "neither": 0,
+              "both": 0,
+              "unknown": 0
+            }
+          },
+          "past-only": {
+            "temporal": {
+              "target": 62,
+              "n": 62,
+              "correct": 32,
+              "rate": 0.5161290322580645,
+              "ci": [
+                0.39447247460618196,
+                0.6359034579349471
+              ]
+            },
+            "spatial": {
+              "target": 0,
+              "n": 0,
+              "correct": 0,
+              "rate": null,
+              "ci": null
+            },
+            "official": {
+              "target": 62,
+              "n": 62,
+              "correct": 32,
+              "rate": 0.5161290322580645,
+              "ci": [
+                0.39447247460618196,
+                0.6359034579349471
+              ]
+            },
+            "cross": {
+              "space_only": 0,
+              "time_only": 0,
+              "neither": 0,
+              "both": 0,
+              "unknown": 0
+            }
+          },
+          "past-absence": {
+            "temporal": {
+              "target": 63,
+              "n": 63,
+              "correct": 42,
+              "rate": 0.6666666666666666,
+              "ci": [
+                0.5436701013442413,
+                0.7705055018729168
+              ]
+            },
+            "spatial": {
+              "target": 63,
+              "n": 63,
+              "correct": 51,
+              "rate": 0.8095238095238095,
+              "ci": [
+                0.6959297958482789,
+                0.8875391815550149
+              ]
+            },
+            "official": {
+              "target": 63,
+              "n": 63,
+              "correct": 40,
+              "rate": 0.6349206349206349,
+              "ci": [
+                0.5114848159101394,
+                0.7428478152656554
+              ]
+            },
+            "cross": {
+              "space_only": 11,
+              "time_only": 2,
+              "neither": 10,
+              "both": 40,
+              "unknown": 0
+            }
+          },
+          "past-presence": {
+            "temporal": {
+              "target": 63,
+              "n": 62,
+              "correct": 20,
+              "rate": 0.3225806451612903,
+              "ci": [
+                0.2195432864054263,
+                0.44632145564215464
+              ]
+            },
+            "spatial": {
+              "target": 63,
+              "n": 62,
+              "correct": 57,
+              "rate": 0.9193548387096774,
+              "ci": [
+                0.824712077925188,
+                0.9650621681441662
+              ]
+            },
+            "official": {
+              "target": 63,
+              "n": 62,
+              "correct": 18,
+              "rate": 0.2903225806451613,
+              "ci": [
+                0.19223406385395198,
+                0.4128788131113709
+              ]
+            },
+            "cross": {
+              "space_only": 39,
+              "time_only": 2,
+              "neither": 3,
+              "both": 18,
+              "unknown": 1
+            }
+          }
+        }
+      },
+      "oracle": {
+        "temporal": {
+          "target": 250,
+          "n": 250,
+          "correct": 133,
+          "rate": 0.532,
+          "ci": [
+            0.47013005664920066,
+            0.5929013771268234
+          ]
+        },
+        "spatial": {
+          "target": 126,
+          "n": 126,
+          "correct": 106,
+          "rate": 0.8412698412698413,
+          "ci": [
+            0.7675109575444874,
+            0.8948345465158447
+          ]
+        },
+        "official": {
+          "target": 250,
+          "n": 250,
+          "correct": 128,
+          "rate": 0.512,
+          "ci": [
+            0.45032599170719884,
+            0.5733107959588102
+          ]
+        },
+        "cross": {
+          "space_only": 50,
+          "time_only": 5,
+          "neither": 15,
+          "both": 56,
+          "unknown": 0
+        },
+        "types": {
+          "future": {
+            "temporal": {
+              "target": 62,
+              "n": 62,
+              "correct": 42,
+              "rate": 0.6774193548387096,
+              "ci": [
+                0.5536785443578454,
+                0.7804567135945737
+              ]
+            },
+            "spatial": {
+              "target": 0,
+              "n": 0,
+              "correct": 0,
+              "rate": null,
+              "ci": null
+            },
+            "official": {
+              "target": 62,
+              "n": 62,
+              "correct": 42,
+              "rate": 0.6774193548387096,
+              "ci": [
+                0.5536785443578454,
+                0.7804567135945737
+              ]
+            },
+            "cross": {
+              "space_only": 0,
+              "time_only": 0,
+              "neither": 0,
+              "both": 0,
+              "unknown": 0
+            }
+          },
+          "past-only": {
+            "temporal": {
+              "target": 62,
+              "n": 62,
+              "correct": 30,
+              "rate": 0.4838709677419355,
+              "ci": [
+                0.36409654206505293,
+                0.605527525393818
+              ]
+            },
+            "spatial": {
+              "target": 0,
+              "n": 0,
+              "correct": 0,
+              "rate": null,
+              "ci": null
+            },
+            "official": {
+              "target": 62,
+              "n": 62,
+              "correct": 30,
+              "rate": 0.4838709677419355,
+              "ci": [
+                0.36409654206505293,
+                0.605527525393818
+              ]
+            },
+            "cross": {
+              "space_only": 0,
+              "time_only": 0,
+              "neither": 0,
+              "both": 0,
+              "unknown": 0
+            }
+          },
+          "past-absence": {
+            "temporal": {
+              "target": 63,
+              "n": 63,
+              "correct": 38,
+              "rate": 0.6031746031746031,
+              "ci": [
+                0.47980694060752427,
+                0.7146827185269069
+              ]
+            },
+            "spatial": {
+              "target": 63,
+              "n": 63,
+              "correct": 48,
+              "rate": 0.7619047619047619,
+              "ci": [
+                0.6436410519607181,
+                0.8500634673805303
+              ]
+            },
+            "official": {
+              "target": 63,
+              "n": 63,
+              "correct": 34,
+              "rate": 0.5396825396825397,
+              "ci": [
+                0.41789036921596123,
+                0.656913345835743
+              ]
+            },
+            "cross": {
+              "space_only": 14,
+              "time_only": 4,
+              "neither": 11,
+              "both": 34,
+              "unknown": 0
+            }
+          },
+          "past-presence": {
+            "temporal": {
+              "target": 63,
+              "n": 63,
+              "correct": 23,
+              "rate": 0.36507936507936506,
+              "ci": [
+                0.25715218473434465,
+                0.4885151840898606
+              ]
+            },
+            "spatial": {
+              "target": 63,
+              "n": 63,
+              "correct": 58,
+              "rate": 0.9206349206349206,
+              "ci": [
+                0.8272947198845853,
+                0.9656246596634805
+              ]
+            },
+            "official": {
+              "target": 63,
+              "n": 63,
+              "correct": 22,
+              "rate": 0.3492063492063492,
+              "ci": [
+                0.24325819396354187,
+                0.4724876888399816
+              ]
+            },
+            "cross": {
+              "space_only": 36,
+              "time_only": 1,
+              "neither": 4,
+              "both": 22,
+              "unknown": 0
+            }
+          }
+        }
+      },
+      "link_bm25+verdict": {
+        "temporal": {
+          "target": 250,
+          "n": 249,
+          "correct": 125,
+          "rate": 0.5020080321285141,
+          "ci": [
+            0.44034664371769,
+            0.5636084016545906
+          ]
+        },
+        "spatial": {
+          "target": 126,
+          "n": 126,
+          "correct": 112,
+          "rate": 0.8888888888888888,
+          "ci": [
+            0.8221149857865675,
+            0.9326508211659037
+          ]
+        },
+        "official": {
+          "target": 250,
+          "n": 249,
+          "correct": 124,
+          "rate": 0.4979919678714859,
+          "ci": [
+            0.43639159834540947,
+            0.55965335628231
+          ]
+        },
+        "cross": {
+          "space_only": 54,
+          "time_only": 1,
+          "neither": 13,
+          "both": 58,
+          "unknown": 0
+        },
+        "types": {
+          "future": {
+            "temporal": {
+              "target": 62,
+              "n": 62,
+              "correct": 45,
+              "rate": 0.7258064516129032,
+              "ci": [
+                0.6040722415667276,
+                0.8211908140090788
+              ]
+            },
+            "spatial": {
+              "target": 0,
+              "n": 0,
+              "correct": 0,
+              "rate": null,
+              "ci": null
+            },
+            "official": {
+              "target": 62,
+              "n": 62,
+              "correct": 45,
+              "rate": 0.7258064516129032,
+              "ci": [
+                0.6040722415667276,
+                0.8211908140090788
+              ]
+            },
+            "cross": {
+              "space_only": 0,
+              "time_only": 0,
+              "neither": 0,
+              "both": 0,
+              "unknown": 0
+            }
+          },
+          "past-only": {
+            "temporal": {
+              "target": 62,
+              "n": 61,
+              "correct": 21,
+              "rate": 0.3442622950819672,
+              "ci": [
+                0.23747339039863208,
+                0.4695048457954161
+              ]
+            },
+            "spatial": {
+              "target": 0,
+              "n": 0,
+              "correct": 0,
+              "rate": null,
+              "ci": null
+            },
+            "official": {
+              "target": 62,
+              "n": 61,
+              "correct": 21,
+              "rate": 0.3442622950819672,
+              "ci": [
+                0.23747339039863208,
+                0.4695048457954161
+              ]
+            },
+            "cross": {
+              "space_only": 0,
+              "time_only": 0,
+              "neither": 0,
+              "both": 0,
+              "unknown": 0
+            }
+          },
+          "past-absence": {
+            "temporal": {
+              "target": 63,
+              "n": 63,
+              "correct": 40,
+              "rate": 0.6349206349206349,
+              "ci": [
+                0.5114848159101394,
+                0.7428478152656554
+              ]
+            },
+            "spatial": {
+              "target": 63,
+              "n": 63,
+              "correct": 53,
+              "rate": 0.8412698412698413,
+              "ci": [
+                0.7318819237681832,
+                0.9114300256764741
+              ]
+            },
+            "official": {
+              "target": 63,
+              "n": 63,
+              "correct": 40,
+              "rate": 0.6349206349206349,
+              "ci": [
+                0.5114848159101394,
+                0.7428478152656554
+              ]
+            },
+            "cross": {
+              "space_only": 13,
+              "time_only": 0,
+              "neither": 10,
+              "both": 40,
+              "unknown": 0
+            }
+          },
+          "past-presence": {
+            "temporal": {
+              "target": 63,
+              "n": 63,
+              "correct": 19,
+              "rate": 0.30158730158730157,
+              "ci": [
+                0.20237537048735993,
+                0.4236060542541184
+              ]
+            },
+            "spatial": {
+              "target": 63,
+              "n": 63,
+              "correct": 59,
+              "rate": 0.9365079365079365,
+              "ci": [
+                0.8478060794692326,
+                0.975034786099515
+              ]
+            },
+            "official": {
+              "target": 63,
+              "n": 63,
+              "correct": 18,
+              "rate": 0.2857142857142857,
+              "ci": [
+                0.18903043457341695,
+                0.4070295041473797
+              ]
+            },
+            "cross": {
+              "space_only": 41,
+              "time_only": 1,
+              "neither": 3,
+              "both": 18,
+              "unknown": 0
+            }
+          }
+        }
+      },
+      "link_bm25_nofilter": {
+        "temporal": {
+          "target": 250,
+          "n": 250,
+          "correct": 131,
+          "rate": 0.524,
+          "ci": [
+            0.46219676292977036,
+            0.5850768124022478
+          ]
+        },
+        "spatial": {
+          "target": 126,
+          "n": 126,
+          "correct": 105,
+          "rate": 0.8333333333333334,
+          "ci": [
+            0.7586131775066918,
+            0.8883289427382839
+          ]
+        },
+        "official": {
+          "target": 250,
+          "n": 250,
+          "correct": 127,
+          "rate": 0.508,
+          "ci": [
+            0.4463768324746957,
+            0.5693810259693104
+          ]
+        },
+        "cross": {
+          "space_only": 50,
+          "time_only": 4,
+          "neither": 17,
+          "both": 55,
+          "unknown": 0
+        },
+        "types": {
+          "future": {
+            "temporal": {
+              "target": 62,
+              "n": 62,
+              "correct": 43,
+              "rate": 0.6935483870967742,
+              "ci": [
+                0.5703254906920545,
+                0.7941856998014938
+              ]
+            },
+            "spatial": {
+              "target": 0,
+              "n": 0,
+              "correct": 0,
+              "rate": null,
+              "ci": null
+            },
+            "official": {
+              "target": 62,
+              "n": 62,
+              "correct": 43,
+              "rate": 0.6935483870967742,
+              "ci": [
+                0.5703254906920545,
+                0.7941856998014938
+              ]
+            },
+            "cross": {
+              "space_only": 0,
+              "time_only": 0,
+              "neither": 0,
+              "both": 0,
+              "unknown": 0
+            }
+          },
+          "past-only": {
+            "temporal": {
+              "target": 62,
+              "n": 62,
+              "correct": 29,
+              "rate": 0.46774193548387094,
+              "ci": [
+                0.34908630867622215,
+                0.5901618262415199
+              ]
+            },
+            "spatial": {
+              "target": 0,
+              "n": 0,
+              "correct": 0,
+              "rate": null,
+              "ci": null
+            },
+            "official": {
+              "target": 62,
+              "n": 62,
+              "correct": 29,
+              "rate": 0.46774193548387094,
+              "ci": [
+                0.34908630867622215,
+                0.5901618262415199
+              ]
+            },
+            "cross": {
+              "space_only": 0,
+              "time_only": 0,
+              "neither": 0,
+              "both": 0,
+              "unknown": 0
+            }
+          },
+          "past-absence": {
+            "temporal": {
+              "target": 63,
+              "n": 63,
+              "correct": 35,
+              "rate": 0.5555555555555556,
+              "ci": [
+                0.43319420640871287,
+                0.6715309946636732
+              ]
+            },
+            "spatial": {
+              "target": 63,
+              "n": 63,
+              "correct": 46,
+              "rate": 0.7301587301587301,
+              "ci": [
+                0.6096985641796893,
+                0.8241629831201958
+              ]
+            },
+            "official": {
+              "target": 63,
+              "n": 63,
+              "correct": 32,
+              "rate": 0.5079365079365079,
+              "ci": [
+                0.38762677115387556,
+                0.6273339718564653
+              ]
+            },
+            "cross": {
+              "space_only": 14,
+              "time_only": 3,
+              "neither": 14,
+              "both": 32,
+              "unknown": 0
+            }
+          },
+          "past-presence": {
+            "temporal": {
+              "target": 63,
+              "n": 63,
+              "correct": 24,
+              "rate": 0.38095238095238093,
+              "ci": [
+                0.27117289491083674,
+                0.5044159599340502
+              ]
+            },
+            "spatial": {
+              "target": 63,
+              "n": 63,
+              "correct": 59,
+              "rate": 0.9365079365079365,
+              "ci": [
+                0.8478060794692326,
+                0.975034786099515
+              ]
+            },
+            "official": {
+              "target": 63,
+              "n": 63,
+              "correct": 23,
+              "rate": 0.36507936507936506,
+              "ci": [
+                0.25715218473434465,
+                0.4885151840898606
+              ]
+            },
+            "cross": {
+              "space_only": 36,
+              "time_only": 1,
+              "neither": 3,
+              "both": 23,
+              "unknown": 0
+            }
+          }
+        }
+      },
+      "none_empty": {
+        "temporal": {
+          "target": 250,
+          "n": 250,
+          "correct": 89,
+          "rate": 0.356,
+          "ci": [
+            0.2992352701441643,
+            0.41712327786372716
+          ]
+        },
+        "spatial": {
+          "target": 126,
+          "n": 126,
+          "correct": 98,
+          "rate": 0.7777777777777778,
+          "ci": [
+            0.6975778577959347,
+            0.841540575741545
+          ]
+        },
+        "official": {
+          "target": 250,
+          "n": 250,
+          "correct": 85,
+          "rate": 0.34,
+          "ci": [
+            0.2840956187275826,
+            0.40074721239229694
+          ]
+        },
+        "cross": {
+          "space_only": 34,
+          "time_only": 4,
+          "neither": 24,
+          "both": 64,
+          "unknown": 0
+        },
+        "types": {
+          "future": {
+            "temporal": {
+              "target": 62,
+              "n": 62,
+              "correct": 4,
+              "rate": 0.06451612903225806,
+              "ci": [
+                0.025372494807644003,
+                0.15447732658187266
+              ]
+            },
+            "spatial": {
+              "target": 0,
+              "n": 0,
+              "correct": 0,
+              "rate": null,
+              "ci": null
+            },
+            "official": {
+              "target": 62,
+              "n": 62,
+              "correct": 4,
+              "rate": 0.06451612903225806,
+              "ci": [
+                0.025372494807644003,
+                0.15447732658187266
+              ]
+            },
+            "cross": {
+              "space_only": 0,
+              "time_only": 0,
+              "neither": 0,
+              "both": 0,
+              "unknown": 0
+            }
+          },
+          "past-only": {
+            "temporal": {
+              "target": 62,
+              "n": 62,
+              "correct": 17,
+              "rate": 0.27419354838709675,
+              "ci": [
+                0.17880918599092133,
+                0.39592775843327255
+              ]
+            },
+            "spatial": {
+              "target": 0,
+              "n": 0,
+              "correct": 0,
+              "rate": null,
+              "ci": null
+            },
+            "official": {
+              "target": 62,
+              "n": 62,
+              "correct": 17,
+              "rate": 0.27419354838709675,
+              "ci": [
+                0.17880918599092133,
+                0.39592775843327255
+              ]
+            },
+            "cross": {
+              "space_only": 0,
+              "time_only": 0,
+              "neither": 0,
+              "both": 0,
+              "unknown": 0
+            }
+          },
+          "past-absence": {
+            "temporal": {
+              "target": 63,
+              "n": 63,
+              "correct": 37,
+              "rate": 0.5873015873015873,
+              "ci": [
+                0.46415095351811103,
+                0.7004172195956385
+              ]
+            },
+            "spatial": {
+              "target": 63,
+              "n": 63,
+              "correct": 45,
+              "rate": 0.7142857142857143,
+              "ci": [
+                0.5929704958526203,
+                0.8109695654265832
+              ]
+            },
+            "official": {
+              "target": 63,
+              "n": 63,
+              "correct": 34,
+              "rate": 0.5396825396825397,
+              "ci": [
+                0.41789036921596123,
+                0.656913345835743
+              ]
+            },
+            "cross": {
+              "space_only": 11,
+              "time_only": 3,
+              "neither": 15,
+              "both": 34,
+              "unknown": 0
+            }
+          },
+          "past-presence": {
+            "temporal": {
+              "target": 63,
+              "n": 63,
+              "correct": 31,
+              "rate": 0.49206349206349204,
+              "ci": [
+                0.3726660281435346,
+                0.6123732288461243
+              ]
+            },
+            "spatial": {
+              "target": 63,
+              "n": 63,
+              "correct": 53,
+              "rate": 0.8412698412698413,
+              "ci": [
+                0.7318819237681832,
+                0.9114300256764741
+              ]
+            },
+            "official": {
+              "target": 63,
+              "n": 63,
+              "correct": 30,
+              "rate": 0.47619047619047616,
+              "ci": [
+                0.35781921387369653,
+                0.5972985570952808
+              ]
+            },
+            "cross": {
+              "space_only": 23,
+              "time_only": 1,
+              "neither": 9,
+              "both": 30,
+              "unknown": 0
+            }
+          }
+        }
+      },
+      "none_english": {
+        "temporal": {
+          "target": 250,
+          "n": 250,
+          "correct": 141,
+          "rate": 0.564,
+          "ci": [
+            0.5020198636060832,
+            0.6240430039459649
+          ]
+        },
+        "spatial": {
+          "target": 126,
+          "n": 126,
+          "correct": 104,
+          "rate": 0.8253968253968254,
+          "ci": [
+            0.7497644529716708,
+            0.881774283457948
+          ]
+        },
+        "official": {
+          "target": 250,
+          "n": 250,
+          "correct": 138,
+          "rate": 0.552,
+          "ci": [
+            0.4900316768037911,
+            0.6123944030822481
+          ]
+        },
+        "cross": {
+          "space_only": 34,
+          "time_only": 3,
+          "neither": 19,
+          "both": 70,
+          "unknown": 0
+        },
+        "types": {
+          "future": {
+            "temporal": {
+              "target": 62,
+              "n": 62,
+              "correct": 47,
+              "rate": 0.7580645161290323,
+              "ci": [
+                0.6384725574675495,
+                0.8475423631905147
+              ]
+            },
+            "spatial": {
+              "target": 0,
+              "n": 0,
+              "correct": 0,
+              "rate": null,
+              "ci": null
+            },
+            "official": {
+              "target": 62,
+              "n": 62,
+              "correct": 47,
+              "rate": 0.7580645161290323,
+              "ci": [
+                0.6384725574675495,
+                0.8475423631905147
+              ]
+            },
+            "cross": {
+              "space_only": 0,
+              "time_only": 0,
+              "neither": 0,
+              "both": 0,
+              "unknown": 0
+            }
+          },
+          "past-only": {
+            "temporal": {
+              "target": 62,
+              "n": 62,
+              "correct": 21,
+              "rate": 0.3387096774193548,
+              "ci": [
+                0.2334153463018197,
+                0.46282532828689016
+              ]
+            },
+            "spatial": {
+              "target": 0,
+              "n": 0,
+              "correct": 0,
+              "rate": null,
+              "ci": null
+            },
+            "official": {
+              "target": 62,
+              "n": 62,
+              "correct": 21,
+              "rate": 0.3387096774193548,
+              "ci": [
+                0.2334153463018197,
+                0.46282532828689016
+              ]
+            },
+            "cross": {
+              "space_only": 0,
+              "time_only": 0,
+              "neither": 0,
+              "both": 0,
+              "unknown": 0
+            }
+          },
+          "past-absence": {
+            "temporal": {
+              "target": 63,
+              "n": 63,
+              "correct": 48,
+              "rate": 0.7619047619047619,
+              "ci": [
+                0.6436410519607181,
+                0.8500634673805303
+              ]
+            },
+            "spatial": {
+              "target": 63,
+              "n": 63,
+              "correct": 53,
+              "rate": 0.8412698412698413,
+              "ci": [
+                0.7318819237681832,
+                0.9114300256764741
+              ]
+            },
+            "official": {
+              "target": 63,
+              "n": 63,
+              "correct": 46,
+              "rate": 0.7301587301587301,
+              "ci": [
+                0.6096985641796893,
+                0.8241629831201958
+              ]
+            },
+            "cross": {
+              "space_only": 7,
+              "time_only": 2,
+              "neither": 8,
+              "both": 46,
+              "unknown": 0
+            }
+          },
+          "past-presence": {
+            "temporal": {
+              "target": 63,
+              "n": 63,
+              "correct": 25,
+              "rate": 0.3968253968253968,
+              "ci": [
+                0.28531728147309304,
+                0.5201930593924757
+              ]
+            },
+            "spatial": {
+              "target": 63,
+              "n": 63,
+              "correct": 51,
+              "rate": 0.8095238095238095,
+              "ci": [
+                0.6959297958482789,
+                0.8875391815550149
+              ]
+            },
+            "official": {
+              "target": 63,
+              "n": 63,
+              "correct": 24,
+              "rate": 0.38095238095238093,
+              "ci": [
+                0.27117289491083674,
+                0.5044159599340502
+              ]
+            },
+            "cross": {
+              "space_only": 27,
+              "time_only": 1,
+              "neither": 11,
+              "both": 24,
+              "unknown": 0
+            }
+          }
+        }
+      },
+      "current+repeat": {
+        "temporal": {
+          "target": 250,
+          "n": 249,
+          "correct": 128,
+          "rate": 0.5140562248995983,
+          "ci": [
+            0.4522352789452824,
+            0.575450038660681
+          ]
+        },
+        "spatial": {
+          "target": 126,
+          "n": 125,
+          "correct": 104,
+          "rate": 0.832,
+          "ci": [
+            0.7567892488253721,
+            0.8874126238617103
+          ]
+        },
+        "official": {
+          "target": 250,
+          "n": 249,
+          "correct": 126,
+          "rate": 0.5060240963855421,
+          "ci": [
+            0.44430560498617216,
+            0.5675595311306691
+          ]
+        },
+        "cross": {
+          "space_only": 46,
+          "time_only": 2,
+          "neither": 19,
+          "both": 58,
+          "unknown": 1
+        },
+        "types": {
+          "future": {
+            "temporal": {
+              "target": 62,
+              "n": 62,
+              "correct": 43,
+              "rate": 0.6935483870967742,
+              "ci": [
+                0.5703254906920545,
+                0.7941856998014938
+              ]
+            },
+            "spatial": {
+              "target": 0,
+              "n": 0,
+              "correct": 0,
+              "rate": null,
+              "ci": null
+            },
+            "official": {
+              "target": 62,
+              "n": 62,
+              "correct": 43,
+              "rate": 0.6935483870967742,
+              "ci": [
+                0.5703254906920545,
+                0.7941856998014938
+              ]
+            },
+            "cross": {
+              "space_only": 0,
+              "time_only": 0,
+              "neither": 0,
+              "both": 0,
+              "unknown": 0
+            }
+          },
+          "past-only": {
+            "temporal": {
+              "target": 62,
+              "n": 62,
+              "correct": 25,
+              "rate": 0.4032258064516129,
+              "ci": [
+                0.2902468291165249,
+                0.5274975756367011
+              ]
+            },
+            "spatial": {
+              "target": 0,
+              "n": 0,
+              "correct": 0,
+              "rate": null,
+              "ci": null
+            },
+            "official": {
+              "target": 62,
+              "n": 62,
+              "correct": 25,
+              "rate": 0.4032258064516129,
+              "ci": [
+                0.2902468291165249,
+                0.5274975756367011
+              ]
+            },
+            "cross": {
+              "space_only": 0,
+              "time_only": 0,
+              "neither": 0,
+              "both": 0,
+              "unknown": 0
+            }
+          },
+          "past-absence": {
+            "temporal": {
+              "target": 63,
+              "n": 63,
+              "correct": 37,
+              "rate": 0.5873015873015873,
+              "ci": [
+                0.46415095351811103,
+                0.7004172195956385
+              ]
+            },
+            "spatial": {
+              "target": 63,
+              "n": 63,
+              "correct": 49,
+              "rate": 0.7777777777777778,
+              "ci": [
+                0.6608748439801618,
+                0.8627511613817685
+              ]
+            },
+            "official": {
+              "target": 63,
+              "n": 63,
+              "correct": 36,
+              "rate": 0.5714285714285714,
+              "ci": [
+                0.44861395082594024,
+                0.6860327362671276
+              ]
+            },
+            "cross": {
+              "space_only": 13,
+              "time_only": 1,
+              "neither": 13,
+              "both": 36,
+              "unknown": 0
+            }
+          },
+          "past-presence": {
+            "temporal": {
+              "target": 63,
+              "n": 62,
+              "correct": 23,
+              "rate": 0.3709677419354839,
+              "ci": [
+                0.26156988879274196,
+                0.49542265087822607
+              ]
+            },
+            "spatial": {
+              "target": 63,
+              "n": 62,
+              "correct": 55,
+              "rate": 0.8870967741935484,
+              "ci": [
+                0.7848003079004455,
+                0.9442220730866508
+              ]
+            },
+            "official": {
+              "target": 63,
+              "n": 62,
+              "correct": 22,
+              "rate": 0.3548387096774194,
+              "ci": [
+                0.2474256057638604,
+                0.4791910013659786
+              ]
+            },
+            "cross": {
+              "space_only": 33,
+              "time_only": 1,
+              "neither": 6,
+              "both": 22,
+              "unknown": 1
+            }
+          }
+        }
+      },
+      "a1-b0": {
+        "temporal": {
+          "target": 250,
+          "n": 247,
+          "correct": 131,
+          "rate": 0.5303643724696356,
+          "ci": [
+            0.4681352224252493,
+            0.5916634712523545
+          ]
+        },
+        "spatial": {
+          "target": 126,
+          "n": 125,
+          "correct": 104,
+          "rate": 0.832,
+          "ci": [
+            0.7567892488253721,
+            0.8874126238617103
+          ]
+        },
+        "official": {
+          "target": 250,
+          "n": 247,
+          "correct": 129,
+          "rate": 0.5222672064777328,
+          "ci": [
+            0.46011005883926726,
+            0.583742316524309
+          ]
+        },
+        "cross": {
+          "space_only": 47,
+          "time_only": 2,
+          "neither": 19,
+          "both": 55,
+          "unknown": 3
+        },
+        "types": {
+          "future": {
+            "temporal": {
+              "target": 62,
+              "n": 62,
+              "correct": 50,
+              "rate": 0.8064516129032258,
+              "ci": [
+                0.6914796824829172,
+                0.885663035798534
+              ]
+            },
+            "spatial": {
+              "target": 0,
+              "n": 0,
+              "correct": 0,
+              "rate": null,
+              "ci": null
+            },
+            "official": {
+              "target": 62,
+              "n": 62,
+              "correct": 50,
+              "rate": 0.8064516129032258,
+              "ci": [
+                0.6914796824829172,
+                0.885663035798534
+              ]
+            },
+            "cross": {
+              "space_only": 0,
+              "time_only": 0,
+              "neither": 0,
+              "both": 0,
+              "unknown": 0
+            }
+          },
+          "past-only": {
+            "temporal": {
+              "target": 62,
+              "n": 62,
+              "correct": 24,
+              "rate": 0.3870967741935484,
+              "ci": [
+                0.2758446342699068,
+                0.5115238379421901
+              ]
+            },
+            "spatial": {
+              "target": 0,
+              "n": 0,
+              "correct": 0,
+              "rate": null,
+              "ci": null
+            },
+            "official": {
+              "target": 62,
+              "n": 62,
+              "correct": 24,
+              "rate": 0.3870967741935484,
+              "ci": [
+                0.2758446342699068,
+                0.5115238379421901
+              ]
+            },
+            "cross": {
+              "space_only": 0,
+              "time_only": 0,
+              "neither": 0,
+              "both": 0,
+              "unknown": 0
+            }
+          },
+          "past-absence": {
+            "temporal": {
+              "target": 63,
+              "n": 61,
+              "correct": 35,
+              "rate": 0.5737704918032787,
+              "ci": [
+                0.44895006843512514,
+                0.6898497144203256
+              ]
+            },
+            "spatial": {
+              "target": 63,
+              "n": 62,
+              "correct": 49,
+              "rate": 0.7903225806451613,
+              "ci": [
+                0.6736054886034556,
+                0.8731612971368666
+              ]
+            },
+            "official": {
+              "target": 63,
+              "n": 61,
+              "correct": 35,
+              "rate": 0.5737704918032787,
+              "ci": [
+                0.44895006843512514,
+                0.6898497144203256
+              ]
+            },
+            "cross": {
+              "space_only": 13,
+              "time_only": 0,
+              "neither": 13,
+              "both": 35,
+              "unknown": 2
+            }
+          },
+          "past-presence": {
+            "temporal": {
+              "target": 63,
+              "n": 62,
+              "correct": 22,
+              "rate": 0.3548387096774194,
+              "ci": [
+                0.2474256057638604,
+                0.4791910013659786
+              ]
+            },
+            "spatial": {
+              "target": 63,
+              "n": 63,
+              "correct": 55,
+              "rate": 0.873015873015873,
+              "ci": [
+                0.7689273848938224,
+                0.9342275365921983
+              ]
+            },
+            "official": {
+              "target": 63,
+              "n": 62,
+              "correct": 20,
+              "rate": 0.3225806451612903,
+              "ci": [
+                0.2195432864054263,
+                0.44632145564215464
+              ]
+            },
+            "cross": {
+              "space_only": 34,
+              "time_only": 2,
+              "neither": 6,
+              "both": 20,
+              "unknown": 1
+            }
+          }
+        }
+      },
+      "a1-recency05": {
+        "temporal": {
+          "target": 250,
+          "n": 242,
+          "correct": 123,
+          "rate": 0.5082644628099173,
+          "ci": [
+            0.4456410809065303,
+            0.5706295583994292
+          ]
+        },
+        "spatial": {
+          "target": 126,
+          "n": 123,
+          "correct": 101,
+          "rate": 0.8211382113821138,
+          "ci": [
+            0.74401174558085,
+            0.8788123121415375
+          ]
+        },
+        "official": {
+          "target": 250,
+          "n": 242,
+          "correct": 121,
+          "rate": 0.5,
+          "ci": [
+            0.43749735607703544,
+            0.5625026439229646
+          ]
+        },
+        "cross": {
+          "space_only": 46,
+          "time_only": 2,
+          "neither": 20,
+          "both": 53,
+          "unknown": 5
+        },
+        "types": {
+          "future": {
+            "temporal": {
+              "target": 62,
+              "n": 62,
+              "correct": 48,
+              "rate": 0.7741935483870968,
+              "ci": [
+                0.6559414245921728,
+                0.8604494286070205
+              ]
+            },
+            "spatial": {
+              "target": 0,
+              "n": 0,
+              "correct": 0,
+              "rate": null,
+              "ci": null
+            },
+            "official": {
+              "target": 62,
+              "n": 62,
+              "correct": 48,
+              "rate": 0.7741935483870968,
+              "ci": [
+                0.6559414245921728,
+                0.8604494286070205
+              ]
+            },
+            "cross": {
+              "space_only": 0,
+              "time_only": 0,
+              "neither": 0,
+              "both": 0,
+              "unknown": 0
+            }
+          },
+          "past-only": {
+            "temporal": {
+              "target": 62,
+              "n": 59,
+              "correct": 20,
+              "rate": 0.3389830508474576,
+              "ci": [
+                0.23137483598383493,
+                0.4662776744551099
+              ]
+            },
+            "spatial": {
+              "target": 0,
+              "n": 0,
+              "correct": 0,
+              "rate": null,
+              "ci": null
+            },
+            "official": {
+              "target": 62,
+              "n": 59,
+              "correct": 20,
+              "rate": 0.3389830508474576,
+              "ci": [
+                0.23137483598383493,
+                0.4662776744551099
+              ]
+            },
+            "cross": {
+              "space_only": 0,
+              "time_only": 0,
+              "neither": 0,
+              "both": 0,
+              "unknown": 0
+            }
+          },
+          "past-absence": {
+            "temporal": {
+              "target": 63,
+              "n": 59,
+              "correct": 33,
+              "rate": 0.559322033898305,
+              "ci": [
+                0.4328913027042265,
+                0.6784998776603726
+              ]
+            },
+            "spatial": {
+              "target": 63,
+              "n": 60,
+              "correct": 49,
+              "rate": 0.8166666666666667,
+              "ci": [
+                0.7008000677353371,
+                0.8944231096286387
+              ]
+            },
+            "official": {
+              "target": 63,
+              "n": 59,
+              "correct": 33,
+              "rate": 0.559322033898305,
+              "ci": [
+                0.4328913027042265,
+                0.6784998776603726
+              ]
+            },
+            "cross": {
+              "space_only": 15,
+              "time_only": 0,
+              "neither": 11,
+              "both": 33,
+              "unknown": 4
+            }
+          },
+          "past-presence": {
+            "temporal": {
+              "target": 63,
+              "n": 62,
+              "correct": 22,
+              "rate": 0.3548387096774194,
+              "ci": [
+                0.2474256057638604,
+                0.4791910013659786
+              ]
+            },
+            "spatial": {
+              "target": 63,
+              "n": 63,
+              "correct": 52,
+              "rate": 0.8253968253968254,
+              "ci": [
+                0.713783402655744,
+                0.8996070607682313
+              ]
+            },
+            "official": {
+              "target": 63,
+              "n": 62,
+              "correct": 20,
+              "rate": 0.3225806451612903,
+              "ci": [
+                0.2195432864054263,
+                0.44632145564215464
+              ]
+            },
+            "cross": {
+              "space_only": 31,
+              "time_only": 2,
+              "neither": 9,
+              "both": 20,
+              "unknown": 1
+            }
+          }
+        }
+      },
+      "a1-b0+guard": {
+        "temporal": {
+          "target": 250,
+          "n": 246,
+          "correct": 128,
+          "rate": 0.5203252032520326,
+          "ci": [
+            0.45806285232018673,
+            0.5819625077479526
+          ]
+        },
+        "spatial": {
+          "target": 126,
+          "n": 124,
+          "correct": 101,
+          "rate": 0.8145161290322581,
+          "ci": [
+            0.7370266592737948,
+            0.8731033766456555
+          ]
+        },
+        "official": {
+          "target": 250,
+          "n": 246,
+          "correct": 124,
+          "rate": 0.5040650406504065,
+          "ci": [
+            0.4420042666450203,
+            0.5660008053686074
+          ]
+        },
+        "cross": {
+          "space_only": 47,
+          "time_only": 4,
+          "neither": 19,
+          "both": 54,
+          "unknown": 2
+        },
+        "types": {
+          "future": {
+            "temporal": {
+              "target": 62,
+              "n": 60,
+              "correct": 45,
+              "rate": 0.75,
+              "ci": [
+                0.6276768905451521,
+                0.8422361442158816
+              ]
+            },
+            "spatial": {
+              "target": 0,
+              "n": 0,
+              "correct": 0,
+              "rate": null,
+              "ci": null
+            },
+            "official": {
+              "target": 62,
+              "n": 60,
+              "correct": 45,
+              "rate": 0.75,
+              "ci": [
+                0.6276768905451521,
+                0.8422361442158816
+              ]
+            },
+            "cross": {
+              "space_only": 0,
+              "time_only": 0,
+              "neither": 0,
+              "both": 0,
+              "unknown": 0
+            }
+          },
+          "past-only": {
+            "temporal": {
+              "target": 62,
+              "n": 62,
+              "correct": 25,
+              "rate": 0.4032258064516129,
+              "ci": [
+                0.2902468291165249,
+                0.5274975756367011
+              ]
+            },
+            "spatial": {
+              "target": 0,
+              "n": 0,
+              "correct": 0,
+              "rate": null,
+              "ci": null
+            },
+            "official": {
+              "target": 62,
+              "n": 62,
+              "correct": 25,
+              "rate": 0.4032258064516129,
+              "ci": [
+                0.2902468291165249,
+                0.5274975756367011
+              ]
+            },
+            "cross": {
+              "space_only": 0,
+              "time_only": 0,
+              "neither": 0,
+              "both": 0,
+              "unknown": 0
+            }
+          },
+          "past-absence": {
+            "temporal": {
+              "target": 63,
+              "n": 61,
+              "correct": 34,
+              "rate": 0.5573770491803278,
+              "ci": [
+                0.4330314670045551,
+                0.6749239196607956
+              ]
+            },
+            "spatial": {
+              "target": 63,
+              "n": 61,
+              "correct": 45,
+              "rate": 0.7377049180327869,
+              "ci": [
+                0.6156301967155846,
+                0.8316135480408682
+              ]
+            },
+            "official": {
+              "target": 63,
+              "n": 61,
+              "correct": 33,
+              "rate": 0.5409836065573771,
+              "ci": [
+                0.4172382993581416,
+                0.6598726911171089
+              ]
+            },
+            "cross": {
+              "space_only": 12,
+              "time_only": 1,
+              "neither": 15,
+              "both": 33,
+              "unknown": 2
+            }
+          },
+          "past-presence": {
+            "temporal": {
+              "target": 63,
+              "n": 63,
+              "correct": 24,
+              "rate": 0.38095238095238093,
+              "ci": [
+                0.27117289491083674,
+                0.5044159599340502
+              ]
+            },
+            "spatial": {
+              "target": 63,
+              "n": 63,
+              "correct": 56,
+              "rate": 0.8888888888888888,
+              "ci": [
+                0.7879511971626006,
+                0.9451252103441016
+              ]
+            },
+            "official": {
+              "target": 63,
+              "n": 63,
+              "correct": 21,
+              "rate": 0.3333333333333333,
+              "ci": [
+                0.22949449812708317,
+                0.4563298986557586
+              ]
+            },
+            "cross": {
+              "space_only": 35,
+              "time_only": 3,
+              "neither": 4,
+              "both": 21,
+              "unknown": 0
+            }
+          }
+        }
+      },
+      "a1-b0+verdict": {
+        "temporal": {
+          "target": 250,
+          "n": 244,
+          "correct": 130,
+          "rate": 0.5327868852459017,
+          "ci": [
+            0.4701606361382777,
+            0.5943967263061223
+          ]
+        },
+        "spatial": {
+          "target": 126,
+          "n": 125,
+          "correct": 105,
+          "rate": 0.84,
+          "ci": [
+            0.7657523225480249,
+            0.8939724868303125
+          ]
+        },
+        "official": {
+          "target": 250,
+          "n": 244,
+          "correct": 128,
+          "rate": 0.5245901639344263,
+          "ci": [
+            0.4620332250900371,
+            0.586384796743263
+          ]
+        },
+        "cross": {
+          "space_only": 46,
+          "time_only": 2,
+          "neither": 18,
+          "both": 57,
+          "unknown": 3
+        },
+        "types": {
+          "future": {
+            "temporal": {
+              "target": 62,
+              "n": 61,
+              "correct": 50,
+              "rate": 0.819672131147541,
+              "ci": [
+                0.7052560663212193,
+                0.8962096593857343
+              ]
+            },
+            "spatial": {
+              "target": 0,
+              "n": 0,
+              "correct": 0,
+              "rate": null,
+              "ci": null
+            },
+            "official": {
+              "target": 62,
+              "n": 61,
+              "correct": 50,
+              "rate": 0.819672131147541,
+              "ci": [
+                0.7052560663212193,
+                0.8962096593857343
+              ]
+            },
+            "cross": {
+              "space_only": 0,
+              "time_only": 0,
+              "neither": 0,
+              "both": 0,
+              "unknown": 0
+            }
+          },
+          "past-only": {
+            "temporal": {
+              "target": 62,
+              "n": 60,
+              "correct": 21,
+              "rate": 0.35,
+              "ci": [
+                0.24167601723815488,
+                0.4763761619052249
+              ]
+            },
+            "spatial": {
+              "target": 0,
+              "n": 0,
+              "correct": 0,
+              "rate": null,
+              "ci": null
+            },
+            "official": {
+              "target": 62,
+              "n": 60,
+              "correct": 21,
+              "rate": 0.35,
+              "ci": [
+                0.24167601723815488,
+                0.4763761619052249
+              ]
+            },
+            "cross": {
+              "space_only": 0,
+              "time_only": 0,
+              "neither": 0,
+              "both": 0,
+              "unknown": 0
+            }
+          },
+          "past-absence": {
+            "temporal": {
+              "target": 63,
+              "n": 61,
+              "correct": 41,
+              "rate": 0.6721311475409836,
+              "ci": [
+                0.5472157118133126,
+                0.7766504481827393
+              ]
+            },
+            "spatial": {
+              "target": 63,
+              "n": 62,
+              "correct": 50,
+              "rate": 0.8064516129032258,
+              "ci": [
+                0.6914796824829172,
+                0.885663035798534
+              ]
+            },
+            "official": {
+              "target": 63,
+              "n": 61,
+              "correct": 39,
+              "rate": 0.639344262295082,
+              "ci": [
+                0.5139167326739971,
+                0.7482606349418546
+              ]
+            },
+            "cross": {
+              "space_only": 10,
+              "time_only": 2,
+              "neither": 10,
+              "both": 39,
+              "unknown": 2
+            }
+          },
+          "past-presence": {
+            "temporal": {
+              "target": 63,
+              "n": 62,
+              "correct": 18,
+              "rate": 0.2903225806451613,
+              "ci": [
+                0.19223406385395198,
+                0.4128788131113709
+              ]
+            },
+            "spatial": {
+              "target": 63,
+              "n": 63,
+              "correct": 55,
+              "rate": 0.873015873015873,
+              "ci": [
+                0.7689273848938224,
+                0.9342275365921983
+              ]
+            },
+            "official": {
+              "target": 63,
+              "n": 62,
+              "correct": 18,
+              "rate": 0.2903225806451613,
+              "ci": [
+                0.19223406385395198,
+                0.4128788131113709
+              ]
+            },
+            "cross": {
+              "space_only": 36,
+              "time_only": 0,
+              "neither": 8,
+              "both": 18,
+              "unknown": 1
+            }
+          }
+        }
+      }
+    }
+  },
+  "comparison": {
+    "temporal_n": 250,
+    "spatial_n": 126,
+    "temporal_delta": 0.048,
+    "spatial_delta": 0.0,
+    "delta": 0.024,
+    "clusters": 207,
+    "interval": [
+      -0.036113685511275875,
+      0.08213209982788297
+    ],
+    "bootstrap_n": 2000,
+    "up": 47,
+    "down": 41,
+    "p": 0.5942882951469405
+  }
+}
