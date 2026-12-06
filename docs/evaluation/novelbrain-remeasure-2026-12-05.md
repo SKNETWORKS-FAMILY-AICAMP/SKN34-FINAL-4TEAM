@@ -208,7 +208,7 @@ fable 판정(사전 표본 330문항):
 
 | 내용 | 위치 |
 |---|---|
-| 한국어 장편 평가 코드와 집계 (품질 감사, 세트 재구축, 판정, 병목 진단, 새 세계관, 알고리즘 비교) | 브랜치 `test/novelbrain-ko-timechara-v2-eval`의 `backend/ai-service/eval/novelbrain/ko_timechara/k[cfopqvw]_*.py`, `results/ko-timechara-*.json`. `feat/novelbrain-preprocess-eval`(#960, 보류) 위에 쌓여 있어 `develop`에는 아직 없다 |
+| 한국어 장편 평가 코드와 집계 (품질 감사, 세트 재구축, 판정, 병목 진단, 새 세계관, 알고리즘 비교) | 브랜치 `test/novelbrain-ko-timechara-v2-eval`의 `backend/ai-service/eval/novelbrain/ko_timechara/k[cfopqvw]_*.py`, `results/ko-timechara-*.json`. 이 브랜치에만 있고 `develop`에는 없다 |
 | 해리 포터 검색 비교와 인물 답변 재채점 | [#1134](https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/1134): `eval/novelbrain/hp_search/`, `results/hp-*.json` |
 | 해리 포터 운영 턴 경로 | [#1133](https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/1133): `eval/simulation/hp_path_*.py`, `results/hp-production-path.json` |
 | 새 평가 세트와 판정, 문항별 답변, 새 세계관 | git 무시 `backend/ai-service/eval/novelbrain/.data/ko_timechara/v2c/` (로컬 전용) |
