@@ -25,7 +25,7 @@ export function showLocalNotification(n: AppNotification) {
       title: android ? 'STORYFORK' : noticeLabel(n.kind),
       body: n.summary,
       data: android ? { noticeId: n.id, source: 'storyfork-web' }
-        : { kind: n.kind, ...(n.targetType ? { targetType: n.targetType } : {}), ...(n.targetId ? { targetId: n.targetId } : {}) },
+        : { kind: n.kind, ...(n.targetType ? { targetType: n.targetType } : {}), ...(n.targetId ? { targetId: n.targetId } : {}), ...(n.targetEpisode ? { targetEpisode: n.targetEpisode } : {}) },
     },
     trigger: null,
   })

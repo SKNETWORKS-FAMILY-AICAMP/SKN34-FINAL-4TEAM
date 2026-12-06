@@ -12,6 +12,12 @@ class CommentFeedbackController(private val feedback: CommentFeedbackQueryServic
               @RequestParam(defaultValue = "0") offset: Int, @RequestParam(defaultValue = "20") size: Int,
               principal: Principal) = feedback.inbox(id, episode, offset, size, principal.name)
 
+    @GetMapping("/api/v1/works/{id}/comment-feedback/multi")
+    fun multi(@PathVariable id: String, @RequestParam episode: Int?, @RequestParam aspect: String?,
+              @RequestParam direction: String?, @RequestParam(defaultValue="0") offset: Int,
+              @RequestParam(defaultValue="20") size: Int, principal: Principal) =
+        feedback.multi(id,episode,aspect,direction,offset,size,principal.name)
+
     /** 작품 소유자와 읽기가 허용된 운영자에게 현재 댓글의 분석 상태를 반환한다. */
     @GetMapping("/api/v1/works/{id}/episodes/{number}/comments/{commentId}/feedback-analysis")
     fun read(@PathVariable id: String,@PathVariable number: Int,@PathVariable commentId: String,

@@ -28,6 +28,25 @@ class CommentFeedbackJobTest {
         verifyNoMoreInteractions(store)
     }
 
+    @Test fun `invalid mixed batch does not fail healthy claims`() {
+        val other = claim.copy(id = "other", body = "다른 댓글")
+        val jobs = listOf(claim, other)
+        `when`(store.claimBatch(0,8)).thenReturn(jobs, listOf(claim), listOf(other))
+        `when`(ai.classifyBatch(jobs.associate { it.id to it.body })).thenThrow(IllegalStateException("invalid"))
+        CommentFeedbackJob(store,ai).processOne()
+        verify(store).retryIndividually(claim)
+        verify(store).retryIndividually(other)
+        verify(store, never()).fail(claim,"AI_INVALID_RESPONSE",false)
+        verify(store, never()).fail(other,"AI_INVALID_RESPONSE",false)
+        val result = FeedbackPrediction(true,0.9,"model",0.5,claim.id,"plot","G2")
+        `when`(ai.classifyBatch(mapOf(claim.id to claim.body))).thenReturn(mapOf(claim.id to result))
+        `when`(ai.classifyBatch(mapOf(other.id to other.body))).thenThrow(IllegalStateException("invalid"))
+        val restarted = CommentFeedbackJob(store,ai)
+        restarted.processOne()
+        restarted.processOne()
+        verify(store).complete(claim,result)
+        verify(store).fail(other,"AI_INVALID_RESPONSE",false)
+    }
     @Test fun timeout() = failed(ResourceAccessException("timeout"),"AI_CONNECTION_OR_TIMEOUT",true)
     @Test fun unauthorized() = failed(HttpClientErrorException(HttpStatus.FORBIDDEN),"AI_HTTP_403",false)
     @Test fun missingModel() = failed(HttpServerErrorException(HttpStatus.SERVICE_UNAVAILABLE),"AI_HTTP_503",true)

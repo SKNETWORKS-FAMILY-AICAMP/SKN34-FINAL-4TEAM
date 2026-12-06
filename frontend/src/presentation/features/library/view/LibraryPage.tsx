@@ -6,6 +6,7 @@ import { kfmt } from '../../../shared/format'
 import { Go } from '../../../shared/Go'
 import { Footer, Gnb } from '../../../shared/shell/Gnb'
 import { PublishSettingsSheet } from '../../../shared/PublishSettingsSheet'
+import { SkeletonCards } from '../../../shared/Skeleton'
 import { useDocumentTitle } from '../../../shared/useDocumentTitle'
 import { useLibraryViewModel } from '../viewmodel/useLibraryViewModel'
 import { MyWorlds } from './MyWorlds'
@@ -15,7 +16,7 @@ import { ServerWritingList } from './ServerWritingList'
 const TABS = [['read', '읽는 중'], ['write', '내가 쓰는 소설'], ['worlds', '내가 만드는 세계관']] as const
 
 function SectionNotice({ name, obj, failed, retry }: { name: string; obj: '을' | '를'; failed: boolean; retry: () => void }) {
-  if (!failed) return <p className="muted" role="status">{name}{obj} 불러오고 있어요.</p>
+  if (!failed) return <div className="list"><SkeletonCards count={2} label={`${name}${obj} 불러오고 있어요.`} /></div>
   return <div role="alert"><p>{name}{obj} 불러오지 못했어요. 연결 상태를 확인한 뒤 다시 시도해 주세요.</p><button type="button" className="btn sm" onClick={retry}>{name} 다시 불러오기</button></div>
 }
 
@@ -51,7 +52,7 @@ export function LibraryPage() {
             <div className="sec" aria-busy={vm.liked.items == null && !vm.liked.isError}><div className="sec-h"><h2>관심 소설</h2></div>{vm.liked.items
               ? vm.liked.items.length
                 ? <div className="grid6">{vm.liked.items.map((w) => <Go key={w.id} to={`/work/${w.id}`} className="bk prox"><Cov w={w} likes /><span className="hk">{w.title}</span></Go>)}</div>
-                : <div className="list"><div className="rp muted">소설 화면에서 '관심 등록'을 누르면 여기에 모여요.</div></div>
+                : <div className="list"><div className="rp muted">소설 화면에서 '관심 등록'을 누르면 여기에 모여요. <Go to="/rank" className="server-link">소설 둘러보기</Go></div></div>
               : <SectionNotice name="관심 소설" obj="을" failed={vm.liked.isError} retry={vm.liked.retry} />}</div>
           </>
         )}

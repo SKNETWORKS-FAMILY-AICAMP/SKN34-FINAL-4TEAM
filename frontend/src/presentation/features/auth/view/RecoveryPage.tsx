@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 import { useDocumentTitle } from '../../../shared/useDocumentTitle'
 import { useRecoveryViewModel } from '../viewmodel/useRecoveryViewModel'
 import { AuthLayout } from './AuthLayout'
+import { PasswordInput } from './PasswordInput'
 import { useFocusOnAppear } from './useFocusOnAppear'
 
 export function RecoveryPage({ reset = false }: { reset?: boolean }) {
@@ -27,11 +28,11 @@ export function RecoveryPage({ reset = false }: { reset?: boolean }) {
       void vm.submit(String(data.get('email') ?? ''), String(data.get('password') ?? ''), String(data.get('confirmation') ?? ''))
     }}>
       {reset ? <>
-        <label className="field">새 비밀번호<input className="inp" name="password" type="password" autoComplete="new-password" required minLength={8} readOnly={vm.pending} aria-invalid={!!vm.errors.password} aria-describedby={vm.errors.password ? 'reset-password-help reset-password-error' : 'reset-password-help'} /></label>
+        <PasswordInput label="새 비밀번호" className="inp" name="password" autoComplete="new-password" required minLength={8} readOnly={vm.pending} aria-invalid={!!vm.errors.password} aria-describedby={vm.errors.password ? 'reset-password-help reset-password-error' : 'reset-password-help'} />
         <p id="reset-password-help" className="small muted">8자 이상 입력해 주세요. 공백만으로는 만들 수 없어요.</p>
         <details className="password-help small muted"><summary>비밀번호 길이 안내</summary><p>최대 72바이트(UTF-8)까지 입력할 수 있어요. 한글·이모지는 영문보다 더 많은 공간을 사용해요.</p></details>
         {vm.errors.password && <p id="reset-password-error" role="alert">{vm.errors.password}</p>}
-        <label className="field">새 비밀번호 확인<input className="inp" name="confirmation" type="password" autoComplete="new-password" required readOnly={vm.pending} aria-invalid={!!vm.errors.confirmation} aria-describedby={vm.errors.confirmation ? 'reset-confirmation-error' : undefined} /></label>
+        <PasswordInput label="새 비밀번호 확인" className="inp" name="confirmation" autoComplete="new-password" required readOnly={vm.pending} aria-invalid={!!vm.errors.confirmation} aria-describedby={vm.errors.confirmation ? 'reset-confirmation-error' : undefined} />
         {vm.errors.confirmation && <p id="reset-confirmation-error" role="alert">{vm.errors.confirmation}</p>}
       </> : <>
         <label className="field">이메일<input className="inp" name="email" type="email" autoComplete="email" required maxLength={254} defaultValue={vm.submittedEmail} readOnly={vm.pending} aria-invalid={!!vm.errors.email} aria-describedby={vm.errors.email ? 'recovery-email-error' : undefined} /></label>

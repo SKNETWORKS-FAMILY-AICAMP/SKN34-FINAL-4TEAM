@@ -433,12 +433,13 @@ CREATE INDEX setting_card_image_world_idx ON worldstudio.setting_card_image(worl
 - 카드가 어떤 이미지를 쓰는지는 DB 칼럼을 더하지 않고 카드 `semanticMetadata`의 **최상위 키 `imageId`**(UUID 문자열, 없으면 키 없음. `null`도 이미지 없음으로 받는다)에 둔다. 출처·독자 공개 회차와 같은 자리다. 초안 저장이 그대로 보존하고, 확정 버전은 카드 `semanticMetadata`를 복사하므로 따로 처리하지 않는다.
 - 초안 저장(`PUT /{id}/draft`)은 카드의 `imageId`가 **같은 세계관의 `setting_card_image` 행**일 때만 받는다. 형식 오류·없는 id·다른 세계관 id는 422 `WORLD_INPUT_INVALID`이고 저장하지 않는다(이전 초안 유지).
 - ponytail: 참조를 지워도(이미지 빼기) 바이트와 행은 지우지 않는다. 확정 버전이 아직 가리킬 수 있기 때문이다. 어떤 버전도 가리키지 않는 이미지 정리(GC)는 없다(한계).
+- 개수 상한(NV-12): 회원이 모든 세계관(소프트 삭제한 세계관 포함, 객체가 남아 있다)에 올린 카드 이미지가 500개이면 새 업로드는 409 `WORLD_CARD_IMAGE_LIMIT`이다(세계관 소유 확인 뒤, 객체를 저장하기 전). 정리(GC)가 없으므로 늘어나는 양만 막는다. 같은 회원의 동시 업로드가 함께 이 확인을 지나도 행을 기록하기 직전에 잠금 안에서 다시 세어 넘치면 올린 객체를 지우고 같은 409다(한 프로세스 잠금이라 Content 인스턴스가 여럿이면 advisory lock으로 바꿔야 한다). 바이트 총량 한도는 없다(`setting_card_image`에 크기 칼럼이 없고 `STORAGE_QUOTA`는 정책 미정).
 
 ### 소유자 API (인증·CSRF, 기존 `/api/v1/world-studios` 규칙)
 
 | 메서드·경로 | 동작 |
 |---|---|
-| `POST /api/v1/world-studios/{id}/card-images` | 소유자만. multipart `file`(PNG·JPEG·WebP, 5MB 이하, 내용 서명으로 형식 확인). 201 + `{ "imageId": "<uuid>", "contentType": "image/png" }`. 카드에 붙이는 것은 화면이 초안 `semanticMetadata.imageId`에 넣고 초안 저장으로 한다. 값 오류 422 `WORLD_INPUT_INVALID`(소유 확인보다 먼저, 표지와 같음), 비소유자 404 |
+| `POST /api/v1/world-studios/{id}/card-images` | 소유자만. multipart `file`(PNG·JPEG·WebP, 5MB 이하, 내용 서명으로 형식 확인). 201 + `{ "imageId": "<uuid>", "contentType": "image/png" }`. 카드에 붙이는 것은 화면이 초안 `semanticMetadata.imageId`에 넣고 초안 저장으로 한다. 값 오류 422 `WORLD_INPUT_INVALID`(소유 확인보다 먼저, 표지와 같음), 비소유자 404, 회원의 카드 이미지가 500개이면 409 `WORLD_CARD_IMAGE_LIMIT` |
 | `GET /api/v1/world-studios/{id}/card-images/{imageId}` | 소유자만 이미지 바이트. 없는 id·다른 세계관 id·비소유자 404 |
 
 nginx `location ^~ /api/v1/world-studios/`의 `client_max_body_size 6m`이 이미 있어 라우팅 변경은 없다.
@@ -479,7 +480,7 @@ nginx `location ^~ /api/v1/world-studios/`의 `client_max_body_size 6m`이 이�
 - 참조·추종 이용·세계관 Fork·파생·조합은 없다(DEC-35). 공개 세계관 응답에는 '가져간 세계관 수'가 없고, 연결된 소설은 상세에만 공개 작품 하나의 최소 정보(`linkedWork`)로 있다(목록에는 없고 비공개 소설의 존재는 알리지 않는다).
 - 관계 이력 복원은 없다([#132 계약](worldstudio-independent-schema.md#현재-관계-mvp-계약--132), DEC-51로 회차 시점 조회만 있다). 공개 세계관·독자 설정 위키는 마지막 저장 버전의 카드와 기준 회차 시점 관계를 합쳐 보이는데 관계는 저장 버전과 묶여 있지 않으므로, 저장 이후 관계만 바뀌었다면 두 시점이 섞일 수 있다.
 - 관계 문단의 이력은 회차와 관계명만 한 줄로 보인다(과거 `body`는 응답에는 있으나 화면에 그리지 않고, 관계명이 같은 연속 변화는 합친다). 같은 회차를 정정한 이력은 남지 않고(같은 관계·같은 회차는 덮어쓴다, DEC-51) 이력은 마지막 종료 뒤부터의 연결만이다.
-- 카드 이미지는 `imageId`로 가리키는 대표 이미지 한 장뿐이다(본문 삽입·AI 생성·여러 장 없음, #401). 카드의 참고 파일·설정 이미지 첨부(#735)는 이 이미지와 별개이고 소유자 전용이라 공개 응답·독자 설정 위키·가져오기·Fork 이어받기·독립 복사에 싣지 않는다([계약](../../backend/core-api/README.md#세계관-카드-첨부-735)). 공개 세계관 응답은 보이는 카드만 담고 카드의 `visibility`·공개 회차 값은 싣지 않는다(독자 설정 위키만 유효 공개 회차를 `revealFromEpisode`로 싣는다). 세계관 표지는 소유자 업로드 한 장뿐이고 AI 생성·크롭·여러 장·대체 텍스트는 없다.
+- 카드 이미지는 `imageId`로 가리키는 대표 이미지 한 장뿐이다(본문 삽입·AI 생성·여러 장 없음, #401). 카드의 참고 파일·설정 이미지 첨부(#735)는 이 이미지와 별개이고 소유자 전용이라 공개 응답·독자 설정 위키·가져오기·Fork 이어받기·독립 복사에 싣지 않는다([계약](../../backend/core-service/README.md#세계관-카드-첨부-735)). 공개 세계관 응답은 보이는 카드만 담고 카드의 `visibility`·공개 회차 값은 싣지 않는다(독자 설정 위키만 유효 공개 회차를 `revealFromEpisode`로 싣는다). 세계관 표지는 소유자 업로드 한 장뿐이고 AI 생성·크롭·여러 장·대체 텍스트는 없다.
 - 표지의 WebP는 디코딩하지 않고 RIFF 구조만 확인한다(JDK가 읽지 못한다). 교체·삭제 중 DB 갱신이 실패하면 새 객체가, 이전 객체 삭제가 실패하면 이전 객체가 객체 저장소에 남을 수 있고 정리하지 않는다(운영자 몫, 보상 트랜잭션 없음).
 - 목록 정렬은 최근 공개순 하나이고 검색어·복수 장르·카드 수 정렬은 없다. 목록은 세계관마다 Neo4j를 한 번씩 읽는다(한 쪽 최대 100번). 공개 세계관이 늘면 한 쿼리로 묶는 조회와 `(visibility, published_at)` 부분 인덱스를 둔다.
 - 목록의 `total`은 쿼리가 센 수다. 확정되지 않은 현재 버전의 세계관이 있다면(`current_revision_id`는 확정 뒤에만 정해져 지금은 생기지 않는다) `items`보다 클 수 있고, 생기면 목록 쿼리에 `sealed` 조건을 둔다.

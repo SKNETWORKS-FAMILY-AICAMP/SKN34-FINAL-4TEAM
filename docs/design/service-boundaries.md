@@ -8,7 +8,7 @@
 
 | 서비스 | 기술·실행 방향 | 담당 기능 | 소유하는 정본 |
 |---|---|---|---|
-| Core 서비스 | 기존 `backend/core-api`, Kotlin·Spring Boot 재사용 | 회원·인증·세션·크레딧·정산·회원 알림함·수신 설정·전달 처리 | 회원·인증·세션·크레딧 원장·사용자 알림 |
+| Core 서비스 | 기존 `backend/core-service`, Kotlin·Spring Boot 재사용 | 회원·인증·세션·크레딧·정산·회원 알림함·수신 설정·전달 처리 | 회원·인증·세션·크레딧 원장·사용자 알림 |
 | 콘텐츠 서비스 | 독립 Kotlin·Spring Boot 앱 `backend/content-service` | 작품·세계관·설정·인물·관계·회차·원고·플롯·버전·체크포인트·Fork·발행·독서·검색·랭킹·큐레이션·댓글·작품 피드백·수정 제안·콘텐츠 파일 참조 | 콘텐츠·소유권·이용 조건·발행 상태·버전·독서 기록·댓글·제보·제안 반영 결과·파일 참조 |
 | 운영 관리 서비스 | 독립 Kotlin·Spring Boot 골격 `backend/operations-service` | 고객지원·공지·이벤트·권리/유해 신고 사건·증거·소명·운영 결정·운영 권한·감사·작업 감시·LLMOps 관리 | 문의·답변·공지·이벤트·신고 사건·운영 판단·조치 요청/결과·감사·관측 기록 |
 | AI 서비스 | 기존 `backend/ai-service`, Python·FastAPI 재사용 | 집필·추출·시뮬레이션·검토·캐릭터 응답·이미지 생성·유해 판정 등 요청된 모델 실행 | 필요한 실행 상태. 콘텐츠·회원·정산·운영 판단 정본을 직접 변경하지 않음 |
@@ -19,7 +19,7 @@
 
 - **인증과 콘텐츠 인가:** Core가 회원·인증을 소유한다. Content는 보호 요청마다 별도 서비스 자격과 사용자 Bearer로 Core `POST /internal/v1/auth/verify`를 호출하고 검증된 회원 UUID에 대해 작품 소유권·공개·회차·Fork 범위를 판단한다. 인증 캐시·재시도·fallback·JWT 서명 키 공유는 없다. Core 장애는 사용자 무효 401과 구분한다. 기존 access JWT의 즉시 세션 폐기 전파는 보장하지 않는다. 운영 인증·권한(회원·관리자·신고 MVP)은 [운영 회원·관리자·신고 계약](operations-member-report-contract.md)을 따른다. 고객지원 문의·답변은 [운영 고객지원 문의 계약](operations-support-inquiry-contract.md)을, 공지 관리·독자 공지 조회는 [운영 공지 계약](operations-notice-contract.md)을, 이벤트 관리자 CRUD·독자 조회는 [운영 이벤트 계약](operations-event-contract.md)을, 운영 작품 조회·제한은 [운영 작품 조회 계약](operations-work-contract.md)을, 운영 댓글 조회·숨김은 [운영 댓글 조회·조치 계약](operations-comment-contract.md)을, 운영 회차 제한·공개 세계관 제한·세계관 카드 카테고리의 Content 내부 API와 규칙은 [운영 콘텐츠 관리 Content 계약](content-operator-management-contract.md)을, 관리자 활동 기록은 [운영 관리자 활동 기록 계약](operations-admin-activity-contract.md)을 따른다.
 - **작가·작성자 표시명:** 회원 닉네임의 정본은 Core다. Content는 작품·댓글 응답을 만들 때마다 소유자·작성자 ID를 모아 별도 서비스 자격으로 Core `POST /internal/v1/members/nicknames`를 호출해 `authorName`을 채우고(공개 목록·검색·랭킹·상세, 소유자 목록·상세 포함), 닉네임 사본을 저장하지 않는다. Core에 없는 회원은 `탈퇴한 회원`, Core 실패는 임의 이름 없이 오류(503·504·502)로 전한다([독서 관리 계약](reading-management-contract.md), [회차 댓글 계약](episode-comment-contract.md)).
-- **AI 작업 크레딧:** 크레딧 잔액·예약·차감의 정본은 Core다. Content는 AI 작업 전에 서비스 자격으로 Core 속도 제한(`POST /internal/v1/ai-rate-limit/acquire`)과 예약을 부르고, 끝나면 정산 또는 해제한다. 크레딧 환산은 호출한 쪽이 정하며 아직 부르는 기능은 없다([크레딧 내부 API 계약](credit-internal-api.md)).
+- **AI 작업 크레딧:** 크레딧 잔액·예약·차감의 정본은 Core다. Content는 AI 작업 전에 서비스 자격으로 Core 속도 제한(`POST /internal/v1/ai-rate-limit/acquire`)과 예약을 부르고, 끝나면 정산 또는 해제한다. 크레딧 환산은 호출한 쪽이 정하며 아직 부르는 기능은 없다([크레딧 내부 API 계약](credit-internal-api.md)). 그 전까지 집필 AI 대화·AI 제안은 Content가 회원별 동시 3건·분당 30건(`MemberLimiter`), 이미지 생성 접수는 회원별 진행 중 3건으로 직접 제한하고 넘으면 429다(NV-03·NV-04·NV-08). 둘 다 Core 속도 제한·크레딧 예약을 대신하지 않는다.
 - **AI 작업:** 콘텐츠 요청의 대상·기준 버전·허용 문맥·사용자 채택·저장은 콘텐츠 서비스 책임이다. AI는 제안·사용량·실행 결과를 반환한다. 생성과 승인·정본 반영·발행을 구분한다. 운영 목적의 AI 검사·평가는 운영 관리 서비스가 소유하는 작업으로 구분한다.
 - **크레딧:** Core만 지급·차감·복구·잔액·정산을 확정한다. 콘텐츠/AI/운영 서비스는 작업 ID·부담 주체·실제 결과·사용량 등 합의된 정보를 전달한다. 이벤트 보상도 운영 서비스가 원장을 직접 수정하지 않고 Core에 요청한다. 과금 미정 정책을 이 분리 결정으로 확정하지 않는다.
 - **회원 운영:** 운영 서비스는 회원 조회·이용 제한 요청·사유·감사를 관리한다. 실제 계정·세션 제한 적용은 Core 책임이다. 비밀번호·토큰·인증 비밀을 운영 서비스에 복제하지 않는다.
@@ -48,8 +48,8 @@ Web / 모바일 클라이언트
 
 ## 4. DB·트랜잭션·실패 경계
 
-- 현재 전환은 **기존 같은 PostgreSQL 대상·계정 + 서비스별 writer/migration 소유 분리**다. 새 DB·데이터 복사·별도 WorldStudio pool은 추가하지 않는다. 운영 서비스의 저장 배치는 후속 대상이다.
-- 각 서비스는 자기 테이블만 쓰고 자기 Flyway migration·이력을 소유한다. 다른 서비스 DB를 직접 UPDATE하거나 교차 소유 JPA Entity/트랜잭션에 의존하지 않는다. 공유 DB 사용은 분산 호출의 원자성을 보장하지 않는다.
+- local/dev Compose는 PostgreSQL 인스턴스 하나에 Core·Content·Operations DB를 분리하고 AI·Langfuse도 같은 인스턴스의 별도 DB를 쓴다. prod는 서비스별 외부 인스턴스를 사용한다. 시연 서버는 외부 RDS의 기존 `storyfork` 주소를 `CORE_DATABASE_URL`·`CONTENT_DATABASE_URL`·`OPERATIONS_DATABASE_URL`에 모두 사용해 기존 데이터를 유지하며 서비스별 DB 분리를 적용하지 않는다. 실제 DB 준비·배포는 별도 작업이다. WorldStudio는 Content DB를 그대로 사용한다.
+- 각 서비스는 자기 테이블과 Flyway migration·이력을 소유한다. 다른 서비스 DB를 직접 UPDATE하거나 교차 소유 JPA Entity/트랜잭션에 의존하지 않으며, HTTP 호출의 원자성을 가정하지 않는다.
 - 사용자가 개발용 Content fresh 이력 재작성을 승인했다. Content는 7개 업무 leaf의 전역 V1~V9/`content_schema_history`를 사용하며 통합 `db/migration/content`와 legacy importer를 제거했다. 과거 Content 이력과 호환되지 않는다. Auth·첨부·독립 WorldStudio SQL 바이트/이력은 유지한다. 정확한 대상·보존 범위·복구·중단 시간을 승인하기 전 실제 DB/volume 삭제나 자동 repair/clean은 하지 않는다.
 - 운영 결정 → 제한 적용, AI 결과 → 크레딧 정산, 업무 성공 → 알림 전달은 서비스 간 부분 실패가 가능하다. 안정적인 작업/사건 ID·멱등성·대기/실패 상태·재시도·복구 계약을 정한다. 일반 `@Transactional`이 HTTP 상대 서비스까지 롤백한다고 표현하지 않는다.
 - PostgreSQL 원문·기존 인물/설정/원고 버전, 설정 기본 비공개와 Fork 추종/독립 목표는 유지한다. #132 최신 결정의 관계만 MVP 예외로 Neo4j 현재 상태 하나를 정본으로 둔다. PG에는 UUID·CAS/요청 메타데이터만 보관하고 관계 내용·이력을 이중 저장하지 않는다. PG prepare → Neo4j CAS → PG finalization의 미완료/재시도 계약이며 관계 과거 조회·관계를 포함한 전체 restore는 미지원이다(카드만 초안으로 되돌리기는 2026-11-17 사용자 결정으로 지원). 기존 SQL·데이터와 관계 없는 버전 기능은 보존하고 실제 이관·운영 복구/백업은 별도 대기다([현재 계약](worldstudio-independent-schema.md#현재-관계-mvp-계약--132)).
@@ -58,7 +58,7 @@ Web / 모바일 클라이언트
 
 | 항목 | 방향 |
 |---|---|
-| Core 앱 | 기존 core-api의 Auth·Health 유지, 콘텐츠 writer·migration·첨부 의존성 제거 |
+| Core 앱 | 기존 core-service의 Auth·Health 유지, 콘텐츠 writer·migration·첨부 의존성 제거 |
 | 콘텐츠·운영 앱 | 각각 독립 Spring Boot main·설정·Gradle. Content는 실제 업무 이전, 운영은 기존 골격 유지 |
 | AI·Frontend | 기존 앱 재사용 |
 | 전체 기동 | Compose에 Content 이미지/8081 추가, Core Health 이후 시작. native는 서비스별 기본 명령 사용 |
@@ -70,7 +70,7 @@ Web / 모바일 클라이언트
 ## 6. 적용 순서와 미정 계약
 
 1. 기존 업무·테스트·공개 계약을 Content로 추출하고 중복 패키지·legacy importer를 제거했다. Auth·Health는 Core, 운영은 골격 그대로다.
-2. 인증 확인·라우팅·같은 DB의 migration 소유·Content 이미지·CI 선택/통합/HTTP 시스템 검증 소스를 연결했다. fresh Content 초기화와 기존 이력 거부는 hosted CI 대상이다.
+2. 인증 확인·라우팅·서비스별 DB의 migration 소유·Content 이미지·CI 선택/통합/HTTP 시스템 검증 소스를 연결했다. 새 DB의 fresh 초기화는 hosted CI 대상이다.
 3. 로컬은 선택 순수 단위·구문/계약 검사만 수행한다. 최신 head `Required CI` 성공 확인, 실제 대상 DB 준비, writer 전환·배포 검증은 남아 있다.
 4. CD는 `DEVELOP_CD_ENABLED`·`CONTENT_FRESH_SCHEMA_APPROVED`가 모두 true일 때 이번 커밋과 같은 build-tree의 앱 이미지 확인 → 공개 ingress/구 writer 중지 → 선택 Studio migration → 새 앱 기동으로 진행한다. 실패 시 자동 rollback/repair하지 않는다. 이 문서는 실제 실행 승인이 아니다. _(과거 기록: 활성화·승인 변수와 별도 Studio migration은 삭제됐고, 지금은 develop CI 성공 시 항상 배포하며 Studio schema는 Content 시작 시 적용한다.)_
 5. 기능표 ✅는 병합·최신 Required CI 근거를 따르며 소스 이동·데이터 전환·운영 배포 완료를 서로 구분한다. 브라우저는 별도 승인 대상이다.

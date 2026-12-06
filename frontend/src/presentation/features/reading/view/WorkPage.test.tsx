@@ -326,7 +326,7 @@ it('서버 작품 소식은 서버가 준 순서 그대로 분류·한국시간 
     await screen.findByText('소식 a')
     expect(s.repo.list).toHaveBeenCalledWith('guunmong', expect.any(AbortSignal))
     expect(shownNotices()).toEqual(['소식 a', '소식 b', '소식 c'])
-    expect(noticeItem('소식 a').getByText('📌 고정')).toBeTruthy()
+    expect(noticeItem('소식 a').getByText('고정')).toBeTruthy()
     expect(noticeItem('소식 a').getByText('이벤트')).toBeTruthy()
     expect(noticeItem('소식 b').getByText('휴재')).toBeTruthy()
     expect(noticeItem('소식 c').getByText('안내')).toBeTruthy()
@@ -894,4 +894,23 @@ it('다음 회차 탭이 있으면 소설 상세 탭의 방향키·Home·End가 
     fireEvent.keyDown(tab('소식'), { key: 'Home' })
     expect(document.activeElement).toBe(tab('회차'))
   } finally { server.restore() }
+})
+it('좁은 화면 하단 고정 읽기 줄: 히어로 읽기 시작이 화면 밖이면 같은 주소의 버튼을 보이고 보이면 숨긴다', async () => {
+  let report!: (entries: { isIntersecting: boolean }[]) => void
+  const observe = vi.fn()
+  const disconnect = vi.fn()
+  vi.stubGlobal('IntersectionObserver', class { constructor(callback: typeof report) { report = callback } observe = observe; disconnect = disconnect })
+  try {
+    renderApp('/work/postman', createAppStore({ role: 'user' }))
+    const start = await screen.findByRole('link', { name: '읽기 시작' })
+    expect(document.querySelector('[data-read-start]')).toBe(start)
+    expect(observe).toHaveBeenCalledWith(start)
+    expect(document.querySelector('.read-fixed-bar')).toBeNull() // 원래 버튼이 보이는 동안은 그리지 않는다
+    await act(async () => report([{ isIntersecting: false }]))
+    const fixed = document.querySelector<HTMLElement>('.read-fixed-bar a')!
+    expect(fixed.textContent).toMatch(/^▶ \d화 이어 읽기$/)
+    expect(fixed.getAttribute('href')).toBe(start.getAttribute('href'))
+    await act(async () => report([{ isIntersecting: true }]))
+    expect(document.querySelector('.read-fixed-bar')).toBeNull()
+  } finally { vi.unstubAllGlobals() }
 })

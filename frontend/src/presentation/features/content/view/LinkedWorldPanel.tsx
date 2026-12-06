@@ -8,6 +8,7 @@ import type { EpisodeUseCase } from '../../../../domain/usecases/EpisodeUseCase'
 import type { WorldStudioUseCase } from '../../../../domain/usecases/WorldStudioUseCase'
 import { coverSrc } from '../../../shared/cover'
 import { Go } from '../../../shared/Go'
+import { SearchIcon } from '../../../shared/icons'
 import { useWorldCoverImage } from '../../../shared/useWorldCoverImage'
 import { useInheritedWorld } from '../viewmodel/useInheritedWorld'
 import { type MyWorldsApi, useMyWorlds } from '../viewmodel/useMyWorlds'
@@ -100,7 +101,7 @@ export function LinkedWorldPanel({ work, busy, onLink, onDetach, error, notice, 
             ? (
               <>
                 <div className='lq ep-pick-search'>
-                  <span aria-hidden='true'>🔍</span>
+                  <SearchIcon />
                   <input type='search' value={query} onChange={(e) => search(e.target.value)} placeholder='세계관 이름으로 검색' aria-label='세계관 검색' disabled={busy} />
                 </div>
                 <form className='ep-edit ep-pick-form' onSubmit={(e) => { e.preventDefault(); if (target) void onLink(target) }}>

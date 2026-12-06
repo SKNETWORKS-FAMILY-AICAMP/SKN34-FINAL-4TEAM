@@ -62,23 +62,24 @@ dev의 기존 외부 DB에서 내부 fresh DB로의 전환·데이터 이관도 
 ### 네이티브 실행
 
 Frontend는 Node 24·pnpm 11.22, Core는 JDK 21, AI는 Python 3.11 이상 3.15 미만과 uv를 사용합니다.
-각 서비스 [Frontend](../frontend/README.md), [Core](../backend/core-api/README.md),
+각 서비스 [Frontend](../frontend/README.md), [Core](../backend/core-service/README.md),
 [Content](../backend/content-service/README.md), [Operations](../backend/operations-service/README.md),
 [AI](../backend/ai-service/README.md) README의 실행 명령을 따릅니다.
 환경설정은 루트 `.env` 한 곳에서 관리합니다. `cp -n .env.example .env`로 준비하고 기존 파일은 덮어쓰지 않습니다.
 서비스별 `.env`는 만들지 않습니다. 기본 실행은 위의 Compose를 사용합니다.
 네이티브 개발은 각 서비스에 필요한 환경변수만 해당 터미널에 설정한 뒤 기본 명령을 실행합니다.
+AI의 원고 임베딩과 작가 설정·관계 검색, 인물 시뮬레이션의 인물 회상(DEC-64)에는 `MANUSCRIPT_EMBEDDING_MODEL_DIR`을 E5 모델 파일(`model_qint8_avx512_vnni.onnx`, `tokenizer.json`)이 있는 디렉터리로 지정하고 `uv run --locked --extra manuscript`로 실행해야 합니다. Docker 이미지는 모델과 패키지를 포함합니다. 모델이 없거나 실행에 실패하면 해당 검색은 오류로 끝납니다. 작가 설정·관계 검색은 작가 Q&A에서는 세계관 크기와 관계없이(설정이 있을 때), 집필·원고 검수·세계관 검토에서는 설정이 예산을 넘을 때만 모델을 씁니다. 인물 회상은 인물 턴과 인물 시점 나레이션·독백마다 카드·관계 코사인에 모델을 쓰고(전지적 나레이션은 쓰지 않습니다) 모델이 없으면 그 턴이 오류로 끝납니다.
 
 ```bash
 (cd frontend && pnpm dev)
-(cd backend/core-api && ./gradlew bootRun)
+(cd backend/core-service && ./gradlew bootRun)
 (cd backend/content-service && ./gradlew bootRun)
 (cd backend/operations-service && ./gradlew bootRun)
-(cd backend/ai-service && uv run --locked uvicorn app.main:create_app --factory --reload --port 8000)
+(cd backend/ai-service && uv run --locked --extra manuscript uvicorn app.main:create_app --factory --reload --port 8000)
 ```
 
-이 명령들은 루트 `.env`를 자동으로 읽지 않습니다. 자동 설정 전달이 필요하면 Compose를 사용하며, Compose 자동 전달은 Operations에는 적용되지 않습니다.
-루트 `.env` 전체를 source하지 말고 OpenAI 키는 AI에만, Auth/JWT/SMTP·가입 체험 크레딧 지급량(`CREDIT_SIGNUP_TRIAL_AMOUNT`, 기본 0)은 Core에만, Content DB·S3/생성은 Content에만 전달합니다. 기존 같은 DB 대상·계정을 사용하며 별도 서비스 자격만 Core/Content가 공유합니다. Operations DB 자격은 Operations에만, 별도 `OPERATIONS_SERVICE_TOKEN`은 Operations와 신뢰하는 호출 서버에만 주입하며 Core/Content 토큰과 재사용하거나 브라우저에 전달하지 않습니다.
+이 명령들은 루트 `.env`를 자동으로 읽지 않습니다. 자동 설정 전달이 필요하면 Compose를 사용합니다.
+루트 `.env` 전체를 source하지 말고 OpenAI 키는 AI에만, Auth/JWT/SMTP·가입 체험 크레딧 지급량(`CREDIT_SIGNUP_TRIAL_AMOUNT`, 기본 0)은 Core에만, Content DB·S3/생성은 Content에만 전달합니다. 네이티브 프로세스마다 `DATABASE_URL`을 Core `storyfork_core`, Content `storyfork_content`, Operations `storyfork_operation`으로 설정합니다. Operations DB 자격은 Operations에만, 별도 `OPERATIONS_SERVICE_TOKEN`은 Operations와 신뢰하는 호출 서버에만 주입하며 Core/Content 토큰과 재사용하거나 브라우저에 전달하지 않습니다.
 기존 서비스별 `.env.local` 등이 있으면 Vite가 별도로 읽을 수 있으므로 필요한 값을 루트로 수동 통합하세요.
 네이티브 Core의 AI 기본 주소는 `http://127.0.0.1:8000`, Compose는 `http://ai-service:8000`을 고정 사용합니다.
 
@@ -108,7 +109,7 @@ uv run --locked --extra dev python -m pytest -m 'not integration' tests/generati
 (cd mobile && npx tsc --noEmit && npm test)
 ```
 
-자세한 선택 명령은 [Frontend 지침](../frontend/AGENTS.md#검증), [Core 지침](../backend/core-api/AGENTS.md#검증),
+자세한 선택 명령은 [Frontend 지침](../frontend/AGENTS.md#검증), [Core 지침](../backend/core-service/AGENTS.md#검증),
 [AI 지침](../backend/ai-service/AGENTS.md#변경-범위와-검증)을 따릅니다. 단위 통과가 CI 통합·시스템 검증을 대신하지 않습니다.
 Aside는 별도 요청·승인 시에만 사용하며 HTTP 시스템 테스트를 브라우저 E2E로 보고하지 않습니다.
 
@@ -198,5 +199,5 @@ skills:
 ## 코드 네임스페이스
 
 Kotlin namespace는 `ai.storyfork.core`, Gradle group은 `ai.storyfork`입니다.
-`backend/core-api/src/{main,test}/kotlin/ai/storyfork/core/`가 package 선언과 일치합니다.
+`backend/core-service/src/{main,test}/kotlin/ai/storyfork/core/`가 package 선언과 일치합니다.
 업무 기능은 상세 계약과 권한·정책을 확정한 뒤 필요한 범위만 추가합니다.

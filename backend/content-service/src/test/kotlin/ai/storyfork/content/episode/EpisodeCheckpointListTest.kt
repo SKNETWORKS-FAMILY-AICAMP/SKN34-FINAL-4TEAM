@@ -78,6 +78,23 @@ class EpisodeCheckpointListTest {
         assertEquals(listOf(EpisodeCheckpointResponse("v1",at(1),false),EpisodeCheckpointResponse("v2",at(2),true)),checkpoints("v2",versions,history+log("p4","v2",4,action="republish")))
     }
 
+    @Test fun `restricted inherited episode body is hidden in owner reads and lists`() {
+        val row = EpisodeCurrentEntity("e", "w", 1, "id-v1", inherited = true, restricted = true)
+        val v = saved("v1")
+        `when`(current.findByWorkIdAndSequence("w", 1)).thenReturn(row)
+        `when`(current.findAllByWorkIdOrderBySequence("w")).thenReturn(listOf(row))
+        `when`(episodes.findAllById(listOf("e"))).thenReturn(listOf(EpisodeEntity("e", "w", 1)))
+        `when`(versions.findAllById(listOf("id-v1"))).thenReturn(v)
+        `when`(versions.findAllByEpisodeIdInOrderByCreatedAtAscIdAsc(listOf("e"))).thenReturn(v)
+
+        assertEquals("", service.read("w", "owner", 1).draft.body)
+        assertEquals("", service.list("w", "owner").items.single().draft.body)
+        assertEquals("", service.read("w", "owner", 1).versions.single().body)
+        row.inherited = false
+        assertEquals("본문 v1", service.read("w", "owner", 1).draft.body)
+        assertEquals("본문 v1", service.read("w", "owner", 1).versions.single().body)
+    }
+
     @Test fun `owner reads separate draft and saved author notes`() {
         val v=saved("v1").onEach {it.authorNote="발행 후기"}
         checkpoints("v1",v,listOf(log("p1","v1",1)))

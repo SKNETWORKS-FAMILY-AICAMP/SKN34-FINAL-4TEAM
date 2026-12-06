@@ -80,6 +80,39 @@ class WorldCardImageServiceTest {
         verify(storage, never()).delete(anyString())
     }
 
+    @Test fun `an owner at the card image limit is refused with a 409 before anything is stored`() {
+        owned()
+        `when`(images.countOfOwner(owner)).thenReturn(500L)
+        val failure = assertThrows(ContentFailure::class.java) { service.put(id, owner, png) }
+        assertEquals(409, failure.status)
+        assertEquals("WORLD_CARD_IMAGE_LIMIT", failure.code)
+        assertEquals("설정 카드 이미지는 최대 500개까지 올릴 수 있어요.", failure.message)
+        verifyNoInteractions(storage)
+        verify(images, never()).save(any(SettingCardImage::class.java) ?: blank)
+    }
+
+    @Test fun `the last image below the limit still uploads and the count is the caller's across all their worlds`() {
+        owned()
+        `when`(images.countOfOwner(owner)).thenReturn(499L)
+        service.put(id, owner, png)
+        verify(images, times(2)).countOfOwner(owner) // 업로드 전과 행 기록 직전에 한 번씩 센다.
+        verify(storage).upload(anyString(), any(AttachmentObjectPayload::class.java) ?: empty)
+        verify(images).save(any(SettingCardImage::class.java) ?: blank)
+    }
+
+    @Test fun `an upload that reaches the limit while its object was being stored records no row and removes the object`() {
+        owned()
+        // 객체를 올리는 사이 같은 회원의 다른 업로드가 먼저 기록돼 저장 직전에는 한도에 닿았다.
+        `when`(images.countOfOwner(owner)).thenReturn(499L, 500L)
+        val failure = assertThrows(ContentFailure::class.java) { service.put(id, owner, png) }
+        assertEquals(409, failure.status)
+        assertEquals("WORLD_CARD_IMAGE_LIMIT", failure.code)
+        val key = ArgumentCaptor.forClass(String::class.java)
+        verify(storage).upload(key.capture() ?: "", any(AttachmentObjectPayload::class.java) ?: empty)
+        verify(storage).delete(key.value)
+        verify(images, never()).save(any(SettingCardImage::class.java) ?: blank)
+    }
+
     @Test fun `a failed upload records no row and keeps the storage failure's status`() {
         owned()
         doThrow(storageDown).`when`(storage).upload(anyString(), any(AttachmentObjectPayload::class.java) ?: empty)

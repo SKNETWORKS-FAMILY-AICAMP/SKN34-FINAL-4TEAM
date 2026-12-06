@@ -134,11 +134,21 @@ describe('로그인 실패와 요청 중 (L01)', () => {
     expect(screen.queryByText('개발용 서비스 안내')).toBeNull()
   })
 
-  it('이메일 인증 재발송은 로그인 도움 링크 묶음 안에 있고 따로 묻는 문단이 없다', () => {
+  it('로그인 화면의 링크는 비밀번호 칸 머리의 비밀번호 찾기와 로그인 버튼 아래 회원가입 안내 두 개뿐이다', () => {
     vi.stubGlobal('fetch', respond(401))
     renderApp('/login')
-    const nav = screen.getByRole('navigation', { name: '로그인 도움' })
-    expect(within(nav).getByRole('link', { name: '이메일 인증·확인 메일 재발송' }).getAttribute('href')).toBe('/auth/resend-verification')
+    const form = document.getElementById('lgf') as HTMLFormElement
+    const forgot = within(form).getByRole('link', { name: '비밀번호 찾기' })
+    expect(forgot.getAttribute('href')).toBe('/auth/forgot-password')
+    // 비밀번호 레이블과 같은 머리 줄에 있고, 칸보다 앞에 온다.
+    const password = within(form).getByLabelText('비밀번호')
+    expect(forgot.compareDocumentPosition(password) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    const signup = screen.getByRole('link', { name: '회원가입' })
+    expect(signup.getAttribute('href')).toBe('/me/signup')
+    expect(signup.closest('p')?.textContent).toBe('계정이 없으신가요? 회원가입')
+    expect(form.compareDocumentPosition(signup) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(screen.queryByRole('navigation', { name: '로그인 도움' })).toBeNull()
+    expect(screen.queryByRole('link', { name: '이메일 인증·확인 메일 재발송' })).toBeNull()
     expect(screen.queryByText('이메일 인증을 아직 마치지 않았나요?')).toBeNull()
   })
 })
@@ -180,14 +190,13 @@ describe('결과 영역으로 초점 이동', () => {
     await focused(await screen.findByRole('alert'))
   })
 
-  // #469: 이미 쓰는 이메일(409)은 일반 실패가 아니라 이메일 칸의 수정 안내이고, 초점도 그 입력으로 간다.
-  it('가입 요청이 이미 쓰는 이메일(409)로 거절되면 이메일 칸에 안내하고 그 입력으로 초점을 옮긴다', async () => {
+  // 이미 가입된 이메일도 서버가 202로 받아 완료 화면이 같다(회원 여부 비노출). 409가 와도 이메일 중복이라고 알리지 않고 일반 실패로 보인다.
+  it('가입 요청이 409로 거절돼도 이미 쓰는 이메일이라고 알리지 않고 일반 실패로 안내한다', async () => {
     vi.stubGlobal('fetch', respond(409))
     renderApp('/me/signup')
     submitSignup()
-    expect((await screen.findByRole('alert')).textContent).toContain('이미 사용 중인 이메일')
-    expect(screen.queryByText('요청을 처리하지 못했어요. 입력을 확인하고 다시 시도해 주세요.')).toBeNull()
-    await focused(field('이메일'))
+    expect((await screen.findByRole('alert')).textContent).toBe('요청을 처리하지 못했어요. 입력을 확인하고 다시 시도해 주세요.')
+    expect(screen.queryByText(/이미 사용 중인 이메일/)).toBeNull()
   })
 
   it('확인 메일 재발송 성공 뒤 초점을 상태 메시지로 옮긴다', async () => {

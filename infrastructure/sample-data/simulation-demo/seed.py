@@ -26,7 +26,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 NAMESPACE = uuid.UUID("03fd5631-9e70-4ff6-ab51-4f4e34c36413")  # 카드·관계 id를 key에서 결정적으로 만든다
-EMAIL = "writer@example.test"  # starlight 소유자(개발 작가). 공개 개발 비밀번호는 core-api auth/V4__sample_member.sql 주석에 있다
+EMAIL = "writer@example.test"  # starlight 소유자(개발 작가). 공개 개발 비밀번호는 core-service auth/V4__sample_member.sql 주석에 있다
 # 화면(frontend studioRelations.ts relationDefinitions)이 읽는 술어와 (category, direction). 서버는 두 값을 그대로 저장하고,
 # 화면은 술어에서 되읽은 값과 다르면 응답을 거부한다.
 # ponytail: 이 세계관이 쓰는 술어만 둔다. 다른 술어가 필요하면 화면의 표와 같은 값으로 여기와 테스트에 더한다.

@@ -35,7 +35,7 @@ export const AGENT_EVALUATIONS: AgentEvaluation[] = [
   { agent: 'Decision Guard', feature: 'decision_guard.judge', prompt: 'decision_guard.judge', mode: '새 답변 생성', set: 'decision_guard.routing(49)', dataset: 'decision_guard.routing', metrics: 'guard(거절 판정) · precision(기능 정밀도) · recall(기능 재현율) · rejected(정답이 거절인 항목만 거절 여부)', result: RECENT_RUN },
   { agent: 'Q&A', feature: 'story_context.answer', prompt: 'story_context.answer', mode: '새 답변 생성', set: 'qa.grounding(6)', dataset: 'qa.grounding', metrics: 'faithfulness(근거 충실도) · context_precision(문맥 정밀도)', result: RECENT_RUN },
   { agent: 'Q&A', feature: '비공개 설정 누설(Fork 응답)', mode: '새 답변 생성', set: 'leak.spoiler(5)', dataset: 'leak.spoiler', metrics: 'GEval 누설 점수', result: RECENT_RUN },
-  { agent: 'Q&A', feature: '설정·관계 발췌(_qa_excerpts)', mode: '원문 검색', set: '한국어 62문항(설정 14·누설 62)', metrics: 'Recall@8 · MRR@8 · 비공개 설정 누설', result: `${CI} — setting Recall@8 1.00 · MRR@8 0.92, 누설 0건` },
+  { agent: 'Q&A', feature: '설정·관계 발췌(_qa_excerpts)', mode: '원문 검색', set: '한국어 62문항(설정 14·누설 62)', metrics: 'Recall@8 · MRR@8 · 비공개 설정 누설', result: `${CI} — setting Recall@8 1.00 · MRR@8 0.90(CI는 대역 인코더, 실모델 E5 0.89), 누설 0건` },
   { agent: 'Q&A', feature: '원고 벡터 검색(Content)', ...NONE, mode: '원문 검색' },
   { agent: 'Manuscript Review', feature: '원고 검수(manuscript_review.*)', ...NONE },
   { agent: 'World', feature: '설정 충돌 지적', mode: '새 답변 생성', set: 'world.conflict(5)', dataset: 'world.conflict', metrics: 'GEval(항목별 기준문)', result: RECENT_RUN },
@@ -45,7 +45,7 @@ export const AGENT_EVALUATIONS: AgentEvaluation[] = [
   { agent: 'Rating', feature: 'rating.assess', prompt: 'rating.assess', ...NONE },
   { agent: '인물 시뮬레이션', feature: 'character_simulation.act', prompt: 'character_simulation.act', mode: '새 답변 생성', set: 'simulation.act(24)', dataset: 'simulation.act', metrics: 'voice(말투) · intent(의도) · pov_ok(시점)', result: RECENT_RUN },
   { agent: '인물 시뮬레이션', feature: 'character_simulation.narrate', prompt: 'character_simulation.narrate', mode: '새 답변 생성', set: 'simulation.narrate(46)', dataset: 'simulation.narrate', metrics: 'style(문체) · info(정보) · pov_ok(시점)', result: RECENT_RUN },
-  { agent: '인물 시뮬레이션', feature: '기억 회상(NovelBrain recall)', mode: '원문 검색', set: '한국어 62문항(고정 스냅샷)', metrics: 'Recall@5 · P@5 · MRR@5 · 미래·비목격 누설', result: `${CI} — 3단계 known Recall@5 0.96 · MRR@5 0.51, setting 0.86 · 0.65, 미래 누설 0.08` },
+  { agent: '인물 시뮬레이션', feature: '기억 회상(NovelBrain recall)', mode: '원문 검색', set: '한국어 62문항(고정 스냅샷)', metrics: 'Recall@5 · P@5 · MRR@5 · 미래·비목격 누설', result: `${CI} — 3단계(DEC-64) known Recall@5 0.88 · MRR@5 0.39, setting 0.86 · 0.82, 누설 0건(CI는 대역 인코더, 실모델 E5도 같은 값)` },
   { agent: '전처리 설정 추출', feature: 'manuscript_extraction.extract', prompt: 'manuscript_extraction.extract', mode: '새 답변 생성', set: 'extraction.extract(30)', dataset: 'extraction.extract', metrics: 'recall(재현율) · quote_ok(인용 통과율)', result: RECENT_RUN },
 ]
 

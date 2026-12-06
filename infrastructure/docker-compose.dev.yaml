@@ -105,6 +105,9 @@ services:
     platform: linux/amd64
     labels: *cd-labels
     logging: *logging
+    depends_on:
+      postgres:
+        condition: service_healthy
     environment: &ai-environment
       INTERNAL_TOKEN: ${INTERNAL_TOKEN:?Set INTERNAL_TOKEN}
       OPENAI_API_KEY: ${OPENAI_API_KEY:?Set OPENAI_API_KEY}
@@ -138,8 +141,8 @@ services:
     labels: *cd-labels
     logging: *logging
 
-  core-api:
-    image: ghcr.io/sknetworks-family-aicamp/storyfork-core-api:develop
+  core-service:
+    image: ghcr.io/sknetworks-family-aicamp/storyfork-core-service:develop
     platform: linux/amd64
     labels: *cd-labels
     logging: *logging
@@ -151,7 +154,7 @@ services:
     environment:
       CONTENT_CORE_AUTH_TOKEN: ${CONTENT_CORE_AUTH_TOKEN:?Set CONTENT_CORE_AUTH_TOKEN}
       OPERATIONS_SERVICE_TOKEN: ${OPERATIONS_SERVICE_TOKEN:?Set OPERATIONS_SERVICE_TOKEN}
-      DATABASE_URL: jdbc:postgresql://postgres:5432/storyfork
+      DATABASE_URL: jdbc:postgresql://postgres:5432/storyfork_core
       DATABASE_USER: ${DATABASE_USER:?Set DATABASE_USER}
       DATABASE_PASSWORD: ${DATABASE_PASSWORD:?Set DATABASE_PASSWORD}
       CORE_SMTP_HOST: mailpit
@@ -179,7 +182,7 @@ services:
       CONTENT_CORE_AUTH_TOKEN: ${CONTENT_CORE_AUTH_TOKEN:?Set CONTENT_CORE_AUTH_TOKEN}
       OPERATIONS_SERVICE_TOKEN: ${OPERATIONS_SERVICE_TOKEN:?Set OPERATIONS_SERVICE_TOKEN}
       INTERNAL_TOKEN: ${INTERNAL_TOKEN:?Set INTERNAL_TOKEN}
-      DATABASE_URL: jdbc:postgresql://postgres:5432/storyfork
+      DATABASE_URL: jdbc:postgresql://postgres:5432/storyfork_content
       DATABASE_USER: ${DATABASE_USER:?Set DATABASE_USER}
       DATABASE_PASSWORD: ${DATABASE_PASSWORD:?Set DATABASE_PASSWORD}
       ATTACHMENT_S3_BUCKET: ${ATTACHMENT_S3_BUCKET:-storyfork-setting-attachments}
@@ -207,7 +210,7 @@ services:
         condition: service_healthy
     environment:
       OPERATIONS_SERVICE_TOKEN: ${OPERATIONS_SERVICE_TOKEN:?Set OPERATIONS_SERVICE_TOKEN}
-      DATABASE_URL: jdbc:postgresql://postgres:5432/storyfork
+      DATABASE_URL: jdbc:postgresql://postgres:5432/storyfork_operation
       DATABASE_USER: ${DATABASE_USER:?Set DATABASE_USER}
       DATABASE_PASSWORD: ${DATABASE_PASSWORD:?Set DATABASE_PASSWORD}
 

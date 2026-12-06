@@ -1,4 +1,5 @@
 from itertools import count
+from types import SimpleNamespace
 
 import pytest
 from langfuse import Langfuse
@@ -8,6 +9,30 @@ from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanE
 from app import agent_runtime, tracing
 
 _keys = count()
+
+
+@pytest.fixture
+def fake_encoder(monkeypatch):
+    """외부 모델 없이 작가 검색의 E5 입력과 순위를 대조한다."""
+    from app.story_qa import service as story_qa
+
+    class Encoder:
+        def __init__(self, vector):
+            self.vector = vector or (lambda text: [1.0, 0.0] if '흰할만' in text else [0.0, 1.0])
+            self.calls = []
+            self.tokenizer = SimpleNamespace(encode=lambda text: SimpleNamespace(
+                offsets=[(0, 0), *((i, i + 1) for i in range(len(text))), (0, 0)]))
+
+        def encode(self, texts):
+            self.calls.append(list(texts))
+            return [self.vector(text) for text in texts]
+
+    def install(vector=None):
+        encoder = Encoder(vector)
+        monkeypatch.setattr(story_qa, 'get_encoder', lambda: encoder)
+        return encoder
+
+    return install
 
 
 @pytest.fixture(autouse=True)

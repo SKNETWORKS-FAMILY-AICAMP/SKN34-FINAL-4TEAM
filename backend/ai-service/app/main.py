@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from app.images.router import router as images_router
 
+from app.comment_feedback.multi import load_stages
 from app.comment_feedback.router import router as feedback_router
 from app.comment_feedback.service import load_classifier, load_primary
 from app import prompts, tracing
@@ -35,6 +36,7 @@ async def lifespan(application: FastAPI):
     """
     application.state.feedback_classifier = load_classifier()
     application.state.feedback_primary = load_primary()
+    application.state.feedback_multi = load_stages()
     if tracing.enabled():  # 운영 화면이 모든 프롬프트를 처음부터 보이게 등록한다(#705). Langfuse가 느려도 기동을 늦추지 않게 따로 돈다
         threading.Thread(target=prompts.register_all, name='prompt-register', daemon=True).start()
     try:
@@ -48,7 +50,7 @@ def create_app() -> FastAPI:
     """시작 시 모델 호출 없이 내부 상태·이어쓰기·초기 세계관·원고 API를 조립한다."""
     application = FastAPI(
         title="STORYFORK AI Service",
-        description="STORYFORK Core API가 호출하는 내부 서비스 개발 기반",
+        description="STORYFORK Core Service가 호출하는 내부 서비스 개발 기반",
         version="0.1.0",
         lifespan=lifespan,
     )

@@ -1,11 +1,11 @@
 # STORYFORK AI Service
 
 FastAPI 기반 내부 서비스입니다. Health와 내부 인증이 필요한 `POST /internal/v1/proposals` 생성 API를 제공합니다. 실행·검증 상태는 [콘텐츠 통합 안내](../../docs/content-integration.md)를 참고하세요.
-현재 Core Service의 `core-api` 모듈이 Health와 콘텐츠 생성 API를 호출합니다. Compose에서 AI Service의 호스트 포트는 공개하지 않습니다.
+현재 Core Service의 `core-service` 모듈이 Health와 콘텐츠 생성 API를 호출합니다. Compose에서 AI Service의 호스트 포트는 공개하지 않습니다.
 
 ## 목표 서비스 경계 (DEC-41)
 
-[4개 서비스 구조](../../docs/design/service-boundaries.md)는 Core(회원·인증·크레딧·회원 알림), 별도 Kotlin/Spring Boot 콘텐츠 앱(창작·독서 정본·콘텐츠 인가·채택·발행), 별도 Kotlin/Spring Boot 운영 앱(문의·공지·신고 사건·운영 결정·감사·작업 감시), 이 Python AI 앱(모델 실행)으로 나뉩니다. 콘텐츠·운영은 필요한 AI 작업을 요청하며 호출·인증·사용량·정산·알림 계약은 후속 설계합니다. 현재 콘텐츠 호출자는 분리 전 `core-api`이며 별도 콘텐츠·운영 앱은 아직 없습니다. 아래 실행 명령·내부 토큰·Compose 경로는 현행 구성입니다.
+[4개 서비스 구조](../../docs/design/service-boundaries.md)는 Core(회원·인증·크레딧·회원 알림), 별도 Kotlin/Spring Boot 콘텐츠 앱(창작·독서 정본·콘텐츠 인가·채택·발행), 별도 Kotlin/Spring Boot 운영 앱(문의·공지·신고 사건·운영 결정·감사·작업 감시), 이 Python AI 앱(모델 실행)으로 나뉩니다. 콘텐츠·운영은 필요한 AI 작업을 요청하며 호출·인증·사용량·정산·알림 계약은 후속 설계합니다. 현재 콘텐츠 호출자는 분리 전 `core-service`이며 별도 콘텐츠·운영 앱은 아직 없습니다. 아래 실행 명령·내부 토큰·Compose 경로는 현행 구성입니다.
 
 ## 실행과 검증
 
@@ -46,7 +46,7 @@ Core와 동일한 `INTERNAL_TOKEN`이 필요합니다. Responses API의 실제 �
 직접 실행은 루트 `.env`를 자동으로 읽지 않습니다. AI에 필요한 `OPENAI_API_KEY`, `OPENAI_MODEL`, `INTERNAL_TOKEN`만 해당 터미널에 설정합니다. 자동 설정 전달은 공통 `docker-compose.yaml`과 prod/dev 조합을 사용합니다([인프라 안내](../../infrastructure/README.md)).
 prod는 소스 빌드 이미지, dev는 CI가 게시한 `:develop` 이미지를 사용하며 둘 다 키·모델은 AI에만, 내부 토큰은 Core·AI에만 전달합니다. 공통/prod의 모델 기본값은 비어 있고 dev의 기존 `gpt-5.6-luna` 기본값은 유지합니다. 실제 모델 접근 검증을 뜻하지 않습니다.
 
-콘텐츠 정본·콘텐츠 인가·채택·발행은 목표 콘텐츠 서비스, 회원·인증·크레딧·회원 알림은 Core, 운영 판단은 운영 서비스가 소유하며 AI가 직접 확정하지 않습니다. 현재 허용 문맥 구성·생성 작업 기록·제안 채택은 `core-api`의 콘텐츠 코드가 담당합니다. 향후에도 문서·원고와 그래프 관계는 같은 기준 버전·허용 범위를 따라야 하며 조회 경로는 후속 설계합니다. 장애를 정상 결과로 숨기는 fallback이나 Agent별 서버는 추가하지 않습니다.
+콘텐츠 정본·콘텐츠 인가·채택·발행은 목표 콘텐츠 서비스, 회원·인증·크레딧·회원 알림은 Core, 운영 판단은 운영 서비스가 소유하며 AI가 직접 확정하지 않습니다. 현재 허용 문맥 구성·생성 작업 기록·제안 채택은 `core-service`의 콘텐츠 코드가 담당합니다. 향후에도 문서·원고와 그래프 관계는 같은 기준 버전·허용 범위를 따라야 하며 조회 경로는 후속 설계합니다. 장애를 정상 결과로 숨기는 fallback이나 Agent별 서버는 추가하지 않습니다.
 
 LLMOps는 운영 영역이고 정본은 self-host Langfuse입니다. 운영 화면이 그 Public API로 통합하며 Spring Boot로 전체 기능을 재구현하지 않습니다([계약](../../docs/design/operations-llmops-contract.md)). AI 런타임은 요청마다 trace 하나를 남깁니다: 요청 루트 관측 하나가 요청 전체(SSE는 `done`까지)를 덮고, 루트와 모든 하위 observation에 회원 UUID·세션·기능 태그(`feature:<키>`)·metadata(`request_id`·`work_id`·`fork`)가 붙으며 상태(`success|failed|timeout`)는 루트의 metadata `status`입니다. 모델 호출은 generation(모델·사용량·프롬프트 버전)이고 모델 지시문은 Langfuse 프롬프트(`production` 버전, 이름 `<기능>.<용도>`)를 읽어 씁니다. `LANGFUSE_PUBLIC_KEY`·`LANGFUSE_SECRET_KEY`가 없으면 추적을 끄고 코드의 지시문을 씁니다. 컨테이너를 종료(SIGTERM)할 때는 아직 보내지 않은 추적을 먼저 보내고 끝납니다.
 구현 기준은 [AGENTS.md](AGENTS.md), [Agent 구현 경계](docs/agent-structure.md)를 따릅니다.
@@ -147,7 +147,7 @@ items에 서로 다른 id와 text를 1~32개 전달한다. Content 워커의 배
 
 1. 동결 이진 ONNX 번들과 G2 원본 5,129건 체크포인트를 확인한다. G2는 역빈도 제곱근 가중 교차엔트로피로 학습된 기존 가중치를 사용한다. scripts/export_feedback_model.py에 --g2를 주면 검증된 설정·가중치에서 동적 배치 ONNX를 생성한다. 런타임은 8개 logit에 softmax 후 argmax를 적용한다.
 2. 두 검증 번들(manifest.json, tokenizer.json, model.onnx)을 별도 읽기 전용 볼륨에 준비한다. FEEDBACK_MODEL_VOLUME, FEEDBACK_G2_VOLUME을 지정한다. AI에서 FEEDBACK_MODEL_DIR 및 FEEDBACK_G2_DIR로 각각 마운트되는지 확인한다. 임계값은 FEEDBACK_THRESHOLD로 설정한다. 시작 시 번들 SHA가 다르면 해당 모델이 필요한 요청은 503을 반환한다. 볼륨을 복구하고 AI 프로세스를 다시 시작한다.
-3. 기존 Compose 파일에 infrastructure/docker-compose.feedback.yaml을 합쳐 설정을 검토한다. Content 승인 배포 시 V48(콘텐츠 이벤트), V49(댓글 분석), V50(대표 항목)을 순서대로 적용하고 새 댓글에 대해 배치→저장→counts 조회를 점검한다. 대시보드는 DB 조회만 한다. 기존 댓글 전체를 일괄 재처리하지 않는다.
+3. 기존 Compose 파일에 infrastructure/docker-compose.feedback.yaml을 합쳐 설정을 검토한다. Content 승인 배포 시 V48(콘텐츠 이벤트), V49(댓글 분석), V50(대표 항목), V51(숨김·삭제 결과 이력)을 순서대로 적용하고 새 댓글에 대해 배치→저장→counts 조회를 점검한다. 대시보드는 DB 조회만 한다. 기존 댓글 전체를 일괄 재처리하지 않는다.
 4. 배포 전에 실제 환경의 FEEDBACK_THRESHOLD를 0.50으로 확인한다. Compose 환경변수 변경은 AI 컨테이너를 재생성해 적용한다. 롤백 시 이전 배포에서 기록한 임계값과 번들 revision을 복구한다. 기존 결과에는 원래 임계값이 남으며 집계는 각 버전과 임계값을 구분한다. 감정·공격성 및 기존 멀티라벨 결과는 독립적으로 보존한다.
 
 이전 개발 브랜치의 댓글용 V48이 이력에 있으면 적용을 중단한다. 해당 DB를 백업·보존하고 새 스키마에서 검증한다. 공유 DB에서 이력을 덮어쓰거나 자동 repair하지 않는다.
@@ -203,11 +203,27 @@ stack up -d --no-build --wait --wait-timeout 600
 
 모델 읽기 토큰은 지정된 Private HF 저장소만 읽도록 발급해 준비 프로세스에서만 사용한다. #919의 S3·CloudFront 배포용 AWS 자격과 분리한다. 시연 서버의 CPU·메모리·디스크 실측값, ghcr 이미지 digest, DB 이력, 이전 릴리즈의 복원 가능 여부는 인프라 담당자가 배포 전에 확인한다. 승인된 셸에서는 free -h, df -h, docker info, docker system df, docker compose ps 및 Content 전용 content_schema_history의 성공·버전·스크립트·체크섬 조회만으로 사전 확인할 수 있다. 서버 .env나 컨테이너 전체 환경 출력은 필요하지 않다.
 
-승인된 Content DB 읽기 세션에서 다음을 확인한다. 깨끗한 신규 DB 또는 V48 이전 DB는 아직 없는 행이 있을 수 있다. 기록이 있으면 V48__content_event_detail.sql, V49__episode_comment_feedback.sql, V50__comment_primary_aspect.sql 및 해당 릴리즈와 대조한다.
+승인된 Content DB 읽기 세션에서 다음을 확인한다. 깨끗한 신규 DB 또는 V48 이전 DB는 아직 없는 행이 있을 수 있다. 기록이 있으면 V48__content_event_detail.sql, V49__episode_comment_feedback.sql, V50__comment_primary_aspect.sql, V51__archive_hidden_comment_feedback.sql 및 해당 릴리즈와 대조한다.
 
 ~~~sql
 SELECT version, script, checksum, success
 FROM content_schema_history
-WHERE version IN ('48', '49', '50')
+WHERE version IN ('48', '49', '50', '51')
 ORDER BY installed_rank;
 ~~~
+
+### 세 모델을 사용하는 댓글 분석 v2
+
+배포 호스트의 Hugging Face 자격증명은 Private 저장소 읽기 권한만 부여한다. 서비스 중지 전에 아래 명령을 실행한다. 다운로드한 파일 9개의 크기와 SHA256, 각 Docker 볼륨의 SHA256이 일치해야 설정 파일이 생성된다. 준비 단계 표준 출력에는 볼륨 이름과 임계값만 포함된다.
+
+```sh
+set -eu
+sh backend/ai-service/scripts/prepare_feedback_multi_release.sh "$MODEL_STAGING_DIR" > feedback-release.env.next
+mv feedback-release.env.next feedback-release.env
+```
+
+기존 배포의 이미지·환경 파일 및 Compose 파일 조합에 `--env-file feedback-release.env`와 마지막 오버레이 `-f infrastructure/docker-compose.feedback-multi.yaml`을 추가한다. v1용 feedback 오버레이와 v2용 오버레이 중 하나만 사용한다. v2 워커는 내부 인증 배치 API v2를 호출하고 AI 서비스의 readiness에 의존한다. 배포 전 이미지 digest, Flyway 이력 및 사용 가능 메모리를 확인한다. 고정 모델 revision은 `795bb53d984db50eb2f0575bedf102711b147653`이다.
+
+v13은 p > 0.50으로 판정한다. A는 항목별 임계값을 넘은 모든 항목을 반환하고 58B는 댓글과 각 항목의 문장 쌍에서 긍정과 부정을 독립 판정한다. 배치 응답은 항목이 없는 피드백과 방향이 없는 항목을 보존한다. 모델 셋을 바꾸지 않는 한 같은 이름의 모델 볼륨을 재사용한다.
+
+롤백 시 이전 이미지 digest, 환경 파일, v1 오버레이와 기존 G2 볼륨을 함께 복구한다. V52는 추가 테이블과 nullable 포인터만 도입한다. 과거 댓글의 자동 재분석이나 운영 DB의 역마이그레이션은 수행하지 않는다.

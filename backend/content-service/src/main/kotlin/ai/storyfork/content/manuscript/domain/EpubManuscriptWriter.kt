@@ -54,6 +54,7 @@ object EpubManuscriptWriter {
     fun write(workId: String, title: String, chapters: List<ExportChapter>, modified: Instant, image: (Int, String) -> ParsedImage?): ByteArray {
         val chapterFiles = LinkedHashMap<String, ByteArray>()
         val imageFiles = LinkedHashMap<String, ByteArray>()
+        val imagePaths = HashMap<String, Pair<String, String>?>()
         val manifest = StringBuilder()
         val spine = StringBuilder()
         val toc = StringBuilder()
@@ -63,12 +64,14 @@ object EpubManuscriptWriter {
             var last = 0
             for (marker in IMAGE_MARKER.findAll(chapter.body)) {
                 body.append(blocks(chapter.body.substring(last, marker.range.first), last > 0, true))
-                image(chapter.number, marker.groupValues[1])?.takeIf { it.mediaType in EXTENSIONS }?.let { found ->
+                val id = marker.groupValues[1]
+                if (id !in imagePaths) imagePaths[id] = image(chapter.number, id)?.takeIf { it.mediaType in EXTENSIONS }?.let { found ->
                     val file = "images/image${imageFiles.size + 1}.${EXTENSIONS.getValue(found.mediaType)}"
                     imageFiles["OEBPS/$file"] = found.bytes
                     manifest.append("<item id=\"image${imageFiles.size}\" href=\"$file\" media-type=\"${found.mediaType}\"/>")
-                    body.append("<p><img src=\"$file\" alt=\"${escape(found.altText)}\"/></p>\n")
+                    file to found.altText
                 }
+                imagePaths[id]?.let { (file, alt) -> body.append("<p><img src=\"$file\" alt=\"${escape(alt)}\"/></p>\n") }
                 last = marker.range.last + 1
             }
             body.append(blocks(chapter.body.substring(last), last > 0, false))

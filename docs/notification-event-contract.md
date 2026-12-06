@@ -3,7 +3,7 @@
 [메인 README](../README.md) · [문서 목록](README.md)
 
 사건을 만든 서비스(예: Content)가 브로커에 사건을 발행하면 Core가 소비해 회원의 알림함에 한 건을 만든다.
-이 문서는 발행·소비 양쪽이 지켜야 할 메시지 형식이다. 처음 연결할 사건(`content.world.changed`)은 팀 확인 전의 후보다.
+이 문서는 발행·소비 양쪽이 지켜야 할 메시지 형식이다. `content.world.changed`(세계관 변경 → Fork 독자 알림)는 DEC-34(Fork 독립 후 원본 변경 알림 범위 제외)로 발행하지 않는다(#941).
 
 ## 경로
 
@@ -49,7 +49,6 @@ Core가 켜질 때 교환기·큐·DLQ를 선언한다. 발행 쪽이 먼저 선
 
 | type | 알림 분류 | target.type | 비고 |
 | --- | --- | --- | --- |
-| `content.world.changed` | 읽기(끌 수 있음) | `work` | 후보. 수신자 결정 규칙은 Content 쪽 확인 필요 |
 | `operations.alert.raised` | 처리 결과(끌 수 없음) | `alert` | 운영 서비스가 경고를 만들 때 `llm`·`jobs` 권한 운영자마다 발행([계약](design/operations-llmops-contract.md#사이트-안-알림)). 화면은 `/admin?tab=llm&view=alerts`(LLM Ops 경고·누설 감시)로 이동 |
 | `content.episode.published` | 읽기(끌 수 있음) | `work` | 관심 작품에 새 회차(처음 발행한 회차 번호)가 올라왔을 때. 수신자는 그 작품을 관심 작품으로 담은 회원(작가 본인 제외), `target.id`는 작품 id, `detail`의 `title`·`episodeNumber`로 "관심 작품 「작품명」에 4화가 올라왔어요" |
 | `content.mcp.world-changed` | AI·외부 도구 변경(`ai-tool`, 끌 수 있음) | `world` | MCP 쓰기 도구가 세계관 내용·설정을 바꿨을 때 도구를 부른 회원(작가 본인)에게. 같은 대상의 읽지 않은 알림이 있으면 그 알림에 묶는다([계약](design/mcp-change-notice-contract.md)). `detail` 예: "AI가 MCP로 「세계관명」의 설정 카드 「카드명」을 수정했어요" |
@@ -75,11 +74,11 @@ Core가 켜질 때 교환기·큐·DLQ를 선언한다. 발행 쪽이 먼저 선
 
 ## 모바일 앱 WebView 브리지 메시지
 
-모바일 앱(`mobile/`, #943)은 웹을 WebView로 보이고 알림과 하단 탭만 맡는다. 앱은 SSE에 연결하거나 Core API를 부르지 않고, 웹이 `window.ReactNativeWebView.postMessage(JSON 문자열)`로 보낸 메시지만 받는다. 웹은 앱 안에서만(`window.ReactNativeWebView`가 있을 때) 보내며 브라우저에서는 아무것도 바뀌지 않는다. 형식은 웹 `frontend/src/domain/entities/nativeBridge.ts`가 만들고 앱 `mobile/src/bridge.ts`가 zod로 검증하며 두 쪽의 시험이 같은 JSON을 쓴다. 형식을 바꾸면 이 표와 두 파일을 함께 고친다.
+모바일 앱(`mobile/`, #943)은 웹을 WebView로 보이고 알림과 하단 탭만 맡는다. 앱은 SSE에 연결하거나 Core Service를 부르지 않고, 웹이 `window.ReactNativeWebView.postMessage(JSON 문자열)`로 보낸 메시지만 받는다. 웹은 앱 안에서만(`window.ReactNativeWebView`가 있을 때) 보내며 브라우저에서는 아무것도 바뀌지 않는다. 형식은 웹 `frontend/src/domain/entities/nativeBridge.ts`가 만들고 앱 `mobile/src/bridge.ts`가 zod로 검증하며 두 쪽의 시험이 같은 JSON을 쓴다. 형식을 바꾸면 이 표와 두 파일을 함께 고친다.
 
 | type | 보내는 때 | 필드 |
 | --- | --- | --- |
-| `storyfork.notifications` | 로그인한 회원의 알림 목록 첫 쪽(`GET /api/v1/me/notifications`, 20개)을 읽은 직후: 로그인·세션 복구 직후와 알림 스트림 신호(`ready`·`changed`)마다. 새 요청 종류는 없고 웹의 기존 목록 조회(`ShellUseCase.listNotifications`)다 | `userId`(Core 회원 id), `items[]`: `id`·`kind`·`targetType`·`targetId`(없으면 `null`)·`summary`·`read`·`createdAt`(ISO 8601). 알림 API 응답의 항목과 같은 값이다 |
+| `storyfork.notifications` | 로그인한 회원의 알림 목록 첫 쪽(`GET /api/v1/me/notifications`, 20개)을 읽은 직후: 로그인·세션 복구 직후와 알림 스트림 신호(`ready`·`changed`)마다. 새 요청 종류는 없고 웹의 기존 목록 조회(`ShellUseCase.listNotifications`)다 | `userId`(Core 회원 id), `items[]`: `id`·`kind`·`targetType`·`targetId`(없으면 `null`)·`targetEpisode`(회차 알림만, 없으면 키 없음)·`summary`·`read`·`createdAt`(ISO 8601). 알림 API 응답의 항목과 같은 값이다 |
 | `storyfork.logout` | 로그아웃하거나 로그인한 회원이 바뀔 때(계정 전환) | 없음 |
 | `storyfork.ready` | 웹이 앱 메시지 수신을 시작할 때 | `account`(로그인한 회원 ID, 비로그인은 `null`) |
 
@@ -89,7 +88,7 @@ Core가 켜질 때 교환기·큐·DLQ를 선언한다. 발행 쪽이 먼저 선
 
 - 항목은 알림함의 `summary`뿐이고 비공개 원고 본문·개인정보는 싣지 않는다(알림 문구 규칙은 위와 같다). 앱은 정해진 필드만 쓰고 모르는 필드는 버리며, 형식이 다른 메시지나 `kind`를 모르는 항목이 든 메시지는 통째로 무시한다.
 - 앱은 회원별 기준선(`id`+`createdAt`)을 메모리에만 둔다. 앱을 켠 뒤·로그아웃 뒤·다른 회원으로 바뀐 뒤 처음 받은 목록은 기준선만 만들고 알리지 않으며, 그다음 목록에서 기준선에 없던 읽지 않은 알림만 `expo-notifications` 로컬 알림(제목은 분류 이름, 본문은 `summary`)으로 띄운다. `ai-tool`은 같은 알림의 시각만 올라가므로 `createdAt`이 바뀌면 새 알림으로 본다. 알림 권한은 처음 알림 목록을 받을 때(로그인한 걸 안 뒤) 한 번 묻는다.
-- 알림(로컬 알림·`xcrun simctl push` 알림)을 누르면 앱은 알림 데이터(`kind`·`targetType`·`targetId`)에서 웹 `noticeTarget`과 같은 규칙의 경로를 만들어 WebView를 같은 origin의 그 경로로 옮긴다(이동 대상이 없으면 옮기지 않는다). 원격 알림 payload는 expo-notifications 규칙대로 최상위 `body` 객체에 이 값들을 둔다.
+- 알림(로컬 알림·`xcrun simctl push` 알림)을 누르면 앱은 알림 데이터(`kind`·`targetType`·`targetId`·`targetEpisode`)에서 웹 `noticeTarget`과 같은 규칙의 경로를 만들어 WebView를 같은 origin의 그 경로로 옮긴다(이동 대상이 없으면 옮기지 않는다). 원격 알림 payload는 expo-notifications 규칙대로 최상위 `body` 객체에 이 값들을 둔다.
 - 앱을 내려 두면(백그라운드) 웹의 SSE도 멈춰 그동안은 알림이 오지 않는다. 돌아오면 웹이 SSE를 다시 연결하고(`ready`) 목록을 다시 읽어 보내므로 그동안 생긴 알림이 그때 로컬 알림이 된다(iOS 시뮬레이터에서 확인, 재연결은 웹의 유휴 감시 시간만큼 걸릴 수 있다). 앱을 완전히 종료했다가 다시 켠 경우에는 처음 받은 목록이 기준선이라 그동안 생긴 알림은 띄우지 않는다(웹 알림함·배지에는 그대로 있다). iOS APNs 원격 푸시는 이번 범위 밖이다(Android FCM은 별도).
 - 앱이 WebView에 주입하는 스크립트(웹 코드 변경 없음)도 같은 채널로 `{"type":"storyfork.background","color":"rgb(248, 249, 250)"}`(웹 body의 배경색)를 보낸다. 앱은 같은 origin 검증을 거친 것만 받아 상태바 띠·하단 탭을 웹 테마(라이트·다크)와 같은 색으로 맞추며 알림과는 무관하다(`mobile/src/appearance.ts`).
 
@@ -110,6 +109,6 @@ Core가 켜질 때 교환기·큐·DLQ를 선언한다. 발행 쪽이 먼저 선
 - 앱 안의 STORYFORK WebView에서 로그인·알림함·수신 설정을 그대로 사용합니다. 인증은 기존 웹 세션을 따르고 SecureStore에는 Android 설치 UUID만 저장합니다.
 - Android는 iOS와 같은 알림 목록을 받고 전면에서 로컬 알림을 표시합니다. Android 알림 탭은 앱이 보낸 알림 ID를 웹 세션으로 다시 조회해 읽음 처리하고 `noticeTarget`으로 이동합니다. iOS 시뮬레이터에서 넣는 예시 알림은 기존 대상 데이터로 이동합니다.
 - 읽음 처리는 기존 `PATCH /api/v1/me/notifications/{id}/read`를 사용합니다. Vite를 거쳐 접속하는 개발 WebView의 출처는 Core `APP_CORS_ALLOWED_ORIGIN`에 지정합니다.
-- Android는 FCM V1 기기 토큰을 받은 뒤 현재 웹 인증 세션과 설치 UUID로 `POST /api/v1/me/push-devices`에 등록합니다. 같은 설치의 토큰 갱신은 기존 토큰을 교체합니다. 권한이 꺼지면 `DELETE /api/v1/me/push-devices/{installationId}`로 해제합니다. 세션 폐기 시 연결된 기기도 해제합니다.
+- Android는 FCM V1 기기 토큰을 받은 뒤 현재 웹 인증 세션과 설치 UUID로 `POST /api/v1/me/push-devices`에 등록합니다. 같은 설치의 토큰 갱신은 기존 토큰을 교체합니다. 권한이 꺼지면 `DELETE /api/v1/me/push-devices/{installationId}`로 해제합니다. 세션 폐기 시 연결된 기기도 해제합니다. 회원당 활성 기기는 10개까지이고, 새 설치나 비활성 세션에 남아 있던 설치를 등록해 넘치면 가장 오래된 세션의 기기부터 해제합니다(등록 요청은 그대로 204입니다).
 - Core는 알림 커밋 뒤 활성 기기에만 AWS SNS로 발송합니다. 선택 가능한 분류는 발송 전 설정을 다시 확인합니다. 화면에 표시하는 내용은 `summary`와 본인 알림 조회용 ID입니다. 비활성 토큰은 정리하며, SNS 실패는 로그로 남기고 알림함 기록을 보존합니다.
 - iOS 경로는 시뮬레이터의 전면 SSE·로컬 알림입니다. 원격 APNs와 앱 스토어 배포는 이 범위에서 다루지 않습니다.

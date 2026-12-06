@@ -4,6 +4,7 @@ import { Go } from '../../../shared/Go'
 import { useStoredImage } from '../../../shared/media/useMediaViewModel'
 import { paginate } from '../../../shared/paginate'
 import { Pager } from '../../../shared/Pager'
+import { SkeletonCards } from '../../../shared/Skeleton'
 import { useSerialLock } from '../../../shared/useSerialLock'
 import { useServerWorks } from '../viewmodel/useServerWorks'
 import './server-writing.css'
@@ -49,8 +50,8 @@ export function ServerWritingList({ newTo }: { newTo: string }) {
   return <section className="server-writing" aria-label="집필 중인 작품" aria-busy={vm.loading}>
     <div className="sec-h"><h2>집필 중인 작품</h2><Go to={newTo} className="btn sm pri">+ 새 소설</Go></div>
     {vm.error ? <div className="server-writing-error"><p role="alert">{vm.error}</p><button type="button" className="btn sm" onClick={vm.reload}>다시 시도</button></div>
-      : vm.loading && !vm.works.length ? <p role="status">작품을 불러오고 있어요…</p>
-      : !vm.works.length ? <p className="note2">아직 서버에 저장된 작품이 없어요. {import.meta.env.MODE === 'mockup' ? '아래 새 소설 등록은 현재 데모이며 서버 등록 연결은 준비 중이에요.' : '아래에서 새 소설을 시작해 보세요.'}</p>
+      : vm.loading && !vm.works.length ? <div className="list"><SkeletonCards count={3} label="작품을 불러오고 있어요" /></div>
+      : !vm.works.length ? <div className="note2"><p>아직 서버에 저장된 작품이 없어요. {import.meta.env.MODE === 'mockup' ? '아래 새 소설 등록은 현재 데모이며 서버 등록 연결은 준비 중이에요.' : '아래에서 새 소설을 시작해 보세요.'}</p><Go to={newTo} className="btn sm pri">새 소설 쓰기</Go></div>
       : <>
         <div className="libtabs" role="tablist" aria-label="작품 구분" onKeyDown={move}>{TABS.map(([key, label]) =>
           <button key={key} type="button" role="tab" id={`server-writing-tab-${key}`} className={kind === key ? 'on' : ''} aria-selected={kind === key} aria-controls="server-writing-panel" tabIndex={kind === key ? 0 : -1} onClick={() => pick(key)}>{label} {vm.works.filter(KEEP[key]).length}</button>)}
@@ -66,7 +67,7 @@ export function ServerWritingList({ newTo }: { newTo: string }) {
               <Go className="btn sm pri" to={`/studio/${work.id}`} aria-label={`${work.title} 회차 작성하기`}>회차 작성하기</Go>
             </div>
           </article>)}</div>
-            : <p className="note2">{kind === 'fork' ? '아직 만든 포크가 없어요.' : '아직 만든 원작이 없어요.'}</p>}
+            : <div className="note2"><p>{kind === 'fork' ? '아직 만든 포크가 없어요.' : '아직 만든 원작이 없어요.'}</p><Go to={newTo} className="btn sm">새 소설 쓰기</Go></div>}
           <Pager page={view.page} pages={view.pages} onPage={setPage} />
         </div>
       </>}

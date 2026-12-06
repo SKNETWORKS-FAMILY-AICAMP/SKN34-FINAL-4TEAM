@@ -70,8 +70,8 @@ class ContentBoundaryTest {
         assertTrue(work.contains("CREATE TABLE work_hashtag"))
         assertTrue(work.contains("UNIQUE (work_id, position)"))
         assertTrue(work.contains("member_id varchar(200) NOT NULL REFERENCES member(id)"))
-        assertFalse(Files.exists(Path.of("../core-api/src/main/kotlin/ai/storyfork/core/work")))
-        assertFalse(Files.exists(Path.of("../core-api/src/main/resources/db/migration/content")))
+        assertFalse(Files.exists(Path.of("../core-service/src/main/kotlin/ai/storyfork/core/work")))
+        assertFalse(Files.exists(Path.of("../core-service/src/main/resources/db/migration/content")))
     }
 
     @Test fun `work view table follows the search ranking contract`() {
@@ -186,7 +186,7 @@ class ContentBoundaryTest {
         // V45 adds the autonomous writing mode to the V40 work_automation_version CHECK (work leaf, #659),
         // V46 adds the operator's episode restriction (episode leaf), V47 adds image generation jobs (proposal leaf, #332),
         // and V48 adds the notice detail columns to content_event_outbox (work leaf, #941).
-        assertEquals((1..23) + (25..31) + (36..50), versions.sorted())
+        assertEquals((1..23) + (25..31) + (36..52), versions.sorted())
         assertTrue(leaves.contains("classpath:db/migration/sample"))
         assertFalse(Files.readString(Path.of("src/main/kotlin/ai/storyfork/content/_common/config/ContentPersistenceConfig.kt")).contains("outOfOrder"))
         Files.list(migration).use { paths ->

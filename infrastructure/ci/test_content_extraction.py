@@ -15,7 +15,7 @@ class ContentExtractionTest(unittest.TestCase):
     def test_only_content_service_owns_content_runtime_and_tests(self):
         for feature in FEATURES:
             with self.subTest(feature=feature):
-                self.assertFalse((ROOT / f"backend/core-api/src/main/kotlin/ai/storyfork/core/{feature}").exists())
+                self.assertFalse((ROOT / f"backend/core-service/src/main/kotlin/ai/storyfork/core/{feature}").exists())
                 if feature != "content":
                     self.assertTrue((ROOT / f"backend/content-service/src/main/kotlin/ai/storyfork/content/{feature}").is_dir())
         package = ROOT / "backend/content-service/src/main/kotlin/ai/storyfork/content"
@@ -25,14 +25,14 @@ class ContentExtractionTest(unittest.TestCase):
         member=(package / "work/entity/MemberEntity.kt").read_text()
         self.assertNotIn("passwordHash",member)
         self.assertNotIn("var email",member)
-        for service, forbidden in (("core-api", "ai.storyfork.content."), ("content-service", "ai.storyfork.core.")):
+        for service, forbidden in (("core-service", "ai.storyfork.content."), ("content-service", "ai.storyfork.core.")):
             for source in (ROOT / f"backend/{service}/src/main").rglob("*"):
                 if source.suffix in {".kt", ".java"}:
                     with self.subTest(source=source.relative_to(ROOT)):
                         self.assertNotIn(forbidden, source.read_text())
         for language, suffix in (("kotlin", ".kt"), ("java", ".java")):
             for feature in FEATURES:
-                old = ROOT / f"backend/core-api/src/test/{language}/ai/storyfork/core/{feature}"
+                old = ROOT / f"backend/core-service/src/test/{language}/ai/storyfork/core/{feature}"
                 self.assertEqual([], list(old.rglob("*" + suffix)), str(old))
         java = ROOT / "backend/content-service/src/test/java/ai/storyfork/content/world"
         for name in ("WorldStudioPostgresFixture", "WorldStudioFlywayPostgresTest", "WorldStudioHistoryPostgresTest",
@@ -52,7 +52,7 @@ class ContentExtractionTest(unittest.TestCase):
         # V46 adds the episode operator restriction (episode leaf, 운영자 콘텐츠 관리 결정 A).
         # V47 adds image generation jobs to the proposal leaf (#332).
         # V48 adds the notice detail columns to content_event_outbox (work leaf, #941).
-        self.assertEqual([*range(1,10),13,14,15,17,18,19,20,21,22,23,25,26,27,28,29,30,31,36,37,39,40,42,44,45,46,47,48,49,50],[int(re.match(r'V(\d+)__',p.name)[1]) for p in files])
+        self.assertEqual([*range(1,10),13,14,15,17,18,19,20,21,22,23,25,26,27,28,29,30,31,36,37,39,40,42,44,45,46,47,48,49,50,51,52],[int(re.match(r'V(\d+)__',p.name)[1]) for p in files])
         created=set()
         for path in files:
             for statement in re.split(r'(?=CREATE TABLE )',path.read_text()):
@@ -67,7 +67,7 @@ class ContentExtractionTest(unittest.TestCase):
             with self.subTest(migration=relative):
                 self.assertTrue(target.exists())
                 self.assertEqual(digest, hashlib.sha256(target.read_bytes()).hexdigest())
-                self.assertFalse((ROOT / "backend/core-api/src/main/resources" / relative).exists())
+                self.assertFalse((ROOT / "backend/core-service/src/main/resources" / relative).exists())
         persistence=(ROOT / 'backend/content-service/src/main/kotlin/ai/storyfork/content/_common/config/ContentPersistenceConfig.kt').read_text()
         self.assertNotIn('javaMigrations',persistence)
         self.assertIn('content_schema_history',persistence)
@@ -107,7 +107,7 @@ class ContentExtractionTest(unittest.TestCase):
         self.assertIn("VITE_CONTENT_DEV_PROXY_TARGET || 'http://localhost:8081'", vite)
 
     def test_core_verification_is_service_authenticated_and_not_a_content_proxy(self):
-        root = ROOT / "backend/core-api/src/main/kotlin/ai/storyfork/core/auth"
+        root = ROOT / "backend/core-service/src/main/kotlin/ai/storyfork/core/auth"
         source = "\n".join(p.read_text() for p in root.rglob("*.kt"))
         self.assertIn('/internal/v1/auth/verify', source)
         self.assertIn('X-Content-Service-Token', source)
@@ -126,7 +126,7 @@ class ContentExtractionTest(unittest.TestCase):
                 self.assertIn("content", {r["service"] for r in plan["integration"]})
                 self.assertIn("web", {r["service"] for r in plan["unit"]})
                 self.assertIn("content", plan["system"])
-        self.assertIn("content", {r["service"] for r in ci.select(["backend/core-api/src/main/kotlin/ai/storyfork/core/auth/config/AuthSecurityConfig.kt"])["integration"]})
+        self.assertIn("content", {r["service"] for r in ci.select(["backend/core-service/src/main/kotlin/ai/storyfork/core/auth/config/AuthSecurityConfig.kt"])["integration"]})
 
     def test_worldstudio_has_no_auth_scan_and_migrates_its_own_schema_on_startup(self):
         source = (ROOT / 'backend/content-service/src/main/kotlin/ai/storyfork/content/world/WorldStudioConfig.kt').read_text()
@@ -142,7 +142,7 @@ class ContentExtractionTest(unittest.TestCase):
             with self.subTest(compose=relative):
                 self.assertIn('  content-service:', (ROOT / relative).read_text())
         self.assertTrue((ROOT / 'backend/content-service/Dockerfile').exists())
-        self.assertIn('for service in web core-api content-service operations-service ai-service; do', (ROOT / '.github/workflows/publish-images.yml').read_text())
+        self.assertIn('for service in web core-service content-service operations-service ai-service; do', (ROOT / '.github/workflows/publish-images.yml').read_text())
 
 
 if __name__ == '__main__':

@@ -108,6 +108,7 @@ AI가 사용자가 프론트에서 할 수 있는 세계관·작품·회차 작�
 | `world_studio_revision_read` | `GET /api/v1/world-studios/{id}/revisions/{revisionId}` |
 | `world_studio_public_list` (공개) | `GET /api/v1/public/world-studios` |
 | `world_studio_public_read` (공개) | `GET /api/v1/public/world-studios/{id}` |
+| `world_studio_public_card_search` (공개) | `GET /api/v1/public/world-studios/cards` |
 | `world_analysis_create` | `POST /api/v1/world-studios/{worldId}/analyses` |
 | `world_analysis_list` | `GET /api/v1/world-studios/{worldId}/analyses` |
 | `world_analysis_read` | `GET …/analyses/{analysisId}` |
@@ -117,6 +118,8 @@ AI가 사용자가 프론트에서 할 수 있는 세계관·작품·회차 작�
 | `world_analysis_application_read` | `GET …/applications/{applicationId}` |
 
 `world_studio_read`·`world_studio_edit_draft`는 선택 인자 `episode`(관계의 회차 시점, 1 이상, 생략하면 최신 회차, [DEC-51](worldstudio-independent-schema.md#회차별-관계--dec-51))를 받는다. `world_studio_read`는 HTTP `?episode=`처럼 문자열로 받아 값 오류를 422로 낸다. 설정(카드) 삭제는 `episode`를 생략한 편집에서만 허용되며 지정하면 422다. `world_studio_edit_draft`는 선택 인자 `relationshipEpisodes`(관계 id → 그 관계의 'N화부터', 1 이상의 정수, [DEC-54 2단계](worldstudio-independent-schema.md#관계별-회차--dec-54-2단계))도 받아 준 관계를 `episode`가 아니라 그 회차에 기록하고(안 준 관계·삭제·종료는 `episode`), 모르는 id·삭제하는 관계·1 미만이거나 정수가 아닌 값(소수·문자열)은 422다(값은 정수 JSON 값만 정수로 읽는다). `world_studio_read` 응답은 `relationshipEpisodes`(관계 id → 그 시점 관계가 시작된 회차)를 더한다.
+
+`world_studio_public_card_search`는 인증 없이 `q`로 보이는 카드의 제목·별칭·태그(본문 제외)를 검색하고 선택 `page`·`size`를 포함해 REST와 같은 결과를 준다. `q` 누락·공백과 값 오류는 422다. `world_studio_public_read`는 선택 `cardIds`에 쉼표로 이은 카드 UUID 1~50개를 받아 공개 상세에서 해당 카드와 양 끝이 남은 관계만 돌려준다(보이지 않거나 없는 ID는 생략, 미지정이면 전체, 값 오류는 422). 내부에서는 전체 상세를 읽고 응답만 줄인다(#599).
 
 초안 편집의 카드·관계 `semanticMetadata`는 허용 최상위 키와 키별 형식만 받고 어기면 422 `WORLD_INPUT_INVALID`이며 detail에 카드/관계 id와 키 이름이 나온다(고정 문구가 아닌 유일한 입력 오류, [계약](worldstudio-independent-schema.md#초안-semanticmetadata-계약-541)). 카드·관계는 부분 수정이 아니라 통째로 덮어쓰므로 기존 것을 고칠 때는 읽은 `semanticMetadata`의 허용 키(`studio`·`preprocessing`·`manuscriptBuild`·관계 `evidence` 포함)는 그대로 두고 바꿀 필드만 고쳐 돌려보내며(허용하지 않는 옛 키는 빼고 보낸다) 새 카드·관계에는 그 키를 만들지 않는다. 도구 설명은 동작·함정(통째 덮어쓰기·`replace`·`name`·`description` 필수·`expectedDraftRevision`)을, `world_studio_edit_draft`의 `request` 설명은 입력 칸의 필드 사전(길이 제한·허용 키·관계 읽는 법·본문 링크)을 싣고, 허용 키가 바뀌면 `WorldStudioMcpToolsTest`가 설명과의 어긋남을 막는다.
 

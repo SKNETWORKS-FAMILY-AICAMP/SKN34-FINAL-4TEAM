@@ -42,7 +42,7 @@ describe('회차 뷰어의 독서 기록', () => {
     try {
       renderApp('/read/postman/1', createAppStore({ role: 'user' }))
       await screen.findByRole('heading', { name: '수취인 불명' })
-      expect(document.querySelector('.hint')!.textContent).toBe('☝ 문장을 누르면 댓글을 남길 수 있어요.')
+      expect(document.querySelector('.hint')!.textContent).toBe('문장을 누르면 댓글을 남길 수 있어요.')
     } finally { cleanup(); delete work.canonical }
   })
 })

@@ -84,6 +84,19 @@ class SerialSummaryServiceTest {
         assertEquals(listOf(1, 3), service.targets(10).map { it.number })
     }
 
+    @Test fun `restricted inherited episodes are excluded from summary creation and owner context`() {
+        work("fork")
+        (1..3).forEach { episode("fork", it) }
+        episodeRows[0].apply { inherited = true; restricted = true }
+        episodeRows[1].inherited = true
+        episodeRows[2].restricted = true
+
+        assertEquals(listOf(2, 3), service.targets(10).map { it.number })
+        verify(versions, never()).findById("v-fork-1")
+        (1..3).forEach { summary("fork", it) }
+        assertEquals(mapOf(2 to "요약 2", 3 to "요약 3"), service.stored("fork"))
+    }
+
     @Test fun `works take turns one episode each and disabled or deleted works are skipped`() {
         work("a"); episode("a", 1); episode("a", 2)
         work("off", enabled = false); episode("off", 1)

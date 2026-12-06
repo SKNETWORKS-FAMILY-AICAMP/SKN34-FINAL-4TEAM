@@ -128,8 +128,8 @@ jobs:
       - name: Start actual Core and web
         run: |
           pnpm --dir frontend install --frozen-lockfile
-          (cd backend/core-api && ./gradlew bootJar --no-daemon)
-          nohup java -jar backend/core-api/build/libs/*-SNAPSHOT.jar > "$RUNNER_TEMP/core.log" 2>&1 &
+          (cd backend/core-service && ./gradlew bootJar --no-daemon)
+          nohup java -jar backend/core-service/build/libs/*-SNAPSHOT.jar > "$RUNNER_TEMP/core.log" 2>&1 &
           nohup pnpm --dir frontend dev --host 127.0.0.1 > "$RUNNER_TEMP/web.log" 2>&1 &
           curl --fail --silent --show-error --retry 60 --retry-all-errors --retry-delay 2 http://127.0.0.1:5173/api/v1/health
           curl --fail --silent --show-error --output /dev/null -H "Origin: $AUTH_PUBLIC_ORIGIN" "$AUTH_PUBLIC_ORIGIN/api/v1/auth/csrf"
@@ -184,6 +184,9 @@ jobs:
       # Configuration-only synthetic values; no published image is pulled or started here.
       DATABASE_USER: synthetic-config-user
       DATABASE_PASSWORD: synthetic-config-password
+      CORE_DATABASE_URL: jdbc:postgresql://core-db.invalid:5432/storyfork_core
+      CONTENT_DATABASE_URL: jdbc:postgresql://content-db.invalid:5432/storyfork_content
+      OPERATIONS_DATABASE_URL: jdbc:postgresql://operations-db.invalid:5432/storyfork_operation
       AUTH_PUBLIC_ORIGIN: https://production-config.invalid
       AUTH_MAIL_FROM: ci@example.invalid
       AUTH_JWT_SECRET: synthetic-config-only
@@ -207,14 +210,18 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
-      - name: Validate default local entrypoint and base + local/prod/dev
+      - name: Validate default local entrypoint, base + local/prod/dev and prod + demo
         run: |
           docker compose --env-file .env.example config --quiet
           for mode in local prod dev; do
             docker compose --env-file .env.example -f infrastructure/docker-compose.yaml -f "infrastructure/docker-compose.$mode.yaml" config --quiet
           done
+          # 시연 서버(#919)와 main CD는 prod 위에 demo를 겹친다.
+          docker compose --env-file .env.example -f infrastructure/docker-compose.yaml -f infrastructure/docker-compose.prod.yaml -f infrastructure/docker-compose.demo.yaml config --quiet
       - name: Validate isolated CI overlay
         run: docker compose --env-file .env.example -p storyfork-ci-config -f infrastructure/docker-compose.yaml -f infrastructure/docker-compose.local.yaml -f infrastructure/ci/compose.test.yaml config --quiet
+      - name: Validate demo overlay
+        run: docker compose --env-file .env.example -f infrastructure/docker-compose.yaml -f infrastructure/docker-compose.prod.yaml -f infrastructure/docker-compose.demo.yaml config --quiet
       - name: Validate optional attachment environment contract
         run: python3 -I -m unittest discover -s infrastructure/tests -p test_attachment_environment.py -v
       - name: Validate sample CSV import contract without a database
@@ -343,7 +350,7 @@ jobs:
         run: pnpm --dir frontend lint && pnpm --dir frontend build
       - name: Build Core jar (same task as the image build)
         if: ${{ matrix.service == 'core' }}
-        working-directory: backend/core-api
+        working-directory: backend/core-service
         run: ./gradlew bootJar --no-daemon
       - name: Build Content jar (same task as the image build)
         if: ${{ matrix.service == 'content' }}
@@ -363,7 +370,7 @@ jobs:
         run: pnpm exec vitest run src/domain src/data src/index-html.test.js --reporter=default --reporter=junit --outputFile=reports/unit.xml
       - name: JUnit unit tests (selected feature packages)
         if: ${{ matrix.service == 'core' }}
-        working-directory: backend/core-api
+        working-directory: backend/core-service
         env:
           SCOPE: ${{ matrix.scope }}
         run: |
@@ -398,7 +405,7 @@ jobs:
         run: pnpm exec vitest run --exclude 'src/domain/**' --exclude 'src/data/**' --exclude src/index-html.test.js --reporter=default --reporter=junit --outputFile=reports/integration.xml
       - name: JUnit Spring/HTTP/PostgreSQL integration tests
         if: ${{ matrix.service == 'core' }}
-        working-directory: backend/core-api
+        working-directory: backend/core-service
         env:
           SCOPE: ${{ matrix.scope }}
         run: |
@@ -486,7 +493,7 @@ jobs:
           if [[ -n "$ELASTICSEARCH_ID" ]]; then docker logs "$ELASTICSEARCH_ID" > "$RUNNER_TEMP/elasticsearch.log" 2>&1 || true; fi
       - name: Sanitize failure reports
         if: ${{ failure() }}
-        run: python3 infrastructure/ci/ci.py reports sanitized frontend/reports backend/core-api/build/test-results backend/content-service/build/test-results backend/operations-service/build/test-results backend/ai-service/reports "$RUNNER_TEMP/postgres.log" "$RUNNER_TEMP/mailpit.log" "$RUNNER_TEMP/neo4j.log" "$RUNNER_TEMP/elasticsearch.log"
+        run: python3 infrastructure/ci/ci.py reports sanitized frontend/reports backend/core-service/build/test-results backend/content-service/build/test-results backend/operations-service/build/test-results backend/ai-service/reports "$RUNNER_TEMP/postgres.log" "$RUNNER_TEMP/mailpit.log" "$RUNNER_TEMP/neo4j.log" "$RUNNER_TEMP/elasticsearch.log"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: ${{ failure() }}
         with:

@@ -45,6 +45,33 @@ class CommentFeedbackQueryServiceTest {
         verifyNoInteractions(store)
     }
 
+    @Test fun `multi checks ownership before reading results`() {
+        val inbox = CommentFeedbackStore.MultiInbox(2, 1, 0, 0, 0, 0, emptyList(), 1, emptyList())
+        `when`(store.multiInbox("w", 1, "plot", "positive", 0, 20)).thenReturn(inbox)
+        assertSame(inbox, service.multi("w", 1, "plot", "positive", 0, 20, "owner"))
+        inOrder(access, store).apply {
+            verify(access).own("w", "owner")
+            verify(store).multiInbox("w", 1, "plot", "positive", 0, 20)
+        }
+    }
+
+    @Test fun `multi rejects invalid filters and ranges`() {
+        val invalid = mapOf<String, () -> Any?>(
+            "aspect without direction" to { service.multi("w", null, "plot", null, 0, 20, "owner") },
+            "direction without aspect" to { service.multi("w", null, null, "positive", 0, 20, "owner") },
+            "unknown aspect" to { service.multi("w", null, "invalid", "positive", 0, 20, "owner") },
+            "unknown direction" to { service.multi("w", null, "plot", "invalid", 0, 20, "owner") },
+            "zero size" to { service.multi("w", null, null, null, 0, 0, "owner") },
+            "size above 100" to { service.multi("w", null, null, null, 0, 101, "owner") },
+            "negative offset" to { service.multi("w", null, null, null, -1, 20, "owner") },
+            "zero episode" to { service.multi("w", 0, null, null, 0, 20, "owner") },
+        )
+        invalid.forEach { (reason, call) ->
+            assertEquals(400, assertThrows(ContentFailure::class.java) { call() }.status, reason)
+        }
+        verifyNoInteractions(store)
+    }
+
     @Test fun `counts and retry use the content transaction`() {
         val counts = CommentFeedbackQueryService::class.java.getDeclaredMethod(
             "counts", String::class.java, Int::class.javaObjectType, String::class.java)

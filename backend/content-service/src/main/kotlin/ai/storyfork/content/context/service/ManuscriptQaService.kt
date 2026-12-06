@@ -4,6 +4,7 @@ import ai.storyfork.content._common.exception.ContentFailure
 import ai.storyfork.content._common.exception.checkContent
 import ai.storyfork.content.context.service.dto.*
 import ai.storyfork.content.episode.repository.EpisodeCurrentRepository
+import ai.storyfork.content.episode.domain.restrictedInherited
 import ai.storyfork.content.episode_version.repository.EpisodeVersionRepository
 import ai.storyfork.content.manuscript.client.*
 import ai.storyfork.content.manuscript.client.dto.*
@@ -96,6 +97,7 @@ internal class ManuscriptQaService(
         val hashes = published.mapValues { (_, version) -> manuscriptHash(version.content) }
         return candidates.mapNotNull { hit ->
             val row = current[hit.episodeId] ?: return@mapNotNull null
+            if (restrictedInherited(row.inherited, row.restricted)) return@mapNotNull null
             val version = published[row.publishedVersionId] ?: return@mapNotNull null
             if (row.workId != scope.workId || row.sequence != hit.episode || version.episodeId != row.id ||
                 version.contentVersionId != hit.versionId || hashes[version.id] != hit.sourceHash) return@mapNotNull null

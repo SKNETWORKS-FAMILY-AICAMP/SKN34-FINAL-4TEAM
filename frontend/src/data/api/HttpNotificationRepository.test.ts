@@ -34,6 +34,23 @@ describe('HttpNotificationRepository', () => {
     expect(init.headers.Authorization).toBe('Bearer n-bearer')
   })
 
+  it('묶음 목록은 limit 50으로 조회하고, 묶음 속 알림은 종류·대상을 쿼리로 보낸다(#941)', async () => {
+    const group = { kind: 'ai-tool' as const, targetType: 'work', targetId: 'a b', count: 3, unreadCount: 2, latestAt: '2026-11-26T01:47:00Z', latestSummary: 'AI가 MCP로 「별의 숲」 3화 원고를 수정했어요' }
+    const groups = vi.fn(async () => Response.json({ items: [group] }))
+    expect(await new HttpNotificationRepository(groups).groups(signal)).toEqual([group])
+    expect(callsOf(groups)[0][0]).toBe('/api/v1/me/notifications/groups?limit=50')
+
+    const items = vi.fn(async () => Response.json({ items: [{ ...item, kind: 'ai-tool' }], nextCursor: null }))
+    const rows = await new HttpNotificationRepository(items).groupItems(group, signal)
+    expect(rows).toEqual([{ ...item, kind: 'ai-tool' }])
+    expect(callsOf(items)[0][0]).toBe('/api/v1/me/notifications/groups/items?kind=ai-tool&targetType=work&targetId=a+b&limit=20')
+  })
+
+  it('형식이 다른 묶음 응답은 거부한다', async () => {
+    const bad = vi.fn(async () => Response.json({ items: [{ kind: 'unknown', targetType: 'work', targetId: 'a', count: 1, unreadCount: 0, latestAt: '2026-11-26T01:47:00Z', latestSummary: 'x' }] }))
+    await expect(new HttpNotificationRepository(bad).groups()).rejects.toThrow()
+  })
+
   it('AI·외부 도구 변경 분류(ai-tool)와 세계관 대상 알림을 읽는다', async () => {
     const aiTool = { ...item, kind: 'ai-tool', summary: 'AI가 MCP로 세계관을 수정했어요', targetType: 'world', targetId: '8c1d0e8a-2b8f-4d63-9f5c-6f4c5d9d2a10' }
     const fetcher = vi.fn(async () => Response.json({ items: [aiTool], nextCursor: null }))

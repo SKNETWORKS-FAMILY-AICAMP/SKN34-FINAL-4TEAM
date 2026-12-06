@@ -23,7 +23,7 @@ import tools.jackson.databind.json.JsonMapper
  * 세계관 노드(`StudioRelationshipWorld`)의 token·요청 key/hash·잠금은 #132 그대로다. 노드 `count`는 이 세계관의 RELATED 연결 수(종료 연결 포함)이며
  * 읽을 때마다 실제 연결 수와 맞는지 본다. 아직 연결로 옮기지 않은 기존(StudioRelationship) 세계관이 빈 관계 성공으로 보이지 않고 불일치로 드러난다.
  *
- * ponytail: RELATED에는 관계 인덱스가 없어 세계관 조회와 관계 ID 확인이 모든 RELATED 연결을 훑는다. 느려지면 `RELATED(worldId)`·`RELATED(relationId)` 인덱스를 [ensureSchema]에 둔다.
+ * ponytail: 관계 ID 확인은 `RELATED(relationId)` 인덱스가 없어 모든 연결을 훑는다. 느려지면 [ensureSchema]에 인덱스를 둔다.
  * 관계 ID는 노드가 없어 두 세계관이 같은 새 ID를 동시에 처음 쓰는 경합까지는 잠그지 못한다(이미 커밋된 다른 세계관의 ID는 막는다). 카드는 노드 잠금으로 막는다.
  */
 @Repository
@@ -53,7 +53,7 @@ class Neo4jRelationshipRepository(private val driver:Driver,private val mapper:J
     /**
      * 회차 시점의 최신 연결을 Cypher에서 고른 뒤 카드 조건으로 거른다.
      * [limit]가 있으면 그 관계를 자르기 전에 모두 읽고, [pickRelationIds]로 고른 뒤 그 payload만 읽는다(#1038).
-     * ponytail: 시점 선택은 세계관 연결을 훑는다. RELATED(worldId) 인덱스는 기존 [ensureSchema] 주석과 같이 느려지면 둔다.
+     * ponytail: 시점 선택은 해당 세계관의 연결을 훑는다. 큰 세계관에서 느려지면 회차별 조회 전략을 추가한다.
      * ponytail: 카드 2000장 사이의 관계 id·끝점을 한 번에 메모리에 올린다. 완전 그래프(관계 수백만)면 페이지로 나눠 고른다.
      */
     private fun slice(worldId:UUID,episode:Int?,card:UUID?,ids:List<UUID>?,limit:Int?,withPayload:Boolean):RelationshipStateResult=access {
@@ -227,6 +227,7 @@ class Neo4jRelationshipRepository(private val driver:Driver,private val mapper:J
         driver.session(SessionConfig.forDatabase(database)).use { session ->
             for(label in listOf("StudioRelationshipWorld","StudioCard"))
                 session.run("CREATE CONSTRAINT ${label.lowercase()}_id IF NOT EXISTS FOR (n:$label) REQUIRE n.id IS UNIQUE").consume()
+            session.run("CREATE INDEX related_world_id IF NOT EXISTS FOR ()-[e:RELATED]-() ON (e.worldId)").consume()
         }
         schemaReady=true
     }

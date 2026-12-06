@@ -1,0 +1,8 @@
+{
+  "A/manifest.json": "de952375dd5f2d736f2c0bb960ba4ee59f9dc6b2dc5fc91e04ca6cfe88fc15a3",
+  "A/model.onnx": "8d6f167eddeb9c517061ec5a6900d980d8f940868e8b3aada05914a433d25413",
+  "A/tokenizer.json": "26ecd6bbafbe6e17959c793c2fcba5deafe3602f068a971c4c416e156a666252",
+  "58B/manifest.json": "4e66d4a4e204d8bc0a81416513de132919c75ff81959506f0e8fe3c88fab82c0",
+  "58B/model.onnx": "7798ca1b5fba3b218a3e6ef62774a3a1c76ab06d2231fa52131e8b86c09bb404",
+  "58B/tokenizer.json": "26ecd6bbafbe6e17959c793c2fcba5deafe3602f068a971c4c416e156a666252"
+}

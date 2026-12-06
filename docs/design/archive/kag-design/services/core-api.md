@@ -32,7 +32,7 @@
 
 ## 내부 구조
 
-패키지 `ai.storyfork.core` 아래 기능 디렉터리입니다. 각 기능 안에서 `controller → service → repository` 또는 `controller → service → (선택적 facade) → client`를 씁니다. 공개 계약은 `controller/dto`, 외부 계약은 `client/dto`, 내부 결과는 `service/dto`, 업무 모델은 `domain`에 둡니다. 폴더는 해당 기능을 구현할 때만 만듭니다(`확정`, [Core API 지침](../../../../../backend/core-api/AGENTS.md)).
+패키지 `ai.storyfork.core` 아래 기능 디렉터리입니다. 각 기능 안에서 `controller → service → repository` 또는 `controller → service → (선택적 facade) → client`를 씁니다. 공개 계약은 `controller/dto`, 외부 계약은 `client/dto`, 내부 결과는 `service/dto`, 업무 모델은 `domain`에 둡니다. 폴더는 해당 기능을 구현할 때만 만듭니다(`확정`, [Core API 지침](../../../../../backend/core-service/AGENTS.md)).
 
 ### 기능 모듈 (가칭, `제안`)
 

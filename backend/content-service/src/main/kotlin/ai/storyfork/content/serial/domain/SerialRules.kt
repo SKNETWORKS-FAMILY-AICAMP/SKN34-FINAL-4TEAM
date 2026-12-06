@@ -47,6 +47,9 @@ const val RELATED_QUERY_MAX = 500
 /** 회차 실행 실패 사유 한 줄의 글자 수 한도다(AI가 설명한 시뮬레이션 실패 문구를 사유로 남길 때 자른다). */
 const val REASON_MAX = 300
 
+/** 비공개 설정 원문 누설 검사의 기준 글자 수다: 독자에게 안 보이는 카드 본문과 같은 글이 공백을 한 칸으로 줄여 이만큼 이어서 원고에 나오면 그대로 옮긴 것으로 본다. */
+const val LEAK_WINDOW = 30
+
 /**
  * 실행이 실패한 게시판에 남기는 사유의 고정 문구다. 원문·예외 메시지를 싣지 않는다.
  * 인물 시뮬레이션이 막거나 끝내지 못한 실패(AI 409·422·502·504)만 예외로, AI가 설명한 문구를 [cleanReason]으로 다듬어 그대로 남긴다.
@@ -60,6 +63,21 @@ object SerialReason {
     const val DRAFT = "작성 중인 원고가 있어 발행하지 않았습니다."
     const val SEARCH = "관련 장면 검색에 실패했습니다."
     const val NO_WORLD = "연결된 세계관이 없어 시뮬레이션으로 집필할 수 없습니다."
+    const val PRIVATE = "비공개 설정이 원고에 그대로 들어가 발행하지 않았습니다."
+}
+
+private val BLANKS = Regex("\\s+")
+
+private fun squeezed(text: String) = text.trim().replace(BLANKS, " ")
+
+/**
+ * 원고 [manuscript]에 숨겨진 설정 본문([hidden]: 이 회차가 나가도 독자에게 안 보이는 카드의 본문) 중 하나와 같은 글이 [LEAK_WINDOW]자 이상 이어서 있으면 true다(공백 차이는 무시).
+ * 독자 제안 글이 비공개 원문을 그대로 옮기게 유도해도 소유자 확인 없이 공개되지 않게 하는 결정적 검사다. 바꿔 쓴 문장·번역은 못 잡고, 기준보다 짧은 본문은 비교하지 않는다.
+ */
+fun leaksHiddenText(manuscript: String, hidden: List<String>): Boolean {
+    if (hidden.isEmpty()) return false
+    val written = squeezed(manuscript).windowed(LEAK_WINDOW).toSet()
+    return hidden.any { text -> squeezed(text).windowed(LEAK_WINDOW).any { it in written } }
 }
 
 /** AI 집필이 켜져 있는 동안 소유자가 원고를 바꾸려 하면 409로 거절하는 코드와 고정 문구다(서버 판정, 화면 잠금은 보조). */

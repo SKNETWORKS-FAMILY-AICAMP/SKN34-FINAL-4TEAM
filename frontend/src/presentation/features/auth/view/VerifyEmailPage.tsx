@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 import { useDocumentTitle } from '../../../shared/useDocumentTitle'
 import { useVerifyEmailViewModel } from '../viewmodel/useSignupViewModel'
 import { AuthLayout } from './AuthLayout'
+import { PasswordInput } from './PasswordInput'
 
 export function VerifyEmailChangePage() {
   const vm = useVerifyEmailViewModel(true)
@@ -20,16 +21,18 @@ export function VerifyEmailChangePage() {
 export function VerifyEmailPage() {
   const vm = useVerifyEmailViewModel()
   useDocumentTitle('이메일 인증')
-  const password = useRef<HTMLInputElement>(null)
+  const password = useRef<HTMLDivElement>(null)
   const error = useRef<HTMLParagraphElement>(null)
   useEffect(() => {
-    if (vm.passwordError) password.current?.focus()
+    if (vm.passwordError) password.current?.querySelector<HTMLInputElement>('input')?.focus()
     else if (vm.state === 'error' || vm.state === 'success') error.current?.focus()
   }, [vm.passwordError, vm.state, vm.message])
   return <AuthLayout title="이메일 확인" intro={vm.state !== 'success' ? '가입할 때 정한 비밀번호를 입력해 주세요. 이메일 확인을 마친 뒤 로그인할 수 있어요.' : undefined}>
     {vm.message && <p ref={error} role={vm.state === 'error' ? 'alert' : 'status'} tabIndex={-1}>{vm.message}</p>}
     {vm.canVerify && <form className="auth-form" noValidate aria-busy={vm.state === 'pending'} onSubmit={(event) => { event.preventDefault(); void vm.submit() }}>
-      <label className="field">가입 비밀번호<input ref={password} className="inp" name="password" type="password" autoComplete="current-password" required minLength={8} value={vm.password} disabled={vm.state === 'pending'} aria-invalid={!!vm.passwordError} aria-describedby={vm.passwordError ? 'verify-password-error' : 'verify-password-help'} onChange={(event) => vm.setPassword(event.target.value)} /></label>
+      <div ref={password}>
+        <PasswordInput label="가입 비밀번호" className="inp" name="password" autoComplete="current-password" required minLength={8} value={vm.password} disabled={vm.state === 'pending'} aria-invalid={!!vm.passwordError} aria-describedby={vm.passwordError ? 'verify-password-error' : 'verify-password-help'} onChange={(event) => vm.setPassword(event.target.value)} />
+      </div>
       <p id="verify-password-help" className="small muted">본인이 가입 요청을 하지 않았거나 비밀번호를 정한 적이 없다면 다시 가입해 주세요.</p>
       {vm.passwordError && <p id="verify-password-error" role="alert">{vm.passwordError}</p>}
       <button className="btn pri" type="submit" disabled={vm.state === 'pending'}>{vm.state === 'pending' ? '확인 중…' : '이메일 확인'}</button>

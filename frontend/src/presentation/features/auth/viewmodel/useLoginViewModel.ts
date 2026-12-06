@@ -17,6 +17,8 @@ export function useLoginViewModel() {
   const [error, setError] = useState('')
   /** 오류가 입력한 이메일·비밀번호 때문일 때만 참입니다. 서버·잠금 장애는 입력을 탓하지 않습니다. */
   const [invalid, setInvalid] = useState(false)
+  /** 오류에 이어 보일 도움 링크: 입력 오류는 인증 메일 재발송(인증 전 계정일 수 있다), 이용 제한은 로그인 문의. */
+  const [help, setHelp] = useState<'verify' | 'inquiry' | null>(null)
   const busy = useRef(false)
   const active = useRef(true)
   useEffect(() => { active.current = true; return () => { active.current = false } }, [])
@@ -25,6 +27,7 @@ export function useLoginViewModel() {
     setPending(true)
     setError('')
     setInvalid(false)
+    setHelp(null)
     try {
       const user = await appContainer.resolve('authUseCase').login(email, password)
       if (!active.current) return
@@ -33,6 +36,7 @@ export function useLoginViewModel() {
     } catch (cause) {
       if (!active.current) return
       setInvalid(cause instanceof InvalidCredentials)
+      setHelp(cause instanceof InvalidCredentials ? 'verify' : cause instanceof AccountRestricted ? 'inquiry' : null)
       setError(cause instanceof LockUnavailable
         ? cause.message === 'Browser lock busy'
           ? '다른 탭에서 인증을 처리하고 있어요. 잠시 후 다시 시도해 주세요.'
@@ -40,7 +44,7 @@ export function useLoginViewModel() {
         : cause instanceof InvalidCredentials
           ? '로그인하지 못했어요. 이메일과 비밀번호를 확인해 주세요.'
           : cause instanceof AccountRestricted
-            ? "이용이 제한된 계정이에요. 문의가 필요하면 아래 '로그인 문의'로 연락해 주세요."
+            ? '이용이 제한된 계정이에요. 문의가 필요하면 연락해 주세요.'
             : '로그인 요청을 처리하지 못했어요. 잠시 후 다시 시도해 주세요.')
     } finally {
       busy.current = false
@@ -54,5 +58,5 @@ export function useLoginViewModel() {
     void send(email, password)
     return true
   }
-  return { loginMsg, pending, error, invalid, submit }
+  return { loginMsg, pending, error, invalid, help, submit }
 }

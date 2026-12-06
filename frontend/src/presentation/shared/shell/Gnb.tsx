@@ -2,6 +2,7 @@ import { useState } from 'react'
 
 import { openQuick } from '../events'
 import { Go } from '../Go'
+import { SearchIcon } from '../icons'
 import { AccountMenu } from './AccountMenu'
 import { useGnbViewModel } from './useGnbViewModel'
 
@@ -25,7 +26,7 @@ export function Gnb({ on = '' }: { on?: string }) {
           ))}
         </nav>
         {pendingFailed && <button type="button" className="btn sm" onClick={retryPending}>처리할 독자 제보 다시 불러오기</button>}
-        <button type="button" className="search" aria-label="소설·세계관·설정 카드·캐릭터챗 검색" onClick={openQuick}>🔍 <span className="lf">소설·세계관·설정 카드·캐릭터챗 검색</span><span className="ls">검색</span><kbd>Ctrl K</kbd></button>
+        <button type="button" className="search" aria-label="소설·세계관·설정 카드·캐릭터챗 검색" onClick={openQuick}><SearchIcon /><span className="lf">소설·세계관·설정 카드·캐릭터챗 검색</span><span className="ls">검색</span><kbd>Ctrl K</kbd></button>
         <Go to="/notifications" className="btn sm gnb-noti" aria-label={`알림함${unread ? `, 읽지 않은 알림 ${unread}건` : ''}`}>
           알림{unread > 0 && <> <span className="nb">{unread}</span></>}
         </Go>

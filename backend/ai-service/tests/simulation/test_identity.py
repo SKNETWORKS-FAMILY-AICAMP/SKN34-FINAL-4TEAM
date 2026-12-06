@@ -197,7 +197,8 @@ def test_one_person_next_to_other_people_and_two_other_names_of_different_people
 
 # --- 다른 인물에게 고르지 않은 쪽 이름이 새지 않는다 ---------------------------------------------------------------------------
 
-def test_other_characters_never_get_the_unchosen_cards_name_or_documents(monkeypatch):
+def test_other_characters_never_get_the_unchosen_cards_name_or_documents(monkeypatch, fake_encoder):
+    fake_encoder()  # 인물 회상은 카드·관계 E5 코사인을 쓴다(DEC-64)
     _, (asked, extra, _) = view(monkeypatch, actor=KAEL)                      # 실제 recall(인물 시점 필터)
     for payload in (asked, extra):
         assert '홍길동' not in text(payload) and 'BODY-' not in text(payload.get('known', payload.get('others', [])))

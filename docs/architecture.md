@@ -2,13 +2,15 @@
 
 [메인 README](../README.md) · [문서 목록](README.md)
 
-> **현재 소스 상태:** Core는 Auth·세션·Health, Content는 기존 콘텐츠·첨부·WorldStudio 코드/테스트를 소유한다. nginx/Vite의 works와 world-studios exact·하위 경로는 Content:8081, 나머지 `/api`는 Core:8080으로 간다. #132의 관계 정본은 Neo4j 하나이며 DEC-51로 회차별 연결로 기록·조회한다(서버·MCP 소스 구현). 관계 이력 복원·과거 snapshot·관계를 포함한 전체 세계관 복원은 지원하지 않는다(카드만 초안으로 되돌리기는 2026-11-17 사용자 결정으로 지원). 아래 WorldStudio 절은 현재 계약으로 갱신했다. 같은 기존 DB에서 writer/migration만 분리했고 Content 초기 SQL은 승인된 fresh 7개 업무 leaf/전역 V1~V9로 재작성했다. Auth·첨부·독립 Studio SQL은 보존한다. Operations는 loopback 8082의 독립 공지·이벤트·문의/답변 CRUD와 전용 서비스 토큰 인증, operations schema/Flyway/JPA 설정을 소스 구현했고, 신고·회원·관리자·고객지원 문의는 회원 Bearer API로 프런트·Core·Content와 연결했다. hosted CI·실제 DB 전환·게시/배포는 대기다. 현재 정본은 [서비스 경계](design/service-boundaries.md)와 [이관 계약](design/content-service-migration-contract.md)이다. **아래 본문은 분리 전 구현의 역사적 설명으로, Core 소유·JSONB importer·통합 migration 경로·세 이미지 안내를 현재 실행 지침으로 사용하지 않는다.**
+> **현재 소스 상태:** Core는 Auth·세션·Health, Content는 기존 콘텐츠·첨부·WorldStudio 코드/테스트를 소유한다. nginx/Vite의 works와 world-studios exact·하위 경로는 Content:8081, 나머지 `/api`는 Core:8080으로 간다. #132의 관계 정본은 Neo4j 하나이며 DEC-51로 회차별 연결로 기록·조회한다(서버·MCP 소스 구현). 관계 이력 복원·과거 snapshot·관계를 포함한 전체 세계관 복원은 지원하지 않는다(카드만 초안으로 되돌리기는 2026-11-17 사용자 결정으로 지원). 아래 WorldStudio 절은 현재 계약으로 갱신했다. 서비스별 DB와 writer/migration을 분리하도록 Compose를 설정했고 Content 초기 SQL은 승인된 fresh 7개 업무 leaf/전역 V1~V9로 재작성했다. Auth·첨부·독립 Studio SQL은 보존한다. Operations는 loopback 8082의 독립 공지·이벤트·문의/답변 CRUD와 전용 서비스 토큰 인증, operations schema/Flyway/JPA 설정을 소스 구현했고, 신고·회원·관리자·고객지원 문의는 회원 Bearer API로 프런트·Core·Content와 연결했다. hosted CI·실제 DB 전환·게시/배포는 대기다. 현재 정본은 [서비스 경계](design/service-boundaries.md)와 [이관 계약](design/content-service-migration-contract.md)이다. **아래 본문은 분리 전 구현의 역사적 설명으로, Core 소유·JSONB importer·통합 migration 경로·세 이미지 안내를 현재 실행 지침으로 사용하지 않는다.**
+
+> **DB 설정:** local/dev는 PostgreSQL 한 인스턴스에 Core·Content·Operations 별도 DB를 두고, prod는 서비스별 인스턴스를 사용한다. 시연 서버는 외부 RDS의 기존 `storyfork` 주소를 `CORE_DATABASE_URL`·`CONTENT_DATABASE_URL`·`OPERATIONS_DATABASE_URL`에 모두 사용해 기존 데이터를 유지하며 서비스별 DB 분리를 적용하지 않는다. 실제 데이터 이관·DB 전환·배포는 하지 않았다. [실행 설정](../infrastructure/README.md#시작과-설정)
 
 ## 운영 서비스의 현재 범위
 
 [Operations API 인계](../backend/operations-service/README.md)는 `/api/v1/operations/{notices,events,inquiries}` 및 문의 하위 답변의 UUID CRUD를 정의한다. 각 리소스의 `Controller → Service → JpaRepository`와 명시적 DTO를 사용하고 `X-Operations-Service-Token`으로 모든 운영 접근을 보호한다. 설정이 없거나 공백뿐이면 거절하며 서비스 자격을 사람의 관리자·회원 신원/소유권으로 해석하지 않는다. 이 서비스 토큰 CRUD는 브라우저에 노출하지 않는다. 브라우저용 `/api/v1/operations/{reports,members,admins,support,works,comments,admin/notices,admin/events,admin/activities}`는 회원 Bearer를 Core `POST /internal/v1/auth/verify`로 확인하고 관리자 업무 권한은 `admin_permission`으로 판단하며([신고·회원·관리자 계약](design/operations-member-report-contract.md), [고객지원 문의 계약](design/operations-support-inquiry-contract.md), [운영 작품 조회 계약](design/operations-work-contract.md), [운영 댓글 조회·조치 계약](design/operations-comment-contract.md), [관리자 활동 기록 계약](design/operations-admin-activity-contract.md)), `/api/v1/operations/public/{notices,events}`는 인증 없는 공지·이벤트 조회(GET)다([운영 공지 계약](design/operations-notice-contract.md), [운영 이벤트 계약](design/operations-event-contract.md)). nginx/Vite는 이 경로만 운영 서비스로 보내고 서비스 토큰 경로는 열지 않는다.
 
-기존 PostgreSQL에서 `operations` schema와 `operations.operations_flyway_schema_history`를 독립 소유한다. V1 공지·V2 이벤트·V3 문의/답변·V4 관리자 권한·V5 신고·V6 문의 작성 회원·V7 관리자 활동 기록을 운영 location에서 적용하고 다른 서비스 이력을 재실행하지 않는다. JPA `validate`/UTC/`@Version`, 기본 20·최대 100개 고정 정렬 목록과 안전한 400/404/409를 사용한다. 고객지원 문의 처리 상태는 답변 유무로 계산한다. 공개 게시·이벤트 진행 상태·문의 답변 알림은 제외한다.
+Operations DB에서 `operations` schema와 `operations.operations_flyway_schema_history`를 독립 소유한다. V1 공지·V2 이벤트·V3 문의/답변·V4 관리자 권한·V5 신고·V6 문의 작성 회원·V7 관리자 활동 기록을 운영 location에서 적용하고 다른 서비스 이력을 재실행하지 않는다. JPA `validate`/UTC/`@Version`, 기본 20·최대 100개 고정 정렬 목록과 안전한 400/404/409를 사용한다. 고객지원 문의 처리 상태는 답변 유무로 계산한다. 공개 게시·이벤트 진행 상태·문의 답변 알림은 제외한다.
 
 선택 순수 단위만 로컬 실행하며 Spring/HTTP/PostgreSQL/Flyway 통합은 CI의 Operations job에서 격리 DB로 실행하도록 구성한다. 실제 hosted `Required CI` 결과와 DB 적용·배포는 아직 확인하지 않았고 기능표는 ❌를 유지한다. 아래 기존 Core/Content 본문은 상단 고지대로 분리 전 역사 설명이다.
 
@@ -40,7 +42,7 @@ Browser → React Web → /api
 | PostgreSQL·Flyway | 회원·가입 후보·refresh 세션·복구/이메일 변경 challenge 및 콘텐츠 저장 | 인증·프로필 적용. 콘텐츠는 선택적 활성화하며 원문·버전·부분 체크포인트·Fork·AI 이력을 저장. 전체 도메인·운영 검증은 별도 |
 | 관계 그래프 DB | 인물·엔티티 관계 저장·조회; 문서·원고 전문은 제외 | MVP 방향(DEC-26), 제품·연동 미정 |
 | `pg_git` (`seanwevans/pg_git`) | MVP 이후 PostgreSQL 확장 도입을 신중히 추진 | MVP 미적용. 포크·설치·개발은 아직 안 함(DEC-27·30) |
-| S3 호환 object storage | 설정 이미지·TXT/MD/CSV/PDF 첨부, RDB에는 비공개 object key와 인증 API 참조 | #87 선택적 Core API 구현; 로컬 MinIO 소스 빌드, 배포 대상 AWS S3(실제 AWS 미검증) |
+| S3 호환 object storage | 설정 이미지·TXT/MD/CSV/PDF 첨부, RDB에는 비공개 object key와 인증 API 참조 | #87 선택적 Core Service 구현; 로컬 MinIO 소스 빌드, 배포 대상 AWS S3(실제 AWS 미검증) |
 | Elasticsearch·Langfuse·SMTP | 검색 확장·AI 관측·이메일 | Elasticsearch는 Content의 원고 색인·검색에 항상 쓴다(끄는 설정 없음, 운영은 외부 `MANUSCRIPT_INDEX_URL` 필요). 로컬 SMTP를 가입 인증·비밀번호 복구·이메일 변경에 사용, 운영 제공사는 미정 |
 | 모델 API·프레임워크 | 선택적 AI 집필·시뮬레이션 | 팀 선정 미정. 콘텐츠의 명시적 생성은 설정한 OpenAI 모델 호출 |
 
@@ -53,7 +55,7 @@ Browser → React Web → /api
 `app/di`(Awilix)가 인증·프로필 및 데모 기능의 UseCase와 Repository 구현체를 연결합니다.
 
 `App`은 라우팅과 세션 복원 상태 연결을 담당하고, 실제 복원·DI 호출은 Presentation의 `useSessionRestore` Hook에 둡니다.
-인증·프로필 ViewModel은 Domain UseCase를 통해 공개 Core API를 호출하며 Redux Store가 로그인 사용자와 화면 상태를 관리합니다. 콘텐츠의 EpisodeUseCase는 HttpEpisodeRepository를 통해 Core를 호출하고 기존 메모리 Bearer·CSRF 경계를 재사용합니다. 나머지 목업 Repository 화면은 서버 저장·권한 구현과 구분합니다.
+인증·프로필 ViewModel은 Domain UseCase를 통해 공개 Core Service를 호출하며 Redux Store가 로그인 사용자와 화면 상태를 관리합니다. 콘텐츠의 EpisodeUseCase는 HttpEpisodeRepository를 통해 Core를 호출하고 기존 메모리 Bearer·CSRF 경계를 재사용합니다. 나머지 목업 Repository 화면은 서버 저장·권한 구현과 구분합니다.
 
 연결 상태 UI는 `CoreApiConnectionStatus → useCoreApiHealth → appContainer 외부 함수 → Fetch·Zod`입니다.
 두 공개 API의 상태·서비스명을 검증하며 AI는 항상 Core를 경유합니다.
@@ -61,10 +63,10 @@ Hook이 로딩·성공·실패·재시도, 요청 취소와 늦은 응답 무시
 
 모바일 앱(`mobile/`, Expo·React Native, Android·iOS 한 코드)은 STORYFORK 웹을 전체 화면 WebView(`react-native-webview`)로 보이는 셸이고, 앱이 직접 하는 일은 알림과 하단 탭(홈·탐색·내 서재·알림·내 정보를 누르면 웹 라우터로 이동하고 상태바 쪽은 웹 배경색으로 칠한 띠)뿐입니다. 로그인·회원가입·알림함·알림 설정·독서·집필은 모두 웹 화면 그대로이고(로그인은 웹에서 한 번, 갱신 토큰 쿠키는 WebView 저장소가 보관해 앱을 다시 켜도 유지됩니다) 웹과 같은 공개 `/api`는 웹이 부르므로 앱에는 네이티브 인증·API 클라이언트가 없고 AI·DB도 직접 호출하지 않습니다(웹 주소는 `EXPO_PUBLIC_API_BASE_URL`, 기본은 로컬 Compose web의 `http://localhost:5173`). 웹은 앱 안에서만(`window.ReactNativeWebView`가 있을 때) 알림 목록 첫 쪽을 읽을 때마다 `postMessage`로 앱에 알리고(로그아웃·계정 전환 때는 로그아웃을 알림), 앱은 zod로 검증한 뒤 기준선 이후 새로 생긴 읽지 않은 알림만 `expo-notifications` 로컬 알림으로 띄웁니다. 알림을 누르면 WebView가 웹 `noticeTarget`과 같은 규칙의 같은 origin 경로로 이동하고 다른 origin 링크는 시스템 브라우저로 엽니다. iOS는 APNs 원격 푸시 없이 앱을 켜 둔 동안만 알림이 옵니다([브리지 메시지 형식](notification-event-contract.md#모바일-앱-webview-브리지-메시지)). Android는 SecureStore에 설치 UUID만 보관하고, FCM 기기 토큰을 웹 인증 세션으로 Core에 등록합니다. Core는 저장을 커밋한 뒤 AWS SNS → FCM V1으로 발송합니다([모바일 README](../mobile/README.md)).
 
-## Core Service (현재 모듈: `core-api`)
+## Core Service (현재 모듈: `core-service`)
 
-Gradle group은 `ai.storyfork`, 애플리케이션은 `storyfork-core-api`, namespace는 `ai.storyfork.core`입니다.
-물리 main/test 소스 루트는 `backend/core-api/src/{main,test}/kotlin/ai/storyfork/core/`입니다.
+Gradle group은 `ai.storyfork`, 애플리케이션은 `storyfork-core-service`, namespace는 `ai.storyfork.core`입니다.
+물리 main/test 소스 루트는 `backend/core-service/src/{main,test}/kotlin/ai/storyfork/core/`입니다.
 
 `_health/controller`는 자체 상태를 반환합니다.
 `_health_ai_service/controller → service → client`는 내부 AI Health를 호출합니다.
@@ -73,11 +75,11 @@ Client의 nullable payload를 Service에서 `up`·`storyfork-ai-service`로 검�
 
 Auth는 `auth/controller → SignupService·SessionService·ProfileService → auth/repository` 흐름을 사용합니다. Controller는 DTO·명시적 쿠키/헤더·검증된 JWT를 바인딩하고 Service가 업무·트랜잭션을 담당합니다. 공개 요청·응답은 클래스별 `auth/service/dto` 계약을 공유하며 내부 `LoginResult`의 refresh token은 공개 `LoginResponse`에서 제외하고 HttpOnly 쿠키로만 전달합니다. `X-Auth-User`는 인증 수단이 아니라 계정 혼선을 막는 사전조건입니다. Spring Security OAuth2 Resource Server·CSRF·JWT 검증은 유지하고 BCrypt를 Spring DI로 공유합니다.
 
-Auth 영속성은 5개 JPA Entity와 Spring Data `JpaRepository`의 파생 쿼리·JPQL·Entity 변경으로 처리합니다. 기존 UUID·Flyway SQL 바이트·`flyway_schema_history`는 유지하며 Hibernate는 스키마 검증만 수행합니다(`ddl-auto=validate`, `open-in-view=false`). 기존 Content JDBC 저장과 별도 `content_schema_history`는 이번 전환 범위 밖입니다. 회원별 `PESSIMISTIC_WRITE` 잠금 뒤에 자격 증명·refresh 상태를 읽어 로그인/비밀번호 재설정 및 refresh/로그아웃의 경합을 보호합니다. 재사용 감지 시 세션 폐기는 Service가 커밋한 뒤 HTTP 401로 변환합니다. 가입 후보는 행 잠금을 사용하며 아직 행이 없는 최초 가입의 삽입 충돌만 새 트랜잭션에서 한 번 재시도합니다. 미인증 후보는 재가입 요청으로 교체하고 가입 인증은 최신 토큰과 가입 시 정한 비밀번호를 모두 요구합니다. 이메일 변경 확인은 별도 token-only 계약을 유지합니다. CSRF는 모든 변경 요청에 적용하며 실제 약관 동의와 회원 탈퇴는 후속 범위입니다. 공개 경로와 요청·응답은 [Core API 계약](../backend/core-api/README.md#공개-계약)을 따릅니다.
+Auth 영속성은 5개 JPA Entity와 Spring Data `JpaRepository`의 파생 쿼리·JPQL·Entity 변경으로 처리합니다. 기존 UUID·Flyway SQL 바이트·`flyway_schema_history`는 유지하며 Hibernate는 스키마 검증만 수행합니다(`ddl-auto=validate`, `open-in-view=false`). 기존 Content JDBC 저장과 별도 `content_schema_history`는 이번 전환 범위 밖입니다. 회원별 `PESSIMISTIC_WRITE` 잠금 뒤에 자격 증명·refresh 상태를 읽어 로그인/비밀번호 재설정 및 refresh/로그아웃의 경합을 보호합니다. 재사용 감지 시 세션 폐기는 Service가 커밋한 뒤 HTTP 401로 변환합니다. 가입 후보는 행 잠금을 사용하며 아직 행이 없는 최초 가입의 삽입 충돌만 새 트랜잭션에서 한 번 재시도합니다. 미인증 후보는 재가입 요청으로 교체하고 가입 인증은 최신 토큰과 가입 시 정한 비밀번호를 모두 요구합니다. 이메일 변경 확인은 별도 token-only 계약을 유지합니다. CSRF는 모든 변경 요청에 적용하며 실제 약관 동의와 회원 탈퇴는 후속 범위입니다. 공개 경로와 요청·응답은 [Core Service 계약](../backend/core-service/README.md#공개-계약)을 따릅니다.
 
 회원 탈퇴 요청은 `auth/controller → WithdrawalService → JpaRepository`가 `auth_withdrawal`(Flyway V7, `db/migration/auth`)에 요청·30일 유예·복구 상태만 기록하고 refresh 세션과 연결된 Android 기기 등록을 폐기합니다. 콘텐츠 소프트 삭제(DEC-42)·익명화와 유예 만료 후 최종 처리는 콘텐츠 서비스와의 계약이 확정된 뒤 후속으로 연결합니다.
 
-알림함(#89)은 `notification/controller → NoticeService → JpaRepository`로 Auth와 분리된 `notification`·`notification_preference` 테이블에 저장합니다. Flyway는 Auth와 같은 `flyway_schema_history`를 공유하고 `db/migration/notification`(V5~)을 추가로 읽으며, 회원이 삭제되면 알림·설정도 함께 삭제됩니다(`ON DELETE CASCADE`). 조회·읽음·삭제 API와 분류별 수신 설정, 서버 내부 생성(`NoticeService.create`), 웹 알림함·배지·설정 화면의 Core API 연결, 알림 저장 커밋 후 본인에게 보내는 SSE 변경 신호(`GET /api/v1/me/notifications/stream`, 단일 Core 인스턴스 전제, 신호를 받으면 프론트가 DB에서 재조회)까지입니다. 웹은 같은 계정의 보이는 탭 중 `navigator.locks`로 고른 대표 탭 하나만 이 SSE 연결을 열고 받은 신호·연결 상태를 `BroadcastChannel`로 나머지 탭에 나눠 줍니다(#964). 숨긴 탭은 연결하지 않고(#738) 대표 탭이 숨겨지거나 닫히면 보이는 다른 탭이 이어받으며, 다시 보이면 숨긴 동안 온 알림을 다시 조회합니다. 두 기능 중 하나라도 없는 브라우저는 탭마다 연결합니다. RabbitMQ 사건 소비자(`NoticeEventListener`)와 Core Outbox·발행기(`notification_outbox` V11, `NoticeOutboxRelay`)는 구현돼 있으나 Core가 직접 만드는 사건은 아직 연결하지 않았고(계약은 [알림 사건 계약](notification-event-contract.md)), 모바일 푸시는 후속 범위입니다.
+알림함(#89)은 `notification/controller → NoticeService → JpaRepository`로 Auth와 분리된 `notification`·`notification_preference` 테이블에 저장합니다. Flyway는 Auth와 같은 `flyway_schema_history`를 공유하고 `db/migration/notification`(V5~)을 추가로 읽으며, 회원이 삭제되면 알림·설정도 함께 삭제됩니다(`ON DELETE CASCADE`). 조회·읽음·삭제 API와 분류별 수신 설정, 서버 내부 생성(`NoticeService.create`), 웹 알림함·배지·설정 화면의 Core Service 연결, 알림 저장 커밋 후 본인에게 보내는 SSE 변경 신호(`GET /api/v1/me/notifications/stream`, 단일 Core 인스턴스 전제, 신호를 받으면 프론트가 DB에서 재조회)까지입니다. 웹은 같은 계정의 보이는 탭 중 `navigator.locks`로 고른 대표 탭 하나만 이 SSE 연결을 열고 받은 신호·연결 상태를 `BroadcastChannel`로 나머지 탭에 나눠 줍니다(#964). 숨긴 탭은 연결하지 않고(#738) 대표 탭이 숨겨지거나 닫히면 보이는 다른 탭이 이어받으며, 다시 보이면 숨긴 동안 온 알림을 다시 조회합니다. 두 기능 중 하나라도 없는 브라우저는 탭마다 연결합니다. RabbitMQ 사건 소비자(`NoticeEventListener`)와 Core Outbox·발행기(`notification_outbox` V11, `NoticeOutboxRelay`)는 구현돼 있으나 Core가 직접 만드는 사건은 아직 연결하지 않았고(계약은 [알림 사건 계약](notification-event-contract.md)), 모바일 푸시는 후속 범위입니다.
 
 `_common`에는 HTTP 연결 설정 검증·RestClient·통신 실패 분류·안전한 ProblemDetail·전역 CORS와 여러 콘텐츠 기능에서 공유하는 실패·식별자 계약이 있습니다.
 Health 연결 불가는 503, timeout은 504, 잘못된 응답과 예상하지 않은 HTTP 상태는 502입니다.
@@ -109,14 +111,14 @@ Auth SQL은 내용과 기존 이력을 보존한 채 `db/migration/auth`로 이�
 MinIO는 local·개발 배포 compose에 항상 포함된 소스 빌드 runtime이며(고정 버전 `storyfork-minio:RELEASE…` 이미지를 버전당 한 번만 빌드해 재사용), 버킷은 Content 시작 시 만듭니다. AWS 인프라는 자동 생성하지 않습니다.
 교체/삭제의 일반적인 DB/저장소 실패는 제한된 메모리 백업으로 복원하지만 분산 원자성·프로세스 종료 복구를 보장하지 않습니다.
 복원 실패는 명시적인 503이고 미참조 object는 수동 대조 대상입니다. worker/outbox는 없습니다.
-허용 형식·10 MiB 기술 제한·안전한 attachment 응답·API·한계는 [Core 계약](../backend/core-api/README.md#설정-이미지일반-파일-87)에 있습니다.
+허용 형식·10 MiB 기술 제한·안전한 attachment 응답·API·한계는 [Core 계약](../backend/core-service/README.md#설정-이미지일반-파일-87)에 있습니다.
 #92에서 실제 `/content` 설정 첨부 UI와 연결합니다. 이 변경은 브라우저 흐름에 영향을 주므로 실제 MinIO HTTP lifecycle 외에 Aside 정상·실패 E2E가 필요합니다.
 
 ### 작품 표지·본문 이미지 (#92)
 
 `attachment/controller → AttachmentService → JPA repository / 기존 S3 client`가 표지·회차 이미지 정본을 관리합니다. 별도 production 의존성·실행 계층을 추가하지 않고 attachment의 bounded Hikari pool·EntityManager를 재사용합니다. `content_image`(회차 0 = 단일 표지, 양수 = 불변 회차 이미지, V2 `alt_text` = 이미지별 대체 텍스트)와 별도 `content_image_schema_history`만 추가하며 기존 Auth·Content·설정 첨부 migration은 보존합니다.
 
-원고의 `[[image:<UUID>]]` 참조가 삽입 위치와 불변 bytes를 연결합니다. Core는 동일 작품·회차의 참조만 저장하고 공개 download는 기존 공개 회차 본문에 실제 포함된 marker로 제한합니다. inherited 원고는 기존 고정 본문의 참조만 허용하며 새로운 Fork 공유 정책은 추가하지 않습니다. 표지 변경/삭제의 미참조 object는 모호한 DB commit 때 기존 bytes 손실을 피하도록 비공개 버킷에 남을 수 있고 자동 정리 worker는 없습니다. 상세 [표지·원고 계약](../backend/core-api/README.md#작품-표지원고-이미지-92)을 따릅니다.
+원고의 `[[image:<UUID>]]` 참조가 삽입 위치와 불변 bytes를 연결합니다. Core는 동일 작품·회차의 참조만 저장하고 공개 download는 기존 공개 회차 본문에 실제 포함된 marker로 제한합니다. inherited 원고는 기존 고정 본문의 참조만 허용하며 새로운 Fork 공유 정책은 추가하지 않습니다. 표지 변경/삭제의 미참조 object는 모호한 DB commit 때 기존 bytes 손실을 피하도록 비공개 버킷에 남을 수 있고 자동 정리 worker는 없습니다. 상세 [표지·원고 계약](../backend/core-service/README.md#작품-표지원고-이미지-92)을 따릅니다.
 
 Frontend의 공유 `MediaPanel/useMediaViewModel → MediaUseCase → HttpMediaRepository`가 실제 UUID 대상으로 인증 multipart/bytes를 전송합니다. View에서 Repository를 호출하지 않으며 이미지 Blob URL은 교체·이탈 때 해제합니다. `/content`의 생성 표지·기존 표지·설정 첨부 및 `/studio/{UUID}`의 커서 이미지·저장 버전 미리보기·회차 이미지 목록/대체 텍스트/다운로드/본문에서 빼기·서버 TXT·EPUB 내보내기([원고 가져오기·내보내기 계약](design/manuscript-import-export-contract.md))에 연결하고 기존 이름 기반 데모에는 서버 미저장 안내를 둡니다. 실패한 표지/첨부 요청은 기존 데이터와 생성된 작품을 보존하며 성공 fallback을 두지 않습니다.
 

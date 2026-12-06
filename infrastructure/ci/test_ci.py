@@ -134,14 +134,14 @@ class SelectionTest(unittest.TestCase):
         self.assertTrue(ci.select(["unregistered-runtime/config.toml"])["mobile"])  # 모르는 경로는 전체 선택
 
     def test_auth_change_selects_content_and_web_consumers(self):
-        plan = ci.select(["backend/core-api/src/main/kotlin/ai/storyfork/core/auth/service/SessionService.kt"])
+        plan = ci.select(["backend/core-service/src/main/kotlin/ai/storyfork/core/auth/service/SessionService.kt"])
         self.assertEqual({"web", "core", "content"}, {row["service"] for row in plan["integration"]})
         core = next(row for row in plan["unit"] if row["service"] == "core")
         self.assertEqual("all", core["scope"])  # 첨부 HTTP·설정 테스트도 Auth를 소비한다.
         self.assertIn("content", plan["system"])
 
     def test_content_change_includes_attachment_consumers(self):
-        plan = ci.select(["backend/core-api/src/main/kotlin/ai/storyfork/core/content/service/ContentService.kt"])
+        plan = ci.select(["backend/core-service/src/main/kotlin/ai/storyfork/core/content/service/ContentService.kt"])
         self.assertIn({"service": "core", "scope": "all"}, plan["integration"])
         self.assertEqual({"web", "core", "ai", "content"}, {row["service"] for row in plan["unit"]})
         self.assertIn("content", plan["system"])
@@ -149,15 +149,15 @@ class SelectionTest(unittest.TestCase):
     def test_attachment_runtime_and_migration_paths_conservatively_select_all(self):
         # 새 패키지는 미등록 기능의 보수적 전체 선택을 유지하고, 삭제된 이전 경로도 포함한다.
         for path in [
-            "backend/core-api/src/main/kotlin/ai/storyfork/core/attachment/service/AttachmentService.kt",
-            "backend/core-api/src/main/kotlin/ai/storyfork/core/attachment/AttachmentConfig.kt",
-            "backend/core-api/src/main/kotlin/ai/storyfork/core/attachment/AttachmentProperties.kt",
-            "backend/core-api/src/main/kotlin/ai/storyfork/core/attachment/repository/ContentImageRepository.kt",
-            "backend/core-api/src/main/kotlin/ai/storyfork/core/settingattachment/service/SettingAttachmentService.kt",
-            "backend/core-api/src/main/kotlin/ai/storyfork/core/settingattachment/SettingAttachmentConfig.kt",
-            "backend/core-api/src/main/kotlin/ai/storyfork/core/contentimage/service/ContentImageService.kt",
-            "backend/core-api/src/main/resources/db/migration/settingattachment/V1__setting_attachment.sql",
-            "backend/core-api/src/main/resources/db/migration/contentimage/V1__content_image.sql",
+            "backend/core-service/src/main/kotlin/ai/storyfork/core/attachment/service/AttachmentService.kt",
+            "backend/core-service/src/main/kotlin/ai/storyfork/core/attachment/AttachmentConfig.kt",
+            "backend/core-service/src/main/kotlin/ai/storyfork/core/attachment/AttachmentProperties.kt",
+            "backend/core-service/src/main/kotlin/ai/storyfork/core/attachment/repository/ContentImageRepository.kt",
+            "backend/core-service/src/main/kotlin/ai/storyfork/core/settingattachment/service/SettingAttachmentService.kt",
+            "backend/core-service/src/main/kotlin/ai/storyfork/core/settingattachment/SettingAttachmentConfig.kt",
+            "backend/core-service/src/main/kotlin/ai/storyfork/core/contentimage/service/ContentImageService.kt",
+            "backend/core-service/src/main/resources/db/migration/settingattachment/V1__setting_attachment.sql",
+            "backend/core-service/src/main/resources/db/migration/contentimage/V1__content_image.sql",
         ]:
             with self.subTest(path=path):
                 plan = ci.select([path])
@@ -168,10 +168,10 @@ class SelectionTest(unittest.TestCase):
     def test_attachment_test_change_selects_core_without_system(self):
         # 이동된 테스트와 삭제된 이전 테스트 경로 모두 Core 전체, 시스템 미선택이다.
         for path in [
-            "backend/core-api/src/test/kotlin/ai/storyfork/core/attachment/AttachmentServiceTest.kt",
-            "backend/core-api/src/test/kotlin/ai/storyfork/core/attachment/AttachmentConfigTest.kt",
-            "backend/core-api/src/test/kotlin/ai/storyfork/core/attachment/SettingAttachmentHttpTest.kt",
-            "backend/core-api/src/test/kotlin/ai/storyfork/core/settingattachment/SettingAttachmentHttpTest.kt",
+            "backend/core-service/src/test/kotlin/ai/storyfork/core/attachment/AttachmentServiceTest.kt",
+            "backend/core-service/src/test/kotlin/ai/storyfork/core/attachment/AttachmentConfigTest.kt",
+            "backend/core-service/src/test/kotlin/ai/storyfork/core/attachment/SettingAttachmentHttpTest.kt",
+            "backend/core-service/src/test/kotlin/ai/storyfork/core/settingattachment/SettingAttachmentHttpTest.kt",
         ]:
             with self.subTest(path=path):
                 plan = ci.select([path])
@@ -231,21 +231,21 @@ class SelectionTest(unittest.TestCase):
 
     def test_core_ai_contract_selects_provider_regressions(self):
         for path in [
-            'backend/core-api/src/main/kotlin/ai/storyfork/core/_common/ai_config/AiServiceClientConfig.kt',
-            'backend/core-api/src/main/kotlin/ai/storyfork/core/_health_ai_service/client/AiServiceHealthClient.kt',
+            'backend/core-service/src/main/kotlin/ai/storyfork/core/_common/ai_config/AiServiceClientConfig.kt',
+            'backend/core-service/src/main/kotlin/ai/storyfork/core/_health_ai_service/client/AiServiceHealthClient.kt',
         ]:
             with self.subTest(path=path):
                 self.assertIn({'service': 'ai', 'scope': 'all'}, ci.select([path])['integration'])
 
     def test_service_tests_do_not_launch_system(self):
-        plan = ci.select(["backend/core-api/src/test/kotlin/ai/storyfork/core/content/ContentPostgresTest.kt"])
+        plan = ci.select(["backend/core-service/src/test/kotlin/ai/storyfork/core/content/ContentPostgresTest.kt"])
         self.assertEqual([{"service": "core", "scope": "all"}, {"service": "content", "scope": "all"}], plan["integration"])
         self.assertEqual([], plan["system"])
 
     def test_shared_unknown_and_dependency_changes_fail_safe(self):
-        for path in ["backend/core-api/build.gradle", "backend/core-api/src/main/kotlin/new/Feature.kt",
-                     "backend/core-api/src/main/kotlin/ai/storyfork/core/auth/config/AuthSecurityConfig.kt",
-                     "backend/core-api/src/main/kotlin/ai/storyfork/core/content/config/ContentConfig.kt"]:
+        for path in ["backend/core-service/build.gradle", "backend/core-service/src/main/kotlin/new/Feature.kt",
+                     "backend/core-service/src/main/kotlin/ai/storyfork/core/auth/config/AuthSecurityConfig.kt",
+                     "backend/core-service/src/main/kotlin/ai/storyfork/core/content/config/ContentConfig.kt"]:
             with self.subTest(path=path):
                 plan = ci.select([path])
                 self.assertIn({"service": "core", "scope": "all"}, plan["unit"])
@@ -270,7 +270,7 @@ class SelectionTest(unittest.TestCase):
 
     def test_deleted_and_renamed_paths_remain_in_selection(self):
         # --no-renames yields both deleted old and added new paths, not just the new name.
-        with patch.object(ci, "git", return_value="backend/core-api/src/main/kotlin/ai/storyfork/core/auth/Old.kt\0frontend/src/New.ts\0") as git:
+        with patch.object(ci, "git", return_value="backend/core-service/src/main/kotlin/ai/storyfork/core/auth/Old.kt\0frontend/src/New.ts\0") as git:
             paths = ci.changed_paths("a" * 40)
             self.assertIn("--no-renames", git.call_args.args)
             plan = ci.select(paths)
@@ -359,15 +359,58 @@ class SelectionTest(unittest.TestCase):
     def test_cd_starts_only_after_a_successful_ci_run_and_owns_the_publish_permissions(self):
         source = (ci.ROOT / '.github/workflows/publish-images.yml').read_text()
         triggers = source.split('\non:\n', 1)[1].split('\npermissions:\n', 1)[0]
-        self.assertIn('  workflow_run:\n    workflows: [CI]\n    branches: [develop]\n    types: [completed]\n  workflow_dispatch:\n', triggers)
+        # develop(개발 서버)과 main(시연 서버, #919)의 성공한 CI만 받는다.
+        self.assertIn('  workflow_run:\n    workflows: [CI]\n    branches: [develop, main]\n    types: [completed]\n  workflow_dispatch:\n', triggers)
         self.assertNotIn('pull_request', triggers)
         self.assertRegex((ci.ROOT / '.github/workflows/ci.yml').read_text(), r'(?m)^name: CI$')  # workflow_run이 이 이름으로 CI를 찾는다
         jobs = workflow_jobs(source)
         condition = re.search(r'(?m)^    if: (.*)$', jobs['publish'])[1]
         self.assertIn("github.event.workflow_run.conclusion == 'success'", condition)
         self.assertIn("github.event.workflow_run.head_branch == 'develop'", condition)
+        self.assertIn("github.event.workflow_run.head_branch == 'main'", condition)
+        self.assertIn('github.event.workflow_run.head_repository.full_name == github.repository', condition)
         self.assertEqual({'publish'}, {name for name, body in jobs.items() if 'packages: write' in body})
-        self.assertEqual({'deploy'}, {name for name, body in jobs.items() if 'id-token: write' in body})
+        self.assertEqual({'deploy', 'deploy-demo'}, {name for name, body in jobs.items() if 'id-token: write' in body})
+        # 브랜치마다 다른 서버라 줄은 브랜치별로 세우고, 진행 중인 배포는 취소하지 않는다.
+        self.assertIn('\nconcurrency:\n  group: storyfork-${{ github.event.workflow_run.head_branch || github.ref_name }}-cd\n  cancel-in-progress: false\n', source)
+
+    def test_main_deploys_only_to_the_demo_server_with_main_images(self):
+        # #919: main은 시연 EC2(prod + demo)와 S3·CloudFront로, develop은 기존 개발 서버로만 간다.
+        jobs = workflow_jobs((ci.ROOT / '.github/workflows/publish-images.yml').read_text())
+        self.assertIn("if: ${{ needs.publish.result == 'success' && needs.publish.outputs.branch == 'develop' }}", jobs['deploy'])
+        demo = jobs['deploy-demo']
+        self.assertIn("if: ${{ needs.publish.result == 'success' && needs.publish.outputs.branch == 'main' }}", demo)
+        self.assertIn('environment: production-cd', demo)
+        self.assertIn('image=ghcr.io/sknetworks-family-aicamp/storyfork-${pair%%=*}:main', demo)
+        self.assertNotIn(':develop', demo)
+        for compose in ('yaml', 'prod.yaml', 'demo.yaml', 'local.yaml', 'langfuse.yaml'):
+            self.assertIn(f'"$(< infrastructure/docker-compose.{compose})"', demo)
+        self.assertIn('docker compose -f docker-compose.yaml -f docker-compose.prod.yaml -f docker-compose.demo.yaml --env-file .env', demo)
+        self.assertNotIn('> .env', demo)  # 서버 .env(비밀값)는 덮어쓰지 않는다
+        # 서버 .env가 프로젝트 이름을 바꿔 두 번째 스택을 띄우지 못하게 하고, 프런트 값이 비면 서버를 건드리기 전에 멈춘다.
+        self.assertIn('COMPOSE_PROJECT_NAME=storyfork-production', demo)
+        self.assertLess(demo.index(': "${DEMO_SSH_HOST:?}" "${DEMO_S3_BUCKET:?}" "${DEMO_CLOUDFRONT_ID:?}"'), demo.index("'bash -se'"))
+        # 새 migration 전에 옛 writer를 멈추고(develop 배포와 같다), web의 nginx는 백엔드 주소를 시작할 때 고정하므로 마지막에 재시작한다.
+        stop = demo.index('dc stop web core-service content-service operations-service')
+        self.assertLess(demo.index('[[ "$(tree_of "$image")" == "$tree" ]] || deny'), stop)
+        self.assertLess(stop, demo.index('dc up -d --no-build --pull missing --wait'))
+        self.assertLess(demo.index('dc up -d --no-build --pull missing --wait'), demo.index('dc restart web'))
+        self.assertIn('dc up -d --no-build --pull missing --wait --wait-timeout 600 --scale ai-eval-seed=0 --remove-orphans', demo)
+        # AWS 로그인은 서버를 건드리기 전에 실패하도록 SSH보다 먼저, 프론트는 서버 갱신 뒤에 올린다(AWS 키 없이 OIDC 역할).
+        self.assertLess(demo.index('aws-actions/configure-aws-credentials@'), demo.index("'bash -se'"))
+        self.assertLess(demo.index("'bash -se'"), demo.index('aws s3 sync'))
+        # 새 assets를 다 올린 뒤에 index.html을 마지막에 한 번 올린다.
+        self.assertIn('aws s3 sync "$scratch/site/" "s3://$DEMO_S3_BUCKET/" --exclude index.html', demo)
+        self.assertLess(demo.index('aws s3 sync'), demo.index('aws s3 cp "$scratch/site/index.html"'))
+        self.assertIn('storyfork-web:tree-$tree', demo)
+        self.assertIn('role-to-assume: ${{ secrets.DEMO_AWS_ROLE_ARN }}', demo)
+        self.assertIn('mask-aws-account-id: true', demo)
+        # 공개 실행 로그에 서버 IP·버킷·배포 ID·역할 ARN이 찍히지 않도록 시크릿으로만 받는다.
+        for name in ('DEMO_SSH_HOST', 'DEMO_S3_BUCKET', 'DEMO_CLOUDFRONT_ID', 'DEMO_AWS_ROLE_ARN'):
+            self.assertNotIn(f'vars.{name}', demo)
+            self.assertIn(f'secrets.{name}', demo)
+        self.assertIn('aws cloudfront create-invalidation', demo)
+        self.assertNotIn('AWS_SECRET_ACCESS_KEY', demo)
 
     def test_gradle_cache_is_keyed_per_service(self):
         # setup-java 기본 키는 전 서비스의 *.gradle*을 한데 해시해 core·content·operations가 한 캐시를 나눠 쓴다.
@@ -375,7 +418,7 @@ class SelectionTest(unittest.TestCase):
         steps = [step for step in read('.github/workflows/ci.yml').split('\n      - ')
                  if 'uses: actions/setup-java@' in step and 'cache: gradle' in step]
         self.assertTrue(steps, 'Gradle 캐시를 쓰는 setup-java 단계를 찾지 못했다')
-        directories = {'core': 'core-api', 'content': 'content-service', 'operations': 'operations-service'}
+        directories = {'core': 'core-service', 'content': 'content-service', 'operations': 'operations-service'}
         for step in steps:
             block = re.search(r'cache-dependency-path: \|\n((?: {12}.*\n?)+)', step)
             patterns = [line.strip() for line in block[1].splitlines()] if block else []
@@ -498,6 +541,21 @@ class PlanGitTest(unittest.TestCase):
 
 
 class ComposeSplitTest(unittest.TestCase):
+    def test_core_service_identity_and_health_consumer_use_the_new_name(self):
+        core = ci.ROOT / 'backend/core-service'
+        self.assertTrue(core.is_dir())
+        self.assertFalse((ci.ROOT / 'backend/core-api').exists())
+        self.assertIn("rootProject.name = 'storyfork-core-service'", (core / 'settings.gradle').read_text())
+        self.assertIn('spring.application.name=storyfork-core-service', (core / 'src/main/resources/application.properties').read_text())
+        health = read('frontend/src/data/api/fetchCoreApiHealth.ts')
+        self.assertIn("fetchHealth('/api/v1/health', 'storyfork-core-service'", health)
+        for path in ('infrastructure/docker-compose.yaml', 'infrastructure/docker-compose.local.yaml',
+                     'infrastructure/docker-compose.dev.yaml', 'infrastructure/docker-compose.prod.yaml',
+                     'infrastructure/docker-compose.demo.yaml'):
+            self.assertIn('\n  core-service:\n', read(path), path)
+        for path in ('frontend/nginx.conf', 'infrastructure/nginx.dev.conf'):
+            self.assertIn('proxy_pass http://core-service:8080;', read(path), path)
+
     def test_root_compose_includes_isolated_local_source_build(self):
         root = ci.ROOT / 'compose.yaml'
         self.assertTrue(root.is_file(), 'Bare docker compose needs a root compose.yaml')
@@ -511,7 +569,7 @@ class ComposeSplitTest(unittest.TestCase):
         self.assertNotIn('name: storyfork-dev\n', local)
         self.assertNotIn('external:', local)
         self.assertNotIn('env_file:', source + local)
-        for context in ('../frontend', '../backend/core-api', '../backend/content-service', '../backend/ai-service'):
+        for context in ('../frontend', '../backend/core-service', '../backend/content-service', '../backend/ai-service'):
             self.assertIn('context: ' + context, local)
             self.assertTrue((ci.ROOT / 'infrastructure' / context / 'Dockerfile').is_file())
         for port in ('${WEB_PORT:-5173}:80', '${CORE_API_PORT:-8080}:8080',
@@ -525,12 +583,13 @@ class ComposeSplitTest(unittest.TestCase):
     def test_production_uses_main_images_and_explicit_external_settings(self):
         source = (ci.ROOT / 'infrastructure/docker-compose.prod.yaml').read_text()
         self.assertIn('name: storyfork-production', source)
-        for service in ('web', 'core-api', 'content-service', 'ai-service'):
+        for service in ('web', 'core-service', 'content-service', 'ai-service'):
             self.assertIn(f'image: ghcr.io/sknetworks-family-aicamp/storyfork-{service}:main', source)
         for forbidden in ('build:', 'volumes:', '  postgres:', '  mailpit:', 'env_file:', ':develop', 'PROD_'):
             self.assertNotIn(forbidden, source)
-        # Same variable names as local/dev; the server's own .env supplies values and blanks fail config.
-        for variable in ('DATABASE_URL', 'DATABASE_USER', 'DATABASE_PASSWORD',
+        # Production receives a separate external JDBC address for each owner.
+        for variable in ('CORE_DATABASE_URL', 'CONTENT_DATABASE_URL', 'OPERATIONS_DATABASE_URL',
+                         'DATABASE_USER', 'DATABASE_PASSWORD',
                          'CORE_SMTP_HOST', 'CORE_SMTP_PORT', 'AUTH_PUBLIC_ORIGIN', 'AUTH_MAIL_FROM',
                          'AUTH_JWT_SECRET', 'CONTENT_CORE_AUTH_TOKEN', 'INTERNAL_TOKEN', 'OPERATIONS_SERVICE_TOKEN',
                          'WEB_PORT'):
@@ -541,7 +600,7 @@ class ComposeSplitTest(unittest.TestCase):
         base = (ci.ROOT / 'infrastructure/docker-compose.yaml').read_text()
         self.assertNotIn(':?', base)
         dev = (ci.ROOT / 'infrastructure/docker-compose.dev.yaml').read_text()
-        for service in ('web', 'core-api', 'content-service', 'ai-service'):
+        for service in ('web', 'core-service', 'content-service', 'ai-service'):
             self.assertIn(f'image: ghcr.io/sknetworks-family-aicamp/storyfork-{service}:develop', dev)
         for variable in ('DATABASE_USER', 'DATABASE_PASSWORD', 'AUTH_JWT_SECRET'):
             self.assertIn('${' + variable + ':?', dev)
@@ -552,14 +611,43 @@ class ComposeSplitTest(unittest.TestCase):
         for service in ('  neo4j:', '  rabbitmq:'):
             self.assertIn(service, dev)
         self.assertEqual(3, dev.count('ports: !reset []'))
-        self.assertIn('DATABASE_URL: jdbc:postgresql://postgres:5432/storyfork', dev)
+        for service, database in (('core-service', 'storyfork_core'), ('content-service', 'storyfork_content'),
+                                  ('operations-service', 'storyfork_operation')):
+            self.assertIn(f'DATABASE_URL: jdbc:postgresql://postgres:5432/{database}', service_block(dev, service))
         self.assertIn('CORE_SMTP_HOST: mailpit', dev)
         self.assertNotIn('${DATABASE_URL', dev)
         self.assertIn('  core-postgres:', dev)
         self.assertNotIn('external:', dev)
         workflow = (ci.ROOT / '.github/workflows/publish-images.yml').read_text()
         self.assertIn('COMPOSE_LOCAL_YAML', workflow)
-        self.assertIn("if: ${{ needs.publish.result == 'success' }}", workflow)
+        self.assertIn("if: ${{ needs.publish.result == 'success' && needs.publish.outputs.branch == 'develop' }}", workflow)
+
+    def test_database_topology_is_isolated_for_local_dev_demo_and_ci(self):
+        base = read('infrastructure/docker-compose.yaml')
+        local = read('infrastructure/docker-compose.local.yaml')
+        dev = read('infrastructure/docker-compose.dev.yaml')
+        prod = read('infrastructure/docker-compose.prod.yaml')
+        demo = read('infrastructure/docker-compose.demo.yaml')
+        ci_overlay = read('infrastructure/ci/compose.test.yaml')
+        for database in ('storyfork_core', 'storyfork_content', 'storyfork_operation', 'storyfork_ai', 'langfuse'):
+            self.assertIn(f'CREATE DATABASE {database};', base)
+        self.assertIn('target: /docker-entrypoint-initdb.d/01-databases.sql', service_block(local, 'postgres'))
+        self.assertIn('service: postgres', service_block(dev, 'postgres'))
+        for source in (local, dev):
+            self.assertIn('postgres:\n        condition: service_healthy', service_block(source, 'ai-service'))
+        # 시연 서버는 기존 외부 RDS를 계속 쓰며 DB 환경과 의존성을 덮어쓰지 않는다.
+        self.assertNotRegex(demo, r'(?m)^  postgres:\s*$')
+        self.assertNotRegex(demo, r'(?m)^  core-postgres:\s*$')
+        self.assertNotRegex(demo, r'(?m)^\s+(?:-\s*)?(?:DATABASE_URL|DATABASE_USER|DATABASE_PASSWORD|AI_CHECKPOINT_DATABASE_URL)(?::|=)')
+        self.assertNotRegex(demo, r'(?m)^ {4,}(?:-\s+)?postgres(?::|\s*$)')
+        for service, owner, database in (('core-service', 'CORE', 'storyfork_core'),
+                                         ('content-service', 'CONTENT', 'storyfork_content'),
+                                         ('operations-service', 'OPERATIONS', 'storyfork_operation')):
+            for source in (local, dev):
+                self.assertIn(f'DATABASE_URL: jdbc:postgresql://postgres:5432/{database}', service_block(source, service))
+            self.assertIn(f'DATABASE_URL: ${{{owner}_DATABASE_URL:?', service_block(prod, service))
+            self.assertNotIn('DATABASE_URL:', service_block(ci_overlay, service))
+        self.assertNotIn('configs: !reset', service_block(ci_overlay, 'postgres'))
 
     def test_dev_and_langfuse_services_cap_container_logs(self):
         # 기본 json-file 로그에는 크기 제한이 없어 ClickHouse 로그가 디스크를 71GB까지 채운 적이 있다. 모든 서비스가 같은 제한을 쓴다.
@@ -580,12 +668,16 @@ class ComposeSplitTest(unittest.TestCase):
         files = 'infrastructure/docker-compose.yaml:infrastructure/docker-compose.local.yaml:infrastructure/ci/compose.test.yaml'
         self.assertIn('COMPOSE_FILE: ' + files, workflow)
         self.assertIn('-f infrastructure/docker-compose.local.yaml -f infrastructure/ci/compose.test.yaml', workflow)
-        self.assertNotIn('docker-compose.prod.yaml', workflow)
+        # prod 파일은 설정 렌더링(config --quiet)에만 쓰고 CI가 prod 이미지를 받거나 띄우지 않는다.
+        for line in workflow.splitlines():
+            if 'docker-compose.prod.yaml' in line:
+                self.assertIn('config --quiet', line)
+        self.assertIn('-f infrastructure/docker-compose.prod.yaml -f infrastructure/docker-compose.demo.yaml config --quiet', workflow)
         attachment = (ci.ROOT / 'infrastructure/tests/test_attachment_environment.py').read_text()
         self.assertIn('infrastructure/docker-compose.local.yaml', attachment)
         self.assertNotIn('infrastructure/docker-compose.prod.yaml', attachment)
         overlay = (ci.ROOT / 'infrastructure/ci/compose.test.yaml').read_text()
-        for service in ('postgres', 'core-api', 'content-service'):
+        for service in ('postgres', 'core-service', 'content-service'):
             block = re.split(r'\n  [a-z][\w-]*:\n', overlay.split('  ' + service + ':\n', 1)[1], maxsplit=1)[0]
             self.assertIn('ports: !reset []', block)
 
@@ -694,6 +786,20 @@ class ComposeSplitTest(unittest.TestCase):
 
 
 class SystemContractTest(unittest.TestCase):
+    def test_scalar_uses_the_explicit_service_database(self):
+        from unittest.mock import Mock
+
+        module = ast.parse(read('infrastructure/system/test_http.py'))
+        function = next(node for node in module.body if isinstance(node, ast.FunctionDef) and node.name == 'scalar')
+        compose = Mock(return_value='1')
+        namespace = {'os': os, 'compose': compose}
+        exec(compile(ast.Module(body=[function], type_ignores=[]), '<scalar-contract>', 'exec'), namespace)
+        with patch.dict(os.environ, {'DATABASE_USER': 'ci-user'}, clear=True):
+            for database in ('storyfork_core', 'storyfork_content'):
+                self.assertEqual('1', namespace['scalar'](database, 'SELECT 1'))
+                compose.assert_called_with('exec', '-T', 'postgres', 'psql', '--no-psqlrc', '-U', 'ci-user',
+                                           '-d', database, '-v', 'ON_ERROR_STOP=1', '-At', '-c', 'SELECT 1')
+
     def test_compose_rejects_any_non_source_build_file_selection(self):
         from unittest.mock import Mock
 
@@ -759,7 +865,7 @@ class SystemContractTest(unittest.TestCase):
                 else:
                     with self.assertRaises(AssertionError):
                         scenario()
-                self.assertEqual([call('pause', 'core-api'), call('unpause', 'core-api')], compose.call_args_list)
+                self.assertEqual([call('pause', 'core-service'), call('unpause', 'core-service')], compose.call_args_list)
 
     def test_system_mutations_refresh_csrf_per_request(self):
         source = (ci.ROOT / 'infrastructure/system/test_http.py').read_text()
@@ -784,7 +890,7 @@ class ConfigurationTest(unittest.TestCase):
         import fnmatch
         import re
         boundary = re.compile(r"SpringBootTest|WebMvcTest|ApplicationContextRunner|AnnotationConfigApplicationContext|SpringApplicationBuilder|MockMvc|\bHttpClient\b|\bHttpServer\b|MockRestServiceServer|DriverManagerDataSource|Flyway\.configure")
-        for service in ("core-api", "content-service", "operations-service"):
+        for service in ("core-service", "content-service", "operations-service"):
             root = ci.ROOT / "backend" / service
             build = (root / "build.gradle").read_text()
             block = build.split("def integrationTestClasses = [", 1)[1].split("]", 1)[0]
@@ -819,6 +925,40 @@ class ConfigurationTest(unittest.TestCase):
             with self.subTest(proxy=path):
                 timeout = re.search(r'^\s*proxy_read_timeout\s+(\d+)s;', read(path), re.M)
                 self.assertTrue(timeout and int(timeout.group(1)) > 75, 'proxy must wait beyond the 75s generation deadline')
+
+    def test_web_nginx_limits_anonymous_auth_attempts_per_forwarded_client(self):
+        # NV-14: 로그인·가입·확인 메일 재발송·비밀번호 찾기·재설정만 센다. web 컨테이너의 $remote_addr는 앞단(Docker 게이트웨이)이라
+        # 모두 같은 값이므로 키는 앞단이 붙이는 X-Forwarded-For의 마지막 값이다(앞쪽 값은 클라이언트가 채울 수 있다).
+        # 헤더가 없거나 쓸 수 없는 값이면 $remote_addr로 센다. 키를 비워 두면 헤더만 빼서 제한을 피한다.
+        text = read('frontend/nginx.conf')
+        head, server = text.split('server {', 1)
+        self.assertRegex(head, r'limit_req_zone \$auth_limit_key zone=auth:\d+m rate=30r/m;')
+        self.assertIn('limit_req zone=auth burst=10 nodelay;', server)
+        self.assertIn('limit_req_status 429;', server)
+        block = re.search(r'map "\$uri\|\$http_x_forwarded_for" \$auth_limit_key \{(.*?)\n\}', head, re.S)
+        self.assertTrue(block, 'the auth limit key map must be defined before the server block')
+        entries = re.findall(r'^\s*"~([^"]+)" (\S+);$', block[1], re.M)
+
+        def key(source):
+            # nginx map처럼 정규식을 적힌 순서로 보고 처음 맞는 줄의 값을 쓴다($1은 캡처). 맞는 줄이 없으면 default ""이다.
+            for pattern, value in entries:
+                found = re.search(pattern, source)
+                if found:
+                    return found[1] if value == '$1' else value
+            return ''
+
+        for name in ['login', 'signup', 'resend-verification', 'forgot-password', 'reset-password']:
+            route = '/api/v1/auth/' + name
+            with self.subTest(route=route):
+                self.assertEqual('2.2.2.2', key(route + '|1.1.1.1, 2.2.2.2'))
+                self.assertEqual('9.9.9.9', key(route + '|9.9.9.9'))
+                self.assertEqual('1.1.1.1', key(route + '|6.6.6.6, 1.1.1.1 '))
+                for unusable in ['', ' ', ',', '1.1.1.1,']:
+                    self.assertEqual('$remote_addr', key(route + '|' + unusable), 'a request without a usable forwarded address is counted by its own address')
+        for route in ['/api/v1/auth/refresh', '/api/v1/auth/csrf', '/api/v1/auth/verify-email', '/api/v1/auth/login/x', '/api/v1/works']:
+            for forwarded in ['1.1.1.1', '']:
+                with self.subTest(route=route, forwarded=forwarded):
+                    self.assertEqual('', key(route + '|' + forwarded))
 
     def test_world_studio_graph_public_routes_stay_content_owned(self):
         for path in ['frontend/nginx.conf', 'infrastructure/nginx.dev.conf']:
@@ -1059,8 +1199,12 @@ class ConfigurationTest(unittest.TestCase):
         self.assertNotIn('pull_request', triggers)
         self.assertNotRegex(source, r'(?m)^name: CD$')  # publish-images.yml의 CD와 이름이 겹치지 않는다
         jobs = workflow_jobs(source)
-        guard = re.compile(r'(?m)^    if: (.*)$')
-        self.assertEqual(guard.search(workflow_jobs(read('.github/workflows/publish-images.yml'))['publish'])[1], guard.search(jobs['changes'])[1])
+        # 모바일은 main 전환 여부가 미정이라 develop의 성공한 같은 저장소 push/수동 CI만 받는다(publish의 develop 조건과 같은 항목).
+        mobile = re.search(r'(?m)^    if: (.*)$', jobs['changes'])[1]
+        for clause in ("github.event.workflow_run.conclusion == 'success'", "github.event.workflow_run.head_branch == 'develop'",
+                       'github.event.workflow_run.head_repository.full_name == github.repository', "github.ref == 'refs/heads/develop'"):
+            self.assertIn(clause, mobile)
+        self.assertNotIn('main', mobile)
         self.assertEqual({'release'}, {name for name, body in jobs.items() if 'contents: write' in body})
         self.assertIn('\nconcurrency:\n  group: storyfork-mobile-ios-cd\n  cancel-in-progress: false\n', source)
         self.assertRegex(jobs['build'], r'(?m)^    runs-on: macos-\d+$')  # macos-latest가 아니라 고정해 Xcode가 몰래 바뀌지 않게 한다

@@ -1,5 +1,5 @@
 # Production-server image selection; combine with docker-compose.yaml.
-# main images must be published separately: the current CD workflow publishes develop only.
+# main images are published by the CD workflow after a successful main CI (#919); develop images go to the dev server only.
 # External DB/SMTP, HTTPS ingress and operational approval are prerequisites, not provisioned here.
 name: storyfork-production
 
@@ -8,7 +8,7 @@ include:
   - path: docker-compose.langfuse.yaml
 
 services:
-  # Variable names match local/dev; the production server's own .env supplies values. Blank required values fail config.
+  # Production URLs select three external PostgreSQL instances; credentials can differ by service.
   image-worker:
     image: ghcr.io/sknetworks-family-aicamp/storyfork-ai-service:main
     platform: linux/amd64
@@ -35,13 +35,13 @@ services:
     image: ghcr.io/sknetworks-family-aicamp/storyfork-ai-service:main
     platform: linux/amd64
 
-  core-api:
-    image: ghcr.io/sknetworks-family-aicamp/storyfork-core-api:main
+  core-service:
+    image: ghcr.io/sknetworks-family-aicamp/storyfork-core-service:main
     platform: linux/amd64
     environment:
-      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL to the external PostgreSQL JDBC URL}
-      DATABASE_USER: ${DATABASE_USER:?Set DATABASE_USER}
-      DATABASE_PASSWORD: ${DATABASE_PASSWORD:?Set DATABASE_PASSWORD}
+      DATABASE_URL: ${CORE_DATABASE_URL:?Set CORE_DATABASE_URL to the external PostgreSQL JDBC URL}
+      DATABASE_USER: ${CORE_DATABASE_USER:-${DATABASE_USER:?Set DATABASE_USER}}
+      DATABASE_PASSWORD: ${CORE_DATABASE_PASSWORD:-${DATABASE_PASSWORD:?Set DATABASE_PASSWORD}}
       CORE_SMTP_HOST: ${CORE_SMTP_HOST:?Set CORE_SMTP_HOST to the external SMTP host}
       CORE_SMTP_PORT: ${CORE_SMTP_PORT:?Set CORE_SMTP_PORT}
       SPRING_MAIL_USERNAME: ${CORE_SMTP_USERNAME:-}
@@ -61,9 +61,9 @@ services:
     image: ghcr.io/sknetworks-family-aicamp/storyfork-content-service:main
     platform: linux/amd64
     environment:
-      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL to the external PostgreSQL JDBC URL}
-      DATABASE_USER: ${DATABASE_USER:?Set DATABASE_USER}
-      DATABASE_PASSWORD: ${DATABASE_PASSWORD:?Set DATABASE_PASSWORD}
+      DATABASE_URL: ${CONTENT_DATABASE_URL:?Set CONTENT_DATABASE_URL to the external PostgreSQL JDBC URL}
+      DATABASE_USER: ${CONTENT_DATABASE_USER:-${DATABASE_USER:?Set DATABASE_USER}}
+      DATABASE_PASSWORD: ${CONTENT_DATABASE_PASSWORD:-${DATABASE_PASSWORD:?Set DATABASE_PASSWORD}}
       CONTENT_CORE_AUTH_TOKEN: ${CONTENT_CORE_AUTH_TOKEN:?Set CONTENT_CORE_AUTH_TOKEN}
       OPERATIONS_SERVICE_TOKEN: ${OPERATIONS_SERVICE_TOKEN:?Set OPERATIONS_SERVICE_TOKEN}
       INTERNAL_TOKEN: ${INTERNAL_TOKEN:?Set INTERNAL_TOKEN}
@@ -81,9 +81,9 @@ services:
     image: ghcr.io/sknetworks-family-aicamp/storyfork-operations-service:main
     platform: linux/amd64
     environment:
-      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL to the external PostgreSQL JDBC URL}
-      DATABASE_USER: ${DATABASE_USER:?Set DATABASE_USER}
-      DATABASE_PASSWORD: ${DATABASE_PASSWORD:?Set DATABASE_PASSWORD}
+      DATABASE_URL: ${OPERATIONS_DATABASE_URL:?Set OPERATIONS_DATABASE_URL to the external PostgreSQL JDBC URL}
+      DATABASE_USER: ${OPERATIONS_DATABASE_USER:-${DATABASE_USER:?Set DATABASE_USER}}
+      DATABASE_PASSWORD: ${OPERATIONS_DATABASE_PASSWORD:-${DATABASE_PASSWORD:?Set DATABASE_PASSWORD}}
       OPERATIONS_SERVICE_TOKEN: ${OPERATIONS_SERVICE_TOKEN:?Set OPERATIONS_SERVICE_TOKEN}
 
   web:

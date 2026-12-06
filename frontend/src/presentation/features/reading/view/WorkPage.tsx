@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent } from 'react'
+import { useEffect, useState, type KeyboardEvent } from 'react'
 import { useParams } from 'react-router'
 import { FORK_WORLD_REQUIRED, forkNeedsWorld, hiddenSourceEpisode, isPub } from '../../../../domain/entities/work'
 
@@ -6,7 +6,8 @@ import { CoverOf } from '../../../shared/art'
 import { kfmt, qs } from '../../../shared/format'
 import { Go } from '../../../shared/Go'
 import { ContentLoadState } from '../../../shared/ContentLoadState'
-import { Branch, Bubble, Eye, Flag, Heart, Like, Share } from '../../../shared/icons'
+import { SkeletonCards } from '../../../shared/Skeleton'
+import { Branch, Bubble, Eye, Flag, Heart, Like, SearchIcon, Share, SparkIcon } from '../../../shared/icons'
 import { Footer, Gnb } from '../../../shared/shell/Gnb'
 import { useDocumentTitle } from '../../../shared/useDocumentTitle'
 import { useSerialBoardRead } from '../viewmodel/useSerialBoardViewModel'
@@ -32,6 +33,24 @@ export function UnavailableWork() {
       <Footer />
     </>
   )
+}
+
+/**
+ * 좁은 화면(≤720px) 전용 하단 고정 읽기 줄: 히어로의 주 버튼이 스크롤로 화면 밖에 나가면 같은 링크를 아래에 붙인다.
+ * 원래 버튼이 보이는 동안은 그리지 않고, IntersectionObserver가 없는 환경도 그리지 않는다(`visible` 초기 false).
+ * 넓은 화면은 CSS가 숨긴다.
+ */
+function FixedReadBar({ to, label }: { to: string; label: string }) {
+  const [visible, setVisible] = useState(false)
+  useEffect(() => {
+    const target = document.querySelector<HTMLElement>('[data-read-start]')
+    if (!target || typeof IntersectionObserver !== 'function') return
+    const watch = new IntersectionObserver(([entry]) => setVisible(!entry.isIntersecting), { threshold: 0 })
+    watch.observe(target)
+    return () => watch.disconnect()
+  }, [to])
+  if (!visible) return null
+  return <div className="read-fixed-bar"><Go to={to} className="tbtn pri">▶ {label}</Go></div>
 }
 
 
@@ -84,11 +103,11 @@ export function WorkPage() {
           <div className="cover"><CoverOf w={w} /></div>
           <div className="whero-body">
             <div>
-              <span className="g">{w.genre}</span>{w.auto?.on && <span className="chip ok">🤖 AI 자율 연재 중</span>}{sv.days && <span className="g wsched">{sv.days}</span>}{sv.badge && <span className={`chip ${sv.badge === '연재 중' ? 'ok' : sv.badge === '휴재' ? 'wait' : ''}`}>{sv.badge}</span>}{p && <Go to={`/work/${p.id}`} className="chip ok"><Branch /> 「{p.title}」 {w.forkAt}화에서 분기</Go>}
+              <span className="g">{w.genre}</span>{w.auto?.on && <span className="chip ok"><SparkIcon size={16} />AI 자율 연재 중</span>}{sv.days && <span className="g wsched">{sv.days}</span>}{sv.badge && <span className={`chip ${sv.badge === '연재 중' ? 'ok' : sv.badge === '휴재' ? 'wait' : ''}`}>{sv.badge}</span>}{p && <Go to={`/work/${p.id}`} className="chip ok"><Branch /> 「{p.title}」 {w.forkAt}화에서 분기</Go>}
               <h1>{w.title}</h1><div className="by">{w.by}</div>{p && <div className="by" style={{ marginTop: 6 }}>“{w.dir}”</div>}
             </div>
             <div className="acts">
-              {visible.length > 0 && <Go to={`/read/${id}/${start}`} className="tbtn pri">읽기 시작</Go>}
+              {visible.length > 0 && <Go to={`/read/${id}/${start}`} className="tbtn pri" data-read-start>읽기 시작</Go>}
               {!!last && <Go to={`/read/${id}/1`} className="tbtn">처음부터</Go>}
               {w.canonical && <Go to={`/work/${id}/wiki`} className="tbtn">설정 위키</Go>}
               <div className="ibs">
@@ -129,7 +148,7 @@ export function WorkPage() {
                 <button type="button" className={vm.epSort !== 'new' ? 'on' : ''} aria-pressed={vm.epSort !== 'new'} onClick={() => vm.setSort('old')}>1화부터</button>
                 <button type="button" className={vm.epSort === 'new' ? 'on' : ''} aria-pressed={vm.epSort === 'new'} onClick={() => vm.setSort('new')}>최신순</button>
               </div>
-              <label className="eps-q"><span aria-hidden="true">🔍</span><input id="epq" placeholder="회차 제목·본문 검색" aria-label="회차 검색" value={vm.query} onChange={(e) => vm.setQuery(e.target.value)} /></label>
+              <label className="eps-q"><SearchIcon /><input id="epq" placeholder="회차 제목·본문 검색" aria-label="회차 검색" value={vm.query} onChange={(e) => vm.setQuery(e.target.value)} /></label>
             </div>
             {vm.readsFailed && <p role="alert">읽은 회차를 불러오지 못했어요. <button type="button" className="btn sm" onClick={vm.retryReads}>다시 불러오기</button></p>}
             {vm.likeFailed && <p role="alert">좋아요를 불러오지 못했어요. <button type="button" className="btn sm" onClick={vm.retryLike}>다시 불러오기</button></p>}
@@ -151,7 +170,7 @@ export function WorkPage() {
             </div>
           </section>
           <aside className="tcard forkbox">
-            {w.parent && catalogPending ? <p role="status">원작 정보를 불러오고 있어요…</p>
+            {w.parent && catalogPending ? <div className="ifs"><SkeletonCards count={2} label="원작 정보를 불러오고 있어요" /></div>
             : w.parent && vm.relationsFailed ? <p role="alert">원작 정보를 불러오지 못했어요. <button type="button" className="btn sm" onClick={vm.retryRelations}>다시 불러오기</button></p>
             : p ? (
               <><h2>원작 보기</h2><p>이 소설은 「{p.title}」 {w.forkAt}화를 기준으로 분기했어요.{w.canonical ? ' 그 뒤 이야기는 이 소설에서 따로 이어져요.' : ' 이후 바뀐 설정은 이 소설에만 저장돼요.'}</p><Go to={`/work/${p.id}`} className="tbtn">원작으로 가기</Go></>
@@ -160,7 +179,7 @@ export function WorkPage() {
             ) : !forkList ? (
               vm.forkGateFailed
                 ? <><h2>포크 정보</h2><p role="alert">포크 정보를 불러오지 못했어요.</p><button type="button" className="btn sm" onClick={vm.retryForks}>다시 불러오기</button></>
-                : <p role="status">포크 정보를 불러오고 있어요…</p>
+                : <div className="ifs"><SkeletonCards count={2} label="포크 정보를 불러오고 있어요" /></div>
             ) : forkList.length ? (
               <><h2>이 소설, 다르게 쓰고 싶다면</h2><p>{w.owner === '운영팀' ? '운영팀이' : '작가가'} <b style={{ color: 'var(--pri-ink)' }}>{w.forkAll || (w.forkEps ?? []).length === w.eps.length ? '전체 회차' : forkList.join('·') + '화'}</b>에서 포크를 허용했어요.<br />고른 회차까지의 세계관과 인물을 그대로 가져가요.</p>{noWorld
                 ? <><button type="button" className="tbtn pri" disabled aria-describedby="fork-world-note">✎ 포크하기</button><p id="fork-world-note" className="small muted">{FORK_WORLD_REQUIRED}</p></>
@@ -171,17 +190,18 @@ export function WorkPage() {
             {!w.parent && (
               <div className="ifs">
                 <div className="pop-h"><b>이 원작의 포크 소설</b></div>
-                {catalogPending ? <p role="status">포크 소설을 불러오고 있어요…</p>
+                {catalogPending ? <SkeletonCards count={3} label="포크 소설을 불러오고 있어요" />
                 : vm.relationsFailed ? <p role="alert">포크 소설을 불러오지 못했어요. <button type="button" className="btn sm" onClick={vm.retryRelations}>다시 불러오기</button></p>
                 : topForks.length ? topForks.slice(0, 3).map((f, i) => (
                   <Go key={f.id} to={`/work/${f.id}`} className="ifl pk"><span className={`rkn${f.canonical ? '' : ` md md${i + 1}`}`}>{i + 1}</span><div><b>{f.title}</b><small>{f.forkAt}화에서 포크 · {f.author} · “{f.dir}”{f.statisticsSupported!==false && ` · ♥ ${kfmt(f.likes)}`}</small></div></Go>
-                )) : <p style={{ margin: '8px 0 0' }}>아직 포크된 전개가 없어요.</p>}
+                )) : <p style={{ margin: '8px 0 0' }}>아직 포크된 전개가 없어요. <Go to={`/writing-policy?method=fork&work=${id}`} className="server-link">이 소설로 포크하기</Go></p>}
                 {topForks.length > 0 && <Go to={`/ifs?w=${id}`} className="btn sm" style={{ width: '100%', marginTop: 8 }}>{topForks.length > 3 ? `전개 ${topForks.length}개 모두 보기 →` : '이 소설의 포크 소설 보기 →'}</Go>}
               </div>
             )}
           </aside>
         </div>
         {isPub(w) && <><WorkComments workId={w.id} canonical={!!w.canonical} start={visible.length > 0 ? start : undefined} /><WorkRecommendations work={w} /></>}
+        {visible.length > 0 && <FixedReadBar to={`/read/${id}/${start}`} label={`${start}화 이어 읽기`} />}
       </main>
     </div>
     <Footer />

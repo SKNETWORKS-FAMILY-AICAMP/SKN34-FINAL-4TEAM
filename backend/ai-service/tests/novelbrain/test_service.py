@@ -1,6 +1,9 @@
 import json
+import math
 import random
 import unicodedata
+import zlib
+from array import array
 
 import pytest
 from pydantic import ValidationError
@@ -10,6 +13,7 @@ from app.novelbrain import service as novelbrain
 from app.novelbrain.models import Card, Gap, RecallItem, RecallResult, Relation, WorldSnapshot
 from app.novelbrain.service import bm25_rank, context, filter_for_character, manuscript_passages, ppr, recall, rrf, seed_cards, tokenize
 from traced import named, shown
+
 
 KAEL = Card(id='kael', cardType='character', title='카엘', text='성문 수비대장이다.', soul='말투는 건조하고 짧다.', goal='리라의 오빠다.',
             episodes={1: '1화: 성문에서 리라를 만났다.', 3: '3화: 왕의 비밀을 알게 되었다.'}, revealFromEpisode=1)
@@ -432,6 +436,10 @@ def test_filter_for_an_unknown_character_is_an_error():
 # --- recall -------------------------------------------------------------------------------------------------------------
 
 QUERY = '세라와 리라는 왕의 비밀을 아는가'
+# 인물 회상(DEC-64) 시험 세계: WORLD에 한 다리 밖의 장소(검은 숲)와 이어지지 않은 사건(연회)을 더했다. 카엘의 한 다리는 리라·성문이다.
+FOREST = Card(id='forest', cardType='location', title='검은 숲', text='마을 서쪽의 어두운 숲이다.')
+FEAST = Card(id='feast', cardType='event', title='연회', text='왕궁에서 열린 연회다.')
+RECALL_WORLD = WORLD.model_copy(update={'cards': [*WORLD.cards, FOREST, FEAST]})
 
 
 def test_stage_0_is_the_ppr_graph_only_with_cards_and_relations():
@@ -483,28 +491,27 @@ def test_stage_2_adds_bm25_documents_the_graph_cannot_reach_and_rewards_agreemen
     assert stage2['card:crown'].score > stage1['card:crown'].score  # 그래프와 BM25가 함께 올린 항목은 점수가 높다.
 
 
-def test_stages_accumulate_and_stage_3_only_removes():
+def test_stages_zero_to_two_accumulate():
     kwargs = dict(manuscript=[M1, M2, M3], k=100)
-    stage = [set(refs(recall(WORLD, 'kael', 2, QUERY, stage=n, **kwargs).items)) for n in range(4)]
+    stage = [set(refs(recall(WORLD, 'kael', 2, QUERY, stage=n, **kwargs).items)) for n in range(3)]
 
     assert stage[0] < stage[1] < stage[2]
-    assert stage[3] < stage[2]
 
 
-def test_stage_3_filters_for_the_character_and_reports_what_it_could_not_confirm():
-    result = recall(WORLD, 'kael', 2, QUERY, stage=3, manuscript=[M1, M2, M3], k=100)
+def test_stage_3_for_a_character_pools_one_hop_non_character_cards_and_excerpts_but_not_the_characters_own_documents(fake_encoder):
+    fake_encoder()
 
-    kept, gap_refs = set(refs(result.items)), [g.ref for g in result.gaps]
-    assert {'card:kael#identity', 'card:lira#identity', 'relation:r-kl', 'manuscript:m1'} <= kept
-    assert not kept & {'card:lira#soul', 'card:lira#goal', 'card:lira#ep02', 'card:sera#identity', 'card:sera#soul',
-                       'card:crown', 'card:kael#ep03', 'relation:r-ls', 'relation:r-lc', 'manuscript:m2', 'manuscript:m3'}
-    # 확인할 수 없어 뺀 것만 gap이다. 다른 인물의 문서·미래 항목·미래 회차 발췌는 gap도 아니다.
-    assert {'card:sera#identity', 'relation:r-ls', 'relation:r-lc', 'manuscript:m2'} <= set(gap_refs)
-    assert not set(gap_refs) & {'card:lira#soul', 'card:lira#goal', 'card:crown', 'card:kael#ep03', 'manuscript:m3'}
-    assert all(g.reason for g in result.gaps) and len(gap_refs) == len(set(gap_refs))
+    result = recall(RECALL_WORLD, 'kael', 2, '카엘 리라 성문 검은 숲 연회 세라 왕관', stage=3, manuscript=[M1, M2, M3], k=100)
+
+    # 한 다리 이웃(리라·성문)과 그 관계, 관계로 이어지지 않아도 되는 비인물 카드(검은 숲), 그 인물 이름이 나오는 원고 발췌만 든다.
+    assert set(refs(result.items)) == {'card:lira#identity', 'card:gate', 'relation:r-kl', 'relation:r-kg', 'card:forest', 'manuscript:m1'}
+    # 인물 자신의 문서는 입력의 known에 따로 있어 순위에 들지 않는다. 한 다리 밖 인물·관계, 미공개 카드, 기준 회차 뒤 발췌도 후보가 아니다.
+    assert not any(ref.startswith('card:kael') for ref in refs(result.items))
+    assert not set(refs(result.items)) & {'card:sera#identity', 'relation:r-ls', 'relation:r-lc', 'card:crown', 'manuscript:m2', 'manuscript:m3'}
 
 
-def test_stage_3_fills_k_with_allowed_items_after_filtering_and_renumbers_ranks():
+def test_stage_3_fills_k_with_allowed_items_after_filtering_and_renumbers_ranks(fake_encoder):
+    fake_encoder()
     result = recall(WORLD, 'kael', 2, QUERY, stage=3, manuscript=[M1, M2], k=3)
 
     assert [i.rank for i in result.items] == [1, 2, 3]
@@ -512,15 +519,24 @@ def test_stage_3_fills_k_with_allowed_items_after_filtering_and_renumbers_ranks(
     assert [i.score for i in result.items] == sorted((i.score for i in result.items), reverse=True)
 
 
-def test_stage_3_gaps_only_cover_items_that_would_have_made_the_top_k():
-    top1 = recall(WORLD, 'kael', 2, '카엘', k=1)
-    everything = recall(WORLD, 'kael', 2, '카엘', k=100)
+def test_stage_3_gaps_are_the_blocked_candidates_the_question_matched(fake_encoder):
+    fake_encoder()
+    ring = Card(id='ring', cardType='object', title='반지', text='은으로 만든 반지다.')
+    toward_crown = Relation(id='r-kc', source='kael', target='crown', label='탐냄', direction='directed')
+    world = RECALL_WORLD.model_copy(update={'cards': [*RECALL_WORLD.cards, ring], 'relations': [*RECALL_WORLD.relations, toward_crown]})
 
-    assert refs(top1.items) == ['card:kael#identity'] and top1.gaps == []
-    assert 'card:sera#identity' in [g.ref for g in everything.gaps]
+    result = recall(world, 'kael', 2, '연회 왕관 리라가 비밀 문서를 숨겼다', stage=3, manuscript=[M1, M2], k=100)
+
+    gaps = {g.ref: g.reason for g in result.gaps}
+    # 질문과 낱말이 맞았지만 아는지 확인할 수 없어 뺀 것: 이어지지 않은 사건 카드, 상대가 미공개인 관계, 그 인물 이름이 없는 발췌.
+    assert set(gaps) == {'card:feast', 'relation:r-kc', 'manuscript:m2'} and all(gaps.values())
+    # 질문과 맞지 않은 막힌 후보(반지)와 조용히 빠지는 미공개 카드는 gap이 아니다.
+    assert not set(refs(result.items)) & {'card:feast', 'relation:r-kc', 'card:ring', 'card:crown', 'manuscript:m2'}
+    assert '왕관' not in ' '.join(i.text for i in result.items)
 
 
-def test_stage_3_drops_excerpts_from_after_the_base_episode_for_a_character_but_not_for_the_main_agent():
+def test_stage_3_drops_excerpts_from_after_the_base_episode_for_a_character_but_not_for_the_main_agent(fake_encoder):
+    fake_encoder()
     character = recall(WORLD, 'kael', 2, '카엘 왕의 비밀', manuscript=[M3], k=100)
     main = recall(WORLD, None, 2, '카엘 왕의 비밀', manuscript=[M3], k=100)
 
@@ -530,7 +546,8 @@ def test_stage_3_drops_excerpts_from_after_the_base_episode_for_a_character_but_
 
 @pytest.mark.parametrize('kind,reason', [('relationship', 'relationship_current_not_episode'), ('setting', 'setting_via_retrieval')])
 @pytest.mark.parametrize('excerpt_episode', [1, 3, 9])
-def test_stage_3_uses_only_manuscript_excerpts_and_leaves_the_others_as_gaps(kind, reason, excerpt_episode):
+def test_stage_3_uses_only_manuscript_excerpts_and_leaves_the_others_as_gaps(fake_encoder, kind, reason, excerpt_episode):
+    fake_encoder()
     # Retrieval은 현재 Neo4j 관계(relationship)·설정(setting) 발췌도 돌려주고 episode에는 기준 회차를 적는다. 시점을 보증할 수 없어 쓰지 않는다.
     leaked = Excerpt(id='r', episode=excerpt_episode, kind=kind, quote='카엘 → 리라: 10화의 배신')
 
@@ -551,7 +568,8 @@ def test_non_manuscript_excerpts_stay_in_the_stages_that_do_not_filter_for_a_cha
     assert 'manuscript:r' in refs(recall(WORLD, None, 3, '카엘', manuscript=[relationship], k=100).items)
 
 
-def test_stage_3_does_not_show_the_title_of_an_unrevealed_card_through_a_relation():
+def test_stage_3_does_not_show_the_title_of_an_unrevealed_card_through_a_relation(fake_encoder):
+    fake_encoder()
     result = recall(WORLD, 'lira', 2, '리라가 훔친 것', k=100)
 
     assert 'relation:r-lc' not in refs(result.items)
@@ -560,15 +578,15 @@ def test_stage_3_does_not_show_the_title_of_an_unrevealed_card_through_a_relatio
     assert 'relation:r-ls' in refs(result.items)  # 이미 공개된 상대(세라)와의 관계는 그대로 쓴다.
 
 
-def test_stage_3_does_not_treat_a_denied_relation_as_a_connection_but_still_shows_it_as_denied():
+def test_stage_3_does_not_pool_a_denied_relation_and_does_not_treat_it_as_a_connection(fake_encoder):
+    fake_encoder()
     denied = Relation(id='r-ks', source='kael', target='sera', label='동료', direction='symmetric', polarity='denied')
     world = WORLD.model_copy(update={'relations': RELATIONS + [denied]})
 
     result = recall(world, 'kael', 2, '세라는 카엘의 동료인가', k=100)
 
-    assert 'card:sera#identity' not in refs(result.items)
-    assert 'card:sera#identity' in [g.ref for g in result.gaps]
-    assert {i.ref: i.text for i in result.items}['relation:r-ks'] == '카엘 ↔ 세라: 동료 아님'
+    # 부정 관계는 후보가 아니고(자기 관계 줄은 character_view가 따로 싣는다) 이어 준 것으로 치지도 않아 세라 카드는 후보가 아니다.
+    assert not {'relation:r-ks', 'card:sera#identity'} & (set(refs(result.items)) | {g.ref for g in result.gaps})
 
 
 @pytest.mark.parametrize('direction,label,expected', [('directed', '스승', '카엘의 스승: 리라 아님'),
@@ -617,7 +635,8 @@ def test_stage_3_without_a_character_is_the_main_agent_view_and_filters_nothing(
     assert main.items == recall(WORLD, None, 2, '왕의 비밀', stage=2, **kwargs).items
 
 
-def test_stage_3_refuses_a_snapshot_whose_relations_are_newer_than_the_character_episode():
+def test_stage_3_refuses_a_snapshot_whose_relations_are_newer_than_the_character_episode(fake_encoder):
+    fake_encoder()
     later = WORLD.model_copy(update={'episode': 5})
 
     with pytest.raises(ValueError):
@@ -659,9 +678,208 @@ def test_blank_documents_and_relations_to_unknown_cards_are_not_items():
     assert {i.ref: i.text for i in result.items}['relation:r1'] == '가이 — 성: 살다'
 
 
+# --- 인물 회상(DEC-64) ---------------------------------------------------------------------------------------------------
+
+def test_stage_3_fuses_bm25_and_the_card_cosine_with_rrf(fake_encoder):
+    # 손으로 센 순위: BM25는 [베타, 알파], 코사인은 [감마, 알파, 베타]다. RRF(k=60): 베타 1/61+1/63 > 알파 2/62 > 감마 1/61.
+    cards = [Card(id='a', cardType='character', title='가이아', text='가이아 소개'),
+             Card(id='alpha', cardType='location', title='Alpha', text='sword hero'),
+             Card(id='beta', cardType='location', title='Beta', text='magic hero'),
+             Card(id='gamma', cardType='location', title='Gamma', text='beast')]
+    by_name = {'Alpha': [0.6, 0.8], 'Beta': [0.0, 1.0], 'Gamma': [1.0, 0.0]}
+    fake_encoder(lambda text: next((vector for name, vector in by_name.items() if name in text), [1.0, 0.0]))
+
+    result = recall(WorldSnapshot(worldId='w', episode=1, cards=cards, relations=[]), 'a', 1, 'hero magic', k=100)
+
+    assert refs(result.items) == ['card:beta', 'card:alpha', 'card:gamma']
+    assert [i.score for i in result.items] == pytest.approx([1 / 61 + 1 / 63, 2 / 62, 1 / 61])
+    assert [i.rank for i in result.items] == [1, 2, 3]
+
+
+def test_stage_3_counts_the_characters_own_documents_in_the_bm25_statistics_and_nothing_outside_the_pool(fake_encoder):
+    # 모든 문서가 두 낱말이라 idf만 순위를 가른다. 후보 안(인물 자신의 문서 포함)에서 alpha는 2개, beta는 3개 문서에 있어 알파 카드가 이긴다.
+    # 인물 자신의 문서가 통계에서 빠지거나 후보 밖 문서(미공개 카드·이웃의 SOUL·인물 자신의 기준 회차 뒤 기억)가 들어오면 df가 같아져
+    # (동점은 후보 순서) 베타 카드가 이긴다.
+    fake_encoder()
+    cards = [Card(id='a', cardType='character', title='Aya', text='alpha', soul='beta', goal='beta', episodes={5: 'alpha'}),
+             Card(id='nia', cardType='character', title='Nia', text='intro', soul='alpha'),
+             Card(id='y', cardType='location', title='Ycard', text='beta'),
+             Card(id='x', cardType='location', title='Xcard', text='alpha'),
+             Card(id='hid', cardType='location', title='Hid', text='alpha', revealFromEpisode=9)]
+    world = WorldSnapshot(worldId='w', episode=1, cards=cards, relations=[Relation(id='r', source='a', target='nia', label='', direction='directed')])
+
+    result = recall(world, 'a', 1, 'alpha beta', k=100)
+
+    assert refs(result.items) == ['card:x', 'card:y', 'card:nia#identity', 'relation:r']
+
+
+def test_stage_3_adds_documents_only_the_vector_finds(fake_encoder):
+    # 질문과 낱말이 하나도 겹치지 않아도 벡터가 가까운 카드는 든다(BM25는 못 찾는다). 벡터가 찾은 설정도 화면 라벨 '설정 본문'인 bm25다.
+    fake_encoder(lambda text: [1.0, 0.0] if 'XYZ' in text or '숲' in text else [0.0, 1.0])
+
+    result = recall(RECALL_WORLD, 'kael', 2, 'XYZ', k=100)
+
+    assert result.items[0].ref == 'card:forest' and result.items[0].score == pytest.approx(1 / 61)
+    assert {i.source for i in result.items} == {'bm25'}
+
+
+def test_stage_3_embeds_only_the_pooled_card_and_relation_documents_never_excerpts_and_only_once(fake_encoder):
+    encoder = fake_encoder()
+
+    recall(RECALL_WORLD, 'kael', 2, '성문', manuscript=[M1], k=100)
+    first = len(encoder.calls)
+    recall(RECALL_WORLD, 'kael', 2, '리라', manuscript=[M1], k=100)
+
+    passages = {text.removeprefix('passage: ') for batch in encoder.calls for text in batch if text.startswith('passage: ')}
+    assert passages == {'리라 마법사 견습생이다.', '성문 북쪽 성문이다. 밤에는 닫힌다.', '검은 숲 마을 서쪽의 어두운 숲이다.',
+                        '카엘 ↔ 리라: 남매\n', '카엘의 근무지: 성문\n'}  # 인물 자신의 문서·원고 발췌·한 다리 밖 인물은 임베딩하지 않는다
+    assert len(encoder.calls) == first + 1 and encoder.calls[-1][0].startswith('query: ')  # 두 번째 질문은 질문만 인코딩한다
+
+
+def test_stage_3_does_not_walk_the_graph(monkeypatch, fake_encoder):
+    fake_encoder()
+    boom = lambda *args, **kwargs: (_ for _ in ()).throw(AssertionError('인물 회상은 PPR을 쓰지 않는다'))  # noqa: E731
+    for name in ('_walk', 'seed_cards', '_graph'):
+        monkeypatch.setattr(novelbrain, name, boom)
+
+    assert recall(RECALL_WORLD, 'kael', 2, '카엘 성문', manuscript=[M1], k=100).items
+
+
+def test_stage_3_without_query_terms_finds_nothing_and_needs_no_model(fake_encoder):
+    encoder = fake_encoder()
+
+    for query in ('   ', '...'):
+        assert recall(RECALL_WORLD, 'kael', 2, query, manuscript=[M1], k=100).items == []
+    assert encoder.calls == []
+
+
+def test_the_narrator_and_the_earlier_stages_need_no_embedding_model(fake_encoder):
+    encoder = fake_encoder()
+
+    recall(WORLD, None, 2, '카엘 성문', manuscript=[M1], k=100)
+    recall(WORLD, None, 2, '카엘 성문', stage=2, manuscript=[M1], k=100)
+    recall(WORLD, 'kael', 2, '카엘 성문', stage=2, manuscript=[M1], k=100)
+
+    assert encoder.calls == []
+
+
+@pytest.mark.parametrize(('error', 'status', 'message'), [
+    (RuntimeError('encoding failed'), 503, '로컬 원고 임베딩을 실행할 수 없습니다.'),
+    (ValueError('too long'), 422, '원고 임베딩 입력 한도 초과'),
+])
+def test_stage_3_reports_encoder_failures_and_does_not_fall_back_to_bm25(monkeypatch, fake_encoder, error, status, message):
+    from app.story_qa.errors import StoryQaFailure
+
+    encoder = fake_encoder()
+    monkeypatch.setattr(encoder, 'encode', lambda texts: (_ for _ in ()).throw(error))
+
+    with pytest.raises(StoryQaFailure, match=message) as failure:
+        recall(RECALL_WORLD, 'kael', 2, '카엘 성문', manuscript=[M1], k=100)
+    assert failure.value.status == status
+
+
+def test_stage_3_reports_a_missing_model_directory(monkeypatch):
+    from app.story_qa import service as story_qa
+    from app.story_qa.errors import StoryQaFailure
+
+    monkeypatch.delenv('MANUSCRIPT_EMBEDDING_MODEL_DIR', raising=False)
+    story_qa.get_encoder.cache_clear()
+    with pytest.raises(StoryQaFailure, match='로컬 원고 임베딩을 실행할 수 없습니다.') as failure:
+        recall(RECALL_WORLD, 'kael', 2, '카엘 성문', k=100)
+    assert failure.value.status == 503
+
+
+def _hash_vector(text):
+    """E5 접두어를 뗀 글의 낱말(NovelBrain 토큰)을 64칸에 해시해 센 벡터. 첫 칸은 영벡터를 피하는 상수다."""
+    vector = [1.0] + [0.0] * 64
+    for token in tokenize(text.partition(': ')[2]):
+        vector[1 + zlib.crc32(token.encode()) % 64] += 1.0
+    return vector
+
+
+def _slow_character_recall(world, actor, episode, query, manuscript, k, embed) -> RecallResult:
+    """후보를 손으로 모으고 공개 함수(bm25_rank·rrf·filter_for_character)로 줄 세운 느린 기준(DEC-64). recall과 항목·gaps·stage가 같아야 한다."""
+    if world.episode > episode:
+        raise ValueError('관계 스냅샷이 인물의 기준 회차보다 늦은 시점입니다.')
+    by_id = {c.id: c for c in world.cards}
+    if actor not in by_id:
+        raise ValueError('세계관에 없는 인물입니다.')
+    kinds = {'relationship': 'relationship_current_not_episode', 'setting': 'setting_via_retrieval'}
+    skipped = [Gap(ref=f'manuscript:{e.id}', reason=kinds[e.kind]) for e in manuscript if e.kind != 'manuscript']
+    excerpts = [e for e in manuscript if e.kind == 'manuscript' and e.episode <= episode]
+    shown = [c for c in world.cards if c.revealFromEpisode is None or c.revealFromEpisode <= episode]
+    near_relations = [r for r in world.relations if r.polarity == 'asserted' and actor in (r.source, r.target) and r.source in by_id and r.target in by_id]
+    near = {actor} | {end for r in near_relations for end in (r.source, r.target)}
+    rows = []  # (ref, 검색 문서, 항목 본문): 한 다리 카드 → 한 다리 관계 → 그 밖의 비인물 카드 → 원고 발췌
+
+    def add(ref, title, text):
+        if text.strip():
+            rows.append((ref, f'{title} {text}', text))
+
+    for c in shown:
+        if c.id in near:
+            add(f'card:{c.id}#identity' if c.cardType == 'character' else f'card:{c.id}', c.title, c.text)
+            if c.id == actor and c.cardType == 'character':
+                add(f'card:{c.id}#soul', c.title, c.soul)
+                add(f'card:{c.id}#goal', c.title, c.goal)
+                for n, text in sorted(c.episodes.items()):
+                    if n <= episode:
+                        add(f'card:{c.id}#ep{n:02d}', c.title, text)
+    for r in near_relations:
+        said = novelbrain.relation_text(r, by_id)
+        rows.append((f'relation:{r.id}', f'{said}\n{r.body}', said))
+    for c in shown:
+        if c.id not in near and c.cardType != 'character':
+            add(f'card:{c.id}', c.title, c.text)
+    for e in excerpts:
+        if f'manuscript:{e.id}' not in {ref for ref, _, _ in rows}:
+            rows.append((f'manuscript:{e.id}', e.quote, e.quote))
+    if not tokenize(query):
+        return RecallResult(items=[], gaps=skipped, stage=3)
+    verdict = {}
+    for ref, _, body in rows:
+        kept, gaps = filter_for_character([RecallItem(ref=ref, source='bm25', text=body, rank=1, score=0.0)], world, actor, episode)
+        verdict[ref] = (bool(kept), gaps[0].reason if gaps else '')
+    pool = [ref for ref, _, _ in rows if verdict[ref][0] and ref.partition('#')[0] != f'card:{actor}']
+    hits = bm25_rank(query, [(ref, doc) for ref, doc, _ in rows])  # idf·평균 길이는 필터 전 후보 전체(인물 자신의 문서 포함)
+    bm25 = [ref for ref, _ in hits if ref in pool]
+
+    def cosine(left, right):
+        return sum(a * b for a, b in zip(left, right)) / (math.sqrt(sum(a * a for a in left)) * math.sqrt(sum(b * b for b in right)))
+
+    asked = embed('query: ' + query)
+    docs = {ref: doc for ref, doc, _ in rows}
+    by_cosine = {ref: cosine(asked, array('f', embed('passage: ' + docs[ref]))) for ref in pool if not ref.startswith('manuscript:')}
+    vector = sorted(by_cosine, key=lambda ref: -by_cosine[ref])
+    body = {ref: text for ref, _, text in rows}
+    items = [RecallItem(ref=ref, source='manuscript' if ref.startswith('manuscript:') else 'bm25', text=body[ref], rank=n, score=score)
+             for n, (ref, score) in enumerate(rrf([bm25, vector])[:k], 1)]
+    return RecallResult(items=items, gaps=[Gap(ref=ref, reason=verdict[ref][1]) for ref, _ in hits if verdict[ref][1]] + skipped, stage=3)
+
+
+def test_stage_3_for_a_character_matches_a_slow_ranking_from_public_functions(fake_encoder):
+    fake_encoder(_hash_vector)
+    world = _synthetic_world()
+    excerpts = [
+        Excerpt(id='seen', episode=2, quote='영웅이 성문 앞에서 Doe를 불렀다.'),
+        Excerpt(id='later', episode=5, quote='영웅이 나중에 왔다.'),
+        Excerpt(id='hidden', episode=2, kind='setting', quote='비밀 설정'),
+        Excerpt(id='rel', episode=2, kind='relationship', quote='영웅의 관계'),
+        Excerpt(id='other', episode=1, quote='아무도 없는 골목.'),
+    ]
+    queries = ['Doe가 영웅에게 말했다', 'see Hero now', 'Heroic tale', 'he does not know', '성문 앞에서', '수정구는 어디에 있나', '   ', '사람1과 N00', '대관식 목격']
+    for query in queries:
+        for actor in ('doe', 'yeong', 'heroic', 'x0'):
+            for k in (1, 3, 8, 10**6):
+                got = recall(world, actor, 3, query, 3, excerpts, k)
+                expected = _slow_character_recall(world, actor, 3, query, excerpts, k, _hash_vector)
+                assert _recall_signature(got) == _recall_signature(expected), (query, actor, k)
+
+
 # --- recall 추적(DEC-58) ------------------------------------------------------------------------------------------------
 
-def test_recall_traces_its_question_and_only_the_ids_scores_and_card_titles_of_what_it_found(spans):
+def test_recall_traces_its_question_and_only_the_ids_scores_and_card_titles_of_what_it_found(spans, fake_encoder):
+    fake_encoder()
     result = recall(WORLD, 'kael', 2, QUERY, stage=3, manuscript=[M1, M2], k=100)
 
     [span] = named(spans, 'novelbrain.recall')
@@ -734,10 +952,11 @@ def test_manuscript_search_ranks_the_named_paragraph_drops_later_episodes_and_re
     assert first == second and len(calls) == 2  # 같은 versionId 묶음은 한 번만 자르고, 판본이 바뀌면 다시 자른다
 
 
-def test_context_keeps_a_large_world_inside_the_budget_and_a_small_world_whole(monkeypatch):
+def test_context_keeps_a_large_world_inside_the_budget_and_a_small_world_whole(monkeypatch, fake_encoder):
     from app.content_mcp import service as content_mcp
     from app.novelbrain.service import episode_settings
 
+    fake_encoder()
     who = Card(id='who', cardType='character', title='흰할만', text='주인공.', episodes={1: '1화의 약속', 200: '200화의 배신'}, revealFromEpisode=1)
     ally = Card(id='ally', cardType='character', title='나루', text='흰할만의 동료', revealFromEpisode=1)
     later = Card(id='later', cardType='location', title='나중', text='SPOILER_FUTURE_CARD', revealFromEpisode=200)
@@ -808,10 +1027,11 @@ def test_context_pins_the_latest_in_range_excerpt_when_search_fills_the_budget(m
     assert plain is not None and [item['text'] for item in plain[1]] == ['2화 문장']  # anchor가 없으면 검색 순서 그대로다
 
 
-def test_context_ranks_without_the_graph_but_keeps_relations(monkeypatch):
-    # 평가(docs/evaluation/retrieval.md): 그래프는 작가용 검색의 재현율을 더하지 않고 정답 순위만 민다 → context는 원고 발췌 + BM25만 합친다.
+def test_context_ranks_without_the_graph_but_keeps_relations(monkeypatch, fake_encoder):
+    # 작가 경로에는 그래프 대신 E5를 사용한다(DEC-63).
     from app.novelbrain import service
 
+    fake_encoder()
     monkeypatch.setattr(service, '_graph', lambda *args: (_ for _ in ()).throw(AssertionError('context는 PPR을 쓰지 않는다')))
     settings = service.episode_settings(WORLD, 2)
     order = service._ranked(WORLD, 2, '카엘', settings, [{'ref': 'manuscript:1:0', 'type': 'manuscript', 'title': '1화', 'text': '카엘이 왔다.', 'episode': 1}])
@@ -819,16 +1039,175 @@ def test_context_ranks_without_the_graph_but_keeps_relations(monkeypatch):
     assert 'manuscript:1:0' in refs and any(r.startswith('relation:') for r in refs) and any(r.startswith('card:') for r in refs)
 
 
-def test_ranked_finds_a_relation_by_its_body_as_well_as_its_ends():
-    # 관계 문서는 'A의 관계명: B'와 관계 본문이다(#1056). 본문의 낱말로도, 양 끝 이름으로도 찾는다.
+def test_ranked_finds_a_relation_by_its_body_as_well_as_its_ends(fake_encoder):
+    # 관계 문서는 'A의 관계명: B'와 관계 본문이다(#1056).
     from app.novelbrain import service
 
+    encoder = fake_encoder()
     world = WorldSnapshot(worldId='w', episode=2, cards=[Card(id='a', cardType='character', title='카엘', text='기사.'),
                                                          Card(id='b', cardType='character', title='리라', text='마법사.')],
                           relations=[Relation(id='r', source='a', target='b', label='동료', direction='directed', body='비밀 계약을 맺었다.')])
     settings = service.episode_settings(world, 2)
-    assert [item['ref'] for item in service._ranked(world, 2, '계약', settings, [])] == ['relation:r']
+    assert 'relation:r' in [item['ref'] for item in service._ranked(world, 2, '계약', settings, [])]
     assert 'relation:r' in [item['ref'] for item in service._ranked(world, 2, '카엘 리라', settings, [])]
+    assert any('카엘의 동료: 리라\n비밀 계약을 맺었다.' in text for batch in encoder.calls for text in batch)
+
+
+def test_ranked_preserves_manuscript_slots_and_fills_other_slots_by_cosine(fake_encoder):
+    from app.novelbrain import service
+
+    def vector(text):
+        if text.startswith('query:') or 'best-relation' in text:
+            return [1.0, 0.0]
+        if 'next-card' in text:
+            return [3.0, 4.0]
+        if 'middle-card' in text:
+            return [1.0, 2.0]
+        return [0.0, 1.0]
+
+    fake_encoder(vector)
+    world = WorldSnapshot(worldId='cosine', episode=2, cards=[
+        Card(id='a', cardType='location', title='가', text='needle low-card'),
+        Card(id='b', cardType='location', title='나', text='needle next-card'),
+        Card(id='c', cardType='location', title='다', text='needle middle-card'),
+    ], relations=[Relation(id='r', source='a', target='b', label='needle', body='best-relation')])
+    passages = [{'ref': f'manuscript:{i}', 'type': 'manuscript', 'title': str(i), 'text': f'needle {i}', 'episode': 1}
+                for i in (1, 2)]
+    result = service._ranked(world, 2, 'needle', service.episode_settings(world, 2), passages)
+    assert [item['ref'] for item in result] == ['manuscript:1', 'relation:r', 'manuscript:2', 'card:b', 'card:c', 'card:a']
+
+
+def test_ranked_uses_the_best_character_document_once_and_excludes_future_data(fake_encoder):
+    from app.novelbrain import service
+
+    encoder = fake_encoder(lambda text: [1.0, 0.0] if text.startswith('query:') or 'soul-hit' in text else [0.0, 1.0])
+    world = WorldSnapshot(worldId='scope', episode=5, cards=[
+        Card(id='a', cardType='character', title='인물', text='identity', soul='soul-hit',
+             episodes={1: 'old-memory', 4: 'future-memory'}),
+        Card(id='b', cardType='location', title='장소', text='ordinary'),
+        Card(id='future', cardType='location', title='미래', text='future-card', revealFromEpisode=4),
+    ], relations=[Relation(id='future', source='a', target='future', label='future-relation')])
+    result = service._ranked(world, 2, '질문', service.episode_settings(world, 5), [])
+    assert [item['ref'] for item in result] == ['card:a', 'card:b']
+    assert all('future' not in item['text'] for item in result)
+    documents = [text for batch in encoder.calls for text in batch if text.startswith('passage:')]
+    assert any('soul-hit' in text for text in documents)
+    assert all('future' not in text for text in documents)
+
+
+def test_ranked_reuses_embeddings_and_invalidates_same_length_content_changes(fake_encoder):
+    from app.novelbrain import service
+
+    encoder = fake_encoder(lambda text: [1.0, 0.0] if text.startswith('query:') or 'good' in text else [0.0, 1.0])
+    world = WorldSnapshot(worldId='cache', episode=1, cards=[
+        Card(id='a', cardType='location', title='가', text='good'),
+        Card(id='b', cardType='location', title='나', text='poor'),
+    ], relations=[])
+    def ranked(snapshot):
+        return [item['ref'] for item in service._ranked(snapshot, 1, '질문', service.episode_settings(snapshot, 1), [])]
+
+    assert ranked(world) == ranked(world) == ['card:a', 'card:b']
+    assert sum(text.startswith('passage:') for batch in encoder.calls for text in batch) == 2
+    changed = with_card(with_card(world, 'a', text='poor'), 'b', text='good')
+    assert ranked(changed) == ['card:b', 'card:a']
+    assert sum(text.startswith('passage:') for batch in encoder.calls for text in batch) == 4
+
+
+@pytest.mark.parametrize(('error', 'status', 'message'), [
+    (RuntimeError('encoding failed'), 503, '로컬 원고 임베딩을 실행할 수 없습니다.'),
+    (ValueError('too long'), 422, '원고 임베딩 입력 한도 초과'),
+])
+def test_ranked_reports_encoder_failures(monkeypatch, fake_encoder, error, status, message):
+    from app.novelbrain import service
+    from app.story_qa.errors import StoryQaFailure
+
+    encoder = fake_encoder()
+    monkeypatch.setattr(encoder, 'encode', lambda texts: (_ for _ in ()).throw(error))
+    with pytest.raises(StoryQaFailure, match=message) as failure:
+        service._ranked(WORLD, 2, '질문', service.episode_settings(WORLD, 2), [])
+    assert failure.value.status == status
+
+
+def test_ranked_reports_missing_model_directory(monkeypatch):
+    from app.novelbrain import service
+    from app.story_qa import service as story_qa
+    from app.story_qa.errors import StoryQaFailure
+
+    monkeypatch.delenv('MANUSCRIPT_EMBEDDING_MODEL_DIR', raising=False)
+    story_qa.get_encoder.cache_clear()
+    with pytest.raises(StoryQaFailure, match='로컬 원고 임베딩을 실행할 수 없습니다.') as failure:
+        service._ranked(WORLD, 2, '질문', service.episode_settings(WORLD, 2), [])
+    assert failure.value.status == 503
+
+
+def test_ranked_truncates_long_inputs_before_encoding_without_changing_the_tokenizer(fake_encoder):
+    from app.novelbrain import service
+
+    encoder = fake_encoder()
+    world = WorldSnapshot(worldId='long', episode=1,
+                          cards=[Card(id='a', cardType='location', title='가', text='긴' * 2000)], relations=[])
+    service._ranked(world, 1, '질' * 2000, service.episode_settings(world, 1), [])
+    assert encoder.calls
+    assert all(len(encoder.tokenizer.encode(text).offsets) <= 512 for batch in encoder.calls for text in batch)
+
+
+def _small_cosine_world(*blank):
+    return WorldSnapshot(worldId='small', episode=2, cards=[
+        *blank,
+        Card(id='a', cardType='location', title='가', text='plain'),
+        Card(id='b', cardType='location', title='나', text='next'),
+        Card(id='c', cardType='location', title='다', text='best'),
+    ], relations=[Relation(id='r', source='a', target='b', label='동료', body='mid')])
+
+
+def _cosine_vector(text):
+    if text.startswith('query:') or 'best' in text:
+        return [1.0, 0.0]
+    if 'next' in text:
+        return [3.0, 4.0]
+    if 'mid' in text:
+        return [1.0, 2.0]
+    return [0.0, 1.0]
+
+
+def test_context_orders_settings_inside_the_budget_by_cosine_only_when_asked(monkeypatch, fake_encoder):
+    from app.content_mcp import service as content_mcp
+
+    encoder = fake_encoder(_cosine_vector)
+    rows = [{'number': 1, 'versionId': 'v1', 'title': '1화', 'body': 'needle 하나.\n\nneedle 둘.'}]
+    monkeypatch.setattr(content_mcp, 'call', lambda tool, args: rows if tool == 'work_manuscript_read' else [])
+    world = _small_cosine_world()
+    plain = context('small-work', 2, 'needle', 60_000, world=world, manuscripts='word')
+    assert [item['ref'] for item in plain[0]] == ['card:a', 'card:b', 'card:c', 'relation:r'] and encoder.calls == []
+    ranked = context('small-work', 2, 'needle', 60_000, world=world, manuscripts='word', rank_settings=True)
+    assert [item['ref'] for item in ranked[0]] == ['card:c', 'card:b', 'relation:r', 'card:a']
+    assert plain[1] and ranked[1] == plain[1] and ranked[2:] == plain[2:]  # 원고 발췌의 위치·순서와 gaps·info는 그대로다
+
+
+def test_context_rank_settings_keeps_settings_without_a_document_last(fake_encoder):
+    fake_encoder(_cosine_vector)
+    world = _small_cosine_world(Card(id='blank', cardType='location', title='빈 카드', text=''))
+    fitted = context('small-work', 2, 'needle', 60_000, world=world, manuscripts=None, rank_settings=True)
+    assert [item['ref'] for item in fitted[0]] == ['card:c', 'card:b', 'relation:r', 'card:a', 'card:blank']
+
+
+def test_context_rank_settings_embeds_each_document_once_across_questions_and_ranking_paths(fake_encoder):
+    encoder = fake_encoder(_cosine_vector)
+    world = _small_cosine_world()
+    context('small-work', 2, 'needle', 60_000, world=world, manuscripts=None, rank_settings=True)
+    context('small-work', 2, '다른 질문', 60_000, world=world, manuscripts=None, rank_settings=True)
+    novelbrain._ranked(world, 2, '또 다른 질문', novelbrain.episode_settings(world, 2), [])  # 예산을 넘을 때의 경로도 같은 문서·캐시를 쓴다
+    assert sum(text.startswith('passage:') for batch in encoder.calls for text in batch) == 4  # 카드 3 + 관계 1
+
+
+def test_context_rank_settings_needs_no_model_when_there_are_no_settings(monkeypatch):
+    from app.story_qa import service as story_qa
+
+    monkeypatch.delenv('MANUSCRIPT_EMBEDDING_MODEL_DIR', raising=False)
+    story_qa.get_encoder.cache_clear()
+    assert context('empty-work', 2, '질문', 60_000, world=None, manuscripts=None, rank_settings=True) == ([], [], [], {'published': 0, 'world': False})
+    blank = WorldSnapshot(worldId='blank', episode=2, cards=[Card(id='x', cardType='location', title='빈', text='')], relations=[])
+    assert [item['ref'] for item in context('empty-work', 2, '질문', 60_000, world=blank, manuscripts=None, rank_settings=True)[0]] == ['card:x']
 
 
 def test_context_adds_the_latest_episode_tail_when_search_misses_it(monkeypatch):
@@ -991,8 +1370,9 @@ def _rows(result):
     return [(item.ref, item.rank, item.score) for item in result.items]
 
 
-def test_repeated_queries_on_one_snapshot_reuse_the_index_and_keep_the_same_ranking(monkeypatch):
-    # 같은 스냅샷의 두 번째 질의는 문서 토큰화를 다시 하지 않는다. 순위·점수는 색인을 비운 뒤의 계산과 같다.
+def test_repeated_queries_on_one_snapshot_reuse_the_index_and_keep_the_same_ranking(monkeypatch, fake_encoder):
+    # 같은 스냅샷의 두 번째 질의는 문서 토큰화를 다시 하지 않는다(0~2단계). 순위·점수는 색인을 비운 뒤의 계산과 같다.
+    fake_encoder()
     world = WORLD.model_copy(deep=True)
     calls = {'n': 0}
     real = novelbrain.tokenize
@@ -1066,18 +1446,9 @@ def _synthetic_world() -> WorldSnapshot:
     return WorldSnapshot(worldId='synth', episode=3, cards=cards, relations=relations)
 
 
-def _slow_recall(world, character_id, episode, query, stage=3, manuscript=(), k=8) -> RecallResult:
-    """bm25_rank·ppr로 순위 전체를 만든 뒤 필터한다. recall과 항목·gaps·stage가 같아야 하는 느린 기준."""
-    filtering = stage >= 3 and character_id is not None
+def _slow_recall(world, episode, query, stage=3, manuscript=(), k=8) -> RecallResult:
+    """bm25_rank·ppr로 순위 전체를 만든다. 필터 없는 0~2단계(와 인물 없는 3단계)의 recall과 항목·stage가 같아야 하는 느린 기준."""
     manuscript = list(manuscript)
-    skipped = []
-    if filtering:
-        if world.episode > episode:
-            raise ValueError('관계 스냅샷이 인물의 기준 회차보다 늦은 시점입니다.')
-        skipped = [Gap(ref=f'manuscript:{e.id}', reason={'relationship': 'relationship_current_not_episode',
-                                                        'setting': 'setting_via_retrieval'}[e.kind])
-                   for e in manuscript if e.kind != 'manuscript']
-        manuscript = [e for e in manuscript if e.kind == 'manuscript' and e.episode <= episode]
     by_id = {c.id: c for c in world.cards}
     docs = {}
     for c in world.cards:
@@ -1115,15 +1486,8 @@ def _slow_recall(world, character_id, episode, query, stage=3, manuscript=(), k=
             found.setdefault(ref, ('bm25', docs[ref][1]))
     ranked = [(ref, score) for ref, _, score in graph] if stage == 0 else rrf(rankings)
     items = [RecallItem(ref=ref, source=found[ref][0], text=found[ref][1], rank=n, score=score)
-             for n, (ref, score) in enumerate(ranked, 1)]
-    gaps: list[Gap] = []
-    if filtering:
-        before = {item.ref: item.rank for item in items}
-        items, gaps = filter_for_character(items, world, character_id, episode)
-        last = items[k - 1].rank if len(items) >= k else len(before) + 1
-        gaps = [g for g in gaps if before[g.ref] < last] + skipped
-    items = [item.model_copy(update={'rank': n}) for n, item in enumerate(items[:k], 1)]
-    return RecallResult(items=items, gaps=gaps, stage=stage)
+             for n, (ref, score) in enumerate(ranked[:k], 1)]
+    return RecallResult(items=items, gaps=[], stage=stage)
 
 
 def _recall_signature(result: RecallResult):
@@ -1133,7 +1497,7 @@ def _recall_signature(result: RecallResult):
 
 
 def test_recall_matches_a_slow_ranking_from_public_bm25_and_ppr():
-    # 새 구현(제목 패턴 재사용·k개에서 끊기)이 공개 함수로 만든 느린 기준과 항목·gaps·stage가 같아야 한다.
+    # 새 구현(제목 패턴 재사용)이 공개 함수로 만든 느린 기준과 항목·stage가 같아야 한다. 인물의 3단계는 아래 DEC-64 기준이 따로 본다.
     world = _synthetic_world()
     excerpts = [
         Excerpt(id='seen', episode=2, quote='영웅이 성문 앞에서 Doe를 불렀다.'),
@@ -1147,9 +1511,11 @@ def test_recall_matches_a_slow_ranking_from_public_bm25_and_ppr():
     for query in queries:
         for actor in (None, 'doe', 'yeong', 'heroic', 'x0'):
             for stage in (0, 1, 2, 3):
+                if stage == 3 and actor is not None:
+                    continue
                 for k in (1, 3, 8, 10**6):
                     got = recall(world, actor, 3, query, stage, excerpts, k)
-                    expected = _slow_recall(world, actor, 3, query, stage, excerpts, k)
+                    expected = _slow_recall(world, 3, query, stage, excerpts, k)
                     assert _recall_signature(got) == _recall_signature(expected), (query, actor, stage, k)
 
 

@@ -149,16 +149,17 @@ def _bulky_world():
     return {**WORLD, 'cards': [who, ally, later, *pads], 'relationships': rels}
 
 
-def test_a_large_world_review_sends_only_settings_named_in_the_draft_and_drops_other_evidence(monkeypatch):
+def test_a_large_world_review_limits_settings_and_drops_evidence_outside_the_budget(monkeypatch, fake_encoder):
     body = '흰할만은 웃었다.'
+    fake_encoder()
     fake_content(monkeypatch, body=body, world=_bulky_world())
     seen = fake_agent(monkeypatch,
                       finding(quote=body, category='setting', refs=['card:who']),
-                      finding(quote=body, category='setting', refs=['card:pad0']))
+                      finding(quote=body, category='setting', refs=['card:pad39']))
     result = service.review(semantic())
     refs = [s['ref'] for s in seen['settings']]
     assert 'card:who' in refs and 'relation:rw' in refs
-    assert 'card:later' not in refs and not any(ref.startswith('card:pad') for ref in refs)
+    assert 'card:later' not in refs and 'card:pad0' in refs and 'card:pad39' not in refs
     blob = json.dumps({'check': seen['check'], 'draft': seen['draft'], 'settings': seen['settings']}, ensure_ascii=False)
     assert len(blob) <= 60000 and '200화의 배신' not in blob and 'SPOILER_FUTURE_CARD' not in blob
     assert [f.evidenceRefs for f in result.findings] == [['card:who']]

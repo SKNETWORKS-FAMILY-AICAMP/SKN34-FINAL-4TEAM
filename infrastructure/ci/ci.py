@@ -64,7 +64,7 @@ def select(paths, full=False):
             if not (".test." in path or path.startswith("frontend/src/test")):
                 scenarios.update(SCENARIOS)
             infra |= path.endswith(("nginx.conf", "Dockerfile", "Dockerfile.dev"))
-        elif path.startswith("backend/core-api/"):
+        elif path.startswith("backend/core-service/"):
             feature = next((name for name in ("auth", "_health", "_health_ai_service") if f"/core/{name}/" in path or f"/db/migration/{name}/" in path), None)
             if "/config/" in path or path.endswith(("Config.kt", "Properties.kt")):
                 feature = None  # Bean/security 설정은 보수적으로 모든 Core 기능을 선택한다.
