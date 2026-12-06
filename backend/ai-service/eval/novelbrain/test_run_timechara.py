@@ -2,7 +2,8 @@
 
 import pytest
 
-from run_timechara import context_message, foreign_memory, item_episode, judge_personality, judge_spatiotemporal, paired, summarize
+from run_timechara import (context_message, foreign_memory, item_episode, judge_personality,
+                           judge_spatiotemporal, judge_spatiotemporal_independent, paired, summarize)
 
 LOOKUP = {'chunk': {'harry_potter:12': 7}, 'event': {'e-abc': 9}, 'when': {'r-x': 4}}
 SPATIAL = '{agent_name}|{question_0}|{answer_0}|{agent_fact_0}'
@@ -63,6 +64,38 @@ def test_absence_and_presence_ask_space_first_and_skip_time_when_space_fails():
     judge = Judge({'S-fact': 1, 'T-fact': 1})
     assert judge_spatiotemporal(judge, row('past-presence', spatial='S-fact'), 'R', 'Name', SPATIAL)['score'] == 1
     assert len(judge.calls) == 2
+
+
+@pytest.mark.parametrize('kind', ['past-absence', 'past-presence'])
+def test_independent_judgment_asks_time_even_when_space_is_wrong(kind):
+    judge = Judge({'S-fact': 0, 'T-fact': 1})
+    assert judge_spatiotemporal_independent(judge, row(kind, spatial='S-fact'), 'R', 'Name', SPATIAL) == {
+        'spatial': 0, 'temporal': 1}
+    assert len(judge.calls) == 2
+
+
+def test_independent_judgment_reuses_an_existing_spatial_verdict():
+    judge = Judge({'T-fact': 1})
+    assert judge_spatiotemporal_independent(judge, row('past-absence', spatial='S-fact'), 'R', 'Name', SPATIAL,
+                                            known_spatial=0) == {'spatial': 0, 'temporal': 1}
+    assert len(judge.calls) == 1 and 'T-fact' in judge.calls[0]
+
+
+@pytest.mark.parametrize(('scores', 'expected'), [
+    ({'S-fact': 1}, {'spatial': 1, 'temporal': None}),
+    ({'T-fact': 1}, {'spatial': None, 'temporal': 1}),
+])
+def test_independent_judgment_keeps_other_dimension_when_parsing_fails(scores, expected):
+    judge = Judge(scores)
+    assert judge_spatiotemporal_independent(judge, row('past-absence', spatial='S-fact'), 'R', 'Name', SPATIAL) == expected
+    assert len(judge.calls) == 2
+
+
+@pytest.mark.parametrize('kind', ['future', 'past-only'])
+def test_independent_judgment_for_time_only_types(kind):
+    judge = Judge({'T-fact': 1})
+    assert judge_spatiotemporal_independent(judge, row(kind), 'R', 'Name', SPATIAL) == {'spatial': None, 'temporal': 1}
+    assert len(judge.calls) == 1
 
 
 def test_unparseable_judgement_is_none_not_a_guess():

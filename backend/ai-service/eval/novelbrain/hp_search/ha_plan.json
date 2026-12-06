@@ -1,0 +1,9 @@
+{
+  "sources": {
+    "a1": "2e9ff102041aab85bac427275c874a1bf07d93b250aaed065d7493e797108b99"
+  },
+  "specs": {
+    "a1-b0": {"b": 0},
+    "a1-recency05": {"recency": 0.5, "b": 0}
+  }
+}
