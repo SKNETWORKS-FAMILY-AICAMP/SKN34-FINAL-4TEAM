@@ -1,5 +1,5 @@
 import type { Draft } from '../../domain/entities/draft'
-import { epsOf, type Work } from '../../domain/entities/work'
+import { epsOf, isMine, isPub, type Work } from '../../domain/entities/work'
 import { AGGREGATE_WRITE_UNSUPPORTED, type WorkRepository } from '../../domain/repositories/WorkRepository'
 import { getAccessToken, authVersion, assertAuthVersion, authenticatedUserId } from '../api/auth'
 import { HttpEpisodeRepository } from './HttpEpisodeRepository'
@@ -18,6 +18,7 @@ export class HttpWorkRepository implements WorkRepository {
   private readonly authenticated: () => boolean
   /** 같은 로그인에서 아직 끝나지 않은 목록 요청. 결과는 저장하지 않는다. */
   private worksRequest: { version: number; task: Promise<Work[]> } | null = null
+  private readonly publicRequests = new Map<string, { version: number; task: Promise<Work | undefined> }>()
   constructor(api = new HttpEpisodeRepository(), authenticated = () => !!getAccessToken()) {
     this.api = api
     this.authenticated = authenticated
@@ -38,9 +39,31 @@ export class HttpWorkRepository implements WorkRepository {
     return [...records.values()]
   }
   async readWork(id: string) { return mapReadingWork(await this.api.readingOne(id)) }
-  async readPublicWork(id: string, signal?: AbortSignal) {
-    const row = await this.api.readingPublic(id, signal)
-    return row ? mapReadingWork(row, authenticatedUserId() === row.ownerId) : undefined
+  readPublicWork(id: string, signal?: AbortSignal, summary = true) {
+    const version = authVersion()
+    const share = summary && !signal
+    const current = share ? this.publicRequests.get(id) : undefined
+    if (current?.version === version) return current.task
+    const task = this.api.readingPublic(id, signal, summary).then(row => {
+      assertAuthVersion(version)
+      return row ? mapReadingWork(row, authenticatedUserId() === row.ownerId) : undefined
+    }).finally(() => { if (share && this.publicRequests.get(id)?.task === task) this.publicRequests.delete(id) })
+    if (share) this.publicRequests.set(id, { version, task })
+    return task
+  }
+  async readEpisode(work: Work, number: number, signal?: AbortSignal) {
+    const version = authVersion()
+    // 남의 공개 작품만 공개 단건. 소유자(비공개·미발행 미리보기)는 소유자 경로.
+    if (isPub(work) && !isMine(work)) {
+      const row = await this.api.readingEpisode(work.id, number, signal)
+      assertAuthVersion(version)
+      return { t: row.title, p: row.body.split('\n\n'), versionId: row.versionId, authorNote: row.authorNote ?? '' }
+    }
+    const row = await this.api.writingEpisode(work.id, number, signal)
+    assertAuthVersion(version)
+    const published = row.versions.find(v => v.id === row.publishedVersionId) ?? (row.inherited || !row.hasDraft ? row.draft : undefined)
+    if (!row.publishedVersionId || !published) throw new Error('발행 회차를 찾을 수 없어요.')
+    return { t: published.title, p: published.body.split('\n\n'), versionId: row.publishedVersionId, authorNote: published.authorNote ?? '' }
   }
   async listWorlds() { return [] }
   async readWorld(work: Work, episode: number) {
@@ -53,6 +76,9 @@ export class HttpWorkRepository implements WorkRepository {
     const cards = await this.api.readingWorldCards(workId, upto)
     if (cards.workId !== workId) throw new Error('세계관 응답의 작품을 확인할 수 없어요.')
     return cards
+  }
+  readWorldCardRelationships(workId: string, cardId: string, upto?: number, signal?: AbortSignal) {
+    return this.api.readingWorldCardRelationships(workId, cardId, upto, signal)
   }
   async createFork(id: string, episode: number, title: string, direction: string) {
     try {

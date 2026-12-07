@@ -36,7 +36,8 @@ export interface EpisodeRepository {
   detachInheritedWorld(workId: string): Promise<{ workId: string; worldId: string }>
   save(id: string, draft: Draft): Promise<Draft>
   publish(id: string, revision: number, rightsConfirmed: boolean, allowFork: boolean, allowForkPublication?: boolean, versionId?: string): Promise<Work>
-  history(id: string,signal?:AbortSignal): Promise<History>
+  /** `summary`면 저장 버전 본문을 비운다(개요 대시보드용). */
+  history(id: string, signal?: AbortSignal, view?: 'summary'): Promise<History>
   setPublicationVisibility(id:string,number:number,revision:number,visible:boolean,rightsConfirmed:boolean,signal?:AbortSignal):Promise<WritingEpisode>
   policy(id: string, revision: number, allowFork: boolean, allowForkPublication: boolean): Promise<Work>
   fork(id: string, episode: number, title: string, direction: string): Promise<Work>

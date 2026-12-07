@@ -1,5 +1,11 @@
 # 이미지 비동기 생성 계약 (#332)
 
+## 작품·세계관 표지 썸네일 (#1142)
+
+공개 작품 `GET /api/v1/public/works/{id}/cover/content`와 소유자 `GET /api/v1/works/{id}/cover/content`, 공개·소유자 `GET /api/v1/{public/}world-studios/{id}/cover`는 `size=thumb`를 받는다. 생략하면 기존 원본이고 다른 값은 422다. PNG·JPEG 썸네일은 비율을 유지하면서 가로 최대 480px로 줄이고 작은 원본은 확대하지 않으며, 투명 부분을 흰색으로 합성해 기본 JPEG 품질로 응답한다. `Content-Type`은 `image/jpeg`이며 기존 `private, no-store`·`nosniff`와 인가·404 정책은 그대로다.
+
+첫 요청은 원본 객체 키에서 파생된 키에 썸네일을 저장하고, 이후에는 그 객체를 읽는다. 새 표지를 올리면 원본 키 자체가 바뀌므로 옛 썸네일은 사용하지 않는다. 파생 객체 저장 실패는 경고를 남기고 생성한 JPEG를 응답한다. 목록·카드·격자는 썸네일을 쓰고 상세 표지와 표지 편집 미리보기는 원본을 쓴다. ImageIO가 디코드하지 못하는 세계관 WebP 표지는 `size=thumb`여도 원본 바이트를 `image/webp`로 그대로 응답한다(422 없음).
+
 2026-11-16 사용자 채택. Content가 작업 기록·인가, AI API가 Celery 접수, 별도 worker가 생성·검증·S3 업로드를 담당한다. RabbitMQ는 기존 인스턴스를 사용한다. 화면은 Content를 3초 간격으로 조회한다.
 
 모델은 `gpt-image-2.6-flare`, 품질은 `high`, 출력 PNG다. character_profile 1024×1024, world_cover/work_cover 1152×1536, illustration 1536×1024. 결과는 실제 디코딩과 5MiB 상한으로 검증한다. 잘못된 결과를 자동 재생성하거나 크롭하지 않는다.

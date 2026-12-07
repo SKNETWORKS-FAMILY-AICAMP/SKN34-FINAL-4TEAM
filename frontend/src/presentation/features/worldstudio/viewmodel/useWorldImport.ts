@@ -14,6 +14,8 @@ export function useImportableWorlds(targetId: string) {
 
 /** 2단계: 고른 공개 세계관 한 건. 불러오지 못하면 `undefined`, 찾을 수 없으면(그사이 비공개가 됐거나 확정 버전이 없음) `null`이다. */
 export function useImportSource(sourceId: string) {
-  const { data: world, isLoading, retry } = useAsyncData((signal) => appContainer.resolve('publicWorldUseCase').get(sourceId, signal).then((found) => found ?? null), [sourceId])
-  return { world, isLoading, retry }
+  const useCase = appContainer.resolve('publicWorldUseCase')
+  const { data: world, isLoading, retry } = useAsyncData((signal) => useCase.get(sourceId, signal).then((found) => found ?? null), [sourceId])
+  const relations = useAsyncData((signal) => world ? useCase.relationships(sourceId, undefined, signal) : Promise.resolve(undefined), [sourceId, !!world])
+  return { world: world && relations.data ? { ...world, ...relations.data } : world, isLoading, retry, relations }
 }

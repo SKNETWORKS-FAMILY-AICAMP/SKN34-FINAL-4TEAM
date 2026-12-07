@@ -148,7 +148,7 @@ describe('작품 본문과 목록 구획', () => {
     expect(readPublicWork).not.toHaveBeenCalled()
   })
 
-  it('로그인 회원의 자기 작품은 공개 1건으로 소유·회차를 정하지 않고 목록을 쓴다', async () => {
+  it('로그인 회원의 공개 자기 작품은 소유자 목록 경로로 연다(미발행·제한 회차 미리보기)', async () => {
     const id = '11111111-2222-4333-8444-555555555555'
     const owned = serverWork(id, { canonical: true, mine: true, title: '내 작품' })
     const { useCase, listWorks } = setup({}, [owned])
@@ -156,10 +156,68 @@ describe('작품 본문과 목록 구획', () => {
     useCase['workRepository'].readPublicWork = readPublicWork
     const body = await useCase.workBody(id, 'user')
     expect(readPublicWork).toHaveBeenCalledWith(id)
-    expect(listWorks).toHaveBeenCalled()
+    expect(listWorks).toHaveBeenCalledTimes(1)
     expect(body?.work.title).toBe('내 작품')
     expect(body?.work.mine).toBe(true)
-    expect(body?.forks).not.toBeNull()
+    expect(body?.forks).toEqual([])
+  })
+
+  it('원작이 삭제된 Fork 소유자는 공개 상세 대신 소유자 목록 경로로 연다', async () => {
+    const id = '11111111-2222-4333-8444-555555555555'
+    const owned = serverWork(id, {
+      canonical: true, mine: true, title: '내 포크', parent: 'src', parentDeleted: true, forkAt: 1,
+      eps: [{ t: '원작 1화', p: ['소유자만 보는 상속 본문'] }, { t: '내 2화', p: ['자체'] }],
+    })
+    const { useCase, listWorks } = setup({}, [owned])
+    const readPublicWork = vi.fn(async () => serverWork(id, {
+      canonical: true, mine: true, title: '공개 포크', parent: 'src', parentDeleted: true, forkAt: 1,
+      eps: [{ t: '원작 1화', p: [''] }, { t: '내 2화', p: ['자체'] }],
+    }))
+    useCase['workRepository'].readPublicWork = readPublicWork
+    const body = await useCase.workBody(id, 'user')
+    expect(readPublicWork).toHaveBeenCalledWith(id)
+    expect(listWorks).toHaveBeenCalledTimes(1)
+    expect(body?.work.title).toBe('내 포크')
+    expect(body?.visible[0][0].p).toEqual(['소유자만 보는 상속 본문'])
+  })
+
+  it('공개 작품 소유자가 공개 목록에 없는 회차(예: 제한·미노출 3화)를 열면 소유자 메타로 연다', async () => {
+    const id = '11111111-2222-4333-8444-555555555555'
+    const owned = serverWork(id, {
+      canonical: true, mine: true, title: '내 공개',
+      eps: [{ t: '1화', p: [''] }, { t: '2화', p: [''] }, { t: '3화', p: [''] }],
+    })
+    const { useCase, listWorks } = setup({}, [owned])
+    useCase['workRepository'].readPublicWork = vi.fn(async () => serverWork(id, {
+      canonical: true, mine: true, title: '공개 요약',
+      eps: [{ t: '1화', p: [''] }, { t: '2화', p: [''] }],
+    }))
+    const readEpisode = vi.fn(async (_work: Work, n: number) => ({ t: `${n}화`, p: [`${n}화 본문`] }))
+    useCase['workRepository'].readEpisode = readEpisode
+    const episode = await useCase.episodeBody(id, 3, 'user')
+    expect(listWorks).toHaveBeenCalled()
+    expect(episode).toMatchObject({ n: 3, ep: { p: ['3화 본문'] } })
+    expect(readEpisode).toHaveBeenCalledWith(expect.objectContaining({ mine: true, title: '내 공개' }), 3)
+  })
+
+  it('서버 요약을 열면 선택한 회차만 읽고 다음 회차 이동도 해당 회차만 읽는다', async () => {
+    const id = '11111111-2222-4333-8444-555555555555'
+    const { useCase, listWorks } = setup()
+    const work = serverWork(id, { canonical: true, mine: false, eps: [
+      { t: '첫 화', p: [] }, { t: '둘째 화', p: [] },
+    ] })
+    useCase['workRepository'].readPublicWork = vi.fn(async () => work)
+    const readEpisode = vi.fn(async (_work: Work, n: number) => ({ t: `${n}화`, p: [`${n}화 본문`], authorNote: `${n}화 후기` }))
+    useCase['workRepository'].readEpisode = readEpisode
+    const first = await useCase.episodeBody(id, 1, null)
+    expect(first).toMatchObject({ ep: { p: ['1화 본문'], authorNote: '1화 후기' }, next: 2 })
+    expect(readEpisode).toHaveBeenCalledTimes(1)
+    expect(readEpisode).toHaveBeenCalledWith(work, 1)
+    const second = await useCase.episodeBody(id, 2, null)
+    expect(second).toMatchObject({ ep: { p: ['2화 본문'] }, previous: 1 })
+    expect(readEpisode).toHaveBeenCalledTimes(2)
+    expect(readEpisode).toHaveBeenLastCalledWith(work, 2)
+    expect(listWorks).not.toHaveBeenCalled()
   })
 
   it('로그인 회원이 남의 공개 작품이면 1건을 쓰고 목록을 기다리지 않는다', async () => {

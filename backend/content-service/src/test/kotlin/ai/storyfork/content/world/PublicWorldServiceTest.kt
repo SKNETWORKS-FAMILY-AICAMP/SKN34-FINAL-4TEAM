@@ -18,6 +18,7 @@ import ai.storyfork.content.work.service.dto.WorkAccessResult
 import ai.storyfork.content.world.domain.WorldStudioFailure
 import ai.storyfork.content.world.relationship.Neo4jRelationshipRepository
 import ai.storyfork.content.world.service.PublicWorldService
+import ai.storyfork.content.world.controller.PublicWorldController
 import ai.storyfork.content.world.service.dto.*
 import ai.storyfork.content.world.studio.entity.*
 import ai.storyfork.content.world.studio.repository.*
@@ -138,6 +139,45 @@ class PublicWorldServiceTest {
         `when`(revisions.findAllById(seeds.map { it.revisionId })).thenReturn(seeds.map { it.revision })
         `when`(revisionCards.cardVersionsOf(seeds.map { it.revisionId })).thenReturn(seeds.flatMap { it.cardRows })
         `when`(states.findAllById(seeds.map { it.id })).thenReturn(seeds.map { it.state })
+    }
+
+    @Test fun `public HTTP detail and list do not read the graph`() {
+        val s = Seed()
+        stubPage(listOf(s), PageRequest.of(0, 24), 1)
+        stubNames(mapOf(s.owner to "작가"))
+        clearInvocations(graph)
+        val controller = PublicWorldController(service)
+        assertEquals(s.id, controller.read(s.id).id)
+        assertEquals(s.id, controller.list(null, null, null, null).items.single().id)
+        verifyNoInteractions(graph)
+    }
+
+    @Test fun `reader card response does not read relationships`() {
+        val s = Seed()
+        clearInvocations(graph)
+        assertEquals(3, service.readerCardList("work", s.id, 2).cards.size)
+        verifyNoInteractions(graph)
+    }
+
+    @Test fun `public relations preserve visible endpoints history and status`() {
+        val s = Seed()
+        val history = mapOf(s.relations[0].id to listOf(RelationshipChange(1, "옛 관계", "본문"), RelationshipChange(2, "동료", "설명")))
+        `when`(graph.read(s.id, null)).thenReturn(RelationshipStateResult(s.id, 3, "key", "hash", s.relations, history = { history }))
+        val old = service.detail(s.id)
+        val result = service.relationships(s.id, null)
+        assertEquals(old.relationships, result.relationships)
+        assertEquals(old.relationshipStatus, result.relationshipStatus)
+        assertEquals(history.getValue(s.relations[0].id), result.relationships.single { it.id == s.relations[0].id }.history)
+    }
+
+    @Test fun `public relations for a card query Neo4j by endpoint`() {
+        val s = Seed()
+        val tip = s.relations[0]
+        `when`(graph.touchingWithHistory(s.id, tip.sourceCardId!!, null)).thenReturn(RelationshipStateResult(s.id, 3, "key", "hash", listOf(tip)))
+        val result = service.relationships(s.id, tip.sourceCardId)
+        assertEquals(listOf(tip.id), result.relationships.map { it.id })
+        verify(graph).touchingWithHistory(s.id, tip.sourceCardId!!, null)
+        // touchingWithHistory만 쓰면 되므로 전체 읽기(read)는 호출되지 않는다(위 stub만으로 통과하면 충분).
     }
 
     @Test fun `a deleted world is not found for detail cover and card image even though it is public and saved`() {
@@ -652,6 +692,15 @@ class PublicWorldServiceTest {
         val image = service.cover(s.id)
         assertEquals("image/png", image.contentType)
         assertArrayEquals(s.coverBytes, image.bytes)
+    }
+
+    @Test fun `webp cover thumb returns the original bytes as image_webp instead of 422`() {
+        val s = Seed(cover = true)
+        s.world.coverContentType = "image/webp"
+        val image = service.cover(s.id, "thumb")
+        assertEquals("image/webp", image.contentType)
+        assertArrayEquals(s.coverBytes, image.bytes)
+        verify(storage, never()).readOptional(anyString())
     }
 
     @Test fun `cover is a 404 for private, never-saved, unsealed, cover-less and unknown worlds without reading storage`() {

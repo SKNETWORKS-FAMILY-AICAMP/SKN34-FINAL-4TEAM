@@ -16,12 +16,12 @@ const NAMES: Record<string, string> = Object.fromEntries(Object.entries(CODES).m
 
 /** 카드 점이 있는 세계관 요약(설정 카드 2장). 카드 id는 위치, 지도 점은 이 카드로 그려진다(목록 응답에는 없고 메모리 데모만 준다). */
 const world = (id: string, genre: WorldGenre, lineage: Pick<PublicWorldSummary, 'derivedFrom' | 'combinedFrom'> = {}): PublicWorldSummary => ({
-  id, name: `${id} 세계`, description: '설명', genre: CODES[genre], genreName: genre, authorNickname: '작가', cardCount: 2, relationshipCount: 0, publishedAt: '2026-11-01T00:00:00Z',
+  id, name: `${id} 세계`, description: '설명', genre: CODES[genre], genreName: genre, authorNickname: '작가', cardCount: 2, publishedAt: '2026-11-01T00:00:00Z',
   cards: [{ id: '0', title: `${id} 카드 1`, cardType: 'other' }, { id: '1', title: `${id} 카드 2`, cardType: 'character' }], ...lineage,
 })
 /** 서버 목록 응답처럼 카드 점·계보가 없는 세계관 요약 */
 const listed = (id: string, genre: PublicWorldSummary['genre'], extra: Partial<PublicWorldSummary> = {}): PublicWorldSummary => ({
-  id, name: `${id} 세계`, description: '설명', genre, genreName: genre ? NAMES[genre] ?? null : null, authorNickname: '작가', cardCount: 3, relationshipCount: 1, publishedAt: '2026-11-01T00:00:00Z', ...extra,
+  id, name: `${id} 세계`, description: '설명', genre, genreName: genre ? NAMES[genre] ?? null : null, authorNickname: '작가', cardCount: 3, publishedAt: '2026-11-01T00:00:00Z', ...extra,
 })
 // 메모리 데모의 세계관 요약 26개(파생·조합과 카드 점이 모두 있다)
 const DEMO = (await new InMemoryPublicWorldRepository().list({ page: 0, size: 100 })).items

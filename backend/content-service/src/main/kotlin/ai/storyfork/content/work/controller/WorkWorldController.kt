@@ -6,7 +6,7 @@ import ai.storyfork.content.work.service.dto.WorkWorldLinkRequest
 import ai.storyfork.content.work.service.dto.WorkWorldLinkResponse
 import ai.storyfork.content.world.controller.coverImage
 import ai.storyfork.content.world.service.dto.InheritedWorldResponse
-import ai.storyfork.content.world.service.dto.ReaderWorldCardsResponse
+import ai.storyfork.content.world.service.dto.ReaderWorldCardListResponse
 import java.security.Principal
 import java.util.UUID
 import org.springframework.http.HttpStatus
@@ -34,7 +34,10 @@ class WorkWorldController(private val service: WorkWorldService) {
      * (문자열로 받아 Spring 타입 변환 400이 되지 않게 한다).
      */
     @GetMapping("/public/works/{id}/world-cards")
-    fun readerCards(@PathVariable id: String, @RequestParam(required = false) upto: String?): ReaderWorldCardsResponse = service.readerCards(id, upto)
+    fun readerCards(@PathVariable id: String, @RequestParam(required = false) upto: String?): ReaderWorldCardListResponse = service.readerCardList(id, upto)
+
+    @GetMapping("/public/works/{id}/world-cards/{cardId}/relationships")
+    fun readerRelationships(@PathVariable id: String, @PathVariable cardId: UUID, @RequestParam(required = false) upto: String?) = service.readerRelationships(id, cardId, upto)
 
     /**
      * Fork 소유자가 자기 세계관 없이 이어받는 원작 세계관(읽기 전용, DEC-32·37, #365)이다. 지식 상한은 Fork 기준 회차이고 `upto`(1 이상)가 더 작으면 그 회차까지다.

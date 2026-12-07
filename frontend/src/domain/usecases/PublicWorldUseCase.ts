@@ -78,4 +78,8 @@ export class PublicWorldUseCase {
     const [genres, world] = await Promise.all([this.genres.list(signal), this.repository.get(id, signal)])
     return world && { ...named(world, genres), ...(world.lineage ? { lineage: namedLineage(world.lineage, genres) } : {}) }
   }
+
+  relationships(id: string, card?: string, signal?: AbortSignal) {
+    return this.repository.relationships(id, card, signal)
+  }
 }

@@ -83,9 +83,9 @@ export function Hero({ works, hero, stepHero, setHero }: { works: Work[]; hero: 
             // 배경은 표지와 같은 이미지를 흐리게 깐다(표지가 없으면 기본 표지). 테마 그림·색은 표지와 어긋나 쓰지 않는다.
             return <Go key={w.id} to={`/work/${w.id}`} className="slide"
               inert={!active} aria-hidden={!active} tabIndex={active ? undefined : -1}>
-              <div className="bgart"><CoverOf w={w} /></div>
+              <div className="bgart"><CoverOf w={w} original /></div>
               <div className="tg"><Tags w={w} /></div>
-              <div className="cv"><CoverOf w={w} /></div>
+              <div className="cv"><CoverOf w={w} original /></div>
               <h3>{w.hero?.[0] || w.title}<br />{w.hero?.[1]}</h3>
               <p>&lt;{w.title}&gt; {w.author}</p>
             </Go>

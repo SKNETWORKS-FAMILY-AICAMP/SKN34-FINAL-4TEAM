@@ -3,7 +3,7 @@ import { Fragment, type CSSProperties } from 'react'
 import type { PublicWorld, PublicWorldRef } from '../../../../domain/entities/publicWorld'
 import { Go } from '../../../shared/Go'
 import { genreColor, genreKey, genreLabel } from '../../../shared/worldGenres'
-import { bookPath, cardPath, kindCounts, overviewCards, relationshipCount } from '../worldDetail'
+import { bookPath, cardPath, kindCounts, overviewCards } from '../worldDetail'
 import { InfoRow, WorldCover, WorldLink } from './WorldParts'
 import '../../reading/view/publicWiki.css'
 
@@ -12,7 +12,7 @@ type Ref = Pick<PublicWorldRef, 'id' | 'name'>
 const WorldLinks = ({ worlds, sep }: { worlds: readonly Ref[]; sep: string }) => worlds.map((w, i) => <Fragment key={w.id}>{i > 0 && sep}<WorldLink w={w} /></Fragment>)
 
 /**
- * 공개 세계관 상세의 개요 탭(`/worlds/:id?tab=overview`): 세계관 설명과 나무위키 정보 상자(장르 색 띠 아래 세계관 이름·표지, 장르·작가·설정 카드 수·관계 수)를 보인다.
+ * 공개 세계관 상세의 개요 탭(`/worlds/:id?tab=overview`): 세계관 설명과 나무위키 정보 상자(장르 색 띠 아래 세계관 이름·표지, 장르·작가·설정 카드 수)를 보인다. 관계는 그래프 탭이 따로 읽는다.
  * 계보가 있는 데모는 정보 상자에 파생·조합 출처가, 설명 아래에 출처 한 줄('○○에서 파생'·'○○ + △△ 조합')과 이 세계관에서 파생·조합된 세계관 줄이 붙는다(서버 응답에는 계보가 없다).
  * 작품 설정 위키(`PublicWikiArticle`)와 같은 `nw-*` 클래스를 쓰고 그 CSS가 읽는 읽기 화면 색 토큰은 `.calm`이 준다. 읽기 전용이고 설명이 비어 있으면 없다고 알린다.
  */
@@ -23,7 +23,6 @@ export function WorldOverview({ world }: { world: PublicWorld }) {
   const combined = lineage?.combinedFrom ?? []
   const kinds = kindCounts(world)
   const featured = overviewCards(world)
-  const unavailable = world.relationshipStatus === 'unavailable'
   return (
     <div className="calm">
       <article className="tcard nw worlds-overview">
@@ -35,7 +34,6 @@ export function WorldOverview({ world }: { world: PublicWorld }) {
               <InfoRow k="장르">{genre}</InfoRow>
               <InfoRow k="작가">{world.authorNickname}</InfoRow>
               <InfoRow k="설정 카드">{world.cards.length}개</InfoRow>
-              <InfoRow k="관계 수">{unavailable ? '불러오지 못함' : `${relationshipCount(world)}개`}</InfoRow>
               {lineage?.derivedFrom && <InfoRow k="파생 원본"><WorldLink w={lineage.derivedFrom} /></InfoRow>}
               {combined.length > 0 && <InfoRow k="조합 원본"><WorldLinks worlds={combined} sep=" + " /></InfoRow>}
               {children.length > 0 && <InfoRow k="파생·조합된 세계관">{children.length}개</InfoRow>}
@@ -50,12 +48,10 @@ export function WorldOverview({ world }: { world: PublicWorld }) {
           </section>
           <section className="worlds-overview-section" aria-labelledby="world-overview-featured">
             <h2 id="world-overview-featured">주요 인물·설정</h2>
-            {unavailable && <p className="muted">관계를 불러오지 못해 주요 설정은 설정집 순서로 보여요.</p>}
             {featured.length ? <div className="worlds-overview-featured">
               {featured.map((card) => <article key={card.cardId}>
                 <Go to={cardPath(world.id, card.cardId)}>{card.title}</Go>
                 {card.text && <p>{card.text}</p>}
-                {!unavailable && <small>관계 {card.relationshipCount}개</small>}
               </article>)}
             </div> : <p className="muted">아직 공개된 설정 카드가 없어요.</p>}
           </section>

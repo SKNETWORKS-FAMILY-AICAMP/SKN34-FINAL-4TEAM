@@ -147,6 +147,19 @@ class WorkSearchServiceTest {
     }
     private fun failure(block: () -> Unit) = assertThrows(ContentFailure::class.java, block)
 
+    @Test fun `public single episode enforces work access and preserves deleted source handling`() {
+        work("a", "작품", 1)
+        val published = PublishedEpisodeResponse(2, 1, "v", "2화", "본문", true, "말")
+        `when`(publication.readerEpisode("a", 2)).thenReturn(published)
+        assertEquals(published, service.publicEpisode("a", 2))
+        val source = SourceResponse("parent", "원작", 2, 1, "분기", deleted = true)
+        `when`(access.published("a")).thenReturn(results.getValue("a").copy(source = source))
+        assertEquals("", service.publicEpisode("a", 2).body)
+        `when`(access.published("private")).thenThrow(ContentFailure(404, "공개 작품을 찾을 수 없어요."))
+        assertEquals(404, failure { service.publicEpisode("private", 1) }.status)
+        verify(publication, never()).readerEpisode("private", 1)
+    }
+
     @Test fun `list without options keeps newest first public works and fills recent views`() {
         work("old", "옛 작품", 1)
         work("new", "새 작품", 2)

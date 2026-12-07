@@ -20,6 +20,11 @@ data class PublicWorldSummaryResponse(
 
 data class PublicWorldPageResponse(val items: List<PublicWorldSummaryResponse>, val page: Int, val size: Int, val total: Long)
 
+/** HTTP 목록은 MCP와 달리 관계 수를 요청하지 않는다. */
+data class PublicWorldListItem(val id: UUID, val name: String, val description: String, val genre: String?, val authorNickname: String,
+    val cardCount: Int, val publishedAt: String, val hasCover: Boolean, val importedFrom: List<PublicWorldImportSource>)
+data class PublicWorldListResponse(val items: List<PublicWorldListItem>, val page: Int, val size: Int, val total: Long)
+
 /**
  * 설정 카드 검색(#505) 결과 한 줄. 상세와 같은 기준 회차에 독자에게 보이는 카드만 나오며 [worldId]·[worldName]은 그 카드가 든 공개 세계관이다.
  * [imageId]가 있으면 `/{worldId}/card-images/{imageId}`로 대표 이미지를 읽는다(없으면 null).
@@ -58,6 +63,11 @@ data class PublicWorldResponse(
     val linkedWork: PublicWorldLinkedWorkResponse? = null,
 )
 
+data class PublicWorldDetailResponse(val id: UUID, val name: String, val description: String, val genre: String?, val authorNickname: String,
+    val publishedAt: String, val revisionNo: Long, val cards: List<PublicWorldCardResponse>, val hasCover: Boolean, val linkedWork: PublicWorldLinkedWorkResponse?)
+
+data class PublicWorldRelationshipsResponse(val relationships: List<PublicWorldRelationshipResponse> = emptyList(), val relationshipStatus: String = "current")
+
 /** 독자 설정 위키의 카드. [revealFromEpisode]화부터 연결된 소설의 독자에게 보인다. [imageId]가 있으면 `/public/works/{작품}/world-card-images/{imageId}?upto=N`로 대표 이미지를 읽는다(#401, 없으면 null). */
 data class ReaderWorldCardResponse(val id: UUID, val title: String, val text: String, val cardType: String, val aliases: List<String>, val tags: List<String>, val revealFromEpisode: Int, val imageId: UUID? = null)
 
@@ -88,3 +98,5 @@ data class ReaderWorldCardsResponse(
     val workId: String, val worldId: UUID?, val upto: Int, val cards: List<ReaderWorldCardResponse> = emptyList(),
     val relationships: List<PublicWorldRelationshipResponse> = emptyList(), val relationshipStatus: String = "current",
 )
+
+data class ReaderWorldCardListResponse(val workId: String, val worldId: UUID?, val upto: Int, val cards: List<ReaderWorldCardResponse> = emptyList())

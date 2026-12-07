@@ -21,6 +21,8 @@ import ai.storyfork.content.world.service.WorldStudioService
 import ai.storyfork.content.world.service.dto.CreateWorldRequest
 import ai.storyfork.content.world.service.dto.InheritedWorldResponse
 import ai.storyfork.content.world.service.dto.ReaderWorldCardsResponse
+import ai.storyfork.content.world.service.dto.ReaderWorldCardListResponse
+import ai.storyfork.content.world.service.dto.PublicWorldRelationshipsResponse
 import ai.storyfork.content.world.service.dto.WorldCoverImage
 import ai.storyfork.content.world.studio.repository.StudioWorldRepository
 import java.time.Instant
@@ -98,6 +100,16 @@ class WorkWorldService(
     fun readerCards(workId: String, upto: String?): ReaderWorldCardsResponse {
         val (worldId, basis) = readerBasis(workId, upto)
         return if (worldId == null) ReaderWorldCardsResponse(workId, null, basis) else publicWorlds.readerCards(workId, worldId, basis)
+    }
+
+    fun readerCardList(workId: String, upto: String?): ReaderWorldCardListResponse {
+        val (worldId, basis) = readerBasis(workId, upto)
+        return if (worldId == null) ReaderWorldCardListResponse(workId, null, basis) else publicWorlds.readerCardList(workId, worldId, basis)
+    }
+
+    fun readerRelationships(workId: String, card: UUID, upto: String?): PublicWorldRelationshipsResponse {
+        val (worldId, basis) = readerBasis(workId, upto)
+        return if (worldId == null) PublicWorldRelationshipsResponse() else publicWorlds.readerRelationships(worldId, basis, card)
     }
 
     /**

@@ -512,7 +512,7 @@ describe('ReadingUseCase 회차별 포크 수 (작품 관리 화면)', () => {
 })
 
 describe('ReadingUseCase 연결된 세계관의 설정 위키 (DEC-46)', () => {
-  const served = (worldId: string | null): ReaderWorldCards => ({ workId: 'guunmong', worldId, upto: 2, cards: [], relationships: [], relationshipStatus: 'current' })
+  const served = (worldId: string | null): ReaderWorldCards => ({ workId: 'guunmong', worldId, upto: 2, cards: [] })
   const setup = (readWorldCards?: WorkRepository['readWorldCards']) =>
     new ReadingUseCase({ readWorldCards } as unknown as WorkRepository, {} as ReadingRepository, recordFake([]).repository)
   const server = { id: 'guunmong', canonical: true }

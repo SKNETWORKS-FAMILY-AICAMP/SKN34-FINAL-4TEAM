@@ -7,6 +7,7 @@ import ai.storyfork.content.imagegeneration.client.CoverModerationClient
 import ai.storyfork.content.world.domain.WorldCoverFile
 import ai.storyfork.content.world.domain.WorldNotFound
 import ai.storyfork.content.world.domain.WorldConflict
+import ai.storyfork.content.world.domain.coverImageBytes
 import ai.storyfork.content.world.domain.coverStorage
 import ai.storyfork.content.world.service.dto.WorldCoverImage
 import ai.storyfork.content.world.service.dto.WorldCoverResponse
@@ -70,13 +71,13 @@ class WorldCoverService(
         return previous
     }
 
-    /** 소유자에게 저장된 표지를 돌려준다. 남의·지운 세계관은 404(WorldNotFound), 표지가 없으면 404(ContentFailure)다. */
-    fun read(worldId: UUID, subject: UUID): WorldCoverImage {
+    /** 소유자에게 저장된 표지를 돌려준다. 남의·지운 세계관은 404(WorldNotFound), 표지가 없으면 404(ContentFailure)다. `size=thumb`이면 JPEG 썸네일이다. */
+    fun read(worldId: UUID, subject: UUID, size: String? = null): WorldCoverImage {
         val world = tx { worlds.findById(worldId).orElse(null)?.takeIf { (it.ownerSubject == subject || ai.storyfork.content.auth.config.operatorReading()) && it.deletedAt == null } ?: throw WorldNotFound() }
         val key = world.coverObjectKey
         val type = world.coverContentType
         if (key == null || type == null) throw ContentFailure(404, "세계관 표지를 찾을 수 없습니다.")
-        return WorldCoverImage(coverStorage { storage.read(key).bytes }, type)
+        return coverImageBytes(storage, key, type, size).let { (bytes, contentType) -> WorldCoverImage(bytes, contentType) }
     }
 
     private fun discard(key: String) {

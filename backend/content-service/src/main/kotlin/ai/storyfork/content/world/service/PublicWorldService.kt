@@ -12,6 +12,7 @@ import ai.storyfork.content.work.service.WorkAccessService
 import ai.storyfork.content.work.service.dto.WorkAccessResult
 import ai.storyfork.content.world.domain.WorldStudioFailure
 import ai.storyfork.content.world.domain.cardImageId
+import ai.storyfork.content.world.domain.coverImageBytes
 import ai.storyfork.content.world.domain.coverStorage
 import ai.storyfork.content.world.domain.importSources
 import ai.storyfork.content.world.domain.hideCardLinks
@@ -108,14 +109,19 @@ class PublicWorldService(
      * 공개이고 확정된 현재 버전이 있는 세계관만(상세와 같은 기준) 최근 공개순으로 돌려준다. genre가 없거나 비어 있으면 전체다. 값 오류는 422다.
      * [q]가 있으면(앞뒤 공백을 자르며 공백뿐이면 없는 것과 같다) 확정 버전의 이름·설명이나 작가 닉네임에 대소문자 무시로 들어 있는 세계관만 거른 뒤 페이지를 자르고 total도 거른 수다(#505).
      */
-    fun list(genre: String?, q: String?, page: String?, size: String?): PublicWorldPageResponse {
+    fun list(genre: String?, q: String?, page: String?, size: String?, withRelations: Boolean = true): PublicWorldPageResponse {
         val code = genre?.takeIf { it.isNotBlank() }?.also { if (!isGenreCode(it)) throw ContentFailure(422, "genre 값을 확인해 주세요.") }
         val request = publicWorldPage(page, size)
-        return stable { readList(code, q, request) }
+        return stable { readList(code, q, request, withRelations) }
+    }
+
+    fun publicList(genre: String?, q: String?, page: String?, size: String?): PublicWorldListResponse {
+        val result = list(genre, q, page, size, withRelations = false)
+        return PublicWorldListResponse(result.items.map { PublicWorldListItem(it.id, it.name, it.description, it.genre, it.authorNickname, it.cardCount, it.publishedAt, it.hasCover, it.importedFrom) }, result.page, result.size, result.total)
     }
 
     /** [list]의 읽기 한 번이다. 읽는 동안 세계관의 확정 버전이나 연결이 바뀌었으면 null이다. */
-    private fun readList(code: String?, q: String?, request: PageRequest): PublicWorldPageResponse? {
+    private fun readList(code: String?, q: String?, request: PageRequest, withRelations: Boolean): PublicWorldPageResponse? {
         // q가 있으면 공개 세계관 전체(색인이 켜져 있으면 그 후보)에서 거른 한 페이지다. 페이지의 카드·관계 수는 아래에서 그 한 페이지만 센다. q가 없으면 쿼리가 페이지를 자른다.
         val matched = searchTerm(q)?.let { matchingWorlds(code, it, request) }
         val found = tx {
@@ -145,7 +151,7 @@ class PublicWorldService(
         val listedSources = listedAmong(drafts.flatMap { it.sources }.map { it.worldId }.toSet())
         val items = drafts.map { draft ->
             PublicWorldSummaryResponse(draft.world.id, draft.revision.name, draft.revision.description, draft.world.genre, names.getValue(draft.world.ownerSubject.toString()),
-                draft.cardIds.size, currentRelationships(draft.world.id, found.states[draft.world.id], draft.revision.id, draft.cardIds, draft.basis.relationEpisode)?.rows?.size,
+                draft.cardIds.size, if (withRelations) currentRelationships(draft.world.id, found.states[draft.world.id], draft.revision.id, draft.cardIds, draft.basis.relationEpisode)?.rows?.size else null,
                 draft.world.published(), draft.world.coverObjectKey != null, draft.sources.filter { it.worldId in listedSources })
         }
         if (!stillCurrent(shown.associate { it.id to it.currentRevisionId }, bases.mapValues { it.value.linked })) return null
@@ -234,10 +240,15 @@ class PublicWorldService(
      * 공개 세계관의 마지막 저장 버전에서 기준 회차 이하로 공개된 카드와 그 카드끼리의 기준 회차 시점 관계를 돌려준다(DEC-53). 공개가 아니거나 저장 버전이 없거나 없으면 404다.
      * 이 세계관에 연결된 소설(1:1, DEC-46)은 **공개 작품일 때만** 최소 정보로 싣고, 비공개·제한·삭제 작품이거나 연결이 없으면 null이다(#329).
      */
-    fun detail(id: UUID): PublicWorldResponse = stable { readDetail(id) }
+    fun detail(id: UUID, withRelations: Boolean = true): PublicWorldResponse = stable { readDetail(id, withRelations) }
+
+    fun publicDetail(id: UUID): PublicWorldDetailResponse {
+        val result = detail(id, withRelations = false)
+        return PublicWorldDetailResponse(result.id, result.name, result.description, result.genre, result.authorNickname, result.publishedAt, result.revisionNo, result.cards, result.hasCover, result.linkedWork)
+    }
 
     /** [detail]의 읽기 한 번이다. 읽는 동안 세계관의 확정 버전이나 연결이 바뀌었으면 null이다. */
-    private fun readDetail(id: UUID): PublicWorldResponse? {
+    private fun readDetail(id: UUID, withRelations: Boolean): PublicWorldResponse? {
         val seen = tx { snapshot(id) }
         // 연결의 정본은 작품 쪽(Content 트랜잭션)이라 WorldStudio 읽기 트랜잭션을 닫은 뒤 따로 읽는다. 소설 작가명은 세계관 작가와 같은 Core 조회 한 번에 채운다.
         val linked = linkedWork(id)
@@ -247,7 +258,7 @@ class PublicWorldService(
         val shown = cards.map { it.cardId }.toSet()
         val owner = seen.world.ownerSubject.toString()
         val names = authors(listOfNotNull(owner, work?.ownerId).distinct())
-        val relations = currentRelationships(id, seen.state, seen.revision.id, shown, basis.relationEpisode, withHistory = true)
+        val relations = if (withRelations) currentRelationships(id, seen.state, seen.revision.id, shown, basis.relationEpisode, withHistory = true) else null
         if (!stillCurrent(mapOf(id to seen.revision.id), mapOf(id to basis.linked))) return null
         return PublicWorldResponse(id, seen.revision.name, seen.revision.description, seen.world.genre, names.getValue(owner), seen.world.published(), seen.revision.revisionNo,
             cards.map { PublicWorldCardResponse(it.cardId, it.fields.title, hideCardLinks(it.fields.body, shown), it.fields.cardType, it.fields.aliases.toList(), it.fields.tags.toList(), cardImageId(it.fields.semanticMetadata)) },
@@ -257,13 +268,23 @@ class PublicWorldService(
             work?.let { PublicWorldLinkedWorkResponse(it.id, it.title, names.getValue(it.ownerId), workImages.countByWorkIdAndEpisodeNo(it.id, 0) > 0) })
     }
 
-    /** 공개 세계관의 표지 이미지다. 상세와 같은 기준(공개·확정 버전)이며 비공개·확정 버전 없음·표지 없음·없는 세계관은 404이고, 객체 저장소 실패는 그 상태 그대로다. */
-    fun cover(id: UUID): WorldCoverImage {
+    fun relationships(id: UUID, card: UUID?): PublicWorldRelationshipsResponse = stable {
+        val seen = tx { snapshot(id) }
+        val basis = basisEpisode(linkedWork(id))
+        val shown = shownAt(seen.cards, basis).map { it.first.cardId }.toSet()
+        val relations = if (card != null && card !in shown) Visible(emptyList(), emptyMap(), emptyMap())
+            else currentRelationships(id, seen.state, seen.revision.id, shown, basis.relationEpisode, withHistory = true, card = card)
+        if (!stillCurrent(mapOf(id to seen.revision.id), mapOf(id to basis.linked))) null
+        else cardRelations(relations, shown)
+    }
+
+    /** 공개 세계관의 표지 이미지다. 상세와 같은 기준(공개·확정 버전)이며 비공개·확정 버전 없음·표지 없음·없는 세계관은 404이고, 객체 저장소 실패는 그 상태 그대로다. `size=thumb`이면 JPEG 썸네일이다. */
+    fun cover(id: UUID, size: String? = null): WorldCoverImage {
         val world = tx { listedWorld(id).first }
         val key = world.coverObjectKey
         val type = world.coverContentType
         if (key == null || type == null) throw notFound()
-        return WorldCoverImage(coverStorage { storage.read(key).bytes }, type)
+        return coverImageBytes(storage, key, type, size).let { (bytes, contentType) -> WorldCoverImage(bytes, contentType) }
     }
 
     /**
@@ -271,18 +292,33 @@ class PublicWorldService(
      * 확정된 현재 버전의 카드 중 유효 공개 회차가 [upto] 이하인 것만 고른다. 세계관이 없거나 확정 버전이 없거나 보일 카드가 없으면 빈 목록이고 Neo4j를 읽지 않는다.
      * 작품의 공개 여부와 기준 회차(발행된 회차 안)는 호출자([ai.storyfork.content.work.service.WorkWorldService])가 먼저 정한다.
      */
-    fun readerCards(workId: String, worldId: UUID, upto: Int): ReaderWorldCardsResponse {
+    fun readerCards(workId: String, worldId: UUID, upto: Int, withRelations: Boolean = true): ReaderWorldCardsResponse {
         val seen = tx { readerSnapshot(worldId, upto) }
         if (seen.cards.isEmpty()) return ReaderWorldCardsResponse(workId, worldId, upto,
             relationshipStatus=if(seen.revisionId!=null && tx { expansionPending(worldId) }) "unavailable" else "current")
         // 독자에게 보이는 기준 회차까지의 관계만 읽는다(카드와 같은 기준이라 관계 스포일러도 막힌다, DEC-51).
-        val relations = currentRelationships(worldId, seen.state, requireNotNull(seen.revisionId), seen.shown, upto, withHistory = true)
+        val relations = if (withRelations) currentRelationships(worldId, seen.state, requireNotNull(seen.revisionId), seen.shown, upto, withHistory = true) else null
         return ReaderWorldCardsResponse(workId, worldId, upto,
             seen.cards.map { (card, from) -> ReaderWorldCardResponse(card.cardId, card.fields.title, hideCardLinks(card.fields.body, seen.shown), card.fields.cardType, card.fields.aliases.toList(), card.fields.tags.toList(), from, cardImageId(card.fields.semanticMetadata)) },
             // 양 끝이 독자에게 보이는 카드인 관계만 남았으므로 끝점은 비어 있지 않다.
             publicRelationships(relations, seen.shown),
             if (relations == null) "unavailable" else "current")
     }
+
+    fun readerCardList(workId: String, worldId: UUID, upto: Int): ReaderWorldCardListResponse {
+        val result = readerCards(workId, worldId, upto, withRelations = false)
+        return ReaderWorldCardListResponse(result.workId, result.worldId, result.upto, result.cards)
+    }
+
+    fun readerRelationships(worldId: UUID, upto: Int, card: UUID): PublicWorldRelationshipsResponse {
+        val seen = tx { readerSnapshot(worldId, upto) }
+        if (card !in seen.shown) return PublicWorldRelationshipsResponse()
+        val relations = currentRelationships(worldId, seen.state, requireNotNull(seen.revisionId), seen.shown, upto, withHistory = true, card = card)
+        return cardRelations(relations, seen.shown)
+    }
+
+    private fun cardRelations(relations: Visible?, shown: Set<UUID>) =
+        PublicWorldRelationshipsResponse(publicRelationships(relations, shown), if (relations == null) "unavailable" else "current")
 
     /**
      * Fork [workId]가 이어받는 원작 세계관 [worldId]의 카드와 관계다(읽기 전용, #365). [readerCards]와 같은 카드 집합(확정된 현재 버전의 카드 중 유효 공개 회차가 [upto] 이하, DEC-53)이고
@@ -400,12 +436,12 @@ class PublicWorldService(
      * Neo4j 관계 중 [episode]화 시점(null이면 최신)의 것으로 양 끝이 [cardIds](보이는 카드)에 있는 것이다. 미전환·미완료·토큰 불일치·조회 실패는 null이며 호출자가 unavailable로 알린다.
      * 회차 이력은 [withHistory]일 때만 읽는다(상세·독자 위키만 싣고 목록·Fork 이어받기는 풀지 않는다). 이력이 손상됐으면 그 읽기도 null이다.
      */
-    private fun currentRelationships(worldId: UUID, state: WorldRelationshipState?, revisionId:UUID, cardIds: Set<UUID>, episode: Int? = null, withHistory: Boolean = false): Visible? {
+    private fun currentRelationships(worldId: UUID, state: WorldRelationshipState?, revisionId:UUID, cardIds: Set<UUID>, episode: Int? = null, withHistory: Boolean = false, card: UUID? = null): Visible? {
         if (state == null || !state.completed) return null
         val version=state.graphVersion;val key=state.requestKey;val hash=state.requestHash
         if(tx { expansionPending(worldId) }) return null
         return try {
-            val stored=graph.read(worldId, episode)
+            val stored=if (card == null) graph.read(worldId, episode) else graph.touchingWithHistory(worldId, card, episode)
             if(stored.worldId!=worldId || stored.version!=version || stored.key!=key || stored.hash!=hash) return null
             val valid=tx {
                 val latest=states.findById(worldId).orElse(null)

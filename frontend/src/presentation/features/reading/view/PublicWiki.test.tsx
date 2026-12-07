@@ -1,12 +1,16 @@
 // @vitest-environment jsdom
 
+import type { ReactNode } from 'react'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { Provider } from 'react-redux'
 import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import { createAppStore } from '../../../../app/store'
 import type { ReadingWorkRecord, ReadingWorldRecord } from '../../../../data/content/HttpEpisodeRepository'
 import { mapReadingWork, withReadingWorld } from '../../../../data/content/readingWork'
-import type { ReaderWorldCard, ReaderWorldCards } from '../../../../domain/entities/wiki'
+import type { PublicWorldRelationship } from '../../../../domain/entities/publicWorld'
+import type { ReaderWorldCard } from '../../../../domain/entities/wiki'
 import { worldCardWiki } from '../viewmodel/worldCardWiki'
 import { PublicWikiArticle } from './PublicWiki'
 
@@ -41,7 +45,8 @@ const documents = [
 ]
 
 /** 설정 위키 본문을 그린다(분류 상자의 작품 링크 때문에 라우터 안에서). */
-const show = (docs: ReadingWorldRecord['documents'], upto = 2) => render(<MemoryRouter><PublicWikiArticle work={served(docs)} upto={upto} /></MemoryRouter>).container
+const wrap = (node: ReactNode) => render(<Provider store={createAppStore()}><MemoryRouter>{node}</MemoryRouter></Provider>).container
+const show = (docs: ReadingWorldRecord['documents'], upto = 2) => wrap(<PublicWikiArticle work={served(docs)} upto={upto} />)
 
 describe('독자용 설정 위키 본문 (U45)', () => {
   it('분류 순서대로 목차·번호 문단을 만들고 이름·별칭·설명·공개된 속성을 정보 상자로 읽기 전용 표시한다', () => {
@@ -98,11 +103,11 @@ describe('연결된 세계관의 설정 카드로 채운 설정 위키 (DEC-46)'
     card('rian', { title: '리안', text: '끈질긴 견습생.\n\n## 성격\n확신이 강하다.', aliases: ['견습 서약사'], tags: ['주인공', '서약사'] }),
     card('seal', { title: '봉인 규칙', cardType: 'rule', text: '해가 지면 문이 닫힌다.' }),
   ]
-  const relationships: ReaderWorldCards['relationships'] = [
+  const relationships: PublicWorldRelationship[] = [
     { id: 'r1', sourceCardId: 'rian', targetCardId: 'tower', label: '머무는 곳' },
     { id: 'r2', sourceCardId: 'seal', targetCardId: 'tower', label: '' },
   ]
-  const showLinked = (list = cards, rels = relationships) => render(<MemoryRouter><PublicWikiArticle work={{ ...mapReadingWork(record), wiki: worldCardWiki({ workId: record.id, upto: 2, cards: list, relationships: rels }) }} upto={2} /></MemoryRouter>).container
+  const showLinked = (list = cards, rels = relationships) => wrap(<PublicWikiArticle work={{ ...mapReadingWork(record), wiki: worldCardWiki({ workId: record.id, upto: 2, cards: list, relationships: rels }) }} upto={2} />)
   const docOf = (panel: HTMLElement, name: RegExp) => within(panel).getByRole('heading', { name, level: 3 }).closest('.nw-doc') as HTMLElement
 
   it('카드 유형별로 묶어 본문 마크다운·별칭·태그·독자 공개 회차를 읽기 전용으로 보이고 본문의 `##` 문단은 문서 제목 아래 소제목이 된다', () => {
@@ -188,7 +193,7 @@ describe('연결된 세계관의 설정 카드로 채운 설정 위키 (DEC-46)'
 
   const relationHeads = (doc: HTMLElement) => [...doc.querySelectorAll('.nw-relsec h4')].map((h) => h.textContent)
   const receivedLines = (doc: HTMLElement) => [...doc.querySelectorAll('.nw-rel')].map((p) => p.textContent)
-  const directed: ReaderWorldCards['relationships'] = [{ id: 'r1', sourceCardId: 'rian', targetCardId: 'tower', label: '머무는 곳', direction: 'directed' }]
+  const directed: PublicWorldRelationship[] = [{ id: 'r1', sourceCardId: 'rian', targetCardId: 'tower', label: '머무는 곳', direction: 'directed' }]
 
   it('방향이 없는 관계는 양 끝 문서에 상대 — 관계명 소제목 문단으로 보이고 소제목의 상대는 그 문서로 가는 링크이며 라벨이 없으면 이름만 보인다', () => {
     const panel = showLinked()

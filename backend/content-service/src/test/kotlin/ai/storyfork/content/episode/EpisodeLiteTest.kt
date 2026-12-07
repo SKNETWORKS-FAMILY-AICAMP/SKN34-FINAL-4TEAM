@@ -91,6 +91,7 @@ class EpisodeLiteTest {
         assertTrue(published.inherited)
         assertEquals("발행 말", published.authorNote)
         assertTrue(published.restricted)
+        assertEquals(4, published.characterCount)
         val draft = checkNotNull(lite.draft)
         assertEquals("다음 본문", draft.body)
         assertEquals("다음 말", draft.authorNote)

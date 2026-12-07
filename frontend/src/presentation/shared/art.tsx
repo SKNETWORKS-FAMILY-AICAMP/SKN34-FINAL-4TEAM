@@ -1,7 +1,7 @@
 import { memo, type ReactNode } from 'react'
 
 import type { Theme, Work } from '../../domain/entities/work'
-import { coverSrc } from './cover'
+import { coverSrc, workCoverThumbSrc } from './cover'
 import { kfmt, rng } from './format'
 
 /**
@@ -65,8 +65,8 @@ export const Art = memo(function Art({ theme, w, h, seed }: { theme: Theme; w: n
 })
 
 /** 작품 표지: 올린 표지(`coverImg`)가 있으면 그 표지, 없으면 기본 표지. 데모 작품은 data URL을, 서버 작품은 응답이 표지가 있다(`hasCover`)고 알린 공개 작품만 공개 표지 주소를 가진다(#1096). */
-export function CoverOf({ w }: { w: Work }) {
-  return <img className="cimg" src={coverSrc(w.coverImg)} alt="" />
+export function CoverOf({ w, original = false }: { w: Work; original?: boolean }) {
+  return <img className="cimg" src={original ? coverSrc(w.coverImg) : workCoverThumbSrc(w.coverImg)} alt="" />
 }
 
 const TAGS: Record<string, [string, string]> = { up: ['tag', 'UP'], new: ['tag new', '신작'], free: ['tag free', '무료'], if: ['tag if', '포크'] }
