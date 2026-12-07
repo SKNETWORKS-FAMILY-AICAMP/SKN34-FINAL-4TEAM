@@ -135,10 +135,10 @@ it('목차 링크는 기본 이동을 막고 그 문단으로 스크롤·포커�
 })
 
 // ── 서버 응답: 불러오는 중·실패·서버 카드 id(위치 번호가 아니다) ──
-const useCase = () => appContainer.resolve('publicWorldUseCase')
+const stubUseCase = () => appContainer.resolve('publicWorldUseCase')
 const stubWorld = (world: PublicWorld) => {
-  const get = vi.spyOn(useCase(), 'get').mockResolvedValue({ ...world, relationships: [], relationshipStatus: 'not-loaded' })
-  vi.spyOn(useCase(), 'relationships').mockResolvedValue({
+  const get = vi.spyOn(stubUseCase(), 'get').mockResolvedValue({ ...world, relationships: [], relationshipStatus: 'not-loaded' })
+  vi.spyOn(stubUseCase(), 'relationships').mockResolvedValue({
     relationships: world.relationships,
     relationshipStatus: world.relationshipStatus === 'not-loaded' ? 'current' : world.relationshipStatus,
   })
@@ -155,8 +155,8 @@ const serverWorld = (extra: Partial<PublicWorld> = {}): PublicWorld => ({
 
 it('세계관을 읽는 동안 불러오는 중 안내를 보이고 끝나면 카드 페이지를 보인다', async () => {
   let done!: (world: PublicWorld) => void
-  vi.spyOn(useCase(), 'get').mockReturnValue(new Promise((resolve) => { done = resolve }))
-  vi.spyOn(useCase(), 'relationships').mockResolvedValue({ relationships: [], relationshipStatus: 'current' })
+  vi.spyOn(stubUseCase(), 'get').mockReturnValue(new Promise((resolve) => { done = resolve }))
+  vi.spyOn(stubUseCase(), 'relationships').mockResolvedValue({ relationships: [], relationshipStatus: 'current' })
   mount(cardPath('sw', 'c-uuid-1'))
   screen.getByText('세계관을 불러오고 있어요.')
   expect(screen.queryByRole('heading', { level: 1 })).toBeNull()
@@ -191,8 +191,8 @@ it('그 세계관의 카드 id가 아닌 값(위치 번호·모르는 id)은 찾
 })
 
 it('세계관 조회가 실패하면 찾을 수 없음으로 바꾸지 않고 실패 안내와 다시 시도를 보이며 누르면 다시 읽는다', async () => {
-  const get = vi.spyOn(useCase(), 'get').mockRejectedValue(new Error('offline'))
-  vi.spyOn(useCase(), 'relationships').mockResolvedValue({ relationships: [], relationshipStatus: 'current' })
+  const get = vi.spyOn(stubUseCase(), 'get').mockRejectedValue(new Error('offline'))
+  vi.spyOn(stubUseCase(), 'relationships').mockResolvedValue({ relationships: [], relationshipStatus: 'current' })
   mount(cardPath('sw', 'c-uuid-1'))
   expect((await screen.findByRole('alert')).textContent).toContain('세계관을 불러오지 못했어요.')
   expect(screen.queryByRole('heading', { level: 1 })).toBeNull()
@@ -203,8 +203,8 @@ it('세계관 조회가 실패하면 찾을 수 없음으로 바꾸지 않고 �
 })
 
 it('관계 조회가 실패하거나 unavailable이면 정보 상자에 확인 중 대신 불러오지 못함을 보인다', async () => {
-  vi.spyOn(useCase(), 'get').mockResolvedValue({ ...serverWorld(), relationships: [], relationshipStatus: 'not-loaded' })
-  vi.spyOn(useCase(), 'relationships').mockResolvedValue({ relationships: [], relationshipStatus: 'unavailable' })
+  vi.spyOn(stubUseCase(), 'get').mockResolvedValue({ ...serverWorld(), relationships: [], relationshipStatus: 'not-loaded' })
+  vi.spyOn(stubUseCase(), 'relationships').mockResolvedValue({ relationships: [], relationshipStatus: 'unavailable' })
   await renderAt(cardPath('sw', 'c-uuid-1'))
   const box = (await screen.findByRole('heading', { level: 1, name: '하린' })).closest('.nw') as HTMLElement
   await waitFor(() => expect(within(box).getByText('불러오지 못함')).toBeTruthy())

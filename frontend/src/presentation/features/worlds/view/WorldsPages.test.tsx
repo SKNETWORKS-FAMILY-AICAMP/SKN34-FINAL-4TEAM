@@ -297,7 +297,7 @@ it('개요 탭은 정보 상자 하나와 세계관 설명, 이 세계관에서 
 })
 
 it('개요는 유형별 설정집 링크·설정집 순 주요 카드·둘러보기 링크를 보이고 관계는 요청하지 않는다', async () => {
-  const relations = vi.spyOn(useCase(), 'relationships')
+  const relations = vi.spyOn(stubUseCase(), 'relationships')
   stubWorld(serverWorld({
     cards: [
       { ...card('a', '하린', 'character'), text: '# **별의** [경계](card:b)' },
@@ -468,10 +468,10 @@ it('연결된 세계관은 원본과 파생·조합된 세계관을 라벨 칩�
 
 // ── 실제 모드(서버 응답): 불러오는 중·실패·빈 상태와 서버에 없는 데모 기능 숨김 ──
 // 메모리 데모 대신 서버가 줄 모양(데모 표시·계보·작품·카드 점 없음)을 UseCase 대역으로 돌려준다.
-const useCase = () => appContainer.resolve('publicWorldUseCase')
+const stubUseCase = () => appContainer.resolve('publicWorldUseCase')
 const stubWorld = (world: PublicWorld) => {
-  const get = vi.spyOn(useCase(), 'get').mockResolvedValue({ ...world, relationships: [], relationshipStatus: 'not-loaded' })
-  vi.spyOn(useCase(), 'relationships').mockResolvedValue({
+  const get = vi.spyOn(stubUseCase(), 'get').mockResolvedValue({ ...world, relationships: [], relationshipStatus: 'not-loaded' })
+  vi.spyOn(stubUseCase(), 'relationships').mockResolvedValue({
     relationships: world.relationships,
     relationshipStatus: world.relationshipStatus === 'not-loaded' ? 'current' : world.relationshipStatus,
   })
@@ -643,7 +643,7 @@ const deferred = <T,>() => {
 const coverSrc = (root: ParentNode = document) => Array.from(root.querySelectorAll('.cov img'), (img) => img.getAttribute('src'))
 
 it('hasCover인 서버 세계관은 목록 카드가 공개 cover 주소의 이미지를 쓰고 없는 세계관은 기본 표지를 쓴다', async () => {
-  vi.spyOn(useCase(), 'listPages').mockImplementation(feed(serverPage([server('a', { hasCover: true }), server('b')])))
+  vi.spyOn(stubUseCase(), 'listPages').mockImplementation(feed(serverPage([server('a', { hasCover: true }), server('b')])))
   await renderAt('/worlds')
   await screen.findByText('지도 캔버스')
   expect(new Set(coverSrc())).toEqual(new Set(['/api/v1/public/world-studios/a/cover?size=thumb', '/default-work-cover.svg']))
@@ -676,7 +676,7 @@ it('설명을 쓰지 않은 세계관의 개요는 빈 문단 대신 설명이 �
 
 it('목록을 읽는 동안 불러오는 중 안내만 보이고(칩은 늘 보인다) 끝나면 지도·순위·모아 보기를 보인다', async () => {
   const wait = deferred<PublicWorldPage>()
-  vi.spyOn(useCase(), 'listPages').mockImplementation((_query, onPage) => wait.promise.then((page) => { onPage(page); return page }))
+  vi.spyOn(stubUseCase(), 'listPages').mockImplementation((_query, onPage) => wait.promise.then((page) => { onPage(page); return page }))
   mount('/worlds')
   screen.getByText('공개 세계관을 불러오고 있어요.')
   expect(screen.queryByText('지도 캔버스')).toBeNull()
@@ -687,7 +687,7 @@ it('목록을 읽는 동안 불러오는 중 안내만 보이고(칩은 늘 보�
 })
 
 it('첫 쪽이 오면 바로 그리고 다음 쪽은 이어 붙이며, 다음 쪽이 실패하면 보인 목록을 지우지 않고 알린다', async () => {
-  const list = vi.spyOn(useCase(), 'listPages').mockImplementation(async (_query, onPage) => {
+  const list = vi.spyOn(stubUseCase(), 'listPages').mockImplementation(async (_query, onPage) => {
     onPage(serverPage([server('a')], 3))
     throw new Error('offline')
   })
@@ -710,7 +710,7 @@ it('첫 쪽이 오면 바로 그리고 다음 쪽은 이어 붙이며, 다음 �
 })
 
 it('목록 조회가 실패하면 빈 목록으로 숨기지 않고 실패 안내와 다시 시도를 보이며 누르면 다시 읽는다', async () => {
-  const list = vi.spyOn(useCase(), 'listPages').mockRejectedValue(new Error('offline'))
+  const list = vi.spyOn(stubUseCase(), 'listPages').mockRejectedValue(new Error('offline'))
   mount('/worlds')
   expect((await screen.findByRole('alert')).textContent).toContain('공개 세계관을 불러오지 못했어요.')
   expect(screen.queryByText('지도 캔버스')).toBeNull()
@@ -722,7 +722,7 @@ it('목록 조회가 실패하면 빈 목록으로 숨기지 않고 실패 안�
 })
 
 it('공개된 세계관이 하나도 없으면 서재에서 공개하라는 안내와 /lib?tab=worlds 링크를 보인다', async () => {
-  vi.spyOn(useCase(), 'listPages').mockImplementation(feed(serverPage([])))
+  vi.spyOn(stubUseCase(), 'listPages').mockImplementation(feed(serverPage([])))
   await renderAt('/worlds')
   screen.getByText('아직 공개된 세계관이 없어요 · 내 서재에서 세계관을 공개해 보세요')
   expect(screen.getByRole('link', { name: '내 서재의 세계관으로 가기' }).getAttribute('href')).toBe('/lib?tab=worlds')
@@ -735,7 +735,7 @@ it('서버 목록은 데모 안내·범례(장르 색·카드 유형·연결 선
     server('old', { publishedAt: '2026-11-01T00:00:00Z', cardCount: 2 }), server('new', { publishedAt: '2026-11-09T00:00:00Z', cardCount: 9, genre: 'genre-14', genreName: 'SF' }),
     server('mid', { publishedAt: '2026-11-05T00:00:00Z', genre: null, genreName: null }),
   ]
-  vi.spyOn(useCase(), 'listPages').mockImplementation(feed(serverPage(items)))
+  vi.spyOn(stubUseCase(), 'listPages').mockImplementation(feed(serverPage(items)))
   await renderAt('/worlds')
   await screen.findByText('지도 캔버스')
   expect(screen.queryByText(/데모/)).toBeNull()
@@ -756,7 +756,7 @@ it('서버 목록은 데모 안내·범례(장르 색·카드 유형·연결 선
 })
 
 it('장르 칩을 고르면 그 장르 코드로 모아 보기를 다시 읽고 지도·순위는 그대로이며 추천 칩은 장르 없이 읽는다', async () => {
-  const list = vi.spyOn(useCase(), 'listPages').mockImplementation(async (query, onPage) => {
+  const list = vi.spyOn(stubUseCase(), 'listPages').mockImplementation(async (query, onPage) => {
     const page = serverPage(query?.genre ? [server('only-sf', { genre: query.genre })] : [server('a'), server('b', { genre: 'genre-14', genreName: 'SF' })])
     onPage(page)
     return page
@@ -776,7 +776,7 @@ it('장르 칩을 고르면 그 장르 코드로 모아 보기를 다시 읽고 
 })
 
 it('장르 목록 조회가 실패하면 모아 보기 안에서만 실패를 알리고 지도·순위는 그대로이며 다시 시도하면 읽는다', async () => {
-  const list = vi.spyOn(useCase(), 'listPages').mockImplementation(async (query, onPage) => {
+  const list = vi.spyOn(stubUseCase(), 'listPages').mockImplementation(async (query, onPage) => {
     if (query?.genre) throw new Error('offline')
     const page = serverPage([server('a'), server('b', { genre: 'genre-14', genreName: 'SF' })]) // 칩은 세계관이 있는 장르만 보인다
     onPage(page)
@@ -796,7 +796,7 @@ it('장르 목록 조회가 실패하면 모아 보기 안에서만 실패를 �
 })
 
 it('전체 수가 불러온 수보다 크면 최근 공개 순 앞쪽만 보인다고 지도 통계와 모아 보기 머리에 알린다', async () => {
-  vi.spyOn(useCase(), 'listPages').mockImplementation(feed(serverPage([server('a'), server('b')], 40)))
+  vi.spyOn(stubUseCase(), 'listPages').mockImplementation(feed(serverPage([server('a'), server('b')], 40)))
   await renderAt('/worlds')
   await screen.findByText('지도 캔버스')
   screen.getByText('공개 세계관 40개 중 최근 2개 · 설정 카드 6개')
@@ -890,7 +890,7 @@ it('관계를 못 불러온 상태(unavailable)는 인물관계도에서 빈 그
   expect(graph.props!.summary).toContain('연결 정보를 불러오지 못함')
 })
 it('비공개·없는 세계관(찾을 수 없음)과 조회 실패를 다르게 알리고 실패는 다시 시도로 읽는다', async () => {
-  const get = vi.spyOn(useCase(), 'get').mockResolvedValue(undefined)
+  const get = vi.spyOn(stubUseCase(), 'get').mockResolvedValue(undefined)
   await renderAt('/worlds/hidden')
   screen.getByRole('heading', { level: 1, name: '찾을 수 없는 세계관' })
   expect(screen.queryByRole('alert')).toBeNull()
@@ -906,7 +906,7 @@ it('비공개·없는 세계관(찾을 수 없음)과 조회 실패를 다르게
 
 it('다른 세계관으로 옮기면 이전 요청을 취소하고 늦게 온 이전 응답은 화면에 쓰지 않는다', async () => {
   const pending = new Map<string, { signal?: AbortSignal; done: (world: PublicWorld) => void }>()
-  vi.spyOn(useCase(), 'get').mockImplementation((id, signal) => new Promise((done) => { pending.set(id, { signal, done }) }))
+  vi.spyOn(stubUseCase(), 'get').mockImplementation((id, signal) => new Promise((done) => { pending.set(id, { signal, done }) }))
   const ToB = () => {
     const navigate = useNavigate()
     return <button type="button" onClick={() => navigate('/worlds/b')}>b로 이동</button>
@@ -945,7 +945,7 @@ const address = () => screen.getByRole('status', { name: '주소' }).textContent
 const described = (el: Element) => document.getElementById(el.getAttribute('aria-describedby') ?? '')?.textContent
 
 it('서버 목록은 설정 가져오기를 각 세계관 상세에서 할 수 있다고 안내하고 비로그인에게는 로그인이 필요하다고 알린다', async () => {
-  vi.spyOn(useCase(), 'listPages').mockImplementation(feed(serverPage([server('a')])))
+  vi.spyOn(stubUseCase(), 'listPages').mockImplementation(feed(serverPage([server('a')])))
   await renderAt('/worlds')
   screen.getByText('로그인하면 각 세계관 상세에서 공개 설정을 내 세계관으로 가져올 수 있어요')
   cleanup()
@@ -959,7 +959,7 @@ it('메모리 데모 목록과 공개된 세계관이 없는 목록에는 설정
   await screen.findByText('지도 캔버스')
   expect(screen.queryByText(/설정 가져오기|가져올 수 있어요/)).toBeNull()
   cleanup()
-  vi.spyOn(useCase(), 'listPages').mockImplementation(feed(serverPage([])))
+  vi.spyOn(stubUseCase(), 'listPages').mockImplementation(feed(serverPage([])))
   await renderAt('/worlds')
   expect(screen.queryByText(/설정 가져오기|가져올 수 있어요/)).toBeNull()
 })
