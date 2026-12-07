@@ -6,6 +6,7 @@ import org.springframework.web.bind.annotation.*
 import org.springframework.http.HttpStatus
 import ai.storyfork.content.work.service.dto.*
 import ai.storyfork.content.work.domain.readerSummary
+import ai.storyfork.content.work.domain.summarized
 import ai.storyfork.content.publication.service.dto.PublishedEpisodeResponse
 
 /** 작품 등록·조회·수정·삭제·작품 정책과 기존 이력 조회 계약을 제공한다. */
@@ -41,9 +42,10 @@ class WorkController(
     @DeleteMapping("/works/{id}/fork-publication") @ResponseStatus(HttpStatus.NO_CONTENT)
     fun stopForkPublication(@PathVariable id: String,principal: Principal) = service.stopForkPublication(id,principal.name)
 
-    /** 저장 버전·제안·정책·발행 이력을 기존 복합 DTO로 반환한다. 소유자만 가능하며 접근 불가는 404다. */
+    /** 저장 버전·제안·정책·발행 이력을 기존 복합 DTO로 반환한다. 소유자만 가능하며 접근 불가는 404다. view=summary는 저장 버전 본문만 비운다(#1141). */
     @GetMapping("/works/{id}/history")
-    fun history(@PathVariable id: String,principal: Principal): HistoryResponse = service.history(id,principal.name)
+    fun history(@PathVariable id: String, principal: Principal, @RequestParam(required = false) view: String? = null): HistoryResponse =
+        service.history(id, principal.name).summarized(view == "summary")
 
     /** 원작의 분기 허용 정책을 변경한다. 소유자만 가능하며 Fork는 403, revision 충돌은 409다. */
     @PutMapping("/works/{id}/policy")

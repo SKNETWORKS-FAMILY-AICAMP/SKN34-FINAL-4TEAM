@@ -60,9 +60,10 @@ it('서버 없는 시연(목업)의 공개 작품은 독자 지표를 읽지 않
 
 it('발행 이력은 최신순 5건만 둔다', async () => {
   const history = ['01', '07', '03', '09', '05', '02', '08'].map((day, i) => event(i + 1, `2026-11-${day}T00:00:00Z`))
-  const { result } = setup({ history: { publicationHistory: history } })
+  const { use, result } = setup({ history: { publicationHistory: history } })
   await waitFor(() => expect(result.current.publications.data).toBeDefined())
   expect(result.current.publications.data!.map((e) => e.publishedAt.slice(8, 10))).toEqual(['09', '08', '07', '05', '03'])
+  expect(use.episodes.history).toHaveBeenCalledWith('w', expect.any(AbortSignal), 'summary')
 })
 
 it('발행 이력이 비어 있으면 빈 목록이고, 응답에 발행 이력이 없으면 오류로 둔다', async () => {

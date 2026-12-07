@@ -83,7 +83,7 @@ export class EpisodeUseCase {
     if (!rights) return Promise.reject(new Error('공개 권리를 확인해 주세요.'))
     return this.repository.publish(id,draft.revision,rights,allowFork,allowForkPublication,versionId)
   }
-  history(id: string,signal?:AbortSignal) { return this.repository.history(id,signal) }
+  history(id: string, signal?: AbortSignal, view?: 'summary') { return this.repository.history(id, signal, view) }
   setPublicationVisibility(id:string,number:number,revision:number,visible:boolean,rightsConfirmed:boolean,signal?:AbortSignal) {
     if(visible&&!rightsConfirmed) return Promise.reject(new Error('공개 권리를 확인해 주세요.'))
     return this.repository.setPublicationVisibility(id,number,revision,visible,rightsConfirmed,signal)

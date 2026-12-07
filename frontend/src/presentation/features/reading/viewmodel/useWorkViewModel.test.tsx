@@ -67,6 +67,33 @@ describe('useWorkViewModel · 회차 목록', () => {
     expect(result.current.noMatch).toBe(true)
   })
 
+  it('검색어를 처음 넣을 때만 본문 포함 공개 상세를 받고 본문 일치 회차가 나온다', async () => {
+    const id = '11111111-2222-4333-8444-555555555555'
+    const reading = appContainer.resolve('readingUseCase')
+    const body = await reading.workBody('postman', 'user')
+    expect(body).toBeTruthy()
+    const summaryEp = { ...body!.work.eps[0], p: [''], characterCount: 4 }
+    const fullWork = { ...body!.work, id, canonical: true as const, eps: [{ ...body!.work.eps[0], p: ['본문키워드가 있는 문장'] }] }
+    vi.spyOn(reading, 'workBody').mockResolvedValue({
+      ...body!, work: { ...fullWork, eps: [summaryEp] }, visible: [[summaryEp, 0]], forks: null, topForks: null,
+    })
+    const bodies = vi.spyOn(reading, 'publicWorkWithBodies').mockResolvedValue(fullWork)
+    vi.spyOn(reading, 'workLike').mockResolvedValue({ likes: 0, liked: false })
+    vi.spyOn(reading, 'workReads').mockResolvedValue({ last: undefined, read: [] })
+    vi.spyOn(reading, 'workForks').mockResolvedValue({ forkList: [] })
+    vi.spyOn(reading, 'episodeViews').mockResolvedValue({})
+    const { result } = renderHook(() => useWorkViewModel(id, reading), { wrapper: wrap() })
+    await waitFor(() => expect(result.current.detail).toBeTruthy())
+    expect(bodies).not.toHaveBeenCalled()
+    await act(async () => { result.current.setQuery('본문키워드') })
+    await waitFor(() => expect(bodies).toHaveBeenCalledTimes(1))
+    expect(bodies).toHaveBeenCalledWith(id)
+    expect(result.current.episodes.filter((x) => x.match).map((x) => x.n)).toEqual([1])
+    act(() => result.current.setQuery('없는말'))
+    expect(bodies).toHaveBeenCalledTimes(1)
+    expect(result.current.noMatch).toBe(true)
+  })
+
   it('검색어를 바꾸거나 다시 그려도 회차 본문을 다시 이어 붙이지 않는다', async () => {
     const { result, rerender } = renderHook(() => useWorkViewModel('postman'), { wrapper: wrap() })
     await waitFor(() => expect(result.current.detail).toBeTruthy())

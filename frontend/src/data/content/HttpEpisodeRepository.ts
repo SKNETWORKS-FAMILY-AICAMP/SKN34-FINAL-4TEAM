@@ -162,9 +162,9 @@ export class HttpEpisodeRepository implements EpisodeRepository, WorkSearchRepos
   readingList(owned = false, signal?: AbortSignal) { return this.request(owned ? '/works' : '/public/works',z.array(readingWork),'GET',undefined,signal) }
   /** 소유자 API의 작품 하나(운영자는 남의 작품도 열람). */
   readingOne(id:string,signal?:AbortSignal) { return this.request(`/works/${encodeURIComponent(id)}?view=summary`,readingWork,'GET',undefined,signal) }
-  /** 공개 작품 하나. 없거나 비공개(404)면 undefined, 그 밖 실패는 던진다. */
-  readingPublic(id: string, signal?: AbortSignal) {
-    return this.request(`/public/works/${encodeURIComponent(id)}?view=summary`, readingWork, 'GET', undefined, signal, true, 80000, true)
+  /** 공개 작품 하나. 없거나 비공개(404)면 undefined, 그 밖 실패는 던진다. 기본은 summary. */
+  readingPublic(id: string, signal?: AbortSignal, summary = true) {
+    return this.request(`/public/works/${encodeURIComponent(id)}${summary ? '?view=summary' : ''}`, readingWork, 'GET', undefined, signal, true, 80000, true)
   }
   readingEpisode(id: string, number: number) {
     return this.request(`/public/works/${encodeURIComponent(id)}/episodes/${number}`, episode.extend({versionId:z.string()}))
@@ -226,7 +226,13 @@ export class HttpEpisodeRepository implements EpisodeRepository, WorkSearchRepos
   }
   save(id: string, value: Draft) { return this.request(`/works/${id}/draft`,draft,'PUT',value) }
   publish(id: string, revision: number, rightsConfirmed: boolean, allowFork: boolean, allowForkPublication = false, versionId?: string) { return this.request(`/works/${id}/publish`,work,'POST',{revision,rightsConfirmed,allowFork,allowForkPublication,versionId}) }
-  history(id: string,signal?:AbortSignal) { return this.request(`/works/${id}/history`,z.object({versions:z.array(draft.extend({id:z.string(),episode:z.number().int(),savedAt:z.string()})),proposals:z.array(proposal),publicationHistory:z.array(z.object({episode:z.number().int().positive(),versionId:z.string(),publishedAt:z.string(),action:z.enum(['publish','replace','unpublish','republish'])})).optional()}),'GET',undefined,signal) }
+  history(id: string, signal?: AbortSignal, view?: 'summary') {
+    return this.request(`/works/${id}/history${view === 'summary' ? '?view=summary' : ''}`, z.object({
+      versions: z.array(draft.extend({ id: z.string(), episode: z.number().int(), savedAt: z.string() })),
+      proposals: z.array(proposal),
+      publicationHistory: z.array(z.object({ episode: z.number().int().positive(), versionId: z.string(), publishedAt: z.string(), action: z.enum(['publish', 'replace', 'unpublish', 'republish']) })).optional(),
+    }), 'GET', undefined, signal)
+  }
   setPublicationVisibility(id:string,number:number,revision:number,visible:boolean,rightsConfirmed:boolean,signal?:AbortSignal) {return this.request(`/works/${id}/episodes/${number}/visibility`,writing,'PUT',{revision,visible,rightsConfirmed},signal)}
   policy(id: string, revision: number, allowFork: boolean, allowForkPublication: boolean) { return this.request(`/works/${id}/policy`,work,'PUT',{revision,allowFork,allowForkPublication}) }
   fork(id: string, episode: number, title: string, direction: string) { return this.request(`/works/${id}/forks`,work,'POST',{episode,title,direction}) }

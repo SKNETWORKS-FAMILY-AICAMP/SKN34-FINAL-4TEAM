@@ -162,6 +162,25 @@ describe('작품 본문과 목록 구획', () => {
     expect(body?.forks).toBeNull()
   })
 
+  it('원작이 삭제된 Fork 소유자는 공개 상세 대신 소유자 목록 경로로 연다', async () => {
+    const id = '11111111-2222-4333-8444-555555555555'
+    const owned = serverWork(id, {
+      canonical: true, mine: true, title: '내 포크', parent: 'src', parentDeleted: true, forkAt: 1,
+      eps: [{ t: '원작 1화', p: ['소유자만 보는 상속 본문'] }, { t: '내 2화', p: ['자체'] }],
+    })
+    const { useCase, listWorks } = setup({}, [owned])
+    const readPublicWork = vi.fn(async () => serverWork(id, {
+      canonical: true, mine: true, title: '공개 포크', parent: 'src', parentDeleted: true, forkAt: 1,
+      eps: [{ t: '원작 1화', p: [''] }, { t: '내 2화', p: ['자체'] }],
+    }))
+    useCase['workRepository'].readPublicWork = readPublicWork
+    const body = await useCase.workBody(id, 'user')
+    expect(readPublicWork).toHaveBeenCalledWith(id)
+    expect(listWorks).toHaveBeenCalledTimes(1)
+    expect(body?.work.title).toBe('내 포크')
+    expect(body?.visible[0][0].p).toEqual(['소유자만 보는 상속 본문'])
+  })
+
   it('서버 요약을 열면 선택한 회차만 읽고 다음 회차 이동도 해당 회차만 읽는다', async () => {
     const id = '11111111-2222-4333-8444-555555555555'
     const { useCase, listWorks } = setup()

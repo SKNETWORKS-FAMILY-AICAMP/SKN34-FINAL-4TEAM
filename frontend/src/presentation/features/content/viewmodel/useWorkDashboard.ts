@@ -19,8 +19,7 @@ type Services = {
 /**
  * 작품 관리 개요 대시보드의 조회. 구획(독자 지표·최근 발행 이력·받은 피드백)마다 따로 읽어, 한 구획이 실패해도 그 구획 안에서만 알리고 다른 구획은 그대로 보인다.
  * 서버가 없는 시연(mockup)은 독자 지표를 읽지 않고(집계 없음) 서버 수정 제안도 부르지 않는다(WorkManagement의 받은 피드백 탭과 같다).
- * 발행 이력은 이력 탭과 같은 조회(저장본 본문이 함께 오므로 무겁다)에서 최신 5건만 쓴다.
- * ponytail: 저장본이 많은 작품에서 개요 첫 로딩이 무거울 수 있다. 느려지면 발행 이력만 주는 API를 서버에 둔다.
+ * 발행 이력은 history?view=summary(저장본 본문 없음)에서 최신 5건만 쓴다. 이력 탭의 원고 보기는 전체 history를 그대로 쓴다.
  */
 export function useWorkDashboard(work: Pick<Work, 'id' | 'visibility'>, mockup: boolean, use: Partial<Services> = {}) {
   const reading = use.reading ?? appContainer.resolve('readingUseCase')
@@ -33,7 +32,7 @@ export function useWorkDashboard(work: Pick<Work, 'id' | 'visibility'>, mockup: 
     [reading, work.id, work.visibility, mockup],
   )
   const publications = useAsyncData<PublicationEvent[]>(async (signal) => {
-    const { publicationHistory } = await episodes.history(work.id, signal)
+    const { publicationHistory } = await episodes.history(work.id, signal, 'summary')
     if (!publicationHistory) throw new Error('발행 이력 응답을 확인할 수 없어요.')
     // 최신 5건만 보인다.
     return [...publicationHistory].sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt)).slice(0, 5)

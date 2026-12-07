@@ -218,12 +218,18 @@ export class ReadingUseCase {
   private async findWork(id: string, role: Role, fast = false): Promise<{ works: Work[] | null; w: Work | undefined }> {
     if (fast && this.workRepository.readPublicWork && WORK_UUID.test(id)) {
       const one = await this.workRepository.readPublicWork(id)
-      if (one) return { works: null, w: one }
+      // 원작 삭제 Fork 소유자는 공개 요약의 빈 상속 본문 대신 소유자 목록 경로로 연다.
+      if (one && !(isMine(one) && one.parentDeleted)) return { works: null, w: one }
     }
     const works = await this.workRepository.listWorks()
     const listed = works.find((x) => x.id === id || x.slug === id)
     const w = listed ?? (role === 'admin' && WORK_UUID.test(id) ? await this.workRepository.readWork?.(id) : undefined)
     return { works, w }
+  }
+
+  /** 소설 상세 회차 본문 검색용. 요약이 아닌 공개 상세를 한 번 받는다. */
+  publicWorkWithBodies(id: string, signal?: AbortSignal): Promise<Work | undefined> {
+    return this.workRepository.readPublicWork?.(id, signal, false) ?? Promise.resolve(undefined)
   }
 
   /** 작품 상세·위키의 본문. 공개 1건이 있으면 목록을 기다리지 않는다. 그때 forks는 null이고 목록 구획이 따로 채운다. */

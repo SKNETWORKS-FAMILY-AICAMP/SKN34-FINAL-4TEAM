@@ -150,6 +150,8 @@ export function WorkPage() {
               </div>
               <label className="eps-q"><SearchIcon /><input id="epq" placeholder="회차 제목·본문 검색" aria-label="회차 검색" value={vm.query} onChange={(e) => vm.setQuery(e.target.value)} /></label>
             </div>
+            {vm.searchPending && <p className="muted small" role="status">회차 본문을 불러와 검색하고 있어요.</p>}
+            {vm.searchFailed && <p role="alert">회차 본문 검색을 불러오지 못했어요. <button type="button" className="btn sm" onClick={vm.retrySearch}>다시 시도</button></p>}
             {vm.readsFailed && <p role="alert">읽은 회차를 불러오지 못했어요. <button type="button" className="btn sm" onClick={vm.retryReads}>다시 불러오기</button></p>}
             {vm.likeFailed && <p role="alert">좋아요를 불러오지 못했어요. <button type="button" className="btn sm" onClick={vm.retryLike}>다시 불러오기</button></p>}
             <div id="eplist">

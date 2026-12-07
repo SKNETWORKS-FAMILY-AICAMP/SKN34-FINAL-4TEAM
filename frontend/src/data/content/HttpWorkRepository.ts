@@ -39,11 +39,18 @@ export class HttpWorkRepository implements WorkRepository {
     return [...records.values()]
   }
   async readWork(id: string) { return mapReadingWork(await this.api.readingOne(id)) }
-  readPublicWork(id: string, signal?: AbortSignal) {
+  readPublicWork(id: string, signal?: AbortSignal, summary = true) {
     const version = authVersion()
+    // 본문 포함 상세는 요약 인플라이트와 섞지 않는다.
+    if (!summary) {
+      return this.api.readingPublic(id, signal, false).then(row => {
+        assertAuthVersion(version)
+        return row ? mapReadingWork(row, authenticatedUserId() === row.ownerId) : undefined
+      })
+    }
     const current = this.publicRequests.get(id)
     if (!signal && current?.version === version) return current.task
-    const task = this.api.readingPublic(id, signal).then(row => {
+    const task = this.api.readingPublic(id, signal, true).then(row => {
       assertAuthVersion(version)
       return row ? mapReadingWork(row, authenticatedUserId() === row.ownerId) : undefined
     }).finally(() => { if (this.publicRequests.get(id)?.task === task) this.publicRequests.delete(id) })
