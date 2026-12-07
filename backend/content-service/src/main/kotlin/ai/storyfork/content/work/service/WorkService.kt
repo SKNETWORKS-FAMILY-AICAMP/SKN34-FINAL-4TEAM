@@ -132,6 +132,11 @@ class WorkService(
         val w=access.published(id)
         return w.readerEpisodes(publication.publishedEpisodes(id).items)
     }
+    fun publicEpisode(id: String, number: Int): PublishedEpisodeResponse {
+        val work = access.published(id)
+        return work.readerEpisodes(listOf(publication.readerEpisode(id, number))).singleOrNull()
+            ?: throw ContentFailure(404,"공개 회차를 찾을 수 없어요.")
+    }
     fun create(owner: String,data: CreateWorkRequest): WorkResponse {
         checkContent(data.title.isNotBlank() && data.title.length<=120 && data.summary.length<=2000,message="작품 제목과 소개를 확인해 주세요.")
         val registered=data.creationType!=null || data.genres.isNotEmpty() || data.hashtags.isNotEmpty() || data.rightsConfirmed!=null

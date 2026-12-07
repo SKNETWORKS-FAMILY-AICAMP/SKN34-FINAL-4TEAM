@@ -2,6 +2,7 @@ package ai.storyfork.content.work.controller
 
 import ai.storyfork.content.work.service.WorkService
 import ai.storyfork.content.work.service.dto.WorkRankingResponse
+import ai.storyfork.content.work.domain.readerSummary
 import org.springframework.web.bind.annotation.*
 
 /** 기간별 작품 랭킹·인기 추이(기능표 45) 공개 계약을 제공한다. 기존 [WorkController]의 `/public/works/ranking`은 그대로 둔다. */
@@ -15,6 +16,6 @@ class WorkRankingController(private val service: WorkService) {
      */
     @GetMapping("/public/works/rankings")
     fun rankings(@RequestParam kind: String,@RequestParam(required=false) period: String?,@RequestParam(required=false) type: String?,@RequestParam(required=false) limit: String?): WorkRankingResponse =
-        service.rankings(kind,period,type,limit)
+        service.rankings(kind,period,type,limit).let { it.copy(items = it.items.map { work -> work.readerSummary() }) }
 
 }

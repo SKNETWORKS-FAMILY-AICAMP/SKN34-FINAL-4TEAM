@@ -179,11 +179,11 @@ describe('조회 기록 (POST /api/v1/works/{id}/episodes/{number}/views)', () =
 })
 
 describe('공개 작품 상세의 회차별 누적 조회 수 (GET /api/v1/public/works/{id})', () => {
-  it('익명 GET으로 상세를 읽고 episodeViews만 돌려준다(기록 없는 회차는 키가 없다)', async () => {
+  it('익명 GET으로 요약 상세를 읽고 episodeViews만 돌려준다(기록 없는 회차는 키가 없다)', async () => {
     const fetcher = vi.fn().mockResolvedValue(Response.json(dto({ id: 'w 1', episodeViews: { 1: 4, 3: 12 } })))
     await expect(new HttpEpisodeRepository(fetcher).episodeViews('w 1')).resolves.toEqual({ 1: 4, 3: 12 })
     const [url, init] = fetcher.mock.calls[0]
-    expect(url).toBe('/api/v1/public/works/w%201')
+    expect(url).toBe('/api/v1/public/works/w%201?view=summary')
     expect(init.method).toBe('GET')
     expect(new Headers(init.headers).has('Authorization')).toBe(false)
     expect(new Headers(init.headers).has('X-CSRF-TOKEN')).toBe(false)
