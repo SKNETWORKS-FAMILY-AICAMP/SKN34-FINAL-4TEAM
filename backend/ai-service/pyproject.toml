@@ -32,15 +32,20 @@ manuscript = [
     "onnxruntime>=1.29,<2",
     "tokenizers>=0.22,<1",
 ]
-# 회귀 평가(app/evaluation, DEC-55)와 프롬프트 자동 개선(app/optimization, #823, gepa MIT·사용자 승인). 같은 프로세스에서 돌므로 AI 이미지에도 설치한다.
+# 회귀 평가(app/evaluation, DEC-55)와 프롬프트 자동 개선(app/optimization, #823, gepa MIT·사용자 승인), 집필 v3 평가 결과 집계·검증(pandas·Pandera, #1028). 같은 프로세스에서 돌므로 AI 이미지에도 설치한다.
 eval = [
     "ragas>=0.4.4,<0.5",
     "deepeval>=4.3.4,<5",
     "gepa>=0.1.4,<0.2",
+    "pandas>=3.1,<4",
+    "pandera>=0.36,<0.37",
 ]
+# 집필 v3 평가 집계(app/evaluation/writing)의 단위 테스트가 CI(dev만 설치)에서도 실제 Pandera 검증을 거치게 eval과 같은 범위로 둔다.
 dev = [
     "httpx2>=2.0.0,<3.0.0",
     "pytest>=8.4.0,<10.0.0",
+    "pandas>=3.1,<4",
+    "pandera>=0.36,<0.37",
 ]
 
 [tool.setuptools.packages.find]
