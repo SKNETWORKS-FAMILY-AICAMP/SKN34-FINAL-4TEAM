@@ -2,7 +2,6 @@ package ai.storyfork.content.world.service
 
 import ai.storyfork.content._common.exception.ContentFailure
 import ai.storyfork.content.attachment.client.AttachmentStorageClient
-import ai.storyfork.content.attachment.helper.CoverThumbnail
 import ai.storyfork.content.attachment.repository.ContentImageRepository
 import ai.storyfork.content.auth.service.CoreNicknameService
 import ai.storyfork.content.auth.service.WITHDRAWN_MEMBER_NAME
@@ -13,6 +12,7 @@ import ai.storyfork.content.work.service.WorkAccessService
 import ai.storyfork.content.work.service.dto.WorkAccessResult
 import ai.storyfork.content.world.domain.WorldStudioFailure
 import ai.storyfork.content.world.domain.cardImageId
+import ai.storyfork.content.world.domain.coverImageBytes
 import ai.storyfork.content.world.domain.coverStorage
 import ai.storyfork.content.world.domain.importSources
 import ai.storyfork.content.world.domain.hideCardLinks
@@ -109,17 +109,15 @@ class PublicWorldService(
      * 공개이고 확정된 현재 버전이 있는 세계관만(상세와 같은 기준) 최근 공개순으로 돌려준다. genre가 없거나 비어 있으면 전체다. 값 오류는 422다.
      * [q]가 있으면(앞뒤 공백을 자르며 공백뿐이면 없는 것과 같다) 확정 버전의 이름·설명이나 작가 닉네임에 대소문자 무시로 들어 있는 세계관만 거른 뒤 페이지를 자르고 total도 거른 수다(#505).
      */
-    fun list(genre: String?, q: String?, page: String?, size: String?): PublicWorldPageResponse = list(genre, q, page, size, true)
-
-    fun publicList(genre: String?, q: String?, page: String?, size: String?): PublicWorldListResponse {
-        val result = list(genre, q, page, size, false)
-        return PublicWorldListResponse(result.items.map { PublicWorldListItem(it.id, it.name, it.description, it.genre, it.authorNickname, it.cardCount, it.publishedAt, it.hasCover, it.importedFrom) }, result.page, result.size, result.total)
-    }
-
-    private fun list(genre: String?, q: String?, page: String?, size: String?, withRelations: Boolean): PublicWorldPageResponse {
+    fun list(genre: String?, q: String?, page: String?, size: String?, withRelations: Boolean = true): PublicWorldPageResponse {
         val code = genre?.takeIf { it.isNotBlank() }?.also { if (!isGenreCode(it)) throw ContentFailure(422, "genre 값을 확인해 주세요.") }
         val request = publicWorldPage(page, size)
         return stable { readList(code, q, request, withRelations) }
+    }
+
+    fun publicList(genre: String?, q: String?, page: String?, size: String?): PublicWorldListResponse {
+        val result = list(genre, q, page, size, withRelations = false)
+        return PublicWorldListResponse(result.items.map { PublicWorldListItem(it.id, it.name, it.description, it.genre, it.authorNickname, it.cardCount, it.publishedAt, it.hasCover, it.importedFrom) }, result.page, result.size, result.total)
     }
 
     /** [list]의 읽기 한 번이다. 읽는 동안 세계관의 확정 버전이나 연결이 바뀌었으면 null이다. */
@@ -242,10 +240,10 @@ class PublicWorldService(
      * 공개 세계관의 마지막 저장 버전에서 기준 회차 이하로 공개된 카드와 그 카드끼리의 기준 회차 시점 관계를 돌려준다(DEC-53). 공개가 아니거나 저장 버전이 없거나 없으면 404다.
      * 이 세계관에 연결된 소설(1:1, DEC-46)은 **공개 작품일 때만** 최소 정보로 싣고, 비공개·제한·삭제 작품이거나 연결이 없으면 null이다(#329).
      */
-    fun detail(id: UUID): PublicWorldResponse = stable { readDetail(id, true) }
+    fun detail(id: UUID, withRelations: Boolean = true): PublicWorldResponse = stable { readDetail(id, withRelations) }
 
     fun publicDetail(id: UUID): PublicWorldDetailResponse {
-        val result = stable { readDetail(id, false) }
+        val result = detail(id, withRelations = false)
         return PublicWorldDetailResponse(result.id, result.name, result.description, result.genre, result.authorNickname, result.publishedAt, result.revisionNo, result.cards, result.hasCover, result.linkedWork)
     }
 
@@ -277,19 +275,16 @@ class PublicWorldService(
         val relations = if (card != null && card !in shown) Visible(emptyList(), emptyMap(), emptyMap())
             else currentRelationships(id, seen.state, seen.revision.id, shown, basis.relationEpisode, withHistory = true, card = card)
         if (!stillCurrent(mapOf(id to seen.revision.id), mapOf(id to basis.linked))) null
-        else PublicWorldRelationshipsResponse(publicRelationships(relations, shown), if (relations == null) "unavailable" else "current")
+        else cardRelations(relations, shown)
     }
 
     /** 공개 세계관의 표지 이미지다. 상세와 같은 기준(공개·확정 버전)이며 비공개·확정 버전 없음·표지 없음·없는 세계관은 404이고, 객체 저장소 실패는 그 상태 그대로다. `size=thumb`이면 JPEG 썸네일이다. */
     fun cover(id: UUID, size: String? = null): WorldCoverImage {
-        val thumb = CoverThumbnail.requested(size)
         val world = tx { listedWorld(id).first }
         val key = world.coverObjectKey
         val type = world.coverContentType
         if (key == null || type == null) throw notFound()
-        // ImageIO가 WebP를 디코드하지 못해 썸네일 대신 원본을 그대로 준다.
-        if (!thumb || type == "image/webp") return WorldCoverImage(coverStorage { storage.read(key).bytes }, type)
-        return WorldCoverImage(coverStorage { CoverThumbnail.read(storage, key) { storage.read(key).bytes } }, "image/jpeg")
+        return coverImageBytes(storage, key, type, size).let { (bytes, contentType) -> WorldCoverImage(bytes, contentType) }
     }
 
     /**
@@ -297,14 +292,7 @@ class PublicWorldService(
      * 확정된 현재 버전의 카드 중 유효 공개 회차가 [upto] 이하인 것만 고른다. 세계관이 없거나 확정 버전이 없거나 보일 카드가 없으면 빈 목록이고 Neo4j를 읽지 않는다.
      * 작품의 공개 여부와 기준 회차(발행된 회차 안)는 호출자([ai.storyfork.content.work.service.WorkWorldService])가 먼저 정한다.
      */
-    fun readerCards(workId: String, worldId: UUID, upto: Int): ReaderWorldCardsResponse = readerCards(workId, worldId, upto, true)
-
-    fun readerCardList(workId: String, worldId: UUID, upto: Int): ReaderWorldCardListResponse {
-        val result = readerCards(workId, worldId, upto, false)
-        return ReaderWorldCardListResponse(result.workId, result.worldId, result.upto, result.cards)
-    }
-
-    private fun readerCards(workId: String, worldId: UUID, upto: Int, withRelations: Boolean): ReaderWorldCardsResponse {
+    fun readerCards(workId: String, worldId: UUID, upto: Int, withRelations: Boolean = true): ReaderWorldCardsResponse {
         val seen = tx { readerSnapshot(worldId, upto) }
         if (seen.cards.isEmpty()) return ReaderWorldCardsResponse(workId, worldId, upto,
             relationshipStatus=if(seen.revisionId!=null && tx { expansionPending(worldId) }) "unavailable" else "current")
@@ -317,12 +305,20 @@ class PublicWorldService(
             if (relations == null) "unavailable" else "current")
     }
 
+    fun readerCardList(workId: String, worldId: UUID, upto: Int): ReaderWorldCardListResponse {
+        val result = readerCards(workId, worldId, upto, withRelations = false)
+        return ReaderWorldCardListResponse(result.workId, result.worldId, result.upto, result.cards)
+    }
+
     fun readerRelationships(worldId: UUID, upto: Int, card: UUID): PublicWorldRelationshipsResponse {
         val seen = tx { readerSnapshot(worldId, upto) }
         if (card !in seen.shown) return PublicWorldRelationshipsResponse()
         val relations = currentRelationships(worldId, seen.state, requireNotNull(seen.revisionId), seen.shown, upto, withHistory = true, card = card)
-        return PublicWorldRelationshipsResponse(publicRelationships(relations, seen.shown), if (relations == null) "unavailable" else "current")
+        return cardRelations(relations, seen.shown)
     }
+
+    private fun cardRelations(relations: Visible?, shown: Set<UUID>) =
+        PublicWorldRelationshipsResponse(publicRelationships(relations, shown), if (relations == null) "unavailable" else "current")
 
     /**
      * Fork [workId]가 이어받는 원작 세계관 [worldId]의 카드와 관계다(읽기 전용, #365). [readerCards]와 같은 카드 집합(확정된 현재 버전의 카드 중 유효 공개 회차가 [upto] 이하, DEC-53)이고

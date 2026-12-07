@@ -2,7 +2,7 @@
 
 ## 작품·세계관 표지 썸네일 (#1142)
 
-공개 작품 `GET /api/v1/public/works/{id}/cover/content`와 소유자 `GET /api/v1/works/{id}/cover/content`, 공개·소유자 `GET /api/v1/{public/}world-studios/{id}/cover`는 `size=thumb`를 받는다. 생략하면 기존 원본이고 다른 값은 422다. PNG·JPEG 썸네일은 비율을 유지하면서 가로 최대 480px로 줄이고 작은 원본은 확대하지 않으며, 투명 부분을 흰색으로 합성해 JPEG(품질 0.85)로 응답한다. `Content-Type`은 `image/jpeg`이며 기존 `private, no-store`·`nosniff`와 인가·404 정책은 그대로다.
+공개 작품 `GET /api/v1/public/works/{id}/cover/content`와 소유자 `GET /api/v1/works/{id}/cover/content`, 공개·소유자 `GET /api/v1/{public/}world-studios/{id}/cover`는 `size=thumb`를 받는다. 생략하면 기존 원본이고 다른 값은 422다. PNG·JPEG 썸네일은 비율을 유지하면서 가로 최대 480px로 줄이고 작은 원본은 확대하지 않으며, 투명 부분을 흰색으로 합성해 기본 JPEG 품질로 응답한다. `Content-Type`은 `image/jpeg`이며 기존 `private, no-store`·`nosniff`와 인가·404 정책은 그대로다.
 
 첫 요청은 원본 객체 키에서 파생된 키에 썸네일을 저장하고, 이후에는 그 객체를 읽는다. 새 표지를 올리면 원본 키 자체가 바뀌므로 옛 썸네일은 사용하지 않는다. 파생 객체 저장 실패는 경고를 남기고 생성한 JPEG를 응답한다. 목록·카드·격자는 썸네일을 쓰고 상세 표지와 표지 편집 미리보기는 원본을 쓴다. ImageIO가 디코드하지 못하는 세계관 WebP 표지는 `size=thumb`여도 원본 바이트를 `image/webp`로 그대로 응답한다(422 없음).
 

@@ -139,7 +139,6 @@ export function PublicWikiArticle({ work, upto, worldCards }: { work: Work; upto
   }
   const relationsLoading = active && (relations.isLoading || (!relations.data && !relations.isError))
   const relationsFailed = active && (relations.isError || relations.data?.relationshipStatus === 'unavailable')
-  const deferLinks = !!worldCards
   return (
     <article className="tcard nw" aria-labelledby={heading}>
       <p className="nw-cat"><b>분류</b><Go to={`/work/${work.id}`}>{work.title}</Go></p>
@@ -168,14 +167,17 @@ export function PublicWikiArticle({ work, upto, worldCards }: { work: Work; upto
           {groups.map(({ cat, list }, i) => (
             <details key={cat.id} className="nw-sec" open>
               <summary id={`nw-s-${cat.id}`}><h2><span className="nw-no">{i + 1}.</span> {cat.n}</h2></summary>
-              {list.map((d, j) => (
-                <Article key={d.id} doc={d} cat={cat} no={`${i + 1}.${j + 1}.`} docs={docs} onJump={jump}
-                  focused={focused === d.id}
-                  onShowLinks={deferLinks ? () => setFocused(d.id) : undefined}
-                  linksLoading={focused === d.id ? relationsLoading : undefined}
-                  linksFailed={focused === d.id ? relationsFailed : undefined}
-                  onRetryLinks={focused === d.id ? relations.retry : undefined} />
-              ))}
+              {list.map((d, j) => {
+                const on = focused === d.id
+                return (
+                  <Article key={d.id} doc={d} cat={cat} no={`${i + 1}.${j + 1}.`} docs={docs} onJump={jump}
+                    focused={on}
+                    onShowLinks={worldCards ? () => setFocused(d.id) : undefined}
+                    linksLoading={on ? relationsLoading : undefined}
+                    linksFailed={on ? relationsFailed : undefined}
+                    onRetryLinks={on ? relations.retry : undefined} />
+                )
+              })}
             </details>
           ))}
         </>

@@ -1,8 +1,10 @@
 package ai.storyfork.content.world.domain
 
 import ai.storyfork.content._common.exception.ContentFailure
+import ai.storyfork.content.attachment.client.AttachmentStorageClient
 import ai.storyfork.content.attachment.domain.AttachmentFailure
 import ai.storyfork.content.attachment.helper.AttachmentUploadHelper
+import ai.storyfork.content.attachment.helper.CoverThumbnail
 import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -53,3 +55,13 @@ fun worldCoverFile(file: MultipartFile?): WorldCoverFile {
 
 /** 표지 객체 저장소(첨부와 같은 MinIO) 호출의 실패(고정 문구의 503 등)를 세계관 API의 공개 실패로 바꾼다. */
 fun <T> coverStorage(call: () -> T): T = try { call() } catch (e: AttachmentFailure) { throw ContentFailure(e.status, e.message, e.code) }
+
+/**
+ * 표지 바이트와 Content-Type이다. `size=thumb`이면 JPEG 썸네일(WebP는 ImageIO가 못 읽어 원본)이고, 아니면 원본이다.
+ * 저장소 실패는 [coverStorage]와 같다.
+ */
+fun coverImageBytes(storage: AttachmentStorageClient, key: String, type: String, size: String?): Pair<ByteArray, String> {
+    val thumb = CoverThumbnail.requested(size)
+    if (!thumb || type == "image/webp") return coverStorage { storage.read(key).bytes } to type
+    return coverStorage { CoverThumbnail.read(storage, key) { storage.read(key).bytes } } to "image/jpeg"
+}
