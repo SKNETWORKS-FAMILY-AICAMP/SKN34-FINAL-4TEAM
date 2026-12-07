@@ -71,8 +71,6 @@ const readerRelation = z.object({ id: cardId, sourceCardId: cardId, targetCardId
 const readingWorldCards = z.object({
   workId: z.string(), worldId: z.string().min(1).nullable(), upto: z.number().int().nonnegative(),
   cards: z.array(z.object({ id: cardId, title: z.string(), text: z.string(), cardType: z.string().min(1), aliases: z.array(z.string()), tags: z.array(z.string()), revealFromEpisode: z.number().int().positive(), imageId: z.string().min(1).nullable().default(null) })),
-  relationships: z.array(readerRelation).default([]),
-  relationshipStatus: z.enum(['current', 'unavailable']).default('current'),
 })
 const readingWorldCardRelations = z.object({ relationships: z.array(readerRelation), relationshipStatus: z.enum(['current', 'unavailable']) })
 /** Fork가 이어받는 원작 세계관(#365): 시작 양식이 쓰는 카드 필드만 읽는다. 이어받는 세계관이 없으면 worldId가 null이다. */

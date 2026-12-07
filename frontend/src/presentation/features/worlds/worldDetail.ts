@@ -50,9 +50,6 @@ export function cardPairs(world: PublicWorld): CardPair[] {
   return pairs
 }
 
-/** 공개 상세에서 실제로 보이는 관계 수. 끝 카드가 없거나 자기 자신을 잇는 잘못된 관계는 그래프처럼 빼고 센다. */
-export const relationshipCount = (world: PublicWorld) => cardPairs(world).length
-
 /**
  * 본문 링크로 이어진 카드 쌍 `[건 카드, 가리킨 카드]`의 위치다. 응답 안의 카드끼리만 잇고(서버가 보이지 않는 대상의 링크는 글자로 바꿔 보냈다), 없는 대상·자기 자신·같은 카드를 여러 번 건 것은 한 번만 센다.
  * 관계(`pairs`)로 이미 이어진 두 카드는 관계 쪽이 그 연결을 보이므로 뺀다(연결 수를 두 번 세지 않는다).
@@ -220,34 +217,20 @@ export type BookRow = BoardRow
  */
 function bookEntries(world: PublicWorld): BoardEntry[] {
   const connections = new Uint32Array(world.cards.length)
-  const pairs = cardPairs(world)
-  for (const { a, b } of pairs) { connections[a]++; connections[b]++ }
-  const relations = connections.slice() // 관계 수: 상대 카드의 유형과 상관없이 관계마다 센다(인물의 관계 문단이 장소·사건과의 관계도 보인다)
-  if (world.relationshipStatus !== 'not-loaded') for (const [, to] of linkPairs(world, pairs)) connections[to]++ // 본문 링크: 가리킨 카드의 '이 설정을 가리키는 관계'라 그 카드에만 센다
+  for (const { a, b } of cardPairs(world)) { connections[a]++; connections[b]++ }
   return bookOrder(world).map((i) => {
     const { id, title, text, cardType } = world.cards[i]
     const kind = kindOf(cardType)
-    return { cardId: id, title, text: plainCardText(text), type: typeLabel(cardType), kind, connections: connections[i], badge: kind === '인물' ? relations[i] : connections[i] }
+    return { cardId: id, title, text: plainCardText(text), type: typeLabel(cardType), kind, connections: connections[i], badge: connections[i] }
   })
 }
 
 /** 설정집 게시판의 줄들: 유형·검색어로 거른 카드를 정렬해 순번을 매긴다(필터·정렬 규칙은 shared의 `boardRows`). */
 export const bookRows = (world: PublicWorld, filter: Parameters<typeof boardRows>[1] = {}): BookRow[] => boardRows(bookEntries(world), filter)
 
-/** 개요의 주요 카드: 실제 관계 수가 많은 순, 동률은 설정집 순이다. 관계가 없거나 불러오지 못했으면 설정집 앞쪽 카드를 쓴다. 요약은 `bookRows`의 게시판과 같다. */
-export type OverviewCard = BookRow & { relationshipCount: number }
-export function overviewCards(world: PublicWorld, limit = 6): OverviewCard[] {
-  const counts = new Map(world.cards.map((card) => [card.id, 0]))
-  for (const { a, b } of cardPairs(world)) {
-    const source = world.cards[a].id, target = world.cards[b].id
-    counts.set(source, counts.get(source)! + 1)
-    counts.set(target, counts.get(target)! + 1)
-  }
-  const cards = bookRows(world).map((row) => ({ ...row, relationshipCount: counts.get(row.cardId)! }))
-  return world.relationshipStatus !== 'unavailable' && cards.some((card) => card.relationshipCount > 0)
-    ? cards.sort((a, b) => b.relationshipCount - a.relationshipCount || a.no - b.no).slice(0, limit)
-    : cards.slice(0, limit)
-}
+/** 개요의 주요 카드: HTTP 상세는 관계가 비어 설정집 앞쪽 카드를 쓴다. 요약은 `bookRows`의 게시판과 같다. */
+export type OverviewCard = BookRow
+export const overviewCards = (world: PublicWorld, limit = 6): OverviewCard[] => bookRows(world).slice(0, limit)
 
 /** 카드가 있는 유형 묶음과 장수(인물·장소·조직·규칙·사건·기타 순). 설정집의 분류 메뉴와 그래프 범례가 함께 쓴다. */
 export const kindCounts = (world: PublicWorld) => KINDS.map((kind) => ({ kind, count: world.cards.filter((card) => kindOf(card.cardType) === kind).length })).filter(({ count }) => count > 0)

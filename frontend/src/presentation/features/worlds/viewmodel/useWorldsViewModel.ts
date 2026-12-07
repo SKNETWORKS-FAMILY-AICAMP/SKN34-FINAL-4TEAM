@@ -186,9 +186,10 @@ export function useWorldCardViewModel(id: string | undefined, cardId: string | u
   const world = useMemo(() => {
     if (!base) return base
     if (relations.data) return { ...base, ...relations.data }
+    if (relations.isError) return { ...base, relationships: [], relationshipStatus: 'unavailable' as const }
     if (base.relationshipStatus === 'current') return base
     return { ...base, relationships: [], relationshipStatus: 'not-loaded' as const }
-  }, [base, relations.data])
+  }, [base, relations.data, relations.isError])
   const page = useMemo(() => (world && cardId !== undefined ? cardPage(world, cardId) : undefined), [world, cardId])
   const ownsWorld = useOwnWorld(page ? world : undefined)
   return { world, page, ownsWorld, isLoading, isError: isError && !base, retry, relations }

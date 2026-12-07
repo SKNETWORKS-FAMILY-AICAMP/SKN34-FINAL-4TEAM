@@ -202,6 +202,15 @@ it('세계관 조회가 실패하면 찾을 수 없음으로 바꾸지 않고 �
   expect(screen.queryByRole('alert')).toBeNull()
 })
 
+it('관계 조회가 실패하거나 unavailable이면 정보 상자에 확인 중 대신 불러오지 못함을 보인다', async () => {
+  vi.spyOn(useCase(), 'get').mockResolvedValue({ ...serverWorld(), relationships: [], relationshipStatus: 'not-loaded' })
+  vi.spyOn(useCase(), 'relationships').mockResolvedValue({ relationships: [], relationshipStatus: 'unavailable' })
+  await renderAt(cardPath('sw', 'c-uuid-1'))
+  const box = (await screen.findByRole('heading', { level: 1, name: '하린' })).closest('.nw') as HTMLElement
+  await waitFor(() => expect(within(box).getByText('불러오지 못함')).toBeTruthy())
+  expect(within(box).queryByText('확인 중')).toBeNull()
+})
+
 // ── 관계 문단과 받는 쪽 링크(DEC-54) ──
 const duo = (relation: Partial<PublicWorld['relationships'][number]>) => serverWorld({
   cards: [

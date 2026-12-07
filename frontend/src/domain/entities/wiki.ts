@@ -65,13 +65,11 @@ export function searchWiki(wiki: Wiki | undefined, query: string) {
 /** 독자에게 공개된 세계관 설정 카드 한 장. `text`는 마크다운, `revealFromEpisode`는 독자 공개 시작 회차, `imageId`는 대표 이미지(없으면 null)다. */
 export type ReaderWorldCard = { id: string; title: string; text: string; cardType: CardType; aliases: string[]; tags: string[]; revealFromEpisode: number; imageId?: string | null }
 /**
- * 작품에 연결된 세계관(DEC-46)의 독자 공개 카드. 서버가 기준 회차(`upto`, 발행된 회차 안)까지 공개한 카드와 양 끝이 그 카드인 관계만 준다.
- * `worldId`가 null이면 연결된 세계관이 없는 작품이고, `relationshipStatus`가 unavailable이면 관계를 읽지 못해 비운 것이다(관계가 없는 current와 다르다).
+ * 작품에 연결된 세계관(DEC-46)의 독자 공개 카드. 서버가 기준 회차(`upto`, 발행된 회차 안)까지 공개한 카드만 준다(관계는 카드별 별도 경로).
+ * `worldId`가 null이면 연결된 세계관이 없는 작품이다.
  */
 export type ReaderWorldCards = {
   workId: string; worldId: string | null; upto: number; cards: ReaderWorldCard[]
-  relationships: PublicWorldRelationship[]
-  relationshipStatus: 'current' | 'unavailable'
 }
 
 /** 카드 유형 → 기존 작품 위키 분류(WCATS). 포크 미리보기의 '세계관 규칙'(world)·'인물'(char) 수가 이 분류를 센다. */

@@ -22,12 +22,11 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); delete appContainer.resolve('
 const linked = () => vi.spyOn(appContainer.resolve('readingUseCase'), 'linkedWorldCards')
 const linkedRelations = () => vi.spyOn(appContainer.resolve('readingUseCase'), 'linkedWorldCardRelationships')
 const served = (extra: Partial<ReaderWorldCards> = {}): ReaderWorldCards => ({
-  workId: 'guunmong', worldId: 'world-1', upto: 2, relationshipStatus: 'current',
+  workId: 'guunmong', worldId: 'world-1', upto: 2, 
   cards: [
     { id: 'c1', title: '성진', text: '연화봉의 젊은 승려.', cardType: 'character', aliases: [], tags: [], revealFromEpisode: 1 },
     { id: 'c2', title: '연화봉', text: '육관대사의 도량이 있다.', cardType: 'location', aliases: [], tags: [], revealFromEpisode: 2 },
   ],
-  relationships: [],
   ...extra,
 })
 const show = (path: string) => render(
@@ -73,7 +72,35 @@ it('관계를 읽지 못한 응답이면 카드는 그대로 보이고 연결을
   show('/work/guunmong/wiki')
   const panel = await openDoc('1.1. 성진')
   panel.getByRole('heading', { name: '1.1. 성진', level: 3 })
-  await waitFor(() => expect(panel.getByText(/설정 사이의 연결을 불러오지 못했어요/)).toBeTruthy())
+  const doc = panel.getByRole('heading', { name: '1.1. 성진', level: 3 }).closest('.nw-doc') as HTMLElement
+  await waitFor(() => expect(within(doc).getByText(/설정 사이의 연결을 불러오지 못했어요/)).toBeTruthy())
+  within(doc).getByRole('button', { name: '다시 시도' })
+})
+
+it('hash 없이 열면 관계 요청이 없고 문서마다 연결 보기 버튼이 있다', async () => {
+  linked().mockResolvedValue(served())
+  const relations = linkedRelations().mockResolvedValue({ relationships: [], relationshipStatus: 'current' })
+  show('/work/guunmong/wiki')
+  const panel = within(await article())
+  await waitFor(() => expect(panel.getAllByRole('button', { name: '이 설정의 연결 보기' })).toHaveLength(2))
+  expect(relations).not.toHaveBeenCalled()
+})
+
+it('연결 보기 버튼을 누르면 그 카드의 관계 요청 1회와 그 문서 안 관계 문단이 보인다', async () => {
+  linked().mockResolvedValue(served())
+  const relations = linkedRelations().mockResolvedValue({
+    relationships: [{ id: 'r1', sourceCardId: 'c1', targetCardId: 'c2', label: '수행하는 곳' }],
+    relationshipStatus: 'current',
+  })
+  show('/work/guunmong/wiki')
+  const panel = within(await article())
+  const doc = panel.getByRole('heading', { name: '1.1. 성진', level: 3 }).closest('.nw-doc') as HTMLElement
+  fireEvent.click(within(doc).getByRole('button', { name: '이 설정의 연결 보기' }))
+  await waitFor(() => expect(within(doc).getByRole('heading', { name: /연화봉 — 수행하는 곳/ })).toBeTruthy())
+  expect(relations).toHaveBeenCalledTimes(1)
+  expect(relations).toHaveBeenCalledWith('guunmong', 'c1', 2, expect.anything())
+  expect((panel.getByRole('heading', { name: '2.1. 연화봉', level: 3 }).closest('.nw-doc') as HTMLElement)
+    .querySelector('.nw-relsec')).toBeNull()
 })
 
 it('공개 카드가 없어도 빈 설정 안내를 보인다', async () => {

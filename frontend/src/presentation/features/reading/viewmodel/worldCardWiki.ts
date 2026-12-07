@@ -1,4 +1,5 @@
 import { cardTypes } from '../../../../domain/entities/studioCards'
+import type { PublicWorldRelationship } from '../../../../domain/entities/publicWorld'
 import type { Doc, ReaderWorldCards, Wiki } from '../../../../domain/entities/wiki'
 import { relationName, showsParagraph } from '../../../shared/relationParagraph'
 import { CARD_COLORS, CARD_KIND } from '../../../shared/worldBoard'
@@ -10,7 +11,7 @@ import { CARD_COLORS, CARD_KIND } from '../../../shared/worldBoard'
  * `paragraph`로 문단이 될 문서와 링크로만 보일 문서를 나눈다(DEC-54: 보내는 쪽은 늘 문단, 받는 쪽은 단방향이 아닐 때만 문단). 관계의 회차 이력(`history`, 서버가 기준 회차까지만 준다)은 그대로 싣는다. 대표 이미지(`imageId`)가 있는 카드는 독자 공개 이미지 주소를 `cardImage`로 싣는다:
  * 서버가 카드를 고른 기준 회차(`upto`)를 그대로 붙여야 같은 카드의 이미지로 인정된다.
  */
-export function worldCardWiki({ workId, upto, cards, relationships }: Pick<ReaderWorldCards, 'workId' | 'upto' | 'cards' | 'relationships'>): Wiki {
+export function worldCardWiki({ workId, upto, cards, relationships = [] }: Pick<ReaderWorldCards, 'workId' | 'upto' | 'cards'> & { relationships?: readonly PublicWorldRelationship[] }): Wiki {
   const links = new Map(cards.map((card) => [card.id, [] as NonNullable<Doc['links']>]))
   for (const r of relationships) {
     if (r.sourceCardId === r.targetCardId || !links.has(r.sourceCardId) || !links.has(r.targetCardId)) continue

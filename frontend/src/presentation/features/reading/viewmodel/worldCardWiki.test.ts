@@ -1,12 +1,13 @@
 import { expect, it } from 'vitest'
 
+import type { PublicWorldRelationship } from '../../../../domain/entities/publicWorld'
 import type { ReaderWorldCard, ReaderWorldCards } from '../../../../domain/entities/wiki'
 import { CARD_COLORS } from '../../../shared/worldBoard'
 import { worldCardWiki } from './worldCardWiki'
 
 const card = (id: string, extra: Partial<ReaderWorldCard> = {}): ReaderWorldCard => ({ id, title: id, text: `${id} 본문`, cardType: 'character', aliases: [], tags: [], revealFromEpisode: 1, ...extra })
 const relation = (sourceCardId: string, targetCardId: string, label = '') => ({ id: `${sourceCardId}-${targetCardId}-${label}`, sourceCardId, targetCardId, label })
-const wiki = (cards: ReaderWorldCard[], relationships: ReaderWorldCards['relationships'] = [], basis: Pick<ReaderWorldCards, 'workId' | 'upto'> = { workId: 'work-1', upto: 3 }) => worldCardWiki({ ...basis, cards, relationships })
+const wiki = (cards: ReaderWorldCard[], relationships: PublicWorldRelationship[] = [], basis: Pick<ReaderWorldCards, 'workId' | 'upto'> = { workId: 'work-1', upto: 3 }) => worldCardWiki({ ...basis, cards, relationships })
 
 it('같은 라벨의 역방향·대칭 관계와 부정·본문을 양 끝 문서에 관계 id와 함께 각각 보존한다', () => {
   const links = wiki([card('a'), card('b')], [

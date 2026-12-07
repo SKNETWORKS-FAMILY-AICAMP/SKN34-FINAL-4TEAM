@@ -47,16 +47,20 @@ function DocBody({ doc, cardLink }: { doc: Doc; cardLink: CardLinkRender }) {
 
 /**
  * 문서 한 건. 링크는 검색 결과와 관계없이 서버가 공개한 원래 문서 목록에서 찾는다.
- * 연결된 세계관의 관계(DEC-54)는 `상대 — 관계명` 소제목(h4)과 관계 설명(마크다운) 문단으로 보이고(보내는 쪽, 대칭·미상은 양쪽, 회차에 따라 바뀐 관계는 소제목 아래에 `경계(1화) → 보호(3화)` 한 줄), 단방향의 받는 쪽은 '이 설정을 가리키는 관계' 줄에 `상대(관계명)` 링크로만 보인다:
- * 그 링크는 보내는 쪽 문서의 문단(관계 id 앵커)으로 이동해 초점을 옮기고 짧게 강조한다. 기존 작품 위키의 연결은 '연결' 줄(상대 이름과 라벨)이다.
+ * 연결된 세계관의 관계(DEC-54)는 focused 문서에만 `상대 — 관계명` 소제목(h4)·관계 설명·받는 쪽 링크로 보이고, 다른 문서는 '이 설정의 연결 보기'로 그 카드만 조회한다.
+ * 기존 작품 위키의 연결은 '연결' 줄(상대 이름과 라벨)이다.
  */
-function Article({ doc, cat, no, docs, onJump }: { doc: Doc; cat: WikiCat; no: string; docs: Doc[]; onJump: typeof jumpTo }) {
+function Article({ doc, cat, no, docs, onJump, focused, onShowLinks, linksLoading, linksFailed, onRetryLinks }: {
+  doc: Doc; cat: WikiCat; no: string; docs: Doc[]; onJump: typeof jumpTo
+  focused?: boolean; onShowLinks?: () => void; linksLoading?: boolean; linksFailed?: boolean; onRetryLinks?: () => void
+}) {
   const byName = (n: string) => docs.find((d) => d.t === n)
   const linked = (doc.links ?? []).flatMap((l) => { const to = docs.find((d) => d.id === l.to); return to ? [{ ...l, to }] : [] })
   const relations = linked.flatMap(({ to, k, relation }) => (relation ? [{ to, k, relation }] : []))
   const paragraphs = relations.filter(({ relation }) => relation.paragraph)
   const received = relations.filter(({ relation }) => !relation.paragraph)
   const plain = linked.filter(({ relation }) => !relation)
+  const showLinks = !onShowLinks || focused
   // 본문과 관계 설명의 설정 링크(DEC-53)는 같은 위키 안 그 카드의 문서로 건너가고, 위키에 없는 카드(서버가 거른 카드)는 글자만 보인다.
   const cardLink: CardLinkRender = (id, label) => (docs.some((d) => d.id === id) ? <Jump to={docAnchor({ id })} onJump={onJump}>{label}</Jump> : undefined)
   return (
@@ -70,7 +74,12 @@ function Article({ doc, cat, no, docs, onJump }: { doc: Doc; cat: WikiCat; no: s
       {!!doc.who?.length && (
         <p className="nw-rel"><b>등장</b> {doc.who.map((n, i) => { const d = byName(n); return <span key={n}>{i > 0 && ', '}{d ? <Jump to={docAnchor(d)} onJump={onJump}>{n}</Jump> : n}</span> })}</p>
       )}
-      {paragraphs.map(({ to, k, relation }) => {
+      {onShowLinks && !focused && <p className="nw-rel"><button type="button" onClick={onShowLinks}>이 설정의 연결 보기</button></p>}
+      {focused && linksLoading && <p role="status" className="nw-empty">이 설정의 연결을 불러오고 있어요…</p>}
+      {focused && linksFailed && (
+        <p role="alert" className="nw-empty">설정 사이의 연결을 불러오지 못했어요. <button type="button" onClick={onRetryLinks}>다시 시도</button></p>
+      )}
+      {showLinks && paragraphs.map(({ to, k, relation }) => {
         const note = relationNote(relation), history = relationHistoryLine(relation.category, relation.history)
         return (
           <div key={relation.id} className="nw-relsec" id={relationAnchor(doc.id, relation.id)} tabIndex={-1}>
@@ -80,12 +89,12 @@ function Article({ doc, cat, no, docs, onJump }: { doc: Doc; cat: WikiCat; no: s
           </div>
         )
       })}
-      {received.length > 0 && (
+      {showLinks && received.length > 0 && (
         <p className="nw-rel"><b>이 설정을 가리키는 관계</b> {received.map(({ to, k, relation }, i) => (
           <span key={relation.id}>{i > 0 && ', '}<Jump to={relationAnchor(to.id, relation.id)} flash onJump={onJump}>{to.t}{k && `(${k})`}</Jump></span>
         ))}</p>
       )}
-      {plain.length > 0 && (
+      {showLinks && plain.length > 0 && (
         <p className="nw-rel"><b>연결</b> {plain.map(({ to, k }, i) => <span key={i}>{i > 0 && ', '}<Jump to={docAnchor(to)} onJump={onJump}>{to.t}</Jump>{k && ` (${k})`}</span>)}</p>
       )}
     </div>
@@ -130,6 +139,7 @@ export function PublicWikiArticle({ work, upto, worldCards }: { work: Work; upto
   }
   const relationsLoading = active && (relations.isLoading || (!relations.data && !relations.isError))
   const relationsFailed = active && (relations.isError || relations.data?.relationshipStatus === 'unavailable')
+  const deferLinks = !!worldCards
   return (
     <article className="tcard nw" aria-labelledby={heading}>
       <p className="nw-cat"><b>분류</b><Go to={`/work/${work.id}`}>{work.title}</Go></p>
@@ -143,10 +153,6 @@ export function PublicWikiArticle({ work, upto, worldCards }: { work: Work; upto
           onChange={(event) => setQuery(event.target.value)} />
         <p role="status">{searching && hasDocuments ? `검색 결과 ${count}개` : ''}</p>
       </div>
-      {focused && relationsLoading && <p role="status" className="nw-empty">이 설정의 연결을 불러오고 있어요…</p>}
-      {focused && relationsFailed && (
-        <p role="alert" className="nw-empty">설정 사이의 연결을 불러오지 못했어요. <button type="button" onClick={relations.retry}>다시 시도</button></p>
-      )}
       {groups.length === 0 ? <p className="nw-empty">{hasDocuments ? '검색 결과가 없어요.' : '공개된 설정이 없어요.'}</p> : (
         <>
           {/* 문서 번호 링크의 목적 설명. 제목 이름(1.1. 리안)을 흐리지 않도록 aria-label 대신 설명으로 붙인다. */}
@@ -162,7 +168,14 @@ export function PublicWikiArticle({ work, upto, worldCards }: { work: Work; upto
           {groups.map(({ cat, list }, i) => (
             <details key={cat.id} className="nw-sec" open>
               <summary id={`nw-s-${cat.id}`}><h2><span className="nw-no">{i + 1}.</span> {cat.n}</h2></summary>
-              {list.map((d, j) => <Article key={d.id} doc={d} cat={cat} no={`${i + 1}.${j + 1}.`} docs={docs} onJump={jump} />)}
+              {list.map((d, j) => (
+                <Article key={d.id} doc={d} cat={cat} no={`${i + 1}.${j + 1}.`} docs={docs} onJump={jump}
+                  focused={focused === d.id}
+                  onShowLinks={deferLinks ? () => setFocused(d.id) : undefined}
+                  linksLoading={focused === d.id ? relationsLoading : undefined}
+                  linksFailed={focused === d.id ? relationsFailed : undefined}
+                  onRetryLinks={focused === d.id ? relations.retry : undefined} />
+              ))}
             </details>
           ))}
         </>

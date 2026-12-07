@@ -369,9 +369,9 @@ describe('본문 링크(DEC-53)가 만드는 연결', () => {
     expect(cardPage(linked, H)!.backlinks.every((r) => r.relationId === undefined)).toBe(true) // 본문 링크는 관계가 아니라 관계 id가 없다
   })
 
-  it('본문 링크 연결도 게시판의 연결 수에 세어 카드 페이지의 연결과 같다(건 쪽은 세지 않는다)', () => {
+  it('공개 게시판 연결 수는 관계만 세고 본문 링크는 카드 페이지 백링크에만 남긴다', () => {
     const rows = Object.fromEntries(bookRows(linked).map((r) => [r.title, [r.connections, r.badge]]))
-    expect(rows).toEqual({ 오르: [1, 1], 미라: [1, 1], 새벽항: [3, 3], 금기: [0, 0] })
+    expect(rows).toEqual({ 오르: [1, 1], 미라: [1, 1], 새벽항: [0, 0], 금기: [0, 0] })
     const pageOf = cardPage(linked, H)!
     expect(pageOf.relations.length + pageOf.backlinks.length).toBe(3)
   })

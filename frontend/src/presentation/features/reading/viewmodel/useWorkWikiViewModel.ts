@@ -22,7 +22,7 @@ export function useWorkWikiViewModel(id: string, upto?: number, readingUseCase: 
   useScreenId(loaded ? 'U45' : null)
   return {
     /** undefined: 불러오는 중, null: 없거나 볼 수 없는 작품 */
-    work: loaded === undefined ? undefined : loaded ? (world ? { ...loaded.work, wiki: worldCardWiki({ ...world, relationships: [] }) } : loaded.work) : null,
+    work: loaded === undefined ? undefined : loaded ? (world ? { ...loaded.work, wiki: worldCardWiki(world) } : loaded.work) : null,
     /** 연결된 세계관 카드 응답. 관계 지연 로딩에 쓴다. */
     worldCards: world,
     /** 실제로 적용된 기준 회차. 연결된 세계관이 있으면 서버가 적용한 값(발행된 회차 안), 없으면 1~마지막 회차로 맞춘 값이다. */

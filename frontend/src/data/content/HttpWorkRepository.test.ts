@@ -16,7 +16,7 @@ const record = (extra: Partial<ReadingWorkRecord> = {}): ReadingWorkRecord => ({
 const setup = (rows = [record()], owned: ReadingWorkRecord[] = [], loggedIn = false) => {
   const api = { readingList: vi.fn(async (mine: boolean) => mine ? owned : rows),
     readingWorld: vi.fn(async () => ({ workId: 'work-uuid', episode: 1, documents: [] })),
-    readingWorldCards: vi.fn(async () => ({ workId: 'work-uuid', worldId: null, upto: 0, cards: [], relationships: [], relationshipStatus: 'current' })),
+    readingWorldCards: vi.fn(async () => ({ workId: 'work-uuid', worldId: null, upto: 0, cards: [] })),
     fork: vi.fn(async () => ({ id: 'created-server-uuid' })), writingList: vi.fn(async () => []),
     readingOne: vi.fn(async (id: string) => record({ id, visibility: 'private' })),
   }
@@ -105,7 +105,7 @@ describe('canonical WorkRepository', () => {
   })
   it.each([true, false])('preserves the public Fork publication policy (%s) in the creation form', async (allowForkPublication) => {
     const fetcher = vi.fn(async (path: RequestInfo | URL) => Response.json(String(path).endsWith('/world-cards?upto=2')
-      ? { workId: 'work-uuid', worldId: 'world-uuid', upto: 2, cards: [], relationships: [], relationshipStatus: 'current' }
+      ? { workId: 'work-uuid', worldId: 'world-uuid', upto: 2, cards: [] }
       : [record({ allowForkPublication })]))
     const repository = new HttpWorkRepository(new HttpEpisodeRepository(fetcher), () => false)
     const outline = await new ForkUseCase(repository).forkOutline('work-uuid', 2)
@@ -183,7 +183,7 @@ it('uses the server allowlist and reports the actual preview basis when the sele
 
 it('포크 미리보기: 연결된 세계관이면 기준 회차의 독자 설정 위키 카드를 읽고 레거시 공개 설정집은 요청하지 않는다 (#559)', async () => {
   const card = (id: string, title: string, cardType: string, revealFromEpisode: number) => ({ id, title, text: title, cardType, aliases: [], tags: [], revealFromEpisode, imageId: null })
-  const served = { workId: 'work-uuid', worldId: crypto.randomUUID(), upto: 2, cards: [card('c1', '리안', 'character', 1), card('c2', '봉인', 'rule', 2)], relationships: [], relationshipStatus: 'current' }
+  const served = { workId: 'work-uuid', worldId: crypto.randomUUID(), upto: 2, cards: [card('c1', '리안', 'character', 1), card('c2', '봉인', 'rule', 2)] }
   const fetcher = vi.fn(async (path: RequestInfo | URL) => Response.json(String(path).includes('/world-cards') ? served : [record()]))
   const forks = new ForkUseCase(new HttpWorkRepository(new HttpEpisodeRepository(fetcher), () => false))
   const outline = await forks.forkOutline('work-uuid', 2)
@@ -201,7 +201,7 @@ describe('연결된 세계관의 독자 공개 카드 (DEC-46)', () => {
     { id: rian, title: '리안', text: '## 성격\n끈질기다', cardType: 'character', aliases: ['견습 서약사'], tags: ['주인공'], revealFromEpisode: 1, imageId: null },
     { id: tower, title: '별빛 탑', text: '봉인을 지키는 탑.', cardType: 'location', aliases: [], tags: [], revealFromEpisode: 2, imageId: towerImage },
   ]
-  const served = (extra: object = {}) => ({ workId: 'work-uuid', worldId, upto: 2, cards, relationships: [{ id: link, sourceCardId: rian, targetCardId: tower, label: '머무는 곳' }], relationshipStatus: 'current', ...extra })
+  const served = (extra: object = {}) => ({ workId: 'work-uuid', worldId, upto: 2, cards, ...extra })
   /** 호출마다 새 Response를 준다(같은 Response는 한 번만 읽힌다). */
   const repositoryOf = (body: unknown, status = 200) => {
     const fetcher = vi.fn(async () => Response.json(body, { status }))
@@ -211,7 +211,7 @@ describe('연결된 세계관의 독자 공개 카드 (DEC-46)', () => {
   it('기준 회차를 붙여 Bearer 없이 읽고 카드만 돌려준다', async () => {
     const body = { workId: 'work-uuid', worldId, upto: 2, cards }
     const { fetcher, repository } = repositoryOf(body)
-    expect(await repository.readWorldCards('work-uuid', 2)).toEqual({ ...body, relationships: [], relationshipStatus: 'current' })
+    expect(await repository.readWorldCards('work-uuid', 2)).toEqual(body)
     const [url, init] = fetcher.mock.calls[0] as unknown as [string, RequestInit]
     expect(url).toBe('/api/v1/public/works/work-uuid/world-cards?upto=2')
     expect(init.method).toBe('GET')
@@ -238,15 +238,16 @@ describe('연결된 세계관의 독자 공개 카드 (DEC-46)', () => {
     await expect(repositoryOf(served({ cards: [{ ...first, imageId: 3 }] })).repository.readWorldCards('work-uuid')).rejects.toThrow('서버 응답 형식')
   })
 
-  it('기준 회차가 없으면 upto 없이 읽고 관계가 빠진 응답은 빈 관계·current로 읽는다', async () => {
-    const { fetcher, repository } = repositoryOf({ workId: 'work-uuid', worldId, upto: 2, cards })
-    expect(await repository.readWorldCards('work-uuid')).toMatchObject({ relationships: [], relationshipStatus: 'current' })
+  it('기준 회차가 없으면 upto 없이 읽고 카드만 돌려준다', async () => {
+    const body = { workId: 'work-uuid', worldId, upto: 2, cards }
+    const { fetcher, repository } = repositoryOf(body)
+    expect(await repository.readWorldCards('work-uuid')).toEqual(body)
     expect(fetcher.mock.calls[0]).toEqual(['/api/v1/public/works/work-uuid/world-cards', expect.anything()])
   })
 
   it('연결된 세계관이 없는 작품과 관계 조회 실패를 구분해 돌려준다', async () => {
     const unlinked = { workId: 'work-uuid', worldId: null, upto: 0, cards: [] }
-    expect(await repositoryOf(unlinked).repository.readWorldCards('work-uuid')).toEqual({ ...unlinked, relationships: [], relationshipStatus: 'current' })
+    expect(await repositoryOf(unlinked).repository.readWorldCards('work-uuid')).toEqual(unlinked)
     expect(await repositoryOf({ relationships: [], relationshipStatus: 'unavailable' }).repository.readWorldCardRelationships('work-uuid', rian))
       .toEqual({ relationships: [], relationshipStatus: 'unavailable' })
   })
