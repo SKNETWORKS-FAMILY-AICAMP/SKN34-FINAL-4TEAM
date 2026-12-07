@@ -16,7 +16,7 @@ import { ImportOutcomeNotice, WorldAddMenu } from './WorldImportMenu'
  * 화면 읽기 프로그램에는 대괄호 대신 "관계 2개"·"연결 2개"로 읽힌다. `pick`이 있으면(로그인한 회원) 맨 앞에 가져올 설정을 고르는 체크박스 칸이 붙는다.
  * 대표 이미지(`imageId`)가 있는 카드는 제목 앞에 작은 썸네일이 붙는다(읽지 못하면 감춘다).
  */
-function Row({ worldId, row, imageId, pick, unavailable }: { worldId: string; row: BookRow; imageId?: string | null; pick?: { checked: boolean; onChange: (on: boolean) => void }; unavailable: boolean }) {
+function Row({ worldId, row, imageId, pick }: { worldId: string; row: BookRow; imageId?: string | null; pick?: { checked: boolean; onChange: (on: boolean) => void } }) {
   return (
     <tr>
       {pick && <td className="col-pick"><label className="worlds-pick"><input type="checkbox" checked={pick.checked} onChange={(e) => pick.onChange(e.target.checked)} /><span className="sr-only">{row.title} 선택</span></label></td>}
@@ -25,10 +25,8 @@ function Row({ worldId, row, imageId, pick, unavailable }: { worldId: string; ro
       <td className="col-title">
         {imageId && <PublicCardImage className="board-thumb" src={cardImageSrc(worldId, imageId)} title={row.title} />}
         <Go to={cardPath(worldId, row.cardId)}>{row.title}</Go>
-        {!unavailable && row.badge > 0 && <span className="worlds-badge"><span aria-hidden="true">[{row.badge}]</span><span className="sr-only">{row.kind === '인물' ? '관계' : '연결'} {row.badge}개</span></span>}
       </td>
       <td className="col-sum">{row.text}</td>
-      <td className="col-num">{unavailable ? '–' : row.connections}</td>
     </tr>
   )
 }
@@ -51,7 +49,6 @@ export function WorldBook({ world }: { world: PublicWorld }) {
   return (
     <div className="calm">
       <p className="muted small worlds-book-line">{`${genreLabel(world)} · 작가 ${world.authorNickname} · 설정 카드 ${world.cards.length}개${derived ? ` · 파생·조합된 세계관 ${derived}개` : ''}`}</p>
-      {world.relationshipStatus === 'unavailable' && <p role="status">관계를 불러오지 못해 연결 수를 확인할 수 없어요.</p>}
       <div className="worlds-board">
         <nav className="worlds-cats" aria-label="설정 분류">
           <ul>
@@ -70,7 +67,7 @@ export function WorldBook({ world }: { world: PublicWorld }) {
             <label className="worlds-sort">
               <span>정렬</span>
               <select className="inp" value={vm.sort} onChange={(e) => vm.selectSort(e.target.value)}>
-                {BOOK_SORTS.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+                {BOOK_SORTS.filter(([key]) => key !== 'links').map(([key, label]) => <option key={key} value={key}>{label}</option>)}
               </select>
             </label>
             {member && (
@@ -89,13 +86,13 @@ export function WorldBook({ world }: { world: PublicWorld }) {
               <tr>
                 {member && <th scope="col" className="col-pick"><label className="worlds-pick"><input type="checkbox" disabled={!vm.rows.length} checked={vm.allVisiblePicked} onChange={(e) => vm.pickVisible(e.target.checked)} /><span className="sr-only">보이는 설정 모두 선택</span></label></th>}
                 <th scope="col" className="col-no">번호</th><th scope="col" className="col-kind">분류</th><th scope="col" className="col-title">제목</th>
-                <th scope="col" className="col-sum">요약</th><th scope="col" className="col-num">연결</th>
+                <th scope="col" className="col-sum">요약</th>
               </tr>
             </thead>
             <tbody>
               {vm.rows.length
-                ? vm.paged.items.map((row) => <Row key={row.cardId} worldId={world.id} row={row} imageId={imageOf.get(row.cardId)} unavailable={world.relationshipStatus === 'unavailable'} pick={member ? { checked: vm.picked.has(row.cardId), onChange: (on) => vm.pick(row.cardId, on) } : undefined} />)
-                : <tr><td colSpan={member ? 6 : 5} className="muted">조건에 맞는 설정이 없어요.</td></tr>}
+                ? vm.paged.items.map((row) => <Row key={row.cardId} worldId={world.id} row={row} imageId={imageOf.get(row.cardId)} pick={member ? { checked: vm.picked.has(row.cardId), onChange: (on) => vm.pick(row.cardId, on) } : undefined} />)
+                : <tr><td colSpan={member ? 5 : 4} className="muted">조건에 맞는 설정이 없어요.</td></tr>}
             </tbody>
           </table>
           <PageControls page={vm.paged.page} pages={vm.paged.pages} onPage={vm.setPage} />

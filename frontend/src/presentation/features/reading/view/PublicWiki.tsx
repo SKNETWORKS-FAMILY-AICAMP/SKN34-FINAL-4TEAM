@@ -1,6 +1,7 @@
-import { Fragment, useId, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
+import { Fragment, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 
-import { LINE, searchWiki, type Doc, type WikiCat } from '../../../../domain/entities/wiki'
+import { appContainer } from '../../../../app/appContainer'
+import { LINE, searchWiki, type Doc, type ReaderWorldCards, type WikiCat } from '../../../../domain/entities/wiki'
 import type { Work } from '../../../../domain/entities/work'
 import { CardMarkdown, type CardLinkRender } from '../../../shared/CardMarkdown'
 import { PublicCardImage } from '../../../shared/PublicCardImage'
@@ -9,6 +10,8 @@ import { Go } from '../../../shared/Go'
 import { Jump } from '../../../shared/Jump'
 import { jumpTo } from '../../../shared/jumpTo'
 import { relationAnchor, relationHistoryLine, relationNote } from '../../../shared/relationParagraph'
+import { useAsyncData } from '../../../shared/useAsyncData'
+import { worldCardWiki } from '../viewmodel/worldCardWiki'
 import './publicWiki.css'
 
 const docAnchor = (d: Pick<Doc, 'id'>) => 'doc-' + d.id
@@ -91,15 +94,27 @@ function Article({ doc, cat, no, docs, onJump }: { doc: Doc; cat: WikiCat; no: s
 
 /**
  * U45 설정 위키 본문. 검색은 서버가 [upto]회차까지 공개한 문서에서만 하고, 같은 결과로 목차와 본문을 그린다.
- * [relationsUnavailable]이면 관계 저장소를 읽지 못해 연결이 빈 것이라, 연결이 없는 것과 구분해 알린다.
+ * [worldCards]가 있으면 목차·본문 점프로 연 문서의 관계만 따로 받아 합치고, 로딩·실패·unavailable을 본문에서 알린다.
  */
-export function PublicWikiArticle({ work, upto, relationsUnavailable = false }: { work: Work; upto: number; relationsUnavailable?: boolean }) {
+export function PublicWikiArticle({ work, upto, worldCards }: { work: Work; upto: number; worldCards?: ReaderWorldCards | null }) {
   const heading = useId()
   const searchId = useId()
   const [query, setQuery] = useState('')
+  const [focused, setFocused] = useState<string | undefined>(() => {
+    const hash = typeof window !== 'undefined' ? window.location.hash : ''
+    return hash.startsWith('#doc-') ? hash.slice(5) : undefined
+  })
   const pendingJump = useRef<Parameters<typeof jumpTo>>(undefined)
-  const docs = work.wiki?.docs ?? []
-  const { groups, searching, hasDocuments, count } = searchWiki(work.wiki, query)
+  const active = !!worldCards?.worldId && !!focused && worldCards.cards.some((card) => card.id === focused)
+  const relations = useAsyncData((signal) => (active && worldCards && focused
+    ? appContainer.resolve('readingUseCase').linkedWorldCardRelationships(worldCards.workId, focused, worldCards.upto, signal)
+    : Promise.resolve(undefined)), [worldCards?.workId, worldCards?.upto, focused, active])
+  const wiki = useMemo(() => {
+    if (!worldCards) return work.wiki
+    return worldCardWiki({ ...worldCards, relationships: relations.data?.relationships ?? [] })
+  }, [worldCards, relations.data, work.wiki])
+  const docs = wiki?.docs ?? []
+  const { groups, searching, hasDocuments, count } = searchWiki(wiki, query)
   useLayoutEffect(() => {
     if (searching || !pendingJump.current) return
     const target = pendingJump.current
@@ -107,11 +122,14 @@ export function PublicWikiArticle({ work, upto, relationsUnavailable = false }: 
     jumpTo(...target)
   }, [searching])
   const jump: typeof jumpTo = (to, flash) => {
+    if (to.startsWith('doc-')) setFocused(to.slice(4))
     if (searching && !document.getElementById(to)) {
       pendingJump.current = [to, flash]
       setQuery('')
     } else jumpTo(to, flash)
   }
+  const relationsLoading = active && (relations.isLoading || (!relations.data && !relations.isError))
+  const relationsFailed = active && (relations.isError || relations.data?.relationshipStatus === 'unavailable')
   return (
     <article className="tcard nw" aria-labelledby={heading}>
       <p className="nw-cat"><b>분류</b><Go to={`/work/${work.id}`}>{work.title}</Go></p>
@@ -125,7 +143,10 @@ export function PublicWikiArticle({ work, upto, relationsUnavailable = false }: 
           onChange={(event) => setQuery(event.target.value)} />
         <p role="status">{searching && hasDocuments ? `검색 결과 ${count}개` : ''}</p>
       </div>
-      {relationsUnavailable && <p className="nw-empty">설정 사이의 연결을 불러오지 못했어요. 잠시 뒤 다시 열어 보면 보일 수 있어요.</p>}
+      {focused && relationsLoading && <p role="status" className="nw-empty">이 설정의 연결을 불러오고 있어요…</p>}
+      {focused && relationsFailed && (
+        <p role="alert" className="nw-empty">설정 사이의 연결을 불러오지 못했어요. <button type="button" onClick={relations.retry}>다시 시도</button></p>
+      )}
       {groups.length === 0 ? <p className="nw-empty">{hasDocuments ? '검색 결과가 없어요.' : '공개된 설정이 없어요.'}</p> : (
         <>
           {/* 문서 번호 링크의 목적 설명. 제목 이름(1.1. 리안)을 흐리지 않도록 aria-label 대신 설명으로 붙인다. */}
@@ -133,8 +154,8 @@ export function PublicWikiArticle({ work, upto, relationsUnavailable = false }: 
           <nav className="nw-toc" id="nw-toc" tabIndex={-1} aria-label="목차">
             <b>목차</b>
             <ol>{groups.map(({ cat, list }, i) => (
-              <li key={cat.id}><Jump to={`nw-s-${cat.id}`}><span className="nw-no">{i + 1}.</span> {cat.n}</Jump>
-                <ol>{list.map((d, j) => <li key={d.id}><Jump to={docAnchor(d)}><span className="nw-no">{i + 1}.{j + 1}.</span> {d.t}</Jump></li>)}</ol>
+              <li key={cat.id}><Jump to={`nw-s-${cat.id}`} onJump={jump}><span className="nw-no">{i + 1}.</span> {cat.n}</Jump>
+                <ol>{list.map((d, j) => <li key={d.id}><Jump to={docAnchor(d)} onJump={jump}><span className="nw-no">{i + 1}.{j + 1}.</span> {d.t}</Jump></li>)}</ol>
               </li>
             ))}</ol>
           </nav>

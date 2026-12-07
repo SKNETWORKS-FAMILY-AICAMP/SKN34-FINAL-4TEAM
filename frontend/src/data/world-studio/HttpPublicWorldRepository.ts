@@ -19,18 +19,20 @@ const relationHistory = z.array(z.object({ episode: z.number().int().positive(),
 const linkedWork = z.object({ id, title: z.string(), authorNickname: z.string(), hasCover: z.boolean() }).nullable().default(null)
 
 const summary: z.ZodType<PublicWorldSummary> = z.object({
-  id, name: z.string(), description: z.string(), genre, authorNickname: z.string(), cardCount: count, relationshipCount: count.nullable(), publishedAt: instant, hasCover: z.boolean().default(false),
+  id, name: z.string(), description: z.string(), genre, authorNickname: z.string(), cardCount: count, publishedAt: instant, hasCover: z.boolean().default(false),
   importedFrom: z.array(z.object({ worldId: id, cards: count })).default([]),
 })
 const worldPage: z.ZodType<PublicWorldPage> = z.object({ items: z.array(summary), page: count, size: z.number().int().positive(), total: count })
 // 설정 카드 검색 결과(#505): 본문 없이 카드와 속한 세계관만 준다.
 const cardHit: z.ZodType<PublicWorldCardHit> = z.object({ worldId: id, worldName: z.string(), cardId: id, title: z.string(), cardType, aliases: z.array(z.string()), tags: z.array(z.string()), imageId })
 const cardPage: z.ZodType<PublicWorldCardPage> = z.object({ items: z.array(cardHit), page: count, size: z.number().int().positive(), total: count })
+const relations = z.array(z.object({ id, sourceCardId: id, targetCardId: id, label: z.string(), category: z.enum(['structural', 'emotional', 'identity']).nullable().optional(), direction: z.enum(['directed', 'symmetric']).nullable().optional(), body: z.string().nullable().optional(), polarity: z.enum(['asserted', 'denied']).nullable().optional(), history: relationHistory }))
+const relationResult = z.object({ relationships: relations, relationshipStatus: z.enum(['current', 'unavailable']) })
 const world: z.ZodType<PublicWorld> = z.object({
   id, name: z.string(), description: z.string(), genre, authorNickname: z.string(), publishedAt: instant, hasCover: z.boolean().default(false), revisionNo: z.number().int().positive(),
   cards: z.array(z.object({ id, title: z.string(), text: z.string(), cardType, aliases: z.array(z.string()), tags: z.array(z.string()), imageId })),
-  relationships: z.array(z.object({ id, sourceCardId: id, targetCardId: id, label: z.string(), category: z.enum(['structural', 'emotional', 'identity']).nullable().optional(), direction: z.enum(['directed', 'symmetric']).nullable().optional(), body: z.string().nullable().optional(), polarity: z.enum(['asserted', 'denied']).nullable().optional(), history: relationHistory })),
-  relationshipStatus: z.enum(['current', 'unavailable']),
+  relationships: relations.default([]),
+  relationshipStatus: z.enum(['current', 'unavailable', 'not-loaded']).default('not-loaded'),
   linkedWork,
 })
 
@@ -44,8 +46,8 @@ export class HttpPublicWorldRepository implements PublicWorldRepository {
   private readonly fetcher?: typeof fetch
   constructor(fetcher?: typeof fetch) { this.fetcher = fetcher }
 
-  private request(path: string, signal?: AbortSignal) {
-    const requestSignal = signal ? AbortSignal.any([signal, AbortSignal.timeout(20000)]) : AbortSignal.timeout(20000)
+  private request(path: string, signal?: AbortSignal, timeout = 20000) {
+    const requestSignal = signal ? AbortSignal.any([signal, AbortSignal.timeout(timeout)]) : AbortSignal.timeout(timeout)
     const fetcher = this.fetcher ?? fetch
     return fetcher('/api/v1/public/world-studios' + path, { method: 'GET', credentials: 'same-origin', signal: requestSignal })
   }
@@ -81,5 +83,10 @@ export class HttpPublicWorldRepository implements PublicWorldRepository {
     const found = await this.parse(response, world)
     if (found.id.toLowerCase() !== worldId.toLowerCase()) throw new Error(FORMAT) // 주소는 대문자 UUID여도 서버는 소문자로 답한다
     return found
+  }
+
+  async relationships(worldId: string, card?: string, signal?: AbortSignal) {
+    const query = card ? `?${new URLSearchParams({ card })}` : ''
+    return this.parse(await this.request(`/${encodeURIComponent(worldId)}/relationships${query}`, signal, 85000), relationResult)
   }
 }

@@ -66,13 +66,15 @@ const readingWorld = z.object({workId:z.string(),episode:z.number().int().positi
 const cardId = z.string().min(1)
 /** 관계의 회차 이력(DEC-54 2단계): 기준 회차까지의 변화. 이 필드를 주기 전 응답에는 없다(없는 대로 둔다). */
 const relationHistory = z.array(z.object({ episode: z.number().int().positive(), label: z.string(), body: z.string() })).optional()
-/** 연결된 세계관의 독자 공개 카드(DEC-46). 관계 상태를 주기 전 응답은 current로 읽는다. */
+const readerRelation = z.object({ id: cardId, sourceCardId: cardId, targetCardId: cardId, label: z.string(), category: z.enum(['structural', 'emotional', 'identity']).nullable().optional(), direction: z.enum(['directed', 'symmetric']).nullable().optional(), body: z.string().nullable().optional(), polarity: z.enum(['asserted', 'denied']).nullable().optional(), history: relationHistory })
+/** 연결된 세계관의 독자 공개 카드(DEC-46). 공개 HTTP는 카드만 주고 관계는 별도 경로다. */
 const readingWorldCards = z.object({
   workId: z.string(), worldId: z.string().min(1).nullable(), upto: z.number().int().nonnegative(),
   cards: z.array(z.object({ id: cardId, title: z.string(), text: z.string(), cardType: z.string().min(1), aliases: z.array(z.string()), tags: z.array(z.string()), revealFromEpisode: z.number().int().positive(), imageId: z.string().min(1).nullable().default(null) })),
-  relationships: z.array(z.object({ id: cardId, sourceCardId: cardId, targetCardId: cardId, label: z.string(), category: z.enum(['structural', 'emotional', 'identity']).nullable().optional(), direction: z.enum(['directed', 'symmetric']).nullable().optional(), body: z.string().nullable().optional(), polarity: z.enum(['asserted', 'denied']).nullable().optional(), history: relationHistory })),
+  relationships: z.array(readerRelation).default([]),
   relationshipStatus: z.enum(['current', 'unavailable']).default('current'),
 })
+const readingWorldCardRelations = z.object({ relationships: z.array(readerRelation), relationshipStatus: z.enum(['current', 'unavailable']) })
 /** Fork가 이어받는 원작 세계관(#365): 시작 양식이 쓰는 카드 필드만 읽는다. 이어받는 세계관이 없으면 worldId가 null이다. */
 const inheritedWorld = z.object({
   worldId: z.uuid().nullable(), upto: z.number().int().nonnegative(),
@@ -170,6 +172,10 @@ export class HttpEpisodeRepository implements EpisodeRepository, WorkSearchRepos
   /** 작품에 연결된 세계관의 독자 공개 카드. 누구나 읽는 공개 GET이라 Bearer 없이 보내고, `upto`를 생략하면 서버가 발행된 최대 회차를 기준으로 삼는다. */
   readingWorldCards(id: string, upto?: number, signal?: AbortSignal) {
     return this.request(`/public/works/${encodeURIComponent(id)}/world-cards${upto === undefined ? '' : `?upto=${upto}`}`, readingWorldCards, 'GET', undefined, signal)
+  }
+  readingWorldCardRelationships(id: string, cardId: string, upto?: number, signal?: AbortSignal) {
+    const query = upto === undefined ? '' : `?upto=${upto}`
+    return this.request(`/public/works/${encodeURIComponent(id)}/world-cards/${encodeURIComponent(cardId)}/relationships${query}`, readingWorldCardRelations, 'GET', undefined, signal)
   }
   async search(query: WorkSearchQuery, signal?: AbortSignal) {
     const params = new URLSearchParams({ f: query.f, sort: query.sort })

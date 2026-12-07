@@ -360,6 +360,12 @@ export class ReadingUseCase {
     return cards?.worldId ? cards : null
   }
 
+  /** 독자 설정 위키에서 연 문서(카드)의 관계. 카드 API와 같은 기준 회차이며 실패는 던진다. */
+  linkedWorldCardRelationships(workId: string, cardId: string, upto?: number, signal?: AbortSignal) {
+    return this.workRepository.readWorldCardRelationships?.(workId, cardId, upto && upto >= 1 ? Math.floor(upto) : undefined, signal)
+      ?? Promise.resolve({ relationships: [], relationshipStatus: 'current' as const })
+  }
+
   /**
    * 이 작품에서 갈라진 공개 포크 수를 분기 기준 회차별로 셉니다(0편인 회차는 키가 없음). 소설 상세의 회차별 포크 수와 같은 목록(forksOf)을 쓰며,
    * 작품 목록을 읽지 못하면 0편으로 채우지 않고 던집니다(작품 관리 화면은 그때 수를 감춥니다).

@@ -223,7 +223,7 @@ function bookEntries(world: PublicWorld): BoardEntry[] {
   const pairs = cardPairs(world)
   for (const { a, b } of pairs) { connections[a]++; connections[b]++ }
   const relations = connections.slice() // 관계 수: 상대 카드의 유형과 상관없이 관계마다 센다(인물의 관계 문단이 장소·사건과의 관계도 보인다)
-  for (const [, to] of linkPairs(world, pairs)) connections[to]++ // 본문 링크: 가리킨 카드의 '이 설정을 가리키는 관계'라 그 카드에만 센다
+  if (world.relationshipStatus !== 'not-loaded') for (const [, to] of linkPairs(world, pairs)) connections[to]++ // 본문 링크: 가리킨 카드의 '이 설정을 가리키는 관계'라 그 카드에만 센다
   return bookOrder(world).map((i) => {
     const { id, title, text, cardType } = world.cards[i]
     const kind = kindOf(cardType)

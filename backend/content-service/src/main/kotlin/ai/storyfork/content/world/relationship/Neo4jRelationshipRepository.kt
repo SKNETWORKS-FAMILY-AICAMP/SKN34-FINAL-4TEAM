@@ -47,6 +47,9 @@ class Neo4jRelationshipRepository(private val driver:Driver,private val mapper:J
     /** 그 시점 활성 관계 중 [cardId]가 끝점인 것. 끝점 비교는 Cypher에서 한다(#1038). */
     fun touching(worldId:UUID,cardId:UUID,episode:Int?):RelationshipStateResult=slice(worldId,episode,cardId,null,null,true)
 
+    /** 카드에 닿는 관계만 조회하고 그 관계의 이력도 같은 트랜잭션에서 읽는다. */
+    fun touchingWithHistory(worldId:UUID,cardId:UUID,episode:Int?):RelationshipStateResult=slice(worldId,episode,cardId,null,null,true,true)
+
     /** 양 끝이 모두 [cardIds]인 그 시점 활성 관계. 5000개를 넘으면 카드마다 상대 degree가 큰 관계를 먼저 남긴다(#1038). */
     fun among(worldId:UUID,cardIds:List<UUID>,episode:Int?):RelationshipStateResult=slice(worldId,episode,null,cardIds,5000,true)
 
@@ -56,7 +59,7 @@ class Neo4jRelationshipRepository(private val driver:Driver,private val mapper:J
      * ponytail: 시점 선택은 해당 세계관의 연결을 훑는다. 큰 세계관에서 느려지면 회차별 조회 전략을 추가한다.
      * ponytail: 카드 2000장 사이의 관계 id·끝점을 한 번에 메모리에 올린다. 완전 그래프(관계 수백만)면 페이지로 나눠 고른다.
      */
-    private fun slice(worldId:UUID,episode:Int?,card:UUID?,ids:List<UUID>?,limit:Int?,withPayload:Boolean):RelationshipStateResult=access {
+    private fun slice(worldId:UUID,episode:Int?,card:UUID?,ids:List<UUID>?,limit:Int?,withPayload:Boolean,withHistory:Boolean=false):RelationshipStateResult=access {
         driver.session(SessionConfig.forDatabase(database)).use { session -> session.executeRead({ tx ->
             val rank=limit!=null
             val params=mapOf("world" to worldId.toString(),"episode" to (episode ?: -1),"useCard" to (card!=null),"card" to (card?.toString() ?: ""),
@@ -72,8 +75,17 @@ class Neo4jRelationshipRepository(private val driver:Driver,private val mapper:J
                     relation to item["from"].asInt()
                 }
                 val degrees=if(withPayload) null else row["degrees"].asList { UUID.fromString(it["id"].asString()) to it["n"].asInt() }.toMap()
+                val history = if (withHistory && tips.isNotEmpty()) {
+                    val records = tx.run(HISTORY, mapOf("world" to worldId.toString(), "ids" to tips.map { it.first.id.toString() })).list()
+                    val edges = records.map { item -> RelationEdge(UUID.fromString(item["rid"].asString()), item["episode"].asInt(), item["ended"].asBoolean(),
+                        UUID.fromString(item["source"].asString()), UUID.fromString(item["target"].asString()), if(item["payload"].isNull) null else item["payload"].asString()) }
+                    relationHistory(edges, episode).mapValues { (_, run) -> run.map { edge ->
+                        val payload = mapper.readValue(requireNotNull(edge.payload), RelationshipPayload::class.java)
+                        RelationshipChange(edge.fromEpisode, payload.label, payload.body)
+                    } }
+                } else emptyMap()
                 RelationshipStateResult(worldId,row["version"].asLong(),row["key"].asString(),row["hash"].asString(),tips.map { it.first },
-                    tips.associate { it.first.id to it.second },false,if(withPayload) null else row["n"].asInt(),degrees)
+                    tips.associate { it.first.id to it.second },false,if(withPayload) null else row["n"].asInt(),degrees) { history }
             } catch(failure:WorldStudioFailure) { throw failure } catch(_:RuntimeException) { throw WorldStudioFailure.mismatch() }
         },timeout) }
     }
@@ -274,5 +286,8 @@ class Neo4jRelationshipRepository(private val driver:Driver,private val mapper:J
         val PAYLOADS="""MATCH ()-[e:RELATED {worldId: ${'$'}world}]->()
             WHERE e.relationId + ':' + toString(e.fromEpisode) IN ${'$'}keys
             RETURN collect({rid:e.relationId, payload:e.payload}) AS page"""
+        val HISTORY="""MATCH (a:StudioCard)-[e:RELATED {worldId: ${'$'}world}]->(b:StudioCard)
+            WHERE e.relationId IN ${'$'}ids
+            RETURN e.relationId AS rid,e.fromEpisode AS episode,e.ended AS ended,a.id AS source,b.id AS target,e.payload AS payload"""
     }
 }

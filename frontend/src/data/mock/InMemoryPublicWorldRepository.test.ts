@@ -44,7 +44,7 @@ describe('메모리 공개 세계관 목록', () => {
     ])
     const byId = new Map((await repo.list(all)).items.map((w) => [w.id, w]))
     expect(byId.get('origin')).toMatchObject({
-      id: 'origin', name: 'origin 세계', description: '설명', genre: 'genre-01', authorNickname: '작가', cardCount: 2, relationshipCount: 1,
+      id: 'origin', name: 'origin 세계', description: '설명', genre: 'genre-01', authorNickname: '작가', cardCount: 2,
       cards: [{ id: '0', title: '하나', cardType: 'character' }, { id: '1', title: '둘', cardType: 'location' }],
     })
     expect(byId.get('origin')?.derivedFrom).toBeUndefined()

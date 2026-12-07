@@ -54,6 +54,9 @@ export class HttpWorkRepository implements WorkRepository {
     if (cards.workId !== workId) throw new Error('세계관 응답의 작품을 확인할 수 없어요.')
     return cards
   }
+  readWorldCardRelationships(workId: string, cardId: string, upto?: number, signal?: AbortSignal) {
+    return this.api.readingWorldCardRelationships(workId, cardId, upto, signal)
+  }
   async createFork(id: string, episode: number, title: string, direction: string) {
     try {
       const made = await this.api.fork(id, episode, title, direction)

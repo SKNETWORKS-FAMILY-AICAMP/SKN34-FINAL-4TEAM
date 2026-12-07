@@ -194,24 +194,27 @@ WorldCoverResponse  = { "worldId", "hasCover": true }
 ```text
 PublicWorldPageResponse = { "items": [PublicWorldSummary], "page", "size", "total" }
 PublicWorldSummary = { "id", "name", "description", "genre": code | null, "authorNickname",
-                       "cardCount", "relationshipCount", "publishedAt", "hasCover": boolean,
+                       "cardCount", "publishedAt", "hasCover": boolean,
                        "importedFrom": [ { "worldId", "cards" } ] }
 PublicWorld        = { "id", "name", "description", "genre", "authorNickname", "publishedAt", "revisionNo",
                        "cards": [ { "id", "title", "text", "cardType", "aliases": [..], "tags": [..] } ],
-                       "relationships": [ { "id", "sourceCardId", "targetCardId", "label", "category", "body", "direction", "polarity" } ],
-                       "relationshipStatus": "current" | "unavailable", "hasCover": boolean,
+                       "hasCover": boolean,
                        "linkedWork": { "id": "<작품 id>", "title", "authorNickname", "hasCover": boolean } | null }
+PublicWorldRelationships = { "relationships": [ { "id", "sourceCardId", "targetCardId", "label", "category", "body", "direction", "polarity", "history" } ],
+                             "relationshipStatus": "current" | "unavailable" }
 ```
 
 | 메서드·경로 | 동작 |
 |---|---|
 | `GET /api/v1/public/world-studios?genre=<code>&page=0&size=24` | 공개이고 저장 버전이 있고 운영이 제한하지 않은 세계관만 `published_at` 최신순(같은 시각은 `id`순)으로 반환한다. `genre`를 생략하면 전체다 |
-| `GET /api/v1/public/world-studios/{id}` | 비공개·없음·저장 버전 없음·운영 제한은 404. 그 밖에는 마지막 저장 버전에서 기준 회차 이하로 공개된 카드(DEC-53, 연결된 소설이 없으면 지우지 않은 카드 모두)와 그 카드끼리의 기준 회차 시점 관계를 반환한다 |
+| `GET /api/v1/public/world-studios/{id}` | 비공개·없음·저장 버전 없음·운영 제한은 404. 그 밖에는 마지막 저장 버전에서 기준 회차 이하로 공개된 카드(DEC-53, 연결된 소설이 없으면 지우지 않은 카드 모두)를 반환하며 Neo4j를 읽지 않는다 |
+| `GET /api/v1/public/world-studios/{id}/relationships?card=<uuid>` | 같은 공개 기준의 관계와 상태를 반환한다. `card`를 주면 그 보이는 카드가 끝점인 관계만 반환하고, 생략하면 전부 반환한다. 보이지 않는 카드는 빈 관계이고 UUID 형식 오류는 400이다 |
 | `GET /api/v1/public/world-studios/{id}/cover` | 상세와 같은 기준(공개이고 확정 버전이 있는 세계관)일 때만 표지 이미지 바이트를 반환한다. 비공개·확정 버전 없음·표지 없음·없는 세계관은 404 |
 
 - `cards`는 마지막 `world_revision`의 카드 버전 중 보이는 카드(`lifecycle=active`이고 유효 공개 회차가 기준 회차 이하, DEC-53. 연결된 소설이 없는 세계관은 `lifecycle=active`인 카드 모두)의 내용이다. `text`의 본문 링크는 대상이 `cards`에 없으면 서버가 글자만 남기고 id를 지운다([치환 규칙](#본문-링크의-공개-응답)). `id`는 카드 논리 ID로 관계의 양 끝이 가리키고, `cardType`은 카드 카테고리 코드다(기본 8종 `character`·`location`·`organization`·`ability`·`object`·`rule`·`event`·`other`와 운영이 더한 `category-NN`, 이름·아이콘은 `GET /api/v1/public/card-categories`, [계약](content-operator-management-contract.md#세계관-카드-카테고리)).
 - `relationships`는 Neo4j 관계를 **기준 회차 시점**(DEC-51·53, 소설이 연결되지 않은 세계관은 회차 기준이 없어 최신)으로 본 것 중 **양 끝 카드가 위 `cards`에 있는 것**만이다. 저장하지 않은 새 카드나 삭제된 카드·작가 전용·기준 회차 뒤 카드를 가리키는 관계는 나오지 않는다. `label`·`body`와 `category`·`direction`·`polarity`를 함께 반환하며, 없는 방향과 극성은 null 그대로다. 관계마다 `history`(기준 회차까지의 변화 `[{episode, label, body}]`, 바뀐 적 없으면 빈 목록, 기준 회차 뒤의 변화와 끝점이 달랐던 옛 연결은 담지 않는다, `body`의 본문 링크는 관계 `body`와 같이 치환한다, [관계별 회차](worldstudio-independent-schema.md#관계별-회차--dec-54-2단계))도 준다.
-- 관계 저장소가 현재 상태를 보증하지 못하면(미전환·미완료·조회 실패·토큰 불일치·확장 적재 중) 카드는 그대로 두고 `relationships: []`, `relationshipStatus: "unavailable"`로 200을 돌려준다(500이 아니다). 정상이면 `"current"`다. 목록의 관계 수는 이때 0이 아닌 `null`이다. 회차 이력의 payload만 손상됐을 때는 이력을 싣는 상세·독자 위키만 `unavailable`이고, 이력을 읽지 않는 목록의 관계 수와 Fork 이어받기는 기준 회차의 관계를 확인할 수 있으면 그대로다.
+- 관계 저장소가 현재 상태를 보증하지 못하면(미전환·미완료·조회 실패·토큰 불일치·확장 적재 중) 관계 API가 `relationships: []`, `relationshipStatus: "unavailable"`로 200을 돌려준다(500이 아니다). 정상이면 `"current"`다. 회차 이력의 payload만 손상됐을 때는 이력을 싣는 관계 API가 `unavailable`이고, 이력을 읽지 않는 Fork 이어받기는 기준 회차의 관계를 확인할 수 있으면 그대로다.
+- 공개 HTTP 목록은 관계 수를 싣지 않고 Neo4j를 읽지 않는다. Content MCP의 공개 목록·상세 도구는 이전 관계 수·관계·상태 응답을 그대로 유지한다.
 - 작가 닉네임은 저장하지 않고 응답마다 `CoreNicknameService`로 회원 ID 묶음을 한 번 조회해 채운다. Core에 없으면 `탈퇴한 회원`이고, Core 호출 실패는 대체 이름 없이 503/504/502로 그대로 전한다.
 - `linkedWork`는 이 세계관에 연결된 소설(`work.world_studio_id`, 1:1, DEC-46)의 최소 정보(작품 id·제목·작가 닉네임·표지 유무)이며 **연결된 소설이 공개 작품일 때만** 채운다(#329). 공개 판정은 Content의 기존 공개 술어(`WorkAccessResult.publiclyVisible()`: 공개 범위가 `public`이고 제한·삭제가 아닌 작품)를 그대로 쓰고, 비공개·제한·삭제 작품이거나 연결이 없으면 `null`이라 소설의 존재 자체를 드러내지 않는다. 목록(`PublicWorldSummary`)에는 싣지 않는다. 소설 작가 닉네임은 위 세계관 작가와 **같은 `CoreNicknameService` 조회 한 번**에 묶어 채우고(Core에 없으면 `탈퇴한 회원`, 실패는 위와 같이 그대로), 연결된 소설이 없거나 공개가 아니면 그 작가는 조회하지 않는다. 404인 세계관은 연결을 읽지 않는다.
 - `linkedWork.hasCover`는 작품 표지(회차 0 이미지)가 있는지다. `true`이면 화면이 기존 공개 작품 표지 `GET /api/v1/public/works/{id}/cover/content`를 `<img>`로 직접 읽고, `false`이면 기본 작품 표지(`/default-work-cover.svg`)를 쓴다. 화면은 '이 세계관을 쓴 작품' 선반에 그 소설을 책 카드 하나로 보이고 누르면 작품 상세(`/work/{id}`)로 이동하며, `null`이면 '이 세계관으로 공개된 소설이 아직 없어요'를 보인다(`--mode mockup` 데모는 서버 값이 아니라 데모 작품을 링크 없이 보인다).
@@ -294,14 +297,13 @@ WorkWorldLinkResponse = { "workId": "<작품 id>", "worldId": "<uuid>" | null }
 
 ```text
 ReaderWorldCards = { "workId", "worldId": "<uuid>" | null, "upto": <적용된 기준 회차>,
-                     "cards": [ { "id", "title", "text", "cardType", "aliases": [..], "tags": [..], "revealFromEpisode": n } ],
-                     "relationships": [ { "id", "sourceCardId", "targetCardId", "label", "category", "body", "direction", "polarity" } ],
-                     "relationshipStatus": "current" | "unavailable" }
+                     "cards": [ { "id", "title", "text", "cardType", "aliases": [..], "tags": [..], "revealFromEpisode": n } ] }
 ```
 
 | 메서드·경로 | 동작 |
 |---|---|
-| `GET /api/v1/public/works/{id}/world-cards?upto=N` | 비로그인 허용. 연결된 세계관의 확정 버전 카드 중 유효 공개 회차(DEC-53)가 기준 회차 이하인 카드와 그 카드끼리의 기준 회차 시점 관계를 반환한다(DEC-51). 200 + `ReaderWorldCards` |
+| `GET /api/v1/public/works/{id}/world-cards?upto=N` | 비로그인 허용. 연결된 세계관의 확정 버전 카드 중 유효 공개 회차(DEC-53)가 기준 회차 이하인 카드만 반환하고 Neo4j를 읽지 않는다. 200 + `ReaderWorldCards` |
+| `GET /api/v1/public/works/{id}/world-cards/{cardId}/relationships?upto=N` | 같은 기준에서 해당 카드가 끝점인 관계와 상태(`PublicWorldRelationships`)를 반환한다. 비공개·없는 카드는 빈 관계다 |
 
 - **기준 회차**: 발행된 마지막 회차를 M(발행된 회차가 없으면 0)이라 할 때 `upto`를 생략하면 M, 주면 `min(N, M)`이고 응답 `upto`가 그 적용 값이다. 아직 발행되지 않은 회차의 설정은 `upto`를 크게 줘도 나오지 않는다. `upto`는 독자의 진도에 맞춘 편의 값이고 보안 경계는 M이다(누구나 최댓값으로 부를 수 있다).
 - `upto`는 1 이상의 정수여야 한다. 정수가 아니거나 1 미만이거나 빈 값이면 422(`upto 값을 확인해 주세요.`)이고, 이 검사는 어떤 조회보다 먼저다(없는 작품에 잘못된 `upto`를 보내도 422).
@@ -310,7 +312,7 @@ ReaderWorldCards = { "workId", "worldId": "<uuid>" | null, "upto": <적용된 �
 - 독자 설정 위키와 공개 세계관·가져오기·Fork의 **카드 기준은 같다**(DEC-53, [F-RGT-01](../requirements.md#f-rgt-01)). 카드의 `visibility`는 새 판정에 쓰지 않는다: 회차 값이 없는 기존 공개 카드만 '1화부터'로 읽고, 비공개 카드라도 공개 회차가 있으면 그 회차부터 보인다. 세계관 공개(목록 등재)만 별개다. 세계관이 비공개여도 연결된 소설이 공개이면 같다.
 - **관계**는 Neo4j 관계를 기준 회차(`upto`) 시점으로 본 것(관계마다 그 회차 이하의 가장 최근 연결, 종료된 것은 제외, [DEC-51](worldstudio-independent-schema.md#회차별-관계--dec-51)) 중 양 끝이 위 `cards`에 있는 것만이며 `label`·`body`·`category`·`direction`·`polarity`를 준다. 각 관계는 `history`(기준 회차 `upto`까지의 변화, 뒤 회차와 끝점이 달랐던 옛 연결은 담지 않는다)도 갖는다. 그래서 아직 공개되지 않은 회차에서 생긴 관계는 보이지 않는다. 관계 저장소가 현재 상태를 보증하지 못하면 카드는 그대로 두고 `relationships: []`·`relationshipStatus: "unavailable"`이다. 보일 카드가 없어도 확장 적재 중에는 `"unavailable"`이며 그 밖에는 그래프를 읽지 않고 `"current"`다.
 - `text`와 관계 `body`의 본문 링크는 공개 세계관 상세·Fork 이어받기와 같은 치환 함수를 거친다: 대상이 응답 `cards`에 없으면 글자만 남기고 id를 지운다([DEC-53 절](#본문-링크의-공개-응답)).
-- 화면: 독자 설정 위키(`/work/:id/wiki`, 회차 화면에서는 `?upto=n`)가 이 API를 Bearer 없이 읽어 `worldId`가 있으면 카드를 유형별 문서로 보이고(본문 마크다운, 정보 상자에 별칭·태그·'N화부터', 관계는 보내는 쪽 문서의 문단과 받는 쪽 문서의 링크, DEC-54), `null`이면 기존 작품 설정 위키를 그대로 보인다. `unavailable`은 빈 연결과 구분해 알리고 조회 실패는 빈 위키로 바꾸지 않는다.
+- 화면: 독자 설정 위키(`/work/:id/wiki`, 회차 화면에서는 `?upto=n`)가 이 API를 Bearer 없이 읽어 `worldId`가 있으면 카드를 유형별 문서로 보이고(본문 마크다운, 정보 상자에 별칭·태그·'N화부터', 관계는 보내는 쪽 문서의 문단과 받는 쪽 문서의 링크, DEC-54), `null`이면 기존 작품 설정 위키를 그대로 보인다. 현재 화면에 들어온 문서의 관계만 별도 조회하며 문서에서 로딩·실패·재시도를 알린다. Content MCP의 독자 위키 도구는 이전 카드·관계·상태 계약을 그대로 유지한다.
 
 - **설정 검색 (#1014)**: 연결된 세계관의 카드와 기존 작품의 설정 문서 모두 현재 위키가 가져온 공개 문서에서 제목·별칭·태그·본문을 검색한다. 양끝 공백과 영문 대소문자를 무시하며 검색 결과를 목차와 본문에 함께 적용한다. 결과 없음과 공개 문서 없음은 구분한다. 검색으로 가려진 문서나 관계 문단의 링크를 누르면 입력을 지우고 대상을 복원한 뒤 기존 이동·초점·강조를 적용한다. 기준 회차와 URL은 유지된다.
 
@@ -466,11 +468,11 @@ nginx `location ^~ /api/v1/world-studios/`의 `client_max_body_size 6m`이 이�
 
 ## 구현 선택 (계약이 정하지 않은 부분)
 
-- **공개 세계관 상세 UX**: `/worlds/:id`의 탭은 개요·설정집·인물관계도·설정 그래프 순서이고 `tab`이 없거나 알 수 없으면 개요를 보인다. 두 그래프는 응답의 모든 노드·관계선을 한 캔버스에 두며, `설정 찾기`는 최대 8개 후보를 키보드로 고르고 선택한 노드와 이웃·관계만 강조한다. 개요는 설명·유형별 설정 수 링크·관계 수 기준 주요 설정·세 탭 둘러보기와 기존 정보 상자를 응답의 카드·관계만으로 구성한다.
+- **공개 세계관 상세 UX**: `/worlds/:id`의 탭은 개요·설정집·인물관계도·설정 그래프 순서이고 `tab`이 없거나 알 수 없으면 개요를 보인다. 개요·설정집은 카드만 사용하며 관계 수를 표시하지 않는다. 관계 API는 인물관계도나 설정 그래프 탭을 열 때 처음 요청하고 로딩·실패는 그 탭에서 알린다. 카드 페이지는 해당 카드의 관계만 요청한다.
 - **이름·설명은 마지막 저장 버전의 값**이다. 저장하지 않은 초안의 이름·설명·카드·관계 수정은 다음 저장 전까지 공개 화면에 반영되지 않는다.
 - **삭제로 표시된 카드**(`lifecycle=removed`)와 **작가 전용·기준 회차 뒤 카드**(유효 공개 회차가 없거나 기준 회차보다 큼, DEC-53)는 마지막 저장 버전에 남아 있어도 `cards`·`cardCount`에서 뺀다. 공개 세계관 조회는 `PublicWorldService.shownAt`이 유효 공개 회차 판정(`shownCardEpisode`)으로 거르고, 목록은 쿼리 `WorldRevisionCardRepository.cardVersionsOf`가 준 카드 버전을 같은 함수로 센다(DEC-53). 목록의 세계관별 기준 회차는 페이지 전체에 연결 작품 조회 한 번과 공개 작품의 마지막 발행 회차 쿼리(`WorkRepository.lastPublishedOfPublicWorks`) 한 번으로 센다. 삭제 카드를 빼는 것은 소유자 화면과 같은 기준이다.
 - 관계는 `label`·`body`·`category`·`direction`·`polarity`를 공개하고 메타데이터는 응답에 없다(응답 필드는 위 '공개 API'와 같다).
-- 목록의 `relationshipCount`는 상세의 `relationships`와 같은 기준(양 끝이 보이는 카드인 기준 회차 시점 관계)이다. 관계 저장소가 불확실한 세계관은 목록 전체를 실패시키지 않고 **null**로 둔다. 정확한 상태는 상세의 `relationshipStatus`를 본다.
+- Content MCP 목록의 `relationshipCount`는 관계 API와 같은 기준이며 관계 저장소가 불확실하면 null이다. 공개 HTTP 목록은 이 필드를 싣지 않는다.
 - `page`는 0부터, `size`는 1~100이고 기본 `0`·`24`다. 음수·범위 밖·숫자가 아닌 `page`·`size`와 알 수 없는 `genre`는 422이며, 빈 `genre`(`?genre=`)는 전체로 읽는다.
 - 오류 본문: 소유자 PUT은 기존 WorldStudio 오류(`WORLD_INPUT_INVALID`·`WORLD_NOT_FOUND`)와 같고, 공개 API는 Content 공통 `{ "detail": … }`다.
 - `GenreTemplateSeeder`는 신규 템플릿의 세계관과 카드를 공개로 생성하고 확정 저장한다. 확정 전에는 노출되지 않으며, 공개 API는 봉인된 현재 버전의 활성 공개 카드만 반환한다. 기존 템플릿은 고정 입력·확정 이력·빈 관계 등 원본 판정을 통과하면 한 번 공개하며 세계관별 marker가 이후 비공개 선택을 보존한다. 일시 장애·미완료 요청이나 동결 리소스 누락은 판정을 보류하고 재시도하며, 그 사이 소유자의 명시적 선택은 다음 판정에서 보존한다. 과거 공개 해제나 장르·표지를 바꿨다가 현재 기본값으로 되돌린 이력은 구별할 수 없으나 현재 원본과 일치하면 1회 공개하는 것으로 사용자가 결정했다. 기존 비공개 카드 revision도 바꾸지 않으며 소유자가 카드를 공개로 바꾸고 새 확정 버전을 남겨야 보인다. 생성 실패 재시도와 소유자의 공개 해제는 [템플릿 계약](worldstudio-independent-schema.md#플랫폼-장르-템플릿-세계관)을 따른다.
@@ -482,7 +484,7 @@ nginx `location ^~ /api/v1/world-studios/`의 `client_max_body_size 6m`이 이�
 - 관계 문단의 이력은 회차와 관계명만 한 줄로 보인다(과거 `body`는 응답에는 있으나 화면에 그리지 않고, 관계명이 같은 연속 변화는 합친다). 같은 회차를 정정한 이력은 남지 않고(같은 관계·같은 회차는 덮어쓴다, DEC-51) 이력은 마지막 종료 뒤부터의 연결만이다.
 - 카드 이미지는 `imageId`로 가리키는 대표 이미지 한 장뿐이다(본문 삽입·AI 생성·여러 장 없음, #401). 카드의 참고 파일·설정 이미지 첨부(#735)는 이 이미지와 별개이고 소유자 전용이라 공개 응답·독자 설정 위키·가져오기·Fork 이어받기·독립 복사에 싣지 않는다([계약](../../backend/core-service/README.md#세계관-카드-첨부-735)). 공개 세계관 응답은 보이는 카드만 담고 카드의 `visibility`·공개 회차 값은 싣지 않는다(독자 설정 위키만 유효 공개 회차를 `revealFromEpisode`로 싣는다). 세계관 표지는 소유자 업로드 한 장뿐이고 AI 생성·크롭·여러 장·대체 텍스트는 없다.
 - 표지의 WebP는 디코딩하지 않고 RIFF 구조만 확인한다(JDK가 읽지 못한다). 교체·삭제 중 DB 갱신이 실패하면 새 객체가, 이전 객체 삭제가 실패하면 이전 객체가 객체 저장소에 남을 수 있고 정리하지 않는다(운영자 몫, 보상 트랜잭션 없음).
-- 목록 정렬은 최근 공개순 하나이고 검색어·복수 장르·카드 수 정렬은 없다. 목록은 세계관마다 Neo4j를 한 번씩 읽는다(한 쪽 최대 100번). 공개 세계관이 늘면 한 쿼리로 묶는 조회와 `(visibility, published_at)` 부분 인덱스를 둔다.
+- 목록 정렬은 최근 공개순 하나이고 검색어·복수 장르·카드 수 정렬은 없다. 목록의 카드 수는 카드 버전을 읽어 계산한다. 공개 세계관이 늘면 집계 쿼리와 `(visibility, published_at)` 부분 인덱스를 고려한다.
 - 목록의 `total`은 쿼리가 센 수다. 확정되지 않은 현재 버전의 세계관이 있다면(`current_revision_id`는 확정 뒤에만 정해져 지금은 생기지 않는다) `items`보다 클 수 있고, 생기면 목록 쿼리에 `sealed` 조건을 둔다.
 - 공개 응답은 캐시하지 않는다. 비공개 전환의 즉시성은 이 때문이다. 표지도 `no-store`라 공개 목록이 열릴 때마다 표지를 다시 받는다.
 - 연결(DEC-46)은 작품당 세계관 하나·세계관당 작품 하나뿐이고 연결 이력은 남기지 않는다. 연결·해제는 소유자만 하고 운영자용 경로는 없다.

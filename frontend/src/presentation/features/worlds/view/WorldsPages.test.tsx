@@ -239,8 +239,8 @@ it('인물관계도 탭은 데모 표시와 함께 인물만 노드로, 인물�
 it('인물이 2명 미만인 세계관은 인물관계도 대신 빈 상태 문구를 보이고 그래프를 만들지 않는다', async () => {
   for (const [id, count] of [['orbit-graveyard', 0], ['green-ring', 1]] as const) {
     await renderAt(`/worlds/${id}?tab=people`)
+    await waitFor(() => expect(screen.getByText(`인물이 2명 이상 공개돼야 인물관계도를 보여 줄 수 있어요. 이 세계관에는 지금 공개된 인물이 ${count}명이에요.`)).toBeTruthy())
     screen.getByText('데모 · 공개 범위 확정 전')
-    screen.getByText(`인물이 2명 이상 공개돼야 인물관계도를 보여 줄 수 있어요. 이 세계관에는 지금 공개된 인물이 ${count}명이에요.`)
     expect(screen.queryByRole('region', { name: '인물관계도' }), id).toBeNull()
     expect(graph.props, id).toBeNull()
     cleanup()
@@ -290,14 +290,15 @@ it('개요 탭은 정보 상자 하나와 세계관 설명, 이 세계관에서 
   const tables = within(screen.getByRole('tabpanel')).getAllByRole('table')
   expect(tables.map((t) => t.querySelector('caption')?.textContent)).toEqual(['달무리 군도']) // 설정 카드 게시판은 설정집 탭에만 있다
   const info = within(tables[0])
-  expect(info.getAllByRole('rowheader').map((e) => e.textContent)).toEqual(['장르', '작가', '설정 카드', '관계 수', '파생·조합된 세계관'])
-  expect(info.getAllByRole('cell').slice(1).map((e) => e.textContent)).toEqual(['판타지', '달무리', '7개', '8개', '2개'])
+  expect(info.getAllByRole('rowheader').map((e) => e.textContent)).toEqual(['장르', '작가', '설정 카드', '파생·조합된 세계관'])
+  expect(info.getAllByRole('cell').slice(1).map((e) => e.textContent)).toEqual(['판타지', '달무리', '7개', '2개'])
   expect(lines()).toEqual([`이 세계관에서 파생·조합된 세계관 2개 · ${name('tide-compass')}, ${name('star-tide-station')}`])
   expect(within(document.querySelector('.worlds-lineage') as HTMLElement).getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(['/worlds/tide-compass', '/worlds/star-tide-station'])
 })
 
-it('개요는 유형별 설정집 링크·관계 많은 주요 카드 링크·관계 수와 둘러보기 링크를 보인다', async () => {
-  vi.spyOn(useCase(), 'get').mockResolvedValue(serverWorld({
+it('개요는 유형별 설정집 링크·설정집 순 주요 카드·둘러보기 링크를 보이고 관계는 요청하지 않는다', async () => {
+  const relations = vi.spyOn(useCase(), 'relationships')
+  stubWorld(serverWorld({
     cards: [
       { ...card('a', '하린', 'character'), text: '# **별의** [경계](card:b)' },
       card('b', '도윤', 'character'), card('c', '온실', 'location'),
@@ -308,6 +309,7 @@ it('개요는 유형별 설정집 링크·관계 많은 주요 카드 링크·�
     ],
   }))
   await renderAt('/worlds/sw?tab=overview')
+  expect(relations).not.toHaveBeenCalled()
   const panel = within(screen.getByRole('tabpanel'))
   const kinds = within(panel.getByRole('region', { name: '구성 요약' }))
   expect(kinds.getAllByRole('link').map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
@@ -319,27 +321,11 @@ it('개요는 유형별 설정집 링크·관계 많은 주요 카드 링크·�
   ])
   featured.getByText('별의 경계')
   const info = within(panel.getByRole('table', { name: '서버 세계' }))
-  expect(within(info.getByRole('rowheader', { name: '관계 수' }).closest('tr')!).getByRole('cell').textContent).toBe('2개')
+  expect(info.getAllByRole('rowheader').map((e) => e.textContent)).toEqual(['장르', '작가', '설정 카드'])
   const tour = within(panel.getByRole('navigation', { name: '둘러보기' }))
   expect(tour.getAllByRole('link').map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
     ['설정집', bookPath('sw')], ['인물관계도', '/worlds/sw?tab=people'], ['설정 그래프', '/worlds/sw?tab=graph'],
   ])
-})
-
-it('관계를 못 불러온 개요는 관계 수를 0으로 쓰지 않고 주요 설정의 관계 수도 숨긴다', async () => {
-  vi.spyOn(useCase(), 'get').mockResolvedValue(serverWorld({
-    cards: [card('c-1', '온실', 'location'), card('c-2', '하린', 'character'), card('c-3', '도윤', 'character')],
-    relationships: [{ id: 'r1', sourceCardId: 'c-1', targetCardId: 'c-2', label: '관리' }, { id: 'r2', sourceCardId: 'c-1', targetCardId: 'c-3', label: '관리' }],
-    relationshipStatus: 'unavailable',
-  }))
-  await renderAt('/worlds/sw?tab=overview')
-  const panel = within(screen.getByRole('tabpanel'))
-  const info = within(panel.getByRole('table', { name: '서버 세계' }))
-  expect(within(info.getByRole('rowheader', { name: '관계 수' }).closest('tr')!).getByRole('cell').textContent).toBe('불러오지 못함')
-  const featured = within(panel.getByRole('region', { name: '주요 인물·설정' }))
-  featured.getByText('관계를 불러오지 못해 주요 설정은 설정집 순서로 보여요.')
-  expect(featured.queryByText('관계 0개')).toBeNull()
-  expect(featured.getAllByRole('link').map((link) => link.textContent)).toEqual(['하린', '도윤', '온실'])
 })
 
 it('개요의 정보 상자와 계보 줄은 출처에 따라 파생 원본·조합 원본 링크를 보인다', async () => {
@@ -374,7 +360,7 @@ it('설정집은 한 줄 요약 아래 왼쪽 분류 메뉴와 오른쪽 게시�
   expect(menu().getByRole('link', { name: '인물 3' }).getAttribute('href')).toBe(bookPath('moonhalo-isles', '인물'))
   // 게시판 표: 시맨틱 머리 열과 카드마다 한 줄
   const heads = board().getAllByRole('columnheader')
-  expect([heads.map((h) => h.textContent), heads.every((h) => h.getAttribute('scope') === 'col')]).toEqual([['번호', '분류', '제목', '요약', '연결'], true])
+  expect([heads.map((h) => h.textContent), heads.every((h) => h.getAttribute('scope') === 'col')]).toEqual([['번호', '분류', '제목', '요약'], true])
   expect(rowTitles()).toEqual(['조석신 하엘', '늙은 항해사 오르', '견습 항해사 미라', '새벽항', '금기 · 해도를 베끼지 않는다', '일곱 번째 섬의 실종', '우주관 · 물때의 달'])
   // 탭 영역의 표는 게시판 하나뿐이다(개요 카드·정보 상자·옛 분류 상자·번호 목차·문단 문서는 없다)
   expect(panel().getAllByRole('table')).toHaveLength(1)
@@ -384,25 +370,17 @@ it('설정집은 한 줄 요약 아래 왼쪽 분류 메뉴와 오른쪽 게시�
   expect(document.querySelector('.nw-cat')).toBeNull()
 })
 
-it('게시판 줄은 번호·분류·제목(관계·연결 수)·요약·연결 수를 보이고 제목 링크 하나가 카드 페이지로 가는 주 링크다', async () => {
+it('게시판 줄은 번호·분류·제목·요약을 보이고 제목 링크 하나가 카드 페이지로 가는 주 링크다', async () => {
   await renderAt('/worlds/moonhalo-isles?tab=book')
   const row = (title: string) => screen.getByRole('link', { name: title }).closest('tr')!
   const sailor = row('늙은 항해사 오르')
   expect(Array.from(sailor.cells, (c) => c.textContent)).toEqual([
-    '2', '인물', '늙은 항해사 오르[3]관계 3개', '기억에 항로를 적는 마지막 항해사. 일곱 번째 섬의 항로를 혼자 기억한다고 한다.', '3',
+    '2', '인물', '늙은 항해사 오르', '기억에 항로를 적는 마지막 항해사. 일곱 번째 섬의 항로를 혼자 기억한다고 한다.',
   ])
   expect(within(sailor).getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual([cardPath('moonhalo-isles', 2)])
-  // 인물이 아닌 줄의 제목 옆 수는 연결 수다
-  expect(Array.from(row('새벽항').cells, (c) => c.textContent).filter((_, i) => i !== 3)).toEqual(['4', '장소', '새벽항[2]연결 2개', '2'])
+  expect(Array.from(row('새벽항').cells, (c) => c.textContent)).toEqual(['4', '장소', '새벽항', '군도에서 가장 오래된 항구. 달이 지는 시각에 맞춰 부두가 열리고 닫힌다.'])
   fireEvent.click(within(sailor).getByRole('link'))
   expect((await screen.findByRole('heading', { level: 1, name: '늙은 항해사 오르' })).textContent).toBe('늙은 항해사 오르')
-})
-
-it('이어진 카드가 없는 줄은 제목 옆 수를 달지 않고 연결 0이다', async () => {
-  await renderAt('/worlds/orbit-graveyard?tab=book')
-  expect(boardRows().map((r) => Array.from((r as HTMLTableRowElement).cells, (c) => c.textContent).filter((_, i) => i !== 3))).toEqual([
-    ['1', '장소', '무덤 궤도', '0'], ['2', '규칙', '관제 협정 · 잔해는 건드리지 않는다', '0'], ['3', '사건', '31번 정거장의 점등', '0'],
-  ])
 })
 
 it('분류 메뉴를 누르면 그 유형만 보이고 ?type에 남으며(기록을 쌓지 않음) 전체로 돌아가면 ?type이 사라진다', async () => {
@@ -444,8 +422,7 @@ it('검색어(제목·본문)와 정렬로 게시판을 바꾸면 결과 수와 
   expect(rowTitles()).toEqual(['견습 항해사 미라', '금기 · 해도를 베끼지 않는다', '늙은 항해사 오르'])
   expect(boardRows().map((r) => within(r).getAllByRole('cell')[0].textContent)).toEqual(['1', '2', '3'])
   fireEvent.change(search, { target: { value: '' } })
-  fireEvent.change(sort, { target: { value: 'links' } })
-  expect(rowTitles()).toEqual(['조석신 하엘', '늙은 항해사 오르', '견습 항해사 미라', '새벽항', '일곱 번째 섬의 실종', '우주관 · 물때의 달', '금기 · 해도를 베끼지 않는다'])
+  expect([...sort.options].map((o) => o.value)).not.toContain('links')
   fireEvent.change(search, { target: { value: '없는 글자' } })
   expect(boardRows().map((r) => r.textContent)).toEqual(['조건에 맞는 설정이 없어요.'])
   panel().getByText('설정 0개')
@@ -492,8 +469,16 @@ it('연결된 세계관은 원본과 파생·조합된 세계관을 라벨 칩�
 // ── 실제 모드(서버 응답): 불러오는 중·실패·빈 상태와 서버에 없는 데모 기능 숨김 ──
 // 메모리 데모 대신 서버가 줄 모양(데모 표시·계보·작품·카드 점 없음)을 UseCase 대역으로 돌려준다.
 const useCase = () => appContainer.resolve('publicWorldUseCase')
+const stubWorld = (world: PublicWorld) => {
+  const get = vi.spyOn(useCase(), 'get').mockResolvedValue({ ...world, relationships: [], relationshipStatus: 'not-loaded' })
+  vi.spyOn(useCase(), 'relationships').mockResolvedValue({
+    relationships: world.relationships,
+    relationshipStatus: world.relationshipStatus === 'not-loaded' ? 'current' : world.relationshipStatus,
+  })
+  return get
+}
 const server = (id: string, extra: Partial<PublicWorldSummary> = {}): PublicWorldSummary => ({
-  id, name: `${id} 세계`, description: '설명', genre: 'genre-01', genreName: '판타지', authorNickname: '서버 작가', cardCount: 3, relationshipCount: 1, publishedAt: '2026-11-01T00:00:00Z', ...extra,
+  id, name: `${id} 세계`, description: '설명', genre: 'genre-01', genreName: '판타지', authorNickname: '서버 작가', cardCount: 3, publishedAt: '2026-11-01T00:00:00Z', ...extra,
 })
 const serverPage = (items: PublicWorldSummary[], total = items.length): PublicWorldPage => ({ items, page: 0, size: 24, total })
 const card = (id: string, title: string, cardType: PublicWorld['cards'][number]['cardType']) => ({ id, title, text: `${title} 설명`, cardType, aliases: [], tags: [] })
@@ -503,19 +488,14 @@ const serverWorld = (extra: Partial<PublicWorld> = {}): PublicWorld => ({
   relationships: [{ id: 'r-1', sourceCardId: 'c-1', targetCardId: 'c-2', label: '적대' }, { id: 'r-2', sourceCardId: 'c-1', targetCardId: 'c-3', label: '거점' }],
   relationshipStatus: 'current', ...extra,
 })
-it('목록에서 관계 수를 확인할 수 없으면 0개로 표시하지 않는다', async () => {
-  vi.spyOn(useCase(), 'listPages').mockImplementation(feed(serverPage([server('a', { relationshipCount: null })])))
-  await renderAt('/worlds')
-  const grid = within(screen.getByRole('heading', { name: '세계관 모아 보기' }).closest('section')!)
-  expect(grid.getByText('관계 수 확인 불가')).toBeTruthy()
-})
 it('공개 카드 관계는 실제 단방향·대칭·부정·본문과 이전 응답의 방향 미상을 구별한다', async () => {
-  vi.spyOn(useCase(), 'get').mockResolvedValue(serverWorld({ cards: [card('a', '가', 'character'), card('b', '나', 'character')], relationships: [
+  stubWorld(serverWorld({ cards: [card('a', '가', 'character'), card('b', '나', 'character')], relationships: [
     { id: 'r1', sourceCardId: 'a', targetCardId: 'b', label: '동료', direction: 'directed', polarity: 'denied', body: '첫 줄\n둘째 줄' },
     { id: 'r2', sourceCardId: 'b', targetCardId: 'a', label: '동료', direction: 'symmetric' },
     { id: 'r3', sourceCardId: 'b', targetCardId: 'a', label: '동료' },
   ] }))
   await renderAt('/worlds/sw/cards/a')
+  await waitFor(() => expect(document.querySelector('details.nw-sec h3')).toBeTruthy())
   expect([...document.querySelectorAll('details.nw-sec h3')].map((h) => h.textContent)).toEqual(['1.1. 나 — 동료 부정된 관계', '1.2. 나 — 동료 대칭 관계', '1.3. 나 — 동료 방향 미상']) // 단방향은 소제목만, 부가 표시는 부정·대칭·미상
   expect(screen.getByText(/부정된 관계/)).toBeTruthy()
   expect(screen.getByText('첫 줄 둘째 줄')).toBeTruthy()
@@ -523,7 +503,7 @@ it('공개 카드 관계는 실제 단방향·대칭·부정·본문과 이전 �
   expect(screen.getByText(/방향 미상/)).toBeTruthy()
 })
 it('인물관계도는 방향과 부정을 그래프에 전달한다', async () => {
-  vi.spyOn(useCase(), 'get').mockResolvedValue(serverWorld({ cards: [card('a', '가', 'character'), card('b', '나', 'character')], relationships: [
+  stubWorld(serverWorld({ cards: [card('a', '가', 'character'), card('b', '나', 'character')], relationships: [
     { id: 'r', sourceCardId: 'a', targetCardId: 'b', label: '동료', direction: 'directed', polarity: 'denied' },
   ] }))
   await renderAt('/worlds/sw?tab=people')
@@ -532,7 +512,7 @@ it('인물관계도는 방향과 부정을 그래프에 전달한다', async () 
 })
 it('대형 공개 설정집은 페이지 이동 없이 101개 설정과 모든 관계를 한 번에 그래프에 둔다', async () => {
   const cards = Array.from({ length: 101 }, (_, i) => ({ ...card(`c-${i}`, `설정 ${i}`, 'character'), text: `# 원문 ${i}\n출처: 기록` }))
-  vi.spyOn(useCase(), 'get').mockResolvedValue(serverWorld({ cards, relationships: [{ id: 'r', sourceCardId: 'c-0', targetCardId: 'c-100', label: '인연' }] }))
+  stubWorld(serverWorld({ cards, relationships: [{ id: 'r', sourceCardId: 'c-0', targetCardId: 'c-100', label: '인연' }] }))
   await renderAt('/worlds/sw?tab=graph')
   await screen.findByText('그래프 캔버스')
   expect(graph.props!.data.nodes.filter((node) => node.kind !== '세계관')).toHaveLength(101)
@@ -542,12 +522,13 @@ it('대형 공개 설정집은 페이지 이동 없이 101개 설정과 모든 �
 })
 it('대형 공개 설정집은 페이지를 이동하고 검색해 마지막 카드의 원문과 페이지 밖 관계를 연다', async () => {
   const cards = Array.from({ length: 101 }, (_, i) => ({ ...card(`c-${i}`, `설정 ${i}`, 'character'), text: `# 원문 ${i}\n출처: 기록` }))
-  vi.spyOn(useCase(), 'get').mockResolvedValue(serverWorld({ cards, relationships: [{ id: 'r', sourceCardId: 'c-0', targetCardId: 'c-100', label: '인연' }] }))
+  stubWorld(serverWorld({ cards, relationships: [{ id: 'r', sourceCardId: 'c-0', targetCardId: 'c-100', label: '인연' }] }))
   await renderAt('/worlds/sw?tab=book')
   expect(within(screen.getByRole('table', { name: '설정 카드 목록' })).getAllByRole('row')).toHaveLength(51)
   fireEvent.change(screen.getByRole('searchbox', { name: '설정 카드 제목·본문 검색' }), { target: { value: '설정 100' } })
   fireEvent.click(screen.getByRole('link', { name: '설정 100' }))
   expect(await screen.findByText('출처: 기록')).toBeTruthy()
+  await waitFor(() => expect(screen.getByRole('heading', { name: /^\d+\. 관계$/ })).toBeTruthy())
   expect(within(screen.getByRole('heading', { name: /^\d+\. 관계$/ }).closest('details')!).getByRole('link', { name: '설정 0' })).toBeTruthy()
 })
 it('페이지를 가로지르던 관계도 그래프와 양쪽 카드 상세에서 모두 따라간다', async () => {
@@ -556,7 +537,7 @@ it('페이지를 가로지르던 관계도 그래프와 양쪽 카드 상세에�
     { id: 'r1', sourceCardId: 'c-0', targetCardId: 'c-100', label: '스승' },
     { id: 'r2', sourceCardId: 'c-100', targetCardId: 'c-0', label: '제자' },
   ]
-  vi.spyOn(useCase(), 'get').mockResolvedValue(serverWorld({ cards, relationships }))
+  stubWorld(serverWorld({ cards, relationships }))
   await renderAt('/worlds/sw?tab=people')
   await screen.findByText('그래프 캔버스')
   expect(graph.props!.data.nodes).toHaveLength(101)
@@ -565,16 +546,16 @@ it('페이지를 가로지르던 관계도 그래프와 양쪽 카드 상세에�
   act(() => graph.props!.onOpen(graph.props!.data.nodes.find((node) => node.name === '설정 100')!))
   await screen.findByRole('heading', { level: 1, name: '설정 100' })
   const relationHeads = () => [...document.querySelectorAll('details.nw-sec h3')].map((h) => h.textContent)
-  expect(relationHeads()).toEqual(['1.1. 설정 0 — 스승 방향 미상', '1.2. 설정 0 — 제자 방향 미상'])
+  await waitFor(() => expect(relationHeads()).toEqual(['1.1. 설정 0 — 스승 방향 미상', '1.2. 설정 0 — 제자 방향 미상']))
   const relationSection = () => screen.getByRole('heading', { name: /^\d+\. 관계$/ }).closest('details')!
   fireEvent.click(within(relationSection()).getAllByRole('link', { name: '설정 0' })[0])
   await screen.findByRole('heading', { level: 1, name: '설정 0' })
-  expect(relationHeads()).toEqual(['1.1. 설정 100 — 스승 방향 미상', '1.2. 설정 100 — 제자 방향 미상'])
+  await waitFor(() => expect(relationHeads()).toEqual(['1.1. 설정 100 — 스승 방향 미상', '1.2. 설정 100 — 제자 방향 미상']))
   expect(within(relationSection()).getAllByRole('link', { name: '설정 100' }).map((a) => a.getAttribute('href'))).toEqual(['/worlds/sw/cards/c-100', '/worlds/sw/cards/c-100'])
 })
 it('다른 그래프 페이지의 두 카드 사이 여러 관계를 설정 찾기로 골라 그래프에서 모두 강조한다', async () => {
   const cards = Array.from({ length: 101 }, (_, i) => card(`c-${i}`, `설정 ${i}`, 'character'))
-  vi.spyOn(useCase(), 'get').mockResolvedValue(serverWorld({ cards, relationships: [
+  stubWorld(serverWorld({ cards, relationships: [
     { id: 'r1', sourceCardId: 'c-0', targetCardId: 'c-100', label: '관계', direction: 'directed', category: 'structural' },
     { id: 'r2', sourceCardId: 'c-100', targetCardId: 'c-0', label: '관계', direction: 'directed', category: 'emotional' },
   ] }))
@@ -620,7 +601,7 @@ it('다른 그래프 페이지의 두 카드 사이 여러 관계를 설정 찾�
 it('같은 카드 사이 관계가 많아도 모든 연결선을 한 번에 그린다', async () => {
   const cards = [card('a', '가', 'character'), card('b', '나', 'character')]
   const relationships = Array.from({ length: 22 }, (_, i) => ({ id: `r${i}`, sourceCardId: 'a', targetCardId: 'b', label: `관계 ${i}`, direction: 'directed' as const }))
-  vi.spyOn(useCase(), 'get').mockResolvedValue(serverWorld({ cards, relationships }))
+  stubWorld(serverWorld({ cards, relationships }))
   await renderAt('/worlds/sw?tab=people')
   await screen.findByText('그래프 캔버스')
   expect(graph.props!.data.links).toHaveLength(22)
@@ -630,25 +611,27 @@ it('같은 카드 사이 관계가 많아도 모든 연결선을 한 번에 그�
   expect(graphRegion.getByText('인물 2명 · 관계 22개')).toBeTruthy()
 })
 it('관계가 없는 현재 설정 그래프는 설정집 링크가 있는 별도 상태를 보인다', async () => {
-  vi.spyOn(useCase(), 'get').mockResolvedValue(serverWorld({ relationships: [] }))
+  stubWorld(serverWorld({ relationships: [] }))
   await renderAt('/worlds/sw?tab=graph')
+  await waitFor(() => expect(screen.getByRole('region', { name: '설정 그래프' })).toBeTruthy())
   const graphRegion = within(screen.getByRole('region', { name: '설정 그래프' }))
   expect(graphRegion.getByRole('status').textContent).toContain('아직 연결된 관계가 없어요.')
   expect(graphRegion.getByRole('link', { name: '설정집 탭' }).getAttribute('href')).toBe(bookPath('sw'))
 })
 it('같은 라벨의 역순 관계도 방향이 없으면 관계마다 문단 하나씩 보이고 실제 방향이라고 단정하지 않는다', async () => {
-  vi.spyOn(useCase(), 'get').mockResolvedValue(serverWorld({ cards: [card('a', '가', 'character'), card('b', '나', 'character')], relationships: [
+  stubWorld(serverWorld({ cards: [card('a', '가', 'character'), card('b', '나', 'character')], relationships: [
     { id: 'r1', sourceCardId: 'a', targetCardId: 'b', label: '동료' }, { id: 'r2', sourceCardId: 'b', targetCardId: 'a', label: '동료' },
   ] }))
   await renderAt('/worlds/sw/cards/a')
+  await waitFor(() => expect(document.querySelector('details.nw-sec h3')).toBeTruthy())
   expect([...document.querySelectorAll('details.nw-sec h3')].map((h) => h.textContent)).toEqual(['1.1. 나 — 동료 방향 미상', '1.2. 나 — 동료 방향 미상'])
 })
 it('대칭 또는 미상 관계는 받는 쪽 카드에도 문단이고 저장된 끝점 순서만으로 이 설정을 가리키는 관계로 표시하지 않는다', async () => {
-  vi.spyOn(useCase(), 'get').mockResolvedValue(serverWorld({ cards: [card('a', '가', 'location'), card('b', '나', 'location')], relationships: [
+  stubWorld(serverWorld({ cards: [card('a', '가', 'location'), card('b', '나', 'location')], relationships: [
     { id: 'r1', sourceCardId: 'a', targetCardId: 'b', label: '연결', direction: 'symmetric' },
   ] }))
   await renderAt('/worlds/sw/cards/b')
-  expect(screen.getByRole('heading', { name: '1. 관계' })).toBeTruthy()
+  await waitFor(() => expect(screen.getByRole('heading', { name: '1. 관계' })).toBeTruthy())
   expect(screen.queryByRole('heading', { name: /가리키는 관계/ })).toBeNull()
 })
 const deferred = <T,>() => {
@@ -670,23 +653,23 @@ it('hasCover인 서버 세계관은 목록 카드가 공개 cover 주소의 이�
 })
 
 it('서버 세계관의 개요는 계보 없이 장르·작가·설정 카드만 보이고 표지는 공개 cover 이미지이거나 기본 표지다', async () => {
-  vi.spyOn(useCase(), 'get').mockResolvedValue(serverWorld({ hasCover: true }))
+  stubWorld(serverWorld({ hasCover: true }))
   await renderAt('/worlds/sw?tab=overview')
   const info = within(screen.getByRole('table', { name: '서버 세계' }))
-  expect(info.getAllByRole('rowheader').map((e) => e.textContent)).toEqual(['장르', '작가', '설정 카드', '관계 수'])
-  expect(info.getAllByRole('cell').slice(1).map((e) => e.textContent)).toEqual(['SF', '서버 작가', '3개', '2개'])
+  expect(info.getAllByRole('rowheader').map((e) => e.textContent)).toEqual(['장르', '작가', '설정 카드'])
+  expect(info.getAllByRole('cell').slice(1).map((e) => e.textContent)).toEqual(['SF', '서버 작가', '3개'])
   within(screen.getByRole('tabpanel')).getByText('서버 설명')
   expect(lines()).toEqual([])
   expect(coverSrc(screen.getByRole('tabpanel'))).toEqual(['/api/v1/public/world-studios/sw/cover'])
   cleanup()
-  vi.spyOn(useCase(), 'get').mockResolvedValue(serverWorld())
+  stubWorld(serverWorld())
   await renderAt('/worlds/sw?tab=overview')
   expect(coverSrc(screen.getByRole('tabpanel'))).toEqual(['/default-work-cover.svg'])
   expect(document.querySelector('.nw-cover .cov svg')).toBeNull()
 })
 
 it('설명을 쓰지 않은 세계관의 개요는 빈 문단 대신 설명이 없다고 알린다', async () => {
-  vi.spyOn(useCase(), 'get').mockResolvedValue(serverWorld({ description: '  ' }))
+  stubWorld(serverWorld({ description: '  ' }))
   await renderAt('/worlds/sw?tab=overview')
   within(screen.getByRole('tabpanel')).getByText('아직 세계관 설명이 없어요.')
 })
@@ -821,7 +804,7 @@ it('전체 수가 불러온 수보다 크면 최근 공개 순 앞쪽만 보인�
 })
 
 it('서버 세계관 상세는 데모 안내·한 줄 소개 없이 보이고 연결된 공개 소설이 없으면 작품 선반이 빈 상태 안내를 보이며 파생·조합 선반은 없다', async () => {
-  vi.spyOn(useCase(), 'get').mockResolvedValue(serverWorld({ linkedWork: null }))
+  stubWorld(serverWorld({ linkedWork: null }))
   await renderAt('/worlds/sw')
   expect(screen.queryByText(/데모/)).toBeNull()
   // 헤더에는 이름·작가 줄(한 줄 소개 없음)과 서버 세계관만 가진 세계관 신고 버튼뿐이다.
@@ -841,7 +824,7 @@ it('서버 세계관 상세는 데모 안내·한 줄 소개 없이 보이고 �
 })
 
 it('서버가 연결된 공개 소설을 주면 작품 선반에 소설 카드(제목·작가·공개 표지)를 보이고 누르면 그 작품 상세로 이동하며 데모 표시는 없다', async () => {
-  vi.spyOn(useCase(), 'get').mockResolvedValue(serverWorld({ linkedWork: { id: 'work-1', title: '연결된 소설', authorNickname: '소설 작가', hasCover: true } }))
+  stubWorld(serverWorld({ linkedWork: { id: 'work-1', title: '연결된 소설', authorNickname: '소설 작가', hasCover: true } }))
   await renderAt('/worlds/sw')
   const shelf = sectionOf('이 세계관을 쓴 작품')
   const works = within(shelf)
@@ -855,7 +838,7 @@ it('서버가 연결된 공개 소설을 주면 작품 선반에 소설 카드(�
 })
 
 it('연결된 공개 소설에 표지가 없으면 소설 카드는 기본 작품 표지를 쓴다', async () => {
-  vi.spyOn(useCase(), 'get').mockResolvedValue(serverWorld({ linkedWork: { id: 'work-2', title: '표지 없는 소설', authorNickname: '작가', hasCover: false } }))
+  stubWorld(serverWorld({ linkedWork: { id: 'work-2', title: '표지 없는 소설', authorNickname: '작가', hasCover: false } }))
   await renderAt('/worlds/sw?tab=book') // 선반은 어느 탭이든 탭 영역 아래에 있다
   const shelf = sectionOf('이 세계관을 쓴 작품')
   expect(coverSrc(shelf)).toEqual(['/default-work-cover.svg'])
@@ -863,14 +846,14 @@ it('연결된 공개 소설에 표지가 없으면 소설 카드는 기본 작�
 })
 
 it('서버 세계관의 설정집 한 줄 요약은 파생·조합 없이 장르·작가·설정 카드 수만 보이고 카드 링크는 카드 id를 쓴다', async () => {
-  vi.spyOn(useCase(), 'get').mockResolvedValue(serverWorld())
+  stubWorld(serverWorld())
   await renderAt('/worlds/sw?tab=book')
   expect(document.querySelector('.worlds-book-line')?.textContent).toBe('SF · 작가 서버 작가 · 설정 카드 3개')
   expect(within(screen.getByRole('table', { name: '설정 카드 목록' })).getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual([cardPath('sw', 'c-1'), cardPath('sw', 'c-2'), cardPath('sw', 'c-3')])
 })
 
 it('서버 세계관의 설정집 게시판은 이미지가 있는 카드만 제목 앞에 공개 카드 이미지 썸네일을 보이고 읽지 못하면 감춘다', async () => {
-  vi.spyOn(useCase(), 'get').mockResolvedValue(serverWorld({ cards: [{ ...card('c-1', '하린', 'character'), imageId: 'img-1' }, card('c-2', '도윤', 'character'), { ...card('c-3', '온실', 'location'), imageId: null }] }))
+  stubWorld(serverWorld({ cards: [{ ...card('c-1', '하린', 'character'), imageId: 'img-1' }, card('c-2', '도윤', 'character'), { ...card('c-3', '온실', 'location'), imageId: null }] }))
   await renderAt('/worlds/sw?tab=book')
   const table = screen.getByRole('table', { name: '설정 카드 목록' })
   const images = within(table).getAllByRole('img')
@@ -882,7 +865,7 @@ it('서버 세계관의 설정집 게시판은 이미지가 있는 카드만 제
 })
 
 it('서버 관계는 인물끼리면 인물관계도(라벨이 관계)로, 그 밖은 설정 연관으로 그래프에 넘기고 노드는 카드 id 페이지로 이어진다', async () => {
-  vi.spyOn(useCase(), 'get').mockResolvedValue(serverWorld())
+  stubWorld(serverWorld())
   await renderAt('/worlds/sw?tab=people')
   await screen.findByText('그래프 캔버스')
   expect(screen.queryByText('데모 · 공개 범위 확정 전')).toBeNull()
@@ -895,9 +878,9 @@ it('서버 관계는 인물끼리면 인물관계도(라벨이 관계)로, 그 �
 })
 
 it('관계를 못 불러온 상태(unavailable)는 인물관계도에서 빈 그래프와 구분해 알리고 설정 그래프는 연결 수를 0으로 쓰지 않는다', async () => {
-  vi.spyOn(useCase(), 'get').mockResolvedValue(serverWorld({ relationships: [], relationshipStatus: 'unavailable' }))
+  stubWorld(serverWorld({ relationships: [], relationshipStatus: 'unavailable' }))
   await renderAt('/worlds/sw?tab=people')
-  screen.getByText(/관계를 불러오지 못했어요/)
+  await waitFor(() => expect(screen.getByText(/관계를 불러오지 못했어요/)).toBeTruthy())
   expect(screen.queryByText(/인물이 2명 이상/)).toBeNull()
   expect(screen.queryByRole('region', { name: '인물관계도' })).toBeNull()
   expect(graph.props).toBeNull()
@@ -906,7 +889,6 @@ it('관계를 못 불러온 상태(unavailable)는 인물관계도에서 빈 그
   screen.getByText('설정 카드 3개 · 연결 정보를 불러오지 못했어요')
   expect(graph.props!.summary).toContain('연결 정보를 불러오지 못함')
 })
-
 it('비공개·없는 세계관(찾을 수 없음)과 조회 실패를 다르게 알리고 실패는 다시 시도로 읽는다', async () => {
   const get = vi.spyOn(useCase(), 'get').mockResolvedValue(undefined)
   await renderAt('/worlds/hidden')
@@ -984,7 +966,7 @@ it('메모리 데모 목록과 공개된 세계관이 없는 목록에는 설정
 
 it('비로그인에게는 세계관 상세와 설정 카드 페이지에 가져오기 버튼이 없고 내 세계관 목록도 읽지 않는다', async () => {
   const list = myWorlds().mockResolvedValue([mine('m-1', '내 세계')])
-  vi.spyOn(useCase(), 'get').mockResolvedValue(serverWorld())
+  stubWorld(serverWorld())
   await renderAt('/worlds/sw')
   screen.getByRole('button', { name: '세계관 신고' })
   expect(screen.queryByRole('link', { name: '내 세계관 관리' })).toBeNull()
@@ -1005,7 +987,7 @@ it('비로그인에게는 세계관 상세와 설정 카드 페이지에 가져�
 it('내 세계관 목록으로 소유가 확인되면 이미 열린 신고를 닫고 같은 탭에서 관리 페이지를 연다', async () => {
   let resolveList!: (worlds: ReturnType<typeof mine>[]) => void
   myWorlds().mockImplementation(() => new Promise((resolve) => { resolveList = resolve }))
-  vi.spyOn(useCase(), 'get').mockResolvedValue(serverWorld())
+  stubWorld(serverWorld())
   mount('/worlds/sw', <Address />, member())
   fireEvent.click(await screen.findByRole('button', { name: '세계관 신고' }))
   const sheet = screen.getByRole('dialog', { name: '세계관 신고' })
@@ -1020,7 +1002,7 @@ it('내 세계관 목록으로 소유가 확인되면 이미 열린 신고를 �
 
 it('내 세계관의 공개 카드에는 가져오기와 함께 같은 탭에서 해당 카드를 편집하는 링크를 보인다', async () => {
   myWorlds().mockResolvedValue([mine('sw', '서버 세계')])
-  vi.spyOn(useCase(), 'get').mockResolvedValue(serverWorld())
+  stubWorld(serverWorld())
   mount('/worlds/sw/cards/c-1', <Address />, member())
   const edit = await screen.findByRole('link', { name: '세계관에서 편집' })
   screen.getByRole('button', { name: '이 설정 가져오기' })
@@ -1032,7 +1014,7 @@ it('같은 계정의 소유 목록을 갱신하는 동안 관리 링크를 유�
   let failRefresh!: (error: Error) => void
   const list = myWorlds().mockResolvedValueOnce([mine('sw', '서버 세계')])
     .mockImplementationOnce(() => new Promise((_, reject) => { failRefresh = reject }))
-  vi.spyOn(useCase(), 'get').mockResolvedValue(serverWorld())
+  stubWorld(serverWorld())
   const store = member()
   mount('/worlds/sw', undefined, store)
   await screen.findByRole('link', { name: '내 세계관 관리' })
@@ -1048,7 +1030,7 @@ it('같은 계정의 소유 목록을 갱신하는 동안 관리 링크를 유�
 it('로그인 비소유자의 카드에서는 목록 조회가 끝난 뒤에도 가져오기만 표시한다', async () => {
   let resolveList!: (worlds: ReturnType<typeof mine>[]) => void
   const list = myWorlds().mockImplementation(() => new Promise((resolve) => { resolveList = resolve }))
-  vi.spyOn(useCase(), 'get').mockResolvedValue(serverWorld())
+  stubWorld(serverWorld())
   mount('/worlds/sw/cards/c-1', undefined, member())
   await waitFor(() => expect(list).toHaveBeenCalledOnce())
   await act(async () => resolveList([mine('m-1', '다른 세계')]))
@@ -1058,7 +1040,7 @@ it('로그인 비소유자의 카드에서는 목록 조회가 끝난 뒤에도 
 
 it('내 세계관 조회가 실패하면 공개 상세의 읽기 전용 상태와 신고를 유지한다', async () => {
   const list = myWorlds().mockRejectedValue(new Error('조회 실패'))
-  vi.spyOn(useCase(), 'get').mockResolvedValue(serverWorld())
+  stubWorld(serverWorld())
   mount('/worlds/sw', undefined, member())
   await screen.findByText(/읽기 전용$/)
   await waitFor(() => expect(list).toHaveBeenCalledOnce())
@@ -1068,7 +1050,7 @@ it('내 세계관 조회가 실패하면 공개 상세의 읽기 전용 상태�
 
 it('로그인한 회원에게도 상세 헤더에는 가져오기 버튼이 없고 가져오기는 설정집 게시판과 설정 카드 페이지의 바로 추가뿐이다', async () => {
   const list = myWorlds().mockResolvedValue([mine('m-1', '내 세계 하나')])
-  vi.spyOn(useCase(), 'get').mockResolvedValue(serverWorld())
+  stubWorld(serverWorld())
   mount('/worlds/sw', undefined, member())
   await waitFor(() => expect(screen.queryByText(LOADING)).toBeNull())
   expect(screen.queryByRole('button', { name: /가져오기/ })).toBeNull() // 설정 그래프 탭과 헤더에는 없다
@@ -1082,7 +1064,7 @@ it('로그인한 회원에게도 상세 헤더에는 가져오기 버튼이 없�
 it('설정 카드 페이지의 `이 설정 가져오기`는 고른 내 세계관 초안에 그 카드를 바로 추가하고 화면을 옮기지 않는다', async () => {
   myWorlds().mockResolvedValue([mine('m-1', '내 세계 하나'), mine('sw', '서버 세계')])
   const { read, save } = myDraft()
-  vi.spyOn(useCase(), 'get').mockResolvedValue(serverWorld())
+  stubWorld(serverWorld())
   const menu = await openMenu('/worlds/sw/cards/c-3', '이 설정 가져오기')
   menu.getByText('내 세계관을 불러오고 있어요.')
   const items = await menu.findAllByRole('menuitem')
@@ -1105,7 +1087,7 @@ it('바로 추가가 실패하면 서버 사유 그대로 알리고 성공으로
   myWorlds().mockResolvedValue([mine('m-1', '내 세계 하나')])
   const { read, save } = myDraft()
   read.mockRejectedValue(new Error('세계관을 찾을 수 없습니다.'))
-  vi.spyOn(useCase(), 'get').mockResolvedValue(serverWorld())
+  stubWorld(serverWorld())
   const menu = await openMenu('/worlds/sw/cards/c-1', '이 설정 가져오기')
   fireEvent.click(await menu.findByRole('menuitem', { name: '내 세계 하나' }))
   const alert = await screen.findByRole('alert')
@@ -1125,7 +1107,7 @@ it('추가하는 동안에는 추가하는 중이라고 알리고 대상을 다�
   const { save } = myDraft()
   let finish!: () => void
   save.mockImplementation((world) => new Promise((done) => { finish = () => done({ ...world, version: world.version + 1 }) }))
-  vi.spyOn(useCase(), 'get').mockResolvedValue(serverWorld())
+  stubWorld(serverWorld())
   const menu = await openMenu('/worlds/sw/cards/c-1', '이 설정 가져오기')
   fireEvent.click(await menu.findByRole('menuitem', { name: '내 세계 하나' }))
   await screen.findByText('「내 세계 하나」 초안에 설정 1개를 추가하고 있어요…')
@@ -1140,7 +1122,7 @@ it('추가하는 동안에는 추가하는 중이라고 알리고 대상을 다�
 it('설정집 게시판에서 고른 설정들을 내 세계관 초안에 바로 추가하고 끝나면 선택을 비운다', async () => {
   const list = myWorlds().mockResolvedValue([mine('m-1', '내 세계 하나')])
   const { save } = myDraft()
-  vi.spyOn(useCase(), 'get').mockResolvedValue(serverWorld())
+  stubWorld(serverWorld())
   mount('/worlds/sw?tab=book', <Address />, member())
   await waitFor(() => expect(screen.queryByText(LOADING)).toBeNull())
   const board = within(screen.getByRole('table', { name: '설정 카드 목록' }))
@@ -1167,7 +1149,7 @@ it('설정집 게시판에서 고른 설정들을 내 세계관 초안에 바로
 })
 
 it('보이는 설정 모두 선택은 지금 보이는 줄만 고르고 풀며 분류를 바꿔도 앞서 고른 설정은 남는다', async () => {
-  vi.spyOn(useCase(), 'get').mockResolvedValue(serverWorld())
+  stubWorld(serverWorld())
   mount('/worlds/sw?tab=book', undefined, member())
   await waitFor(() => expect(screen.queryByText(LOADING)).toBeNull())
   const board = () => within(screen.getByRole('table', { name: '설정 카드 목록' }))
@@ -1185,7 +1167,7 @@ it('보이는 설정 모두 선택은 지금 보이는 줄만 고르고 풀며 �
 
 it('가져갈 내 세계관이 없으면(원본뿐이어도) 세계관 만들기로 안내한다', async () => {
   myWorlds().mockResolvedValue([mine('sw', '서버 세계')])
-  vi.spyOn(useCase(), 'get').mockResolvedValue(serverWorld())
+  stubWorld(serverWorld())
   const menu = await openMenu('/worlds/sw/cards/c-1', '이 설정 가져오기')
   await menu.findByText('설정을 가져갈 내 세계관이 아직 없어요.')
   expect(menu.getAllByRole('menuitem').map((a) => [a.textContent, a.getAttribute('href')])).toEqual([['세계관 만들기', '/worldstudio']])
@@ -1193,7 +1175,7 @@ it('가져갈 내 세계관이 없으면(원본뿐이어도) 세계관 만들기
 
 it('내 세계관 목록을 읽지 못하면 빈 목록으로 숨기지 않고 알리며 메뉴를 닫지 않고 다시 읽는다', async () => {
   const list = myWorlds().mockRejectedValue(new Error('offline'))
-  vi.spyOn(useCase(), 'get').mockResolvedValue(serverWorld())
+  stubWorld(serverWorld())
   const menu = await openMenu('/worlds/sw/cards/c-1', '이 설정 가져오기')
   expect((await menu.findByRole('alert')).textContent).toBe('내 세계관을 불러오지 못했어요.')
   expect(menu.queryByText(/아직 없어요/)).toBeNull()

@@ -10,7 +10,7 @@ import { PUBLIC_WORLD_MAX_PAGES, PUBLIC_WORLD_PAGE_SIZE, PublicWorldUseCase } fr
 const genres = (): GenreRepository => new InMemoryGenreRepository(new InMemoryOperationsGenreRepository())
 
 const summary = (n: number): PublicWorldSummary => ({
-  id: `w${n}`, name: `세계관 ${n}`, description: '설명', genre: 'genre-01', authorNickname: '작가', cardCount: 3, relationshipCount: 1,
+  id: `w${n}`, name: `세계관 ${n}`, description: '설명', genre: 'genre-01', authorNickname: '작가', cardCount: 3,
   publishedAt: '2026-11-11T00:00:00Z',
 })
 /** 번호 from..to-1의 세계관 목록. 서버처럼 `page`·`size`로 자른 쪽을 돌려주는 가짜 저장소 */
@@ -22,7 +22,8 @@ const server = (total: number, serverSize = PUBLIC_WORLD_PAGE_SIZE) => {
   })
   const get = vi.fn(async (): Promise<PublicWorld | undefined> => undefined)
   const searchCards = vi.fn(async ({ page, size }: PublicWorldCardQuery, _signal?: AbortSignal): Promise<PublicWorldCardPage> => ({ items: [], page, size, total: 0 }))
-  return { list, get, searchCards } satisfies PublicWorldRepository
+  const relationships = vi.fn(async () => ({ relationships: [], relationshipStatus: 'current' as const }))
+  return { list, get, searchCards, relationships } satisfies PublicWorldRepository
 }
 
 describe('공개 세계관 목록', () => {
@@ -65,7 +66,7 @@ describe('공개 세계관 목록', () => {
   })
 
   it('중간 쪽이 비어 돌아오면(그 사이 목록이 줄어듦) 더 요청하지 않고 거기서 멈춘다', async () => {
-    const repo = { list: vi.fn(async ({ page }: PublicWorldQuery): Promise<PublicWorldPage> => ({ items: page === 0 ? [summary(0)] : [], page, size: 1, total: 99 })), get: vi.fn(), searchCards: vi.fn() } satisfies PublicWorldRepository
+    const repo = { list: vi.fn(async ({ page }: PublicWorldQuery): Promise<PublicWorldPage> => ({ items: page === 0 ? [summary(0)] : [], page, size: 1, total: 99 })), get: vi.fn(), searchCards: vi.fn(), relationships: vi.fn() } satisfies PublicWorldRepository
     const { items } = await new PublicWorldUseCase(repo, genres()).list()
     expect(repo.list).toHaveBeenCalledTimes(2)
     expect(items.map((w) => w.id)).toEqual(['w0'])
@@ -73,7 +74,7 @@ describe('공개 세계관 목록', () => {
 
   it('쪽을 읽는 사이 목록이 밀려 같은 세계관이 두 쪽에 나오면 처음 나온 하나만 남긴다', async () => {
     const pages = [[summary(0), summary(1)], [summary(1), summary(2)]]
-    const repo = { list: vi.fn(async ({ page }: PublicWorldQuery): Promise<PublicWorldPage> => ({ items: pages[page] ?? [], page, size: 2, total: 4 })), get: vi.fn(), searchCards: vi.fn() } satisfies PublicWorldRepository
+    const repo = { list: vi.fn(async ({ page }: PublicWorldQuery): Promise<PublicWorldPage> => ({ items: pages[page] ?? [], page, size: 2, total: 4 })), get: vi.fn(), searchCards: vi.fn(), relationships: vi.fn() } satisfies PublicWorldRepository
     const { items } = await new PublicWorldUseCase(repo, genres()).list()
     expect(items.map((w) => w.id)).toEqual(['w0', 'w1', 'w2'])
   })
@@ -98,7 +99,7 @@ describe('공개 세계관 목록을 쪽마다 받기', () => {
     const second: PublicWorldPage = { items: [summary(1), summary(2)], page: 1, size: 2, total: 3 }
     const repo = {
       list: vi.fn(({ page }: PublicWorldQuery) => (page === 0 ? Promise.resolve(first) : new Promise<PublicWorldPage>((resolve) => { releaseNext = resolve }))),
-      get: vi.fn(), searchCards: vi.fn(),
+      get: vi.fn(), searchCards: vi.fn(), relationships: vi.fn(),
     } satisfies PublicWorldRepository
     const seen: PublicWorldPage[] = []
     const pending = new PublicWorldUseCase(repo, genres).listPages({}, (page) => seen.push(page))
@@ -140,7 +141,7 @@ describe('공개 세계관 목록을 쪽마다 받기', () => {
 describe('공개 세계관 상세', () => {
   it('저장소 결과를 그대로 돌려주고 비공개·없는 세계관(undefined)도 그대로 알린다', async () => {
     const world = { id: 'w1' } as PublicWorld
-    const repo = { list: vi.fn(), get: vi.fn(async (id: string) => (id === 'w1' ? world : undefined)), searchCards: vi.fn() } satisfies PublicWorldRepository
+    const repo = { list: vi.fn(), get: vi.fn(async (id: string) => (id === 'w1' ? world : undefined)), searchCards: vi.fn(), relationships: vi.fn() } satisfies PublicWorldRepository
     const signal = new AbortController().signal
     const useCase = new PublicWorldUseCase(repo, genres())
     expect(await useCase.get('w1', signal)).toEqual({ ...world, genreName: null })
