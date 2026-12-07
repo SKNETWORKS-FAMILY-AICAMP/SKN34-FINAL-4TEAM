@@ -44,4 +44,14 @@ describe('WorldStudioUseCase 표지', () => {
     await cases.setCover('w', file, signal)
     expect(repository.setCover).toHaveBeenCalledWith('w', file, signal)
   })
+
+  it('표지 읽기는 thumb 인자를 그대로 저장소에 넘긴다', async () => {
+    const readCover = vi.fn(async () => new Blob())
+    const cases = useCase({ ...supporting(), readCover })
+    const signal = new AbortController().signal
+    await cases.cover('w', signal)
+    expect(readCover).toHaveBeenCalledWith('w', signal, undefined)
+    await cases.cover('w', signal, true)
+    expect(readCover).toHaveBeenCalledWith('w', signal, true)
+  })
 })

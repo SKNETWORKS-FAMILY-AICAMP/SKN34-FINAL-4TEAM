@@ -646,7 +646,7 @@ it('hasCover인 서버 세계관은 목록 카드가 공개 cover 주소의 이�
   vi.spyOn(useCase(), 'listPages').mockImplementation(feed(serverPage([server('a', { hasCover: true }), server('b')])))
   await renderAt('/worlds')
   await screen.findByText('지도 캔버스')
-  expect(new Set(coverSrc())).toEqual(new Set(['/api/v1/public/world-studios/a/cover', '/default-work-cover.svg']))
+  expect(new Set(coverSrc())).toEqual(new Set(['/api/v1/public/world-studios/a/cover?size=thumb', '/default-work-cover.svg']))
   const b = screen.getAllByRole('heading', { level: 3, name: 'b 세계' })[0].closest('a')!
   expect(b.querySelector('.cov svg')).toBeNull() // 표지가 없어도 테마·장르 그림을 표지 대신 쓰지 않는다
   expect(coverSrc(b)).toEqual(['/default-work-cover.svg'])
@@ -832,7 +832,7 @@ it('서버가 연결된 공개 소설을 주면 작품 선반에 소설 카드(�
   expect(works.getAllByRole('link')).toHaveLength(1)
   expect(link.getAttribute('href')).toBe('/work/work-1')
   expect([link.querySelector('h3')?.textContent, link.querySelector('small')?.textContent]).toEqual(['연결된 소설', '소설 작가'])
-  expect(coverSrc(shelf)).toEqual(['/api/v1/public/works/work-1/cover/content']) // 공개 표지가 있으면 기존 공개 작품 표지 주소
+  expect(coverSrc(shelf)).toEqual(['/api/v1/public/works/work-1/cover/content?size=thumb'])
   expect(works.queryByText('데모 작품')).toBeNull()
   expect(works.queryByText(/준비 중|공개된 소설이 아직 없어요/)).toBeNull()
 })

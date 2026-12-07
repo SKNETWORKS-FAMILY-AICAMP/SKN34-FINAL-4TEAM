@@ -6,6 +6,7 @@ import ai.storyfork.content.attachment.domain.AttachmentFailure
 import ai.storyfork.content.attachment.entity.ContentImage
 import ai.storyfork.content.attachment.entity.SettingAttachment
 import ai.storyfork.content.attachment.helper.AttachmentUploadHelper
+import ai.storyfork.content.attachment.helper.CoverThumbnail
 import ai.storyfork.content.attachment.repository.AttachmentSettingRepository
 import ai.storyfork.content.attachment.repository.ContentImageRepository
 import ai.storyfork.content.attachment.repository.ImageWorkRepository
@@ -177,10 +178,15 @@ class AttachmentService(
         if (it.kind != "IMAGE") throw AttachmentFailure(422, "IMAGE_INVALID", "표지와 본문에는 PNG 또는 JPEG 이미지만 사용할 수 있어요.")
     }
     fun readCover(work: String, owner: String) = imageTransaction { ownedWork(work, owner); response(cover(work)) }
-    fun downloadCover(work: String, owner: String?, public: Boolean): AttachmentDownloadResult {
+    fun downloadCover(work: String, owner: String?, public: Boolean, size: String? = null): AttachmentDownloadResult {
         // 공개 작품이 아니면 404다. 작가명(Core 조회)이 필요 없으므로 publicRead 대신 이름 없는 확인을 쓴다.
+        val thumb = CoverThumbnail.requested(size)
         if (public) content.publicEpisodes(work)
-        return imageTransaction { if (!public) ownedWork(work, owner ?: ""); val image = cover(work); AttachmentDownloadResult(response(image), imageBytes(image)) }
+        val image = imageTransaction { if (!public) ownedWork(work, owner ?: ""); cover(work) }
+        if (!thumb) return AttachmentDownloadResult(response(image), imageBytes(image))
+        val bytes = CoverThumbnail.read(storage, image.objectKey) { imageBytes(image) }
+        val meta = response(image)
+        return AttachmentDownloadResult(meta.copy(filename = "cover.jpg", mediaType = "image/jpeg", byteSize = bytes.size.toLong()), bytes)
     }
     fun putCover(work: String, owner: String, loadPayload: () -> AttachmentUploadPayload): AttachmentResponse {
         requireWorkUploadAccess(work, owner)

@@ -1883,7 +1883,7 @@ it('올린 표지가 있는 세계관은 헤더 표지가 인증 읽기로 받�
   const { readCover } = await show(undefined, '/worldstudio/qa', { hasCover: true })
   await waitFor(() => expect(headerCover()?.getAttribute('src')).toBe('blob:cover-1'))
   expect(readCover).toHaveBeenCalledOnce()
-  expect(readCover).toHaveBeenCalledWith('qa', expect.any(AbortSignal))
+  expect(readCover).toHaveBeenCalledWith('qa', expect.any(AbortSignal), false)
   expect(document.querySelector('.world-manage-hero .cov svg')).toBeNull()
   cleanup()
   expect(objectUrls.revokeObjectURL).toHaveBeenCalledWith('blob:cover-1')
@@ -1941,7 +1941,7 @@ it('고른 표지는 저장해야 올라가고 올라가면 헤더 표지가 새
   expect(await screen.findByText('표지를 올렸어요.')).toBeTruthy()
   await panelSaved()
   await waitFor(() => expect(headerCover()).toBeTruthy())
-  expect(readCover).toHaveBeenCalledWith('qa', expect.any(AbortSignal))
+  expect(readCover).toHaveBeenCalledWith('qa', expect.any(AbortSignal), false)
 })
 
 it('이미 표지가 있는 세계관에 새 표지를 올리면 교체하고 이전 표지의 객체 주소를 해제한다', async () => {

@@ -62,7 +62,7 @@ export class WorldStudioUseCase {
   return this.repository.setCover(id,file,signal)
  }
  removeCover(id:string,signal?:AbortSignal){if(!this.repository.removeCover)throw new Error('데모에서는 표지 삭제를 지원하지 않습니다.');return this.repository.removeCover(id,signal)}
- cover(id:string,signal?:AbortSignal){if(!this.repository.readCover)throw new Error('데모에서는 표지를 읽지 않습니다.');return this.repository.readCover(id,signal)}
+ cover(id:string,signal?:AbortSignal,thumb?:boolean){if(!this.repository.readCover)throw new Error('데모에서는 표지를 읽지 않습니다.');return this.repository.readCover(id,signal,thumb)}
  /** 설정 카드 이미지를 올리고 새 이미지 id를 돌려준다. 형식·크기는 보내기 전에 거른다. 카드에 붙이는 것은 부르는 쪽이 초안에 반영한다. */
  uploadCardImage(id:string,file:File,signal?:AbortSignal){
   if(!this.repository.uploadCardImage)throw new Error('데모에서는 이미지 업로드를 지원하지 않습니다.')

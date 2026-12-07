@@ -343,7 +343,7 @@ function WorldWorks({ world }: { world: PublicWorld }) {
       {linked
         ? [(
           <Go key={linked.id} to={`/work/${linked.id}`} className="bk prox">
-            <div className="cov"><img src={coverSrc(linked.hasCover ? `/api/v1/public/works/${linked.id}/cover/content` : null)} alt="" loading="lazy" /></div>
+            <div className="cov"><img src={coverSrc(linked.hasCover ? `/api/v1/public/works/${linked.id}/cover/content?size=thumb` : null)} alt="" loading="lazy" /></div>
             <h3 className="hk">{linked.title}</h3>
             <small>{linked.authorNickname}</small>
           </Go>

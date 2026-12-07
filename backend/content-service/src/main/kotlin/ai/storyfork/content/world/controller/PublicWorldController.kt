@@ -36,9 +36,9 @@ class PublicWorldController(private val service: PublicWorldService) {
     @GetMapping("/{id}/relationships")
     fun relationships(@PathVariable id: UUID, @RequestParam(required = false) card: UUID?): PublicWorldRelationshipsResponse = service.relationships(id, card)
 
-    /** 공개 세계관의 표지 이미지를 캐시 없이 반환한다. 상세와 같은 기준(공개·확정 버전)이며 비공개·확정 버전 없음·표지 없음·없는 세계관은 404다. */
+    /** 공개 세계관의 표지 이미지를 캐시 없이 반환한다. 상세와 같은 기준(공개·확정 버전)이며 비공개·확정 버전 없음·표지 없음·없는 세계관은 404다. `size=thumb`이면 JPEG 썸네일이다. */
     @GetMapping("/{id}/cover")
-    fun cover(@PathVariable id: UUID) = coverImage(service.cover(id))
+    fun cover(@PathVariable id: UUID, @RequestParam(required = false) size: String? = null) = coverImage(service.cover(id, size))
 
     /**
      * 공개 세계관의 설정 카드 이미지를 캐시 없이 반환한다(#401). 상세와 같은 기준(공개·확정 버전)이고, 그 확정 버전의 공개·활성 카드 중 하나가 `imageId`로 가리키는 이미지일 때만이다.

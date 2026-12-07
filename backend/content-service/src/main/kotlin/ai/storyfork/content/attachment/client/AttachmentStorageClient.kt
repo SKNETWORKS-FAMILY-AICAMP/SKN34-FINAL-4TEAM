@@ -9,6 +9,7 @@ import software.amazon.awssdk.services.s3.S3Client
 import software.amazon.awssdk.services.s3.model.CreateBucketRequest
 import software.amazon.awssdk.services.s3.model.HeadBucketRequest
 import software.amazon.awssdk.services.s3.model.NoSuchBucketException
+import software.amazon.awssdk.services.s3.model.NoSuchKeyException
 
 class AttachmentStorageClient(private val s3: S3Client, private val bucket: String) {
     /** local·dev MinIO용: 버킷이 없으면 시작 시 한 번 만든다. 다른 오류는 그대로 던져 기동을 멈춘다. */
@@ -27,6 +28,18 @@ class AttachmentStorageClient(private val s3: S3Client, private val bucket: Stri
             val bytes = stream.readNBytes(AttachmentUploadHelper.MAX_BYTES + 1)
             if (bytes.size > AttachmentUploadHelper.MAX_BYTES) throw AttachmentFailure(503, "ATTACHMENT_STORAGE_FAILURE", "첨부 저장소를 확인해 주세요.")
             AttachmentObjectResult(bytes)
+        }
+    }
+
+    fun readOptional(key: String): AttachmentObjectResult? = storageCall {
+        try {
+            s3.getObject { it.bucket(bucket).key(key) }.use { stream ->
+                val bytes = stream.readNBytes(AttachmentUploadHelper.MAX_BYTES + 1)
+                if (bytes.size > AttachmentUploadHelper.MAX_BYTES) throw AttachmentFailure(503, "ATTACHMENT_STORAGE_FAILURE", "첨부 저장소를 확인해 주세요.")
+                AttachmentObjectResult(bytes)
+            }
+        } catch (_: NoSuchKeyException) {
+            null
         }
     }
 
