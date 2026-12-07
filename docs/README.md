@@ -80,13 +80,13 @@
 
 ## 7. 작성 시점 기록
 
-당시 작업의 범위·검증을 보존한 문서입니다. 현재 기준으로 사용하지 않습니다.
+당시 작업의 범위·검증을 보존한 문서입니다. 현재 기준으로 사용하지 않으며 `develop` 브랜치에만 둡니다(`main`에는 현재 기준 문서만 남김).
 
 | 문서 | 확인할 내용 |
 |---|---|
-| [이슈 #34](issue-34-review.md) · [#50](issue-50-alignment.md) · [#72](issue-72-review.md) · [#84](issue-84-content-boundaries.md) | 초기 콘텐츠 구현·리뷰·책임 분리 기록 |
-| [PR #86 차이](design/worldstudio-independent-schema-pr86-delta.md) · [PR #98 JPA 검증](design/worldstudio-jpa-verification.md) · [WorldStudio 후속 재평가(11-09)](worldstudio-followup-status-20261109.md) · [발표 UI 감사](worldstudio-presentation-ui-audit.md) | WorldStudio 초기 설계·검증 기록 |
-| [회차 삭제 정책 초안](episode-deletion-policy-draft.md) | 정책 확정 전 이슈 초안(현행은 DEC-42) |
-| [집필 AI 개발 출발점](writing-ai-architecture/01-current-system-analysis.md) · [에이전트 개편 제안(미채택)](writing-ai-architecture/08-agent-consolidation-proposal.md) | 집필 AI 설계 이력 |
+| [이슈 #34](https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/blob/develop/docs/issue-34-review.md) · [#50](https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/blob/develop/docs/issue-50-alignment.md) · [#72](https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/blob/develop/docs/issue-72-review.md) · [#84](https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/blob/develop/docs/issue-84-content-boundaries.md) | 초기 콘텐츠 구현·리뷰·책임 분리 기록 |
+| [PR #86 차이](https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/blob/develop/docs/design/worldstudio-independent-schema-pr86-delta.md) · [PR #98 JPA 검증](https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/blob/develop/docs/design/worldstudio-jpa-verification.md) · [WorldStudio 후속 재평가(11-09)](https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/blob/develop/docs/worldstudio-followup-status-20261109.md) · [발표 UI 감사](https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/blob/develop/docs/worldstudio-presentation-ui-audit.md) | WorldStudio 초기 설계·검증 기록 |
+| [회차 삭제 정책 초안](https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/blob/develop/docs/episode-deletion-policy-draft.md) | 정책 확정 전 이슈 초안(현행은 DEC-42) |
+| [집필 AI 개발 출발점](https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/blob/develop/docs/writing-ai-architecture/01-current-system-analysis.md) · [에이전트 개편 제안(미채택)](https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/blob/develop/docs/writing-ai-architecture/08-agent-consolidation-proposal.md) | 집필 AI 설계 이력 |
 | [초기 세계관 AI 전처리 v1](design/initial-world-preprocessing/README.md) | 전처리 초기 계약·fixture(현행은 DEC-50 계약) |
-| [이전 설계: KAG](design/archive/kag-design/design.md) · [RDB MVP](design/archive/rdb-mvp/design.md) · [WorldStudio 콘텐츠 확장안](archive/worldstudio-content-extension/README.md) | 현재 설계 이전의 아키텍처안·폐기안 |
+| [이전 설계: KAG](https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/blob/develop/docs/design/archive/kag-design/design.md) · [RDB MVP](https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/blob/develop/docs/design/archive/rdb-mvp/design.md) · [WorldStudio 콘텐츠 확장안](https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/blob/develop/docs/archive/worldstudio-content-extension/README.md) | 현재 설계 이전의 아키텍처안·폐기안 |

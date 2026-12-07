@@ -4,7 +4,7 @@
 
 > **DEC-41 목표 경계 · 분리 구현 전.** [Core·콘텐츠·운영·AI 책임](service-boundaries.md)에 맞춰 아래 본문을 구분합니다. 현재 `core-service`의 인증·콘텐츠·첨부 공존과 기존 URL·데이터·Flyway 이력은 유지하며 별도 콘텐츠·운영 앱과 DB 이전은 아직 실행하지 않았습니다.
 
-> **상태: 목표 설계 · 일부 업무 구현, 서비스 분리 미실행.** [결정 기록](decisions.md)의 DEC-41과 DEC-36~40 및 이전 최신 결정들이 충돌하는 기존 MVP 설계보다 우선합니다. 사용자가 수정한 [시스템 구성도](../deliverables/SKN34-final-4Team_시스템%20구성도.pdf)의 그림은 방향 참고 자료이며 PDF 본문·기존 [유스케이스](../usecase.md)와 [상세 명세](../usecase-spec/README.md) 중 옛 저장소·공개 정책과 충돌하는 부분은 현행 MVP 계약이 아닙니다. 이전 [RDB 단독 MVP 설계](archive/rdb-mvp/design.md)와 [KAG 설계](archive/kag-design/design.md)는 보관본에 남깁니다.
+> **상태: 목표 설계 · 일부 업무 구현, 서비스 분리 미실행.** [결정 기록](decisions.md)의 DEC-41과 DEC-36~40 및 이전 최신 결정들이 충돌하는 기존 MVP 설계보다 우선합니다. 사용자가 수정한 [시스템 구성도](../deliverables/SKN34-final-4Team_시스템%20구성도.pdf)의 그림은 방향 참고 자료이며 PDF 본문·기존 [유스케이스](../usecase.md)와 [상세 명세](../usecase-spec/README.md) 중 옛 저장소·공개 정책과 충돌하는 부분은 현행 MVP 계약이 아닙니다. 이전 [RDB 단독 MVP 설계](https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/blob/develop/docs/design/archive/rdb-mvp/design.md)와 [KAG 설계](https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/blob/develop/docs/design/archive/kag-design/design.md)는 보관본에 남깁니다.
 
 ## Overview
 
@@ -167,6 +167,6 @@ AI가 반환한 시뮬레이션·원고·상태 변화는 후보입니다. 작�
 - [Frontend 설계](services/web.md): 작가·독자 상호작용
 - [인프라 설계](services/infrastructure.md): 현재 PostgreSQL·선택 MinIO와 목표 DB 소유 분리·관계 그래프
 - [ERD 문서 목차](erd/README.md): 전체 업무 ERD, 서비스별 정본 소유와 업무 영역별 ERD·LangGraph Saver 참고
-- [이전 RDB 단독 MVP 설계 보관본](archive/rdb-mvp/design.md) · [KAG 설계 보관본](archive/kag-design/design.md): 현행 MVP 설계가 아님
+- [이전 RDB 단독 MVP 설계 보관본](https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/blob/develop/docs/design/archive/rdb-mvp/design.md) · [KAG 설계 보관본](https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/blob/develop/docs/design/archive/kag-design/design.md): 현행 MVP 설계가 아님
 
 - [집필실 고급 모드·장면 순서](writing-plan-panel-contract.md): #374의 패널 배치, 미저장 보호, 기존 API의 position 확장과 시뮬레이션 비트 갱신.

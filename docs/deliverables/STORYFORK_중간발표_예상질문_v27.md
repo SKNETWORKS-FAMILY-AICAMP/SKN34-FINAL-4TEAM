@@ -396,5 +396,5 @@
 - [설계 결정 기록](../design/decisions.md) DEC-16~41
 - [설계 문서](../design/design.md), [서비스 경계](../design/service-boundaries.md), [WorldStudio 관계 MVP 계약](../design/worldstudio-independent-schema.md)
 - [AI Service 지침](../../backend/ai-service/AGENTS.md), [AI Agent 구현 경계](../../backend/ai-service/docs/agent-structure.md)
-- [회차 삭제 정책 초안](../episode-deletion-policy-draft.md) (확정 정책 아님)
+- [회차 삭제 정책 초안](https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/blob/develop/docs/episode-deletion-policy-draft.md) (확정 정책 아님)
 - 스토리포크 저작권 운영정책 근거 포함본 (기준일 2026-10-26, 저장소 밖 `Downloads` 문서)
