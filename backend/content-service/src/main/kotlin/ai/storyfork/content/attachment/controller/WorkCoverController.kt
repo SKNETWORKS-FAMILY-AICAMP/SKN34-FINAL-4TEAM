@@ -24,12 +24,14 @@ class WorkCoverController(private val service: AttachmentService) {
     @DeleteMapping("/api/v1/works/{work}/cover")
     fun delete(@PathVariable work: String, principal: Principal): ResponseEntity<Void> { service.deleteCover(work, principal.name); return ResponseEntity.noContent().build() }
 
-    /** 인증된 소유자에게 표지 바이트를 no-store·nosniff로 반환한다. 저장소 실패는 503이다. */
+    /** 인증된 소유자에게 표지 바이트를 no-store·nosniff로 반환한다. 저장소 실패는 503이다. `size=thumb`이면 JPEG 썸네일이다. */
     @GetMapping("/api/v1/works/{work}/cover/content")
-    fun download(@PathVariable work: String, principal: Principal) = ImageDownloadHelper.response(service.downloadCover(work, principal.name, false))
+    fun download(@PathVariable work: String, principal: Principal, @RequestParam(required = false) size: String? = null) =
+        ImageDownloadHelper.response(service.downloadCover(work, principal.name, false, size))
 
-    /** 기존 공개 작품에 한해 현재 표지를 반환한다. 미공개 작품·미존재 표지는 404다. */
+    /** 기존 공개 작품에 한해 현재 표지를 반환한다. 미공개 작품·미존재 표지는 404다. `size=thumb`이면 JPEG 썸네일이다. */
     @GetMapping("/api/v1/public/works/{work}/cover/content")
-    fun publicDownload(@PathVariable work: String) = ImageDownloadHelper.response(service.downloadCover(work, null, true))
+    fun publicDownload(@PathVariable work: String, @RequestParam(required = false) size: String? = null) =
+        ImageDownloadHelper.response(service.downloadCover(work, null, true, size))
 
 }

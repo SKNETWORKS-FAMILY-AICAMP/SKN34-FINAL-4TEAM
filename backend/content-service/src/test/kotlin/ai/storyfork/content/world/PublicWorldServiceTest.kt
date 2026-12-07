@@ -654,6 +654,15 @@ class PublicWorldServiceTest {
         assertArrayEquals(s.coverBytes, image.bytes)
     }
 
+    @Test fun `webp cover thumb returns the original bytes as image_webp instead of 422`() {
+        val s = Seed(cover = true)
+        s.world.coverContentType = "image/webp"
+        val image = service.cover(s.id, "thumb")
+        assertEquals("image/webp", image.contentType)
+        assertArrayEquals(s.coverBytes, image.bytes)
+        verify(storage, never()).readOptional(anyString())
+    }
+
     @Test fun `cover is a 404 for private, never-saved, unsealed, cover-less and unknown worlds without reading storage`() {
         val hidden = Seed(visibility = "private", cover = true)
         val draftOnly = Seed(saved = false, cover = true)

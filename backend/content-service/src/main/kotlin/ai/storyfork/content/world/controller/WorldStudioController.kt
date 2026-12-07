@@ -111,9 +111,9 @@ class WorldStudioController(private val service:WorldStudioService,private val c
         return ResponseEntity.noContent().build()
     }
 
-    /** 소유자에게 표지 이미지를 캐시 없이 돌려준다. 표지가 없거나 남의 세계관이면 404다. */
+    /** 소유자에게 표지 이미지를 캐시 없이 돌려준다. 표지가 없거나 남의 세계관이면 404다. `size=thumb`이면 JPEG 썸네일이다. */
     @GetMapping("/{id}/cover")
-    fun readCover(@PathVariable id:UUID,principal:Principal)=coverImage(covers.read(id,UUID.fromString(principal.name)))
+    fun readCover(@PathVariable id:UUID,principal:Principal,@RequestParam(required=false) size:String?=null)=coverImage(covers.read(id,UUID.fromString(principal.name),size))
 
     /**
      * 소유자가 PNG·JPEG·WebP(5MB 이하) multipart `file`로 설정 카드 대표 이미지를 올린다(#401). 201과 새 이미지 ID이며, 카드에 붙이는 것은 화면이 초안 카드의

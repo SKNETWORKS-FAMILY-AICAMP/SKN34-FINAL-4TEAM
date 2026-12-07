@@ -50,8 +50,8 @@ it('shows the uploaded cover read with the owner session, the default when it is
   show()
   await screen.findByRole('heading', { level: 3, name: '세계 1' })
   expect(['세계 1', '세계 2', '세계 3', '세계 4'].map(coverOf)).toEqual(['/default-work-cover.svg', 'blob:world-cover', '/default-work-cover.svg', undefined])
-  expect(cover).toHaveBeenCalledWith(api, 'w1', false, 0) // 표지가 없는 세계관은 읽지 않는다
-  expect(cover).toHaveBeenCalledWith(api, 'w2', true, 0)
+  expect(cover).toHaveBeenCalledWith(api, 'w1', false, 0, true) // 표지가 없는 세계관은 읽지 않는다
+  expect(cover).toHaveBeenCalledWith(api, 'w2', true, 0, true)
 })
 
 it('does not read covers when the world studio has no cover storage (demo)', async () => {
@@ -60,7 +60,7 @@ it('does not read covers when the world studio has no cover storage (demo)', asy
   show()
   await screen.findByRole('heading', { level: 3, name: '세계 1' })
   expect(coverOf('세계 1')).toBe('/default-work-cover.svg')
-  expect(cover).toHaveBeenCalledWith(api, 'w1', false, 0)
+  expect(cover).toHaveBeenCalledWith(api, 'w1', false, 0, true)
 })
 
 it('says so when there are no worlds yet and keeps the new-world link', async () => {

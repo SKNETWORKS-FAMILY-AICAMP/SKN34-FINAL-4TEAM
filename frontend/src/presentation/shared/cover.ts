@@ -4,3 +4,5 @@
  */
 export const DEFAULT_COVER = '/default-work-cover.svg'
 export const coverSrc = (uploaded?: string | null) => uploaded || DEFAULT_COVER
+export const workCoverThumbSrc = (uploaded?: string | null) => uploaded && /^\/api\/v1\/(?:public\/)?works\/[^/]+\/cover\/content$/.test(uploaded)
+  ? `${uploaded}?size=thumb` : coverSrc(uploaded)

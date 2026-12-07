@@ -287,15 +287,15 @@ it('올린 표지가 있는 세계관은 소유자 인증으로 읽은 표지를
   await card().findByRole('searchbox', { name: '세계관 검색' })
   // 읽는 동안(w4)은 기본 표지가 아니라 빈 칸이라, 올린 표지가 기본 표지에서 바뀌며 깜빡이지 않는다.
   expect(['세계 1', '세계 2', '세계 3', '세계 4'].map((name) => coverOf(card, name))).toEqual(['/default-work-cover.svg', 'blob:world-cover', '/default-work-cover.svg', undefined])
-  expect(cover).toHaveBeenCalledWith(worlds, 'w1', false, 0) // 올린 표지가 없는 세계관은 읽지 않는다
-  expect(cover).toHaveBeenCalledWith(worlds, 'w2', true, 0)
+  expect(cover).toHaveBeenCalledWith(worlds, 'w1', false, 0, true) // 올린 표지가 없는 세계관은 읽지 않는다
+  expect(cover).toHaveBeenCalledWith(worlds, 'w2', true, 0, true)
 })
 
 it('표지 저장소가 없는 데모는 올린 표지가 있다고 해도 읽지 않고 기본 표지를 보인다', async () => {
   const { card, worlds } = show(null, async () => [world('w1', '세계 1', null, { hasCover: true })])
   await card().findByRole('searchbox', { name: '세계관 검색' })
   expect(coverOf(card, '세계 1')).toBe('/default-work-cover.svg')
-  expect(cover).toHaveBeenCalledWith(worlds, 'w1', false, 0)
+  expect(cover).toHaveBeenCalledWith(worlds, 'w1', false, 0, true)
 })
 
 it('검색어로 이름을 걸러 목록을 좁히고, 비우면 전체로 돌아오며, 결과가 없으면 알린다', async () => {

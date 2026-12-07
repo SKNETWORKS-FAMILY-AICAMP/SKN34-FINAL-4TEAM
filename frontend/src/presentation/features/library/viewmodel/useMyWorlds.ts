@@ -17,6 +17,6 @@ export function useMyWorlds(api: Pick<WorldStudioUseCase, 'list'> = appContainer
  */
 export function useMyWorldCover(id: string, hasCover: boolean, api: Pick<WorldStudioUseCase, 'cover' | 'supportsCover'> = appContainer.resolve('worldStudioUseCase')) {
   const reads = hasCover && api.supportsCover
-  const { url, error } = useWorldCoverImage(api, id, reads, 0)
+  const { url, error } = useWorldCoverImage(api, id, reads, 0, true)
   return reads && !url && !error ? '' : coverSrc(url)
 }

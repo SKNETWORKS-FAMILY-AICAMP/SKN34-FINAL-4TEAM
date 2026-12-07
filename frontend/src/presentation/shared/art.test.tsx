@@ -26,6 +26,11 @@ it('올린 표지가 있는 작품은 그 표지다', () => {
   expect(container.querySelector('img.cimg')?.getAttribute('src')).toBe('data:image/jpeg;base64,COVER')
 })
 
+it('공개 작품 목록 카드는 썸네일을 쓰고 data URL은 그대로 둔다', () => {
+  const { container } = render(<Cov w={work('/api/v1/public/works/example/cover/content')} />)
+  expect(container.querySelector('img.cimg')?.getAttribute('src')).toBe('/api/v1/public/works/example/cover/content?size=thumb')
+})
+
 it('책 카드(Cov)도 같은 규칙이고 태그·좋아요는 표지 위에 그대로 얹는다', () => {
   const { container } = render(<Cov w={work()} likes />)
   expect(container.querySelector('.cov svg')).toBeNull()

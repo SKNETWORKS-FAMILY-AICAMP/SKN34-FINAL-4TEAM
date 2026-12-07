@@ -21,6 +21,17 @@ import { sessionActions } from '../../../shared/session/sessionSlice'
 
 afterEach(() => { cleanup(); document.title = 'STORYFORK'; vi.restoreAllMocks() })
 
+it('작품 상세의 큰 표지는 원본 주소를 쓴다', async () => {
+  const work = appContainer.resolve('mockDb').works.find((candidate) => candidate.id === 'postman')!
+  const saved = work.coverImg
+  work.coverImg = '/api/v1/public/works/postman/cover/content'
+  try {
+    renderApp('/work/postman')
+    await screen.findByRole('heading', { name: work.title, level: 1 })
+    expect(document.querySelector('.whero .cover img')?.getAttribute('src')).toBe('/api/v1/public/works/postman/cover/content')
+  } finally { work.coverImg = saved }
+})
+
 it.each([
   { id: 'guunmong', forkAt: undefined, expected: null },
   { id: 'gate', forkAt: undefined, expected: null },

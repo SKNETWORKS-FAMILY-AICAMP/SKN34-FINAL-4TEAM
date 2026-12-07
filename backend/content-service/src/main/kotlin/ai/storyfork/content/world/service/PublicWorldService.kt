@@ -2,6 +2,7 @@ package ai.storyfork.content.world.service
 
 import ai.storyfork.content._common.exception.ContentFailure
 import ai.storyfork.content.attachment.client.AttachmentStorageClient
+import ai.storyfork.content.attachment.helper.CoverThumbnail
 import ai.storyfork.content.attachment.repository.ContentImageRepository
 import ai.storyfork.content.auth.service.CoreNicknameService
 import ai.storyfork.content.auth.service.WITHDRAWN_MEMBER_NAME
@@ -257,13 +258,16 @@ class PublicWorldService(
             work?.let { PublicWorldLinkedWorkResponse(it.id, it.title, names.getValue(it.ownerId), workImages.countByWorkIdAndEpisodeNo(it.id, 0) > 0) })
     }
 
-    /** 공개 세계관의 표지 이미지다. 상세와 같은 기준(공개·확정 버전)이며 비공개·확정 버전 없음·표지 없음·없는 세계관은 404이고, 객체 저장소 실패는 그 상태 그대로다. */
-    fun cover(id: UUID): WorldCoverImage {
+    /** 공개 세계관의 표지 이미지다. 상세와 같은 기준(공개·확정 버전)이며 비공개·확정 버전 없음·표지 없음·없는 세계관은 404이고, 객체 저장소 실패는 그 상태 그대로다. `size=thumb`이면 JPEG 썸네일이다. */
+    fun cover(id: UUID, size: String? = null): WorldCoverImage {
+        val thumb = CoverThumbnail.requested(size)
         val world = tx { listedWorld(id).first }
         val key = world.coverObjectKey
         val type = world.coverContentType
         if (key == null || type == null) throw notFound()
-        return WorldCoverImage(coverStorage { storage.read(key).bytes }, type)
+        // ImageIO가 WebP를 디코드하지 못해 썸네일 대신 원본을 그대로 준다.
+        if (!thumb || type == "image/webp") return WorldCoverImage(coverStorage { storage.read(key).bytes }, type)
+        return WorldCoverImage(coverStorage { CoverThumbnail.read(storage, key) { storage.read(key).bytes } }, "image/jpeg")
     }
 
     /**

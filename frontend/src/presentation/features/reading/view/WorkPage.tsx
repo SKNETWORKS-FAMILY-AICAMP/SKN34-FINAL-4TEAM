@@ -100,7 +100,7 @@ export function WorkPage() {
     <div className={`calm calm-${w.theme}`}>
       <main className="wrap" id="main" tabIndex={-1}>
         <section className="whero">
-          <div className="cover"><CoverOf w={w} /></div>
+          <div className="cover"><CoverOf w={w} original /></div>
           <div className="whero-body">
             <div>
               <span className="g">{w.genre}</span>{w.auto?.on && <span className="chip ok"><SparkIcon size={16} />AI 자율 연재 중</span>}{sv.days && <span className="g wsched">{sv.days}</span>}{sv.badge && <span className={`chip ${sv.badge === '연재 중' ? 'ok' : sv.badge === '휴재' ? 'wait' : ''}`}>{sv.badge}</span>}{p && <Go to={`/work/${p.id}`} className="chip ok"><Branch /> 「{p.title}」 {w.forkAt}화에서 분기</Go>}
