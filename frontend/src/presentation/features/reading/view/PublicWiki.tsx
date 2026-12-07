@@ -74,7 +74,7 @@ function Article({ doc, cat, no, docs, onJump, focused, onShowLinks, linksLoadin
       {!!doc.who?.length && (
         <p className="nw-rel"><b>등장</b> {doc.who.map((n, i) => { const d = byName(n); return <span key={n}>{i > 0 && ', '}{d ? <Jump to={docAnchor(d)} onJump={onJump}>{n}</Jump> : n}</span> })}</p>
       )}
-      {onShowLinks && !focused && <p className="nw-rel"><button type="button" onClick={onShowLinks}>이 설정의 연결 보기</button></p>}
+      {onShowLinks && !focused && <p className="nw-rel"><button type="button" className="btn sm" onClick={onShowLinks}>이 설정의 연결 보기</button></p>}
       {focused && linksLoading && <p role="status" className="nw-empty">이 설정의 연결을 불러오고 있어요…</p>}
       {focused && linksFailed && (
         <p role="alert" className="nw-empty">설정 사이의 연결을 불러오지 못했어요. <button type="button" onClick={onRetryLinks}>다시 시도</button></p>

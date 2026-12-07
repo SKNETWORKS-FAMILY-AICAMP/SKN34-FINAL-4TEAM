@@ -22,7 +22,7 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); delete appContainer.resolve('
 const linked = () => vi.spyOn(appContainer.resolve('readingUseCase'), 'linkedWorldCards')
 const linkedRelations = () => vi.spyOn(appContainer.resolve('readingUseCase'), 'linkedWorldCardRelationships')
 const served = (extra: Partial<ReaderWorldCards> = {}): ReaderWorldCards => ({
-  workId: 'guunmong', worldId: 'world-1', upto: 2, 
+  workId: 'guunmong', worldId: 'world-1', upto: 2,
   cards: [
     { id: 'c1', title: '성진', text: '연화봉의 젊은 승려.', cardType: 'character', aliases: [], tags: [], revealFromEpisode: 1 },
     { id: 'c2', title: '연화봉', text: '육관대사의 도량이 있다.', cardType: 'location', aliases: [], tags: [], revealFromEpisode: 2 },
