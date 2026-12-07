@@ -337,4 +337,31 @@ describe('작품 목록 진행 중 요청과 공개 1건', () => {
     await repository.readPublicWork('w')
     expect(readingPublic).toHaveBeenCalledTimes(2)
   })
+
+  it('readEpisode는 signal을 넘기고 응답 뒤 인증 세대를 검사한다', async () => {
+    let version = 1
+    vi.spyOn(auth, 'authVersion').mockImplementation(() => version)
+    vi.spyOn(auth, 'assertAuthVersion').mockImplementation((current) => { if (current !== version) throw new Error('Request cancelled') })
+    let releasePublic!: (row: { number: number; version: number; versionId: string; title: string; body: string; inherited: boolean; authorNote: string }) => void
+    const publicPending = new Promise<Parameters<typeof releasePublic>[0]>((resolve) => { releasePublic = resolve })
+    const readingEpisode = vi.fn((_id: string, _n: number, _signal?: AbortSignal) => publicPending)
+    const writingEpisode = vi.fn(async () => ({
+      number: 1, inherited: false, hasDraft: true, publishedVersionId: 'v1',
+      draft: { title: '초안', body: '', revision: 1, authorNote: '' },
+      versions: [{ id: 'v1', episode: 1, title: '하나', body: '소유자 본문', authorNote: '', savedAt: '2026-01-01T00:00:00Z' }],
+      checkpoints: [], checkpointStatus: 'none', updatedAt: null,
+    }))
+    const repository = new HttpWorkRepository({ readingEpisode, writingEpisode } as unknown as HttpEpisodeRepository, () => true)
+    const signal = new AbortController().signal
+    const publicWork = { id: 'work-uuid', canonical: true as const, private: false, hidden: false, mine: false, parent: undefined, eps: [] } as unknown as Parameters<HttpWorkRepository['readEpisode']>[0]
+    const late = repository.readEpisode(publicWork, 1, signal)
+    expect(readingEpisode).toHaveBeenCalledWith('work-uuid', 1, signal)
+    version = 2
+    releasePublic({ number: 1, version: 1, versionId: 'v1', title: '하나', body: '본문', inherited: false, authorNote: '' })
+    await expect(late).rejects.toThrow('Request cancelled')
+    const mine = { ...publicWork, mine: true }
+    await expect(repository.readEpisode(mine, 1, signal)).resolves.toMatchObject({ p: ['소유자 본문'] })
+    expect(writingEpisode).toHaveBeenCalledWith('work-uuid', 1, signal)
+    vi.restoreAllMocks()
+  })
 })

@@ -166,8 +166,8 @@ export class HttpEpisodeRepository implements EpisodeRepository, WorkSearchRepos
   readingPublic(id: string, signal?: AbortSignal, summary = true) {
     return this.request(`/public/works/${encodeURIComponent(id)}${summary ? '?view=summary' : ''}`, readingWork, 'GET', undefined, signal, true, 80000, true)
   }
-  readingEpisode(id: string, number: number) {
-    return this.request(`/public/works/${encodeURIComponent(id)}/episodes/${number}`, episode.extend({versionId:z.string()}))
+  readingEpisode(id: string, number: number, signal?: AbortSignal) {
+    return this.request(`/public/works/${encodeURIComponent(id)}/episodes/${number}`, episode.extend({versionId:z.string()}), 'GET', undefined, signal)
   }
   readingWorld(id:string,episode:number,signal?:AbortSignal) { return this.request(`/public/works/${encodeURIComponent(id)}/world?episode=${episode}`,readingWorld,'GET',undefined,signal) }
   /** 작품에 연결된 세계관의 독자 공개 카드. 누구나 읽는 공개 GET이라 Bearer 없이 보내고, `upto`를 생략하면 서버가 발행된 최대 회차를 기준으로 삼는다. */

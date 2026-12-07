@@ -14,8 +14,8 @@ export interface WorkRepository {
   readWork?(id: string): Promise<Work>
   /** 공개 작품 하나. 없거나 비공개면 undefined. 그 밖 실패는 던진다. 기본은 summary(본문 비움). `summary=false`면 본문 포함. */
   readPublicWork?(id: string, signal?: AbortSignal, summary?: boolean): Promise<Work | undefined>
-  /** 서버 작품의 발행된 회차 한 건만 읽는다. */
-  readEpisode?(work: Work, number: number): Promise<Episode>
+  /** 서버 작품의 발행된 회차 한 건만 읽는다. 소유자 미리보기는 소유자 단건 경로를 쓴다. */
+  readEpisode?(work: Work, number: number, signal?: AbortSignal): Promise<Episode>
   listWorlds(): Promise<World[]>
   readWorld(work: Work, episode: number): Promise<Work>
   /**

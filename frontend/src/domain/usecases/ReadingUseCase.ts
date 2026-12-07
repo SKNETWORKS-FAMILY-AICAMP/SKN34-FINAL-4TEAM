@@ -218,8 +218,8 @@ export class ReadingUseCase {
   private async findWork(id: string, role: Role, fast = false): Promise<{ works: Work[] | null; w: Work | undefined }> {
     if (fast && this.workRepository.readPublicWork && WORK_UUID.test(id)) {
       const one = await this.workRepository.readPublicWork(id)
-      // 원작 삭제 Fork 소유자는 공개 요약의 빈 상속 본문 대신 소유자 목록 경로로 연다.
-      if (one && !(isMine(one) && one.parentDeleted)) return { works: null, w: one }
+      // 소유자는 공개 요약(미발행 회차 없음·원작 삭제 Fork 빈 상속 본문) 대신 소유자 목록 경로로 연다.
+      if (one && !isMine(one)) return { works: null, w: one }
     }
     const works = await this.workRepository.listWorks()
     const listed = works.find((x) => x.id === id || x.slug === id)
@@ -411,8 +411,11 @@ export class ReadingUseCase {
     if (!eps[n-1] || !visibleEpisode(loaded,eps[n-1],role)) return 'hidden' as const
     const w = await this.workRepository.readWorld(loaded,n)
     id = w.id
-    const ep = eps[n - 1]
-    if (!ep || !visibleEpisode(w, ep, role)) return 'hidden' as const
+    const base = eps[n - 1]
+    if (!base || !visibleEpisode(w, base, role)) return 'hidden' as const
+    const ep = w.canonical && this.workRepository.readEpisode
+      ? { ...base, ...await this.workRepository.readEpisode(w, n) }
+      : base
     const shown = eps.map((e, i) => [e, i + 1] as const).filter(([e]) => visibleEpisode(w, e, role)).map(([, i]) => i)
     // 로그인 회원이 공개 작품(상속 회차 포함)의 회차를 열면 기록한다. 이어 읽기 위치는 최댓값이 아니라 방금 연 회차다.
     // 비회원·작가가 자기 비공개 작품을 미리 읽을 때는 서버가 404로 거절하므로 보내지 않는다.
