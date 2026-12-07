@@ -1,16 +1,19 @@
 # 장르 관리 계약 (DEC-56)
 
-작품 장르와 공개 세계관 장르를 **하나의 목록**으로 합치고, 운영 관리자 화면에서 그 목록을 관리한다(2026-11-20 사용자 결정). 정본은 Content의 기존 `genre` 테이블이다. 운영 서비스는 테이블을 갖지 않고 Content에 요청한다(DEC-41).
+작품 장르와 공개 세계관 장르를 **하나의 목록**으로 합치고, 운영 관리자 화면에서 그 목록을 관리한다. 정본은 Content의 기존 `genre` 테이블이다. 운영 서비스는 테이블을 갖지 않고 Content에 요청한다(DEC-41).
 
-## 지금 (develop, 바꾸기 전)
+## 한눈에 보기
 
-| 위치 | 내용 |
+작품 장르와 공개 세계관 장르를 하나의 목록으로 합치고 운영 관리자 화면에서 관리한다. 정본은 Content `genre` 테이블이고 운영 서비스는 Content에 요청만 한다.
+
+| 항목 | 내용 |
 |---|---|
-| Content `genre`(`work/V1`) | `id·code·name` 30행(`genre-01` 판타지 … `genre-30` 기타). 시드로만 들어가고 바꾸는 API가 없다 |
-| Content `work_genre` | 작품당 장르 최대 2개(`MAX_WORK_GENRES`) |
-| Content `WorkMetadata.WORK_GENRES` | 작품 저장 허용 목록(같은 30개, 하드코딩) |
-| 프런트 `LibraryUseCase.NOVEL_GENRES` | 작품 장르 선택지(같은 30개, 하드코딩) |
-| WorldStudio `world.genre`(`worldstudio/V6`) | 별도 체계: 영문 코드 7개 CHECK 제약(`fantasy·sf·wuxia·romance·modern·classic·mystery`), Content `WORLD_GENRES`·프런트 `PUBLIC_WORLD_GENRES` 하드코딩 |
+| 목적 | DEC-56 장르 관리 |
+| 소유 서비스 | Content(`genre`), 운영(관리 화면 중계) |
+| 주요 API·큐 | 공개 `GET /api/v1/public/genres`, Content 내부 `GET·POST /internal/v1/genres`, `PATCH /internal/v1/genres/{code}`, `PUT /internal/v1/genres/order`, 운영 `/api/v1/operations/genres` |
+| 핵심 규칙 | `code`는 바꾸지 않고 새 장르는 다음 번호(`genre-31` …). `active`(숨김)·`position`(순서)·`featured`(홈 칩)·`emoji`(최대 8자), `name` UNIQUE. 작가는 목록 중에서 고른다 |
+| 관련 DEC | DEC-41, DEC-56 |
+| 미구현·범위 밖 | 아래 [한계](#한계) |
 
 ## 정본과 저장
 
@@ -52,7 +55,7 @@
 
 ## 홈 장르 칩
 
-- 운영자만 장르를 만든다. 작가는 작품 등록·수정에서 목록 중에 고른다(2026-11-20 사용자 결정).
+- 운영자만 장르를 만든다. 작가는 작품 등록·수정에서 목록 중에 고른다.
 - 홈 칩 순서: `추천` · [홈에 보이는 장르: `active && featured`, `position` 순, **최대 6개**] · `무료` · `포크 많은`. `무료`·`포크 많은`은 장르가 아니라 지금 조건 그대로다.
 - `featured`를 7번째로 켜려 하면 409 `GENRE_FEATURED_LIMIT`. 숨긴 장르는 `featured`여도 칩에 나오지 않는다.
 - 장르 칩을 누르면 공개 검색(`/public/works`)의 장르 조건으로 거른다(지금 `고전` 칩이 작품 테마로 거르던 것을 장르로 바꾼다).

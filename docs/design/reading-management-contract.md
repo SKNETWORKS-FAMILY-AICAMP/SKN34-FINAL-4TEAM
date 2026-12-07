@@ -2,8 +2,20 @@
 
 [서비스 경계](service-boundaries.md) · [기능표](../feature-roadmap.md) · [UC-01](../usecase-spec/UC-01.md) · [알림 사건 계약](../notification-event-contract.md)
 
-기능 20(공개 열람)·21-A(작품 좋아요)·21-B(관심 작품)·21-C(독서 기록)를 서로 다른 PR로 병렬 구현할 때의 유일한 정본이다.
-네 PR은 같은 `origin/develop`에서 갈라지며 서로를 기다리지 않는다.
+기능 20(공개 열람)·21-A(작품 좋아요)·21-B(관심 작품)·21-C(독서 기록)를 정본이다.
+
+## 한눈에 보기
+
+공개 열람, 작품 좋아요, 관심 작품, 독서 기록(이어 읽기)의 저장·API·화면 계약이다. 대상은 공개 작품뿐이며 상속 회차도 Fork 작품 기준으로 기록한다.
+
+| 항목 | 내용 |
+|---|---|
+| 목적 | 기능 20 공개 열람, 21-A 좋아요, 21-B 관심 작품, 21-C 독서 기록 |
+| 소유 서비스 | Content(열람·좋아요·관심·기록), Core(닉네임·사이트 알림) |
+| 주요 API·큐 | `GET /api/v1/public/works`, `GET /api/v1/public/works/{id}`, `GET /api/v1/public/works/{id}/episodes/{number}`, `PUT·DELETE /api/v1/works/{id}/like`, `GET /api/v1/works/{id}/history?view=summary` |
+| 핵심 규칙 | 좋아요는 회원만·작품당 1회, 수만 공개. 관심 작품은 좋아요와 분리, 새 회차 발행 시 Core 알림(UC-27). 이어 읽기는 마지막으로 연 회차 번호만, 비회원 미기록. 비공개·미발행 404, 비로그인 쓰기 401 |
+| 관련 DEC | DEC-46 |
+| 미구현·범위 밖 | 아래 [ponytail 한계](#ponytail-한계) |
 
 ## 결정 (2026-11-09 사용자 확정)
 

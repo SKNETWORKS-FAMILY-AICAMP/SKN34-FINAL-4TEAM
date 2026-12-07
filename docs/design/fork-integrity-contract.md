@@ -1,5 +1,22 @@
 # Fork 정합성 운영 점검 (기능 83)
 
+## 한눈에 보기
+
+관리자가 Fork의 상속 원고가 Fork 생성 때 고정한 원작 체크포인트와 같은지 SHA-256으로 점검한다. 읽기 전용이며 원고는 응답에 넣지 않는다.
+
+| 항목 | 내용 |
+|---|---|
+| 목적 | 기능 83 Fork 정합성 운영 점검 |
+| 소유 서비스 | Content(비교), 운영(권한·위임) |
+| 주요 API·큐 | 운영 `GET /api/v1/operations/works/{id}/fork-integrity`, Content `GET /internal/v1/works/{id}/fork-integrity` |
+| 핵심 규칙 | 회차 번호·콘텐츠 버전 ID·원고 버전 번호·제목·본문·작가의 말을 비교. 권한 `works` |
+| 관련 DEC | DEC-34·37(Fork 기준 보존) |
+| 미구현·범위 밖 | 인물 상태 비교(저장된 회차별 인물 상태 없음), 관계 과거 상태, 독립 이후 설정 변경, 자동 보정 |
+
+![Fork 구조: 원작 기준 회차·버전에서 갈라진 분기 작품](../deliverables/plan/assets/fig11-fork.png)
+
+## 세부 규칙
+
 - 운영 작품 목록에서 Fork의 점검을 요청한다. `GET /api/v1/operations/works/{id}/fork-integrity`는 기존 운영자 인증과 `works` 권한을 검사하고 Content 내부 API에 위임한다.
 - Content는 `GET /internal/v1/works/{id}/fork-integrity`로 읽기 전용 결과만 반환한다. 원작의 현재 발행본 대신 Fork를 만들 때 고정한 원작 체크포인트의 원고 버전과 Fork의 상속 원고 버전을 SHA-256으로 비교한다.
 - 회차 번호, 콘텐츠 버전 ID, 원고 버전 번호, 제목·본문·작가의 말을 비교한다. 원고 자체는 응답에 포함하지 않는다. 결과는 기준 회차, 두 해시, 일치 여부, 인물 상태 비교 상태다.

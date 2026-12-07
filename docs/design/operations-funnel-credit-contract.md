@@ -2,6 +2,19 @@
 
 관리자 화면 세 곳을 실제 API로 바꾼다. 정본은 그대로 각 소유 서비스에 두고 운영 서비스는 중계·권한·활동 기록만 맡는다(DEC-41).
 
+## 한눈에 보기
+
+관리자 대시보드의 퍼널 지표, 크레딧 운영(조회·수동 지급·회수), 이벤트 이동을 실제 API로 바꾼다. 정본은 각 소유 서비스에 두고 운영 서비스는 중계·권한·활동 기록만 맡는다.
+
+| 항목 | 내용 |
+|---|---|
+| 목적 | DEC-57 퍼널 지표·크레딧 운영·이벤트 이동, 운영 정기 작업의 Celery 이관 |
+| 소유 서비스 | Content(퍼널 집계), Core(크레딧 정본), 운영(중계·권한·기록), AI 작업 워커(정기 작업 실행) |
+| 주요 API·큐 | Content `GET /internal/v1/operations/funnel`, 운영 `GET /api/v1/operations/dashboard`, `/api/v1/operations/credits`(`GET /members/{memberId}`, `POST …/grants`·`…/revocations`, `POST /balances`), Core `GET /internal/v1/credits/members/{memberId}` |
+| 핵심 규칙 | 퍼널은 전체 기간 고정, 비율·오차(`±1/√n`)는 화면 계산. Content 실패면 `funnel: null` + `unavailable`. 지급·회수는 사유 필수, 권한 `operator` + `credits`, 활동 기록에 남긴다 |
+| 관련 DEC | DEC-41, DEC-57 |
+| 미구현·범위 밖 | 캐릭터챗 탭(데모 유지) |
+
 ## 결정 (2026-11-20 사용자 결정)
 
 - 개요(`data`) 첫 화면에 [#650](https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/issues/650) 1번 사용자 여정 퍼널 지표를 붙인다. 집계 기간은 **전체 기간 고정**이다.

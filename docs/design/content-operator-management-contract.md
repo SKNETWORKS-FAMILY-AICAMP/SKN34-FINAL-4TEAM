@@ -1,6 +1,20 @@
 # 운영 콘텐츠 관리 Content 계약 (회차 제한·공개 세계관 제한·카드 카테고리, 2026-11-23)
 
-운영자가 작품 아래 회차, 공개 세계관(DEC-45), 세계관 카드 카테고리를 운영 화면에서 다룬다(사용자 결정 2026-11-23). 정본과 실제 조치는 Content가,
+## 한눈에 보기
+
+운영자가 운영 화면에서 회차 제한, 공개 세계관 제한, 세계관 카드 카테고리를 다룰 때 Content가 하는 일을 정한다.
+정본과 실제 조치는 Content가, 관리자 권한과 활동 기록은 운영 서비스가 소유하며, Content 내부 API는 운영 서비스 토큰으로만 부른다.
+
+| 항목 | 내용 |
+|---|---|
+| 목적 | 운영 조치(회차·세계관 제한, 카드 카테고리)의 Content 쪽 정본·동작 |
+| 소유 서비스 | Content(정본·조치) · 운영 서비스(권한 `works`·활동 기록) |
+| 주요 API/저장소 | `/internal/v1/works/{workId}/episodes[/{number}/restriction]`, `/internal/v1/world-studios[/{worldId}/restriction]`, `/internal/v1/card-categories`, 공개 `GET /api/v1/public/card-categories` · `episode.restricted`(V46)·`episode_current` 뷰, `world.restricted`(V17), `card_category`(V18) |
+| 핵심 규칙 | 제한 회차는 독자 경로에서 404·목록 제외, 상속 회차는 원작 값을 따름(직접 제한 409 `EPISODE_INHERITED`) · 제한 기준 회차로 Fork 409 `EPISODE_RESTRICTED` · 세계관 제한은 공개 경로만 404 · 카테고리는 삭제 없이 숨김, AI에는 기본 8종 밖 코드를 `other`로 전송 |
+| 관련 DEC | DEC-41, DEC-45, DEC-46, DEC-56 |
+| 미구현/범위 밖 | 운영 목록 페이지네이션, Fork 작가에게 회차 제한 알림, 동시 카테고리 번호 부여 충돌 처리 |
+
+운영자가 작품 아래 회차, 공개 세계관(DEC-45), 세계관 카드 카테고리를 운영 화면에서 다룬다. 정본과 실제 조치는 Content가,
 관리자 권한(`works`)과 활동 기록은 운영 서비스가 소유한다([서비스 경계](service-boundaries.md), DEC-41). 운영 서비스의 공개 API·활동 기록은
 [운영 작품 조회 계약](operations-work-contract.md#콘텐츠-운영-관리-확장-회차세계관카드-카테고리-2026-11-23)이 정하고, 이 문서는 Content가 하는 일만 정한다.
 
@@ -83,7 +97,7 @@ AI가 아는 카드 유형은 기본 8종뿐이라 Content가 보낼 때 그 밖
 ### API
 | 메서드·경로 | 동작 |
 |---|---|
-| `GET /api/v1/public/card-categories`(비로그인) | **숨김 포함 전체** `[{code, name, icon, position, active}]`, `position` 순. 화면이 새로 고를 선택지에서는 `active`만 거르고, 숨긴 카테고리를 이미 쓰는 카드는 이름을 그대로 보인다. `ContentSecurityConfig`의 `GET` `permitAll`에 경로를 더했고 nginx·Vite는 프런트 몫이다 |
+| `GET /api/v1/public/card-categories`(비로그인) | **숨김 포함 전체** `[{code, name, icon, position, active}]`, `position` 순. 화면이 새로 고를 선택지에서는 `active`만 거르고, 숨긴 카테고리를 이미 쓰는 카드는 이름을 그대로 보인다. `ContentSecurityConfig`의 `GET` `permitAll`에 경로가 있고 nginx·Vite는 프런트 몫이다 |
 | `GET /internal/v1/card-categories` | 전체 `[{code, name, icon, active, position, cardCount}]`(숨김 포함, `position` 순). `cardCount`는 지우지 않은 세계관의 활성 카드 초안 수이고 집계 쿼리 한 번이다 |
 | `POST /internal/v1/card-categories` | `{name, icon?}` → 201 원소(맨 뒤 순서, 활성). 이름 중복 409 `CARD_CATEGORY_NAME_TAKEN`, 입력 오류 422 |
 | `PATCH /internal/v1/card-categories/{code}` | `{name?, icon?, active?}`(`icon: ""`은 지움) → 원소. 기본 8종도 이름·아이콘·숨김을 바꿀 수 있다. 이름 중복 409, 없는 코드 404 |

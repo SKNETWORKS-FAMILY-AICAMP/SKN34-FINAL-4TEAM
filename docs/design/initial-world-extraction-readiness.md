@@ -1,7 +1,28 @@
 # 초기 세계관 AI 추출 5단계 구현 준비
 
-2026-11-09, 소스 기준 develop `51b7024a`. #219 계약 보완 `6c5ed7d8`, #225 저장 구조를 선행으로 한다.
-이 문서는 구현 준비이며 모델 호출·새 API·DB 변경을 수행하지 않는다. #223 UI와 관계 과거 복원은 별도다.
+## 한눈에 보기
+
+초기 세계관 AI 추출(5단계)을 Content 입력 스냅샷 → AI 내부 추출 → Content 분석 실행·저장으로 나눈 구현 준비 계약이다.
+재사용할 기존 코드와 서비스 경계, 같은 요청·장애 처리 규칙을 정한다.
+
+| 항목 | 내용 |
+|---|---|
+| 목적 | 5단계(5-A·5-B·5-C) 구현 순서와 경계 고정 |
+| 소유 서비스 | Content(입력·인가·저장) · AI(추출만) |
+| 주요 API/저장소 | `POST /api/v1/world-studios/{worldId}/analyses` · AI 내부 추출 경로 · `initial_analysis`·`initial_candidate` |
+| 핵심 규칙 | 저장 초안만 분석(미저장 UI 내용 금지) · AI는 localRef만, UUID는 Content 발급 · 모델 호출은 PG tx 밖 · 같은 key 자동 재호출 금지 · 부분 후보 저장 금지 |
+| 관련 DEC | 계약 #219, DEC-53(카드 본문 링크 벗기기) |
+| 미구현/범위 밖 | 관계 과거 복원, 회차 기반 #122, 회차 체크포인트·Fork 확장 |
+
+```mermaid
+flowchart LR
+  S["저장 초안"] --> A["5-A 입력 스냅샷<br/>Content"] --> B["5-B AI 추출<br/>ai-service"] --> C["5-C 분석·후보 저장<br/>Content"]
+  C --> D["6-A 후보 검토"] --> E["6-B 초안 반영"] --> F["명시적 확정"]
+```
+
+세부: [5-A](initial-world-input-snapshot.md) · [5-B](initial-world-ai-extraction.md) · [5-C](initial-world-analysis-execution.md) · [6-A](initial-world-candidate-review.md) · [6-B](initial-world-approved-application.md) · [확정 UI](worldstudio-revision-ui.md)
+
+#219 계약과 #225 저장 구조를 선행으로 한다. 관계 과거 복원은 별도다.
 
 ## 계약 감사
 
@@ -9,8 +30,7 @@
 - sourceId/ownerId/field와 world description의 worldId 일치를 검사한다. 실제 카드 소속·활성·원문 검증은 Content가 담당한다.
 - edit는 author_revision/evidence=[]로 #225와 일치한다. author_addition은 데이터 표현이며 독립 추가 API는 제공하지 않는다.
 - #225의 candidate/decision 복합 FK·불변 trigger·순번 유일성은 위 계약과 일치한다. JSONB만으로 전체 스키마·인용 검증을 대체하지 않는다.
-- **후속 검토 API 전 보완 필요:** DecisionRequest.key/comment/expectedDecisionSequence 중 #225는 sequence/action/content/actor만 보관한다.
-  검토 요청 멱등 key/hash와 comment를 기록할 migration 및 회귀를 검토 API PR에 포함해야 한다. 지금 검토 API가 완성됐다는 뜻이 아니다.
+- 검토 요청 멱등 key/hash와 comment는 #225에 없어 [6-A](initial-world-candidate-review.md)의 V5 migration이 보완한다.
 - 실행 상태 전이·token/deadline·최신성 검사는 저장 엔터티만으로 제공되지 않는다. 아래 실행 PR의 필수 조건이다.
 - Input.basis.inputHash는 스냅샷 내부 입력 내용 hash다. analysis.request_hash는 요청 key의 입력 일치 판정용이며 둘을 혼용하지 않는다.
 
@@ -24,7 +44,7 @@
 | AI app/generation/router.py | 기존 내부 인증 방식, OpenAI timeout=60/max_retries=0/store=False | 추출 전용 router/DTO/함수. 이어쓰기 /internal/v1/proposals 입력·출력은 유지 |
 | 기존 HTTP proxy·CoreAuthClient·CSRF | Content만 사용자 인가 | 브라우저는 Content /api 호출, AI/DB 직접 접근 금지 |
 
-현재 develop의 AI 앱에는 전처리 production 모듈이 없다. 기존 PoC는 이 브랜치로 통째로 이식하지 않는다.
+기존 PoC는 통째로 이식하지 않는다.
 재사용 가능한 것은 검증된 스키마/fixture/프롬프트 자료뿐이며 PoC의 자동 정본 쓰기·자체 ID 발급·정규화는 재사용하지 않는다.
 모델 제품/모델명은 기존 환경 설정을 사용하고 새 프레임워크·큐·워커·DB·production 의존성을 추가하지 않는다.
 
@@ -65,7 +85,7 @@
 | 결과 응답 유실 | 같은 key로 저장 결과 재조회. 현재 draft가 바뀌어도 기존 분석을 새 요청으로 대체하지 않음 |
 | 재분석 | 사용자가 새 key로 명시적으로 요청. timeout이 한 번만 과금됐다는 보장은 하지 않음 |
 
-초기 모델 timeout 60초/전체 deadline 90초는 #219의 제안값이며 실행 PR에서 구성·검증한다.
+모델 timeout 60초/전체 deadline 90초(#219 제안값)는 [5-B](initial-world-ai-extraction.md)·[5-C](initial-world-analysis-execution.md)에서 구성한다.
 freshness는 현재 revision 비교 결과이며 과거에 저장된 current 값으로 판단하지 않는다.
 
 ## 작은 PR 순서와 검증

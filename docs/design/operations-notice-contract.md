@@ -3,6 +3,19 @@
 기능표 운영 관리 서비스 **68 공지 게시·조회**의 MVP 계약이다. [서비스 경계](service-boundaries.md)대로 공지는 운영 서비스가 소유한다.
 인증·관리자 권한은 [운영 회원·관리자·신고 계약](operations-member-report-contract.md)의 회원 Bearer·`admin_permission`을 그대로 쓴다.
 
+## 한눈에 보기
+
+운영 서비스가 사이트 공지를 소유하며, 관리자가 등록한 공지는 즉시 공개되고 독자는 인증 없이 읽는다. 작품별 공지는 [작품 소식 계약](work-notice-contract.md)이다.
+
+| 항목 | 내용 |
+|---|---|
+| 목적 | 기능 68 공지 게시·조회 |
+| 소유 서비스 | 운영(`operations.notice`) |
+| 주요 API·큐 | 관리 `/api/v1/operations/admin/notices`, 공개 `/api/v1/operations/public/notices`. 서비스 토큰 API `/api/v1/operations/notices/**`는 공개 진입점에 노출하지 않는다 |
+| 핵심 규칙 | 제목 1~200자·본문 1~20,000자, 공백만/U+0000 거절. 발행·예약 상태 없음, 알림 없음. 권한 `operator=true` + `notices` |
+| 관련 DEC | DEC-42(소프트 삭제, 현재 구현은 행 삭제라 전환 필요) |
+| 미구현·범위 밖 | 예약 게시 — 아래 [ponytail 한계](#ponytail-한계) |
+
 ## 결정
 
 - **저장**: 기존 `operations.notice`(V1)와 검증(제목 1~200자·본문 1~20,000자는 `NoticeRequest`의 `@NotBlank`·`@Size`, 공백만/U+0000 거절은 `NoticeService`)을 재사용한다.

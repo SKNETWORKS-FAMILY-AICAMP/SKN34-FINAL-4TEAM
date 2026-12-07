@@ -4,6 +4,19 @@
 운영 서비스가 소유한다. 인증·관리자 권한은 [운영 회원·관리자·신고 계약](operations-member-report-contract.md)의 회원 Bearer·
 `admin_permission`을 그대로 쓴다. 작품 오류·질문·작가 검토 피드백(Content)과 섞지 않는다.
 
+## 한눈에 보기
+
+로그인 회원이 고객지원 문의를 접수하고 관리자가 답변한다. 처리 상태는 컬럼 없이 답변 유무로 계산한다.
+
+| 항목 | 내용 |
+|---|---|
+| 목적 | 기능 67 문의 접수·답변 |
+| 소유 서비스 | 운영(`operations.inquiry`) |
+| 주요 API·큐 | `/api/v1/operations/support/inquiries`(`POST /`, `GET /mine`, `GET /{id}`, `GET /?status=`, `POST·PUT·DELETE …/replies`) |
+| 핵심 규칙 | 회원 API 문의만 `member_id`가 있다. 답변 1개 이상이면 `ANSWERED`, 없으면 `WAITING`. 권한 `operator=true` + `feedback`. 답변 알림 없음 |
+| 관련 DEC | DEC-41 |
+| 미구현·범위 밖 | 문의 본문 수정·삭제(회원·관리자 모두) — 아래 [ponytail 한계](#ponytail-한계) |
+
 ## 결정
 
 - **접수 대상**: 로그인 회원만 접수한다. 비로그인 사용자는 "문의하기" 화면에서 로그인 안내만 본다.

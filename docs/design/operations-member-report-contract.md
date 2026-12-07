@@ -4,6 +4,19 @@
 [서비스 경계](service-boundaries.md)대로 회원 정본·실제 회원 제한은 Core, 작품 실제 제한은 Content,
 신고 사건·운영 판단·이력·관리자 업무 권한은 운영 서비스가 소유한다. 시연용 MVP이며 보안 하드닝은 범위 밖이다.
 
+## 한눈에 보기
+
+신고 사건·운영 판단·이력과 관리자 업무 권한은 운영 서비스가, 회원 제한은 Core가, 작품·회차·세계관 제한은 Content가 맡는다. 운영자는 Core `auth_member.operator`로 판별하고 업무별 권한은 운영 `admin_permission`에 둔다.
+
+| 항목 | 내용 |
+|---|---|
+| 목적 | 기능 34 신고·소명·조치, 71 관리자 계정·권한, 73 운영 회원 조회·조치 |
+| 소유 서비스 | 운영(신고·권한), Core(회원 정본·제한), Content(콘텐츠 제한) |
+| 주요 API·큐 | 운영 `/api/v1/operations/{reports,members,admins}`, Core `PUT·DELETE /internal/v1/members/{id}/restriction`·`POST /internal/v1/members/admins`, Content `PUT·DELETE /internal/v1/works/{workId}/restriction` |
+| 핵심 규칙 | `operator=true`이면 `ADMIN`. 권한 키 `works, users, comments, characterChats, feedback, rights, events, notices, llm, jobs, credits, admins`. 신고 종류 `RIGHTS`·`HARMFUL`, 대상 `work`·`episode`·`world`(기본 `work`) |
+| 관련 DEC | DEC-41 |
+| 미구현·범위 밖 | 보안 하드닝(시연용 MVP) |
+
 ## 결정
 
 - **운영자 판별**: Core `auth_member.operator`(기존 컬럼)를 역할로 쓴다. `operator=true`는 `ADMIN`, `false`는 `MEMBER`다.
@@ -84,7 +97,7 @@
 
 ### 신고 대상 (작품·회차·세계관)
 
-2026-11-23 사용자 결정: 신고 대상 종류는 `work`·`episode`·`world`다(접수 본문 `targetType`, 없으면 `work`). 기존 작품 신고는 그대로다.
+신고 대상 종류는 `work`·`episode`·`world`다(접수 본문 `targetType`, 없으면 `work`). 기존 작품 신고는 그대로다.
 
 - `work`: `workId` 필요. Content 운영 작품 목록에서 공개(`visibility` public)이고 제한되지 않은 작품만 받는다(단건 `GET /internal/v1/works/{workId}`에는 공개 여부가 없다). 비공개·제한·없는 작품은 모두 같은 404이고 응답·예외에 작품 제목이 실리지 않는다.
 - `episode`: `workId`와 `episodeNumber` 필요. 위 작품 조건에 더해 Content `GET /internal/v1/works/{workId}/episodes`에서 그 번호의 회차가 발행(`publicationStatus` published)됐고 제한되지 않았을 때만 받고, 초안·공개 중단·제한·없는 회차는 404이며 아무것도 저장하지 않는다. 작품 제목·소유자 스냅샷은 작품 신고와 같다.

@@ -1,8 +1,29 @@
 # WorldStudio 확정 버전 UI — 8단계
 
+## 한눈에 보기
+
+세계관 초안 저장·AI 승인·초안 반영과 별개인 **명시적 확정**(불변 버전 생성) 화면 동작과 과거 버전 조회·복원을 정한다.
+확정 요청은 key를 localStorage에 보존해 같은 요청으로만 복구하고, 서버 상세·목록·최신 초안을 확인한 뒤에만 완료로 표시한다.
+
+| 항목 | 내용 |
+|---|---|
+| 목적 | 세계관 카드·설정의 불변 확정 버전 생성·조회 화면 |
+| 소유 서비스 | Frontend(WorldStudio) → Content 공개 API |
+| 주요 API/저장소 | `POST revisions`, `GET revisions`(목록), `GET revisions/{id}`, `PUT draft` · localStorage(계정/세계관별 요청 기록) · Web Locks |
+| 핵심 규칙 | 확정 ≠ 공개·발행 · 409/422는 명확한 거절이라 요청 정리, 통신 실패/503은 같은 key 재사용 · 미저장 입력·미확인 AI 요청이 있으면 확정 제한 · 과거 버전은 `relationshipStatus=not_recorded`만 허용 |
+| 관련 DEC | [카드 되돌리기 규칙](worldstudio-independent-schema.md#확정-버전으로-카드-되돌리기와-세계관-삭제-2026-11-17) |
+| 미구현/범위 밖 | 과거 버전의 관계 복원, Neo4j 이력, Fork·MCP |
+
+```mermaid
+flowchart LR
+  A["초안 저장<br/>PUT draft"] --> B["AI 승인<br/>decisions"] --> C["초안 반영<br/>applications"] --> D["명시적 확정<br/>POST revisions"] --> E["작품 발행"]
+```
+
+각 단계는 별개 요청이며 앞 단계가 뒤 단계를 자동 실행하지 않는다.
+
 ## 기준과 의존성
 
-#286 HEAD 354555b5e166f98768afb017640c56ed4f1e9060 위에 별도 Draft로 구성한다. #219/#225/#235/#262/#266/#270/#284/#285/#286은 미병합 의존성이다. 최신 develop b0398b691dd95c79ae04705aea386cf7bd8e2245를 대조했다. develop의 ad109bbc가 추가한 GET revisions 목록 계약/DTO/repository query만 가져오며 회차 기능이나 다른 변경은 이식하지 않는다. 기존 POST revisions, GET revisions/{id}, 6-B application 보호는 유지한다. 최종 통합 때 선행 PR과 develop을 반영해 diff/CI를 재검증한다.
+GET revisions 목록 계약/DTO/repository query를 사용한다. 기존 POST revisions, GET revisions/{id}, 6-B application 보호는 유지한다.
 
 ## 동작
 
@@ -14,13 +35,13 @@ POST 요청은 expectedDraftRevision/key다. 계정/세계관별로 localStorage
 
 ## 과거 버전
 
-목록은 revisionNo 내림차순이다. 상세는 saved card의 title/body/aliases/tags를 읽기 전용으로 표시한다. relationships=null/relationshipStatus=not_recorded만 허용하며 현재 Neo4j 관계를 합성하지 않는다. 복원은 2026-11-17에 더했다: 연 버전의 `이 버전으로 초안 되돌리기`가 카드만 초안으로 되돌린다(관계·이름·새 확정 버전은 그대로, [규칙](worldstudio-independent-schema.md#확정-버전으로-카드-되돌리기와-세계관-삭제-2026-11-17)). UUID/hash/draftRevision을 작가 기본 화면에 노출하지 않는다.
+목록은 revisionNo 내림차순이다. 상세는 saved card의 title/body/aliases/tags를 읽기 전용으로 표시한다. relationships=null/relationshipStatus=not_recorded만 허용하며 현재 Neo4j 관계를 합성하지 않는다. 복원: 연 버전의 `이 버전으로 초안 되돌리기`가 카드만 초안으로 되돌린다(관계·이름·새 확정 버전은 그대로, [규칙](worldstudio-independent-schema.md#확정-버전으로-카드-되돌리기와-세계관-삭제-2026-11-17)). UUID/hash/draftRevision을 작가 기본 화면에 노출하지 않는다.
 
 ## 검증 및 한계
 
 TDD HTTP 저장소의 미구현 메서드 실패 후 구현, 저장 응답 유실·재생성·키 보존·과거 관계 거부·stale 409 단위 검사. React 통합은 명시적 확정/초안 저장 분리, 미저장 차단, 재조회 실패 시 미확인 유지. 격리 HTTP 시스템에 AI 적용 후 최초 확정/같은 key 재전송/초안 수정/두 번째 확정/과거 버전 불변/재로그인/목록·상세/stale 검증을 추가한다.
 
-실제 개발 DB·유료 모델·Neo4j 이력·Fork·MCP는 제외한다(복원은 위 절대로 따로 구현했다). 로컬 단위 검사 외 통합/시스템/빌드는 격리 CI에서 수행한다. 배포 서버에서의 실제 동작은 별도 검증이다.
+실제 개발 DB·유료 모델·Neo4j 이력·Fork·MCP는 제외한다(복원은 위 절대로 동작한다).
 
 ## 확정 재조회 경합 보완
 
@@ -30,6 +51,4 @@ TDD HTTP 저장소의 미구현 메서드 실패 후 구현, 저장 응답 유�
 
 확인 실패는 미확인 상태로 남기며 같은 key/입력으로만 복구한다. 새로고침·재로그인 뒤에는 저장된 요청을 같은 요청 확인 버튼으로 재검증한다. 다른 탭이 요청을 이미 정리한 경우 복구 버튼이 자동 새 요청을 만들지 않는다. 기존 POST 잠금 외 계정/세계관별 UI Web Lock으로 POST→조회→기록 정리 및 명시적 확인 전체를 직렬화한다. 잠금을 획득하지 못하면 재시도 안내를 제공한다. 비동기 조회 전후 key/입력을 비교하고 화면 이탈/계정 변경 시 늦은 응답을 폐기한다. 같은 화면의 중복 클릭도 기존 요청 ref로 차단한다.
 
-팀 리뷰 항목: 후속 버전 존재와 저장 미확인을 구분하는 조건, 명시적 확인 전 기록 유지, 확인 시 서버 재조회 및 새 POST 금지. #289의 Context 코드는 변경하지 않지만 갱신된 #288을 의존성으로 반영한 후 CI 재검증이 필요하다. 이전 통합 efeebdf153b7의 성공은 이 보완을 포함하지 않으므로 통합 브랜치도 별도 재검증한다.
-
-회귀 Red: CI 42972593429에서 새 경합 테스트만 AssertionError로 실패(기존 927개 성공). 후속 구현 검증 결과는 PR 본문에 기록한다. 실제 배포 서버·브라우저의 다중 탭 수동 검증은 별도이며 테스트 대역 결과와 구분한다.
+핵심 조건: 후속 버전 존재와 저장 미확인을 구분하고, 명시적 확인 전에는 기록을 유지하며, 확인 시 서버를 재조회하고 새 POST를 보내지 않는다.

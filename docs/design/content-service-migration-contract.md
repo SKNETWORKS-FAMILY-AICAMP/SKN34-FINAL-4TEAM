@@ -2,7 +2,31 @@
 
 [메인 README](../../README.md) · [문서 목록](../README.md)
 
-> **상태: Core → Content 추출 소스 구현, hosted CI·실제 DB 전환·배포 확인 대기.** DEC-41의 기존 업무·테스트·공개 라우팅·Core 인증 연결을 `content-service`로 옮겼다. 운영은 골격 그대로다. 사용자가 개발용 Content 이력 재작성을 승인했으나 정확한 DB/서버는 지정하지 않았으므로 실제 DB 삭제·개인 `.env` 수정·배포는 수행하지 않는다.
+## 한눈에 보기
+
+회원·인증을 뺀 소설 콘텐츠 업무를 `core-service`에서 `content-service`로 옮긴 범위와, 서비스 간 호출·인증·DB 규칙을 정한다.
+Content는 Core `POST /internal/v1/auth/verify`로 검증된 회원 UUID만 받고, Core 회원 정본·비밀번호·세션을 복제하지 않는다.
+
+| 항목 | 내용 |
+|---|---|
+| 목적 | Core → Content 이관 범위와 서비스 연동 계약, 회차 댓글 피드백 분석 |
+| 소유 서비스 | Content(콘텐츠 정본·인가·발행) · Core(회원·인증·세션·크레딧·정산·회원 알림) |
+| 주요 API/저장소 | `CoreAuthClient` → `POST /internal/v1/auth/verify` · Content 기능별 Flyway leaf + `content_schema_history` · WorldStudio 별도 EntityManager/TransactionManager · 댓글 피드백 `.../comment-feedback` API |
+| 핵심 규칙 | Core를 콘텐츠 프록시로 쓰지 않음 · 인증 캐시·자동 재시도 없음, 공개 조회는 GET만 익명 · 다른 앱 Entity·Repository import 금지 · 서비스 간 HTTP는 한 트랜잭션이 아니므로 작업 ID·멱등성·상태 조회로 복구 |
+| 관련 DEC | DEC-41([서비스 경계](service-boundaries.md)) |
+| 미구현/범위 밖 | 운영 서비스는 골격만, 문서만 보고 없는 endpoint·DTO·큐 선제 구현 금지 |
+
+```mermaid
+flowchart LR
+  U["클라이언트"] --> G["공개 진입점<br/>nginx / Vite"]
+  G --> CS["Content"]
+  G --> CO["Core"]
+  CS -->|"POST /internal/v1/auth/verify"| CO
+  CS -->|"내부 토큰"| AI["AI"]
+  OP["운영"] -->|"조회·제한 요청"| CS
+```
+
+> DEC-41의 기존 업무·테스트·공개 라우팅·Core 인증 연결은 `content-service`에 있다. 운영은 골격이다.
 
 ## 1. 이관 범위와 소유권
 
@@ -58,7 +82,7 @@ Core는 회원·인증·세션·크레딧·정산·회원 알림을 유지한다
 
 사전 승인한 예약 발행은 Core 내부 전용 `POST /internal/v1/auth/verify-scheduled-member`로 회원 존재·제한 상태를 실행 시점에 확인합니다. 요청은 `{memberId}`와 기존 서비스 자격을 사용합니다. 작품 소유권·권리 제한·발행 판단은 Content가 맡습니다. 이 확인이 일시 장애(503·504)로 실패하거나 실행 중 일시적 DB 오류가 나면 같은 호출 안에서 재시도하지 않고 예약을 대기로 남겨 다음 스케줄러 주기에 다시 시도합니다. 401과 그 밖의 오류는 예약 실패로 기록합니다.
 
-인증 필수 요청마다 확인하며 인증 캐시·자동 재시도는 없다. 공개 조회는 GET만 익명 허용한다. 장애를 임의 회원·개발 사용자·성공 응답으로 대체하지 않는다. Core 회원 DB·비밀번호·세션·JWT 서명 비밀을 콘텐츠에 복제하지 않는다. 실제 보안·HTTP proxy·장애 검증 소스는 hosted CI에 두고 실제 성공 확인 전에는 검증 대기로 보고한다.
+인증 필수 요청마다 확인하며 인증 캐시·자동 재시도는 없다. 공개 조회는 GET만 익명 허용한다. 장애를 임의 회원·개발 사용자·성공 응답으로 대체하지 않는다. Core 회원 DB·비밀번호·세션·JWT 서명 비밀을 콘텐츠에 복제하지 않는다.
 
 로그인·refresh·로그아웃은 Core가 계속 담당한다. 콘텐츠 라우팅으로 옮겨도 기존 변경 요청의 CSRF 보호를 유지한다. Core 보안 설정을 통째로 복사하지 않고 콘텐츠가 받아야 하는 인증·CSRF 경계를 명시한다.
 
@@ -78,10 +102,10 @@ Core는 회원·인증·세션·크레딧·정산·회원 알림을 유지한다
 
 1. local/dev는 하나의 PostgreSQL 인스턴스에 Core·Content·Operations 별도 DB를 쓰고, prod는 서비스별 인스턴스를 쓴다. 시연 서버는 외부 RDS의 기존 `storyfork` 주소를 `CORE_DATABASE_URL`·`CONTENT_DATABASE_URL`·`OPERATIONS_DATABASE_URL`에 모두 사용해 기존 데이터를 유지하며 서비스별 DB 분리를 적용하지 않는다. Content는 콘텐츠·첨부·WorldStudio migration과 writer를 소유하며 다른 서비스 Entity·Repository를 스캔하지 않는다.
 2. Content 초기 스키마는 사용자가 승인한 개발용 fresh 기준이다. `db/migration/work` V1 → `episode` V2 → `world` V3 → `episode_version` V4 → `publication` V5 → `fork` V6 → `proposal` V7 → `work` V8 view → `episode` V9 view 순서다. 명시 7개 leaf와 단일 `content_schema_history`에서 전역 버전·FK 순서를 보장한다. root 직하 SQL 및 `db/migration/content` 폴더는 없으며 JSONB `content_work`·V5 importer·전용 legacy runtime 모델/Repository도 제거했다.
-3. 과거 Content checksum/이력은 새 소스와 호환되지 않으며 자동 repair/clean하지 않는다. 실제 재초기화 대상은 아직 지정되지 않았다. 담당자는 정확한 개발 DB·보존 범위·백업/복구·중단 시간·같은 build-tree의 앱 이미지를 별도로 승인해야 한다. 같은 DB라는 이유로 Auth·WorldStudio·첨부 데이터/이력을 일괄 삭제하지 않는다. Auth 3개 SQL과 첨부/독립 WorldStudio SQL은 원본 바이트·이력을 유지한다.
+3. 과거 Content checksum/이력은 새 소스와 호환되지 않으며 자동 repair/clean하지 않는다. 담당자는 정확한 개발 DB·보존 범위·백업/복구·중단 시간·같은 build-tree의 앱 이미지를 별도로 승인해야 한다. 같은 DB라는 이유로 Auth·WorldStudio·첨부 데이터/이력을 일괄 삭제하지 않는다. Auth 3개 SQL과 첨부/독립 WorldStudio SQL은 원본 바이트·이력을 유지한다.
 4. Content는 명시 기능 Entity/Repository와 `contentTransactionManager`를 사용한다. WorldStudio는 같은 `contentDataSource`와 studio-only EntityManager/TransactionManager를 사용하고 서버 시작 시 migrate·validate한다. V1의 구 이력 검사는 해당 Content DB 안에서만 수행한다. credential-free member 참조는 인증 정본이 아니다.
-5. nginx/Vite는 기존 두 works 경로만 Content로 라우팅하고 나머지 API는 Core로 보낸다. Core 코드/테스트·Flyway·첨부 의존성을 제거하고 Content Dockerfile·Compose·게시 이미지·CI 소비자/통합 분류를 연결했다. Compose는 Core Health 이후 Content를 시작한다.
-6. CD 배포는 `DEVELOP_CD_ENABLED`와 `CONTENT_FRESH_SCHEMA_APPROVED`가 모두 true여야 한다. 이 변수는 실제 DB 준비를 대신하지 않는다. 이번 커밋과 같은 build-tree의 앱 이미지 확인 → web/구 Core/Content writer 중지 → 선택 WorldStudio migration → 새 앱 기동 순서다. 실패하면 ingress를 멈춘 채 자동 rollback/repair하지 않으며 호환되는 스냅샷·바이너리 복구는 담당자가 결정한다. 이 작업은 실제 게시·배포·DB 변경을 실행하지 않는다. _(과거 기록: 활성화·승인 변수와 별도 Studio migration은 삭제됐고, 지금은 develop CI 성공 시 항상 배포하며 Studio schema는 Content 시작 시 적용한다.)_
+5. nginx/Vite는 Content 소유 경로(`infrastructure/nginx.dev.conf`·`frontend/nginx.conf`의 `content-service` location)를 Content로, 나머지 API를 Core로 보낸다. Compose는 Core Health 이후 Content를 시작한다.
+6. CD 배포는 develop CI 성공 시 실행되고, WorldStudio schema는 Content 시작 시 적용한다. 실패하면 ingress를 멈춘 채 자동 rollback/repair하지 않으며 호환되는 스냅샷·바이너리 복구는 담당자가 결정한다.
 
 서비스 간 HTTP 호출은 단일 DB 트랜잭션으로 묶이지 않는다. 변경 요청의 응답 유실은 미처리를 뜻하지 않으므로 작업 ID·멱등성·처리 상태 조회·필요한 보상으로 복구한다. 원격 호출 동안 DB 잠금을 유지하지 않도록 기존 원자성과 기준 버전 검증을 함께 설계한다.
 
@@ -122,4 +146,4 @@ AI 추론이 다시 실행될 수 있다. 리스가 만료돼 다시 claim할 �
 작품 권한을 확인한 GET /api/v1/works/{id}/comment-feedback/counts는 현재 공개 댓글의 완료 행을 모델·임계값·대표 항목 버전·항목·이진 판정별로 집계한다. episode 쿼리로 회차를 제한한다.
 POST /api/v1/works/{id}/episodes/{number}/comments/{commentId}/feedback-analysis/retry는 권한이 있는 요청의 FAILED 행만 다시 등록한다. 이미 실행 중이거나 완료된 행은 409다.
 
-PR #1117의 `GET /api/v1/works/{id}/comment-feedback/multi?episode&aspect&direction&offset&size`는 작품 소유자와 읽기가 허용된 운영자에게 다중 항목 피드백을 제공한다. `aspect`와 `direction`은 함께만 지정하고 `size`는 1~100이다. 응답은 `{completed, feedback, pending, failed, legacy, unclassified, counts[{aspect, positive, negative, uncertain}], total, items}`다. 내부 AI 계약은 `GET /internal/v2/comments/feedback/ready`와 `POST /internal/v2/comments/feedback/batch`다. V52는 `comment_feedback_multi_result` 스냅샷과 현재 결과 포인터를 추가한다.
+`GET /api/v1/works/{id}/comment-feedback/multi?episode&aspect&direction&offset&size`는 작품 소유자와 읽기가 허용된 운영자에게 다중 항목 피드백을 제공한다. `aspect`와 `direction`은 함께만 지정하고 `size`는 1~100이다. 응답은 `{completed, feedback, pending, failed, legacy, unclassified, counts[{aspect, positive, negative, uncertain}], total, items}`다. 내부 AI 계약은 `GET /internal/v2/comments/feedback/ready`와 `POST /internal/v2/comments/feedback/batch`다. V52는 `comment_feedback_multi_result` 스냅샷과 현재 결과 포인터를 추가한다.

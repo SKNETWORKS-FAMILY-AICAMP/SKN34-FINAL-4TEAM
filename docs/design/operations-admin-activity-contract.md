@@ -3,6 +3,19 @@
 기능표 운영 관리 서비스 **72 관리자 활동 기록**의 MVP 계약이다. [서비스 경계](service-boundaries.md)대로 감사 기록은 운영 서비스가
 소유한다. 인증·관리자 권한은 [운영 회원·관리자·신고 계약](operations-member-report-contract.md)의 회원 Bearer·`admin_permission`을 쓴다.
 
+## 한눈에 보기
+
+운영 서비스의 성공한 관리자 변경 조치를 모두 기록하고, 관리자 화면에서 최신 100개를 보여 준다. 수행자 닉네임은 조회 때 Core 관리자 목록에서 채운다.
+
+| 항목 | 내용 |
+|---|---|
+| 목적 | 기능 72 관리자 활동 기록 |
+| 소유 서비스 | 운영(operations, `operations.admin_activity`) |
+| 주요 API·큐 | `GET /api/v1/operations/admin/activities`, Core `GET /internal/v1/members?role=ADMIN` |
+| 핵심 규칙 | 성공한 변경 조치만 기록(조회·실패 제외), 긴 본문 저장 안 함, `detail` 500자에서 자름. 운영 DB 조치는 같은 트랜잭션, Core·Content 호출 조치는 상위 호출 성공 뒤 저장. 조회 권한은 `operator=true` + `admins` |
+| 관련 DEC | DEC-41(서비스 경계) |
+| 미구현·범위 밖 | 아래 [ponytail 한계](#ponytail-한계) |
+
 ## 결정 (2026-11-10 사용자 결정)
 
 - **기록 대상**: 운영 서비스의 모든 관리자 변경 조치(아래 `action` 표). 조회·실패한 요청은 기록하지 않는다.
@@ -55,7 +68,7 @@ CREATE INDEX admin_activity_created_idx ON operations.admin_activity (created_at
 | `CREDIT_GRANT` · `CREDIT_REVOKE` | `MEMBER` · 회원 ID | `<금액> · <사유>`(앞뒤 공백을 뗀 사유, [크레딧 운영](operations-funnel-credit-contract.md#2-크레딧-운영-core-정본--운영-중계)) |
 | `DATASET_UPLOAD` | `DATASET` · 세트 이름 | `<kind> · <건수>건 · <파일 이름>`(kind는 `gate`·`pool`·`general`, 예 `gate · 24건 · set.jsonl`, 저작권 확인을 받은 업로드만, [평가 데이터셋 API](operations-llmops-contract.md#평가-데이터셋-api-868)) |
 
-`detail`은 500자를 넘으면 잘라 저장한다. 회차·세계관·카드 카테고리 조치(`episode.*`·`world.*`·`card_category.*`)의 `action`·`target_type`은 대문자 스네이크인 위 값들과 달리 소문자·점 표기다(2026-11-23 코디네이터 확정 계약, `target_type` 20자·`action` 40자 안에 든다).
+`detail`은 500자를 넘으면 잘라 저장한다. 회차·세계관·카드 카테고리 조치(`episode.*`·`world.*`·`card_category.*`)의 `action`·`target_type`은 대문자 스네이크인 위 값들과 달리 소문자·점 표기다(`target_type` 20자·`action` 40자 안에 든다).
 
 ## 운영 공개 API (브라우저)
 

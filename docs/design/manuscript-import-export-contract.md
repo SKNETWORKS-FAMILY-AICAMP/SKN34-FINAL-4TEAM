@@ -3,6 +3,28 @@
 > 정본 근거: [UC-03](../usecase-spec/UC-03.md), [UC-10 A8](../usecase-spec/UC-10.md), [F-WLD-05·09, F-WRT-13](../requirements.md), [미등록-013·014](../feature-roadmap.md#미등록-013).
 > 서비스 책임: Content(DEC-41). Core·AI·Operations 변경 없음.
 
+## 한눈에 보기
+
+Content가 TXT·EPUB 원고 가져오기(상태 없는 2단계: 미리보기 → 같은 파일 재파싱 확정), 작품 관리 회차 파일 일괄 업로드, TXT·EPUB 내보내기를 처리한다.
+설정 첨부 파일명 수정과 원고 이미지 목록·대체 텍스트·본문 참조 제거도 이 문서가 정한다.
+
+| 항목 | 내용 |
+|---|---|
+| 목적 | 원고 가져오기·내보내기, 첨부 파일명 수정, 원고 이미지 관리(기능 16-C·17·18) |
+| 소유 서비스 | Content(DEC-41) · Core·AI·Operations 변경 없음 |
+| 주요 API/저장소 | `/api/v1/works/{workId}/manuscript-imports/preview`·`manuscript-imports`·`manuscript-imports/bulk`·`manuscript-export` · 기존 회차·저장 버전 Service · 가져오기용 테이블·Flyway 없음(대체 텍스트만 contentimage V2) |
+| 핵심 규칙 | TXT 10MB·EPUB 50MB·한 번에 300회차 · 일괄 업로드 최대 1,000개(요청당 20개·50 MiB) · 제목 1~120자, 본문 40,000자 · JDK `java.util.zip`·`javax.xml`만 사용 · 기존 회차는 미저장 초안을 먼저 보존한 뒤 새 저장 버전 |
+| 관련 DEC | DEC-41, DEC-48(서식), UC-03·UC-10 |
+| 미구현/범위 밖 | 임의 줄에서 회차 나누기, 실패 항목 재조회, EPUB 서식 복원 |
+
+```mermaid
+flowchart LR
+  F["TXT·EPUB 파일"] --> P["POST preview<br/>파싱만, 저장 안 함"]
+  P --> A["작가가 경계·선택 조정"]
+  A --> C["POST manuscript-imports<br/>같은 파일 재파싱"]
+  C --> R["회차별 결과<br/>성공·실패 항목"]
+```
+
 ## 결정 (2026-11-09 사용자 확정)
 
 | 항목 | 결정 |
@@ -10,7 +32,7 @@
 | 처리 위치 | TXT·EPUB 파싱·생성은 Content 서버에서 JDK `java.util.zip`·`javax.xml`로 한다. 새 의존성 없음 |
 | 등록 흐름 | 상태 저장 없는 2단계. 미리보기는 파싱 결과만 반환하고 저장하지 않는다. 확정은 같은 파일과 조정한 경계·선택을 다시 보내 서버가 재파싱한다 |
 | 실패 항목 | 확정 응답에 회차별 결과로 담아 화면에 표시한다. 별도 테이블·작업 ID 없음(가져오기용 Flyway 없음. 16-C 대체 텍스트만 contentimage V2) |
-| PR #227과의 관계 | develop 기준. 새 Import/Export 전용 Service·Controller에 구현하고 `EpisodeService`·`EpisodeVersionService`·`WritingStudio`·`useWritingViewModel`은 공개 메서드 호출만 하거나 한 줄만 바꾼다. 나중에 병합되는 쪽이 충돌을 해결한다 |
+| 구현 위치 | Import/Export 전용 Service·Controller. `EpisodeService`·`EpisodeVersionService`·`WritingStudio`·`useWritingViewModel`은 공개 메서드 호출만 한다 |
 | 첨부 메타데이터 | 설정 첨부의 파일명 변경만 지원한다(확장자 유지) |
 | 화면 | 실제 모드 `/import`는 실제 API, `--mode mockup`은 기존 데모 유지. 집필실 내보내기는 서버 API |
 
@@ -68,7 +90,7 @@
 - 압축 폭탄: 헤더 크기를 믿지 않고 실제로 읽은 바이트를 센다. 항목 2,000개, 항목당 50MB, 전체 해제 200MB를 넘으면 422. spine이 같은 문서를 여러 번 가리켜도 참조마다 그 문서 크기를 더해 200MB를 넘으면 파싱 전에 422다(미리보기·확정·일괄 가져오기 모두). 메모리에 남기는 항목은 텍스트(XHTML·OPF·NCX 등) 4MiB, 이미지 10MiB까지다: 텍스트가 넘으면 EPUB 전체 422, 이미지가 넘으면 빠진 이미지로 세고, 그 밖의 항목(글꼴·CSS 등)은 고정 버퍼로 크기만 센다.
 - 경로 조작: zip 항목을 디스크에 쓰지 않는다. OPF·XHTML의 href는 OPF 기준으로 정규화하고, zip 루트를 벗어나거나(`..`) 절대 경로·스킴(`http:`, `https:`, `data:`, `file:` 등)이면 그 자원을 쓰지 않는다(이미지면 빠진 이미지로 센다).
 - 외부 리소스 로딩: XML 파서는 `FEATURE_SECURE_PROCESSING`을 켜고 외부 일반·매개변수 엔티티, 외부 DTD 로딩, XInclude, 엔티티 확장을 끈다. 네트워크 요청은 하지 않는다. XHTML의 `<!DOCTYPE html>`은 허용하되 DTD를 읽지 않으며, 흔한 HTML 이름 엔티티(`&nbsp;` 등)는 파싱 전에 숫자 참조로 바꾼다. 그래도 파싱되지 않는 장은 그 회차의 경고/실패로 처리한다.
-- 이미지: 기존 원고 이미지 규칙(PNG·JPEG, 장당 10MB, `content_image` CHECK)을 그대로 쓴다. UC-03의 WebP는 기존 CHECK 완화 마이그레이션이 필요해 이번 범위 밖이며 빠진 이미지로 처리한다. 그 밖의 이미지는 빼고 `imageCount`·결과의 `missingImages`에 반영한다.
+- 이미지: 기존 원고 이미지 규칙(PNG·JPEG, 장당 10MB, `content_image` CHECK)을 그대로 쓴다. UC-03의 WebP는 기존 CHECK 완화 마이그레이션이 필요해 범위 밖이며 빠진 이미지로 처리한다. 그 밖의 이미지는 빼고 `imageCount`·결과의 `missingImages`에 반영한다.
 
 ## 3. 원고 등록 확정 (기능 18 · 원고 등록 확정, 실패 항목 조회)
 
@@ -107,7 +129,7 @@
 ```
 
   `status`: `created`(새 회차) · `versioned`(기존 회차에 새 버전) · `partial`(저장했지만 이미지 일부 누락) · `failed`(저장 안 함). `succeeded`는 `failed`가 아닌 수다. 화면은 실패·부분 항목을 따로 보여 주고 전체 성공으로 표시하지 않는다.
-- 등록은 공개·발행·학습 동의가 아니다(BR-03). 설정 추출(UC-04) 연결은 이번 범위 밖이다.
+- 등록은 공개·발행·학습 동의가 아니다(BR-03). 설정 추출(UC-04) 연결은 이 문서 범위 밖이다.
 
 ## 4. 원고 내보내기 (기능 18 · TXT/EPUB 원고 내보내기)
 

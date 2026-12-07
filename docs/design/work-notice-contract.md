@@ -3,6 +3,19 @@
 소설 상세(U04) 하단 카드의 **소식** 탭에 보이는 작품별 공지다. 사이트 전체 공지([운영 공지 계약](operations-notice-contract.md), 운영 서비스 소유)와 다르며,
 작품에 딸린 콘텐츠이므로 [서비스 경계](service-boundaries.md)대로 **Content가 소유**한다.
 
+## 한눈에 보기
+
+소설 상세 하단 **소식** 탭의 작품별 공지다. 작품에 딸린 콘텐츠라 Content가 소유하며 사이트 전체 공지([운영 공지](operations-notice-contract.md))와 다르다.
+
+| 항목 | 내용 |
+|---|---|
+| 목적 | 작품 소식(공지) 작성·조회 |
+| 소유 서비스 | Content |
+| 주요 API·큐 | `GET /api/v1/public/works/{id}/notices`, `POST /api/v1/works/{id}/notices`, `PUT·DELETE /api/v1/works/{id}/notices/{noticeId}` |
+| 핵심 규칙 | 작성·수정·고정·삭제는 작품 소유자와 운영자(`operator=true`)만(그 밖 403, 익명 401). 분류 `info`·`hiatus`·`event`, 고정 여러 개 가능. 소프트 삭제, 최대 200개 응답, 알림 없음 |
+| 관련 DEC | DEC-42 |
+| 미구현·범위 밖 | 예약 게시, 첨부, 댓글, 조회 수 |
+
 ## 결정 (2026-11-11 사용자 결정)
 
 - 작성·수정·고정·삭제: **작품 소유자(작가)** 와 **운영자**(Core 인증 확인 결과 `operator=true`). 그 밖의 회원은 403, 익명은 401.

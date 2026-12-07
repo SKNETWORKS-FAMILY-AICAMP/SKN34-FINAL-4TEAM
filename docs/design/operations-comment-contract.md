@@ -4,6 +4,19 @@
 Content가, 관리자 업무 권한은 운영 서비스가 소유한다. 구조는 [운영 작품 조회 계약](operations-work-contract.md)과 같고,
 댓글 자체는 [회차 댓글 계약](episode-comment-contract.md)을 따른다.
 
+## 한눈에 보기
+
+관리자가 전체 회차 댓글을 조회하고 운영 숨김·게시 복구를 한다. 댓글 정본과 실제 숨김은 Content, 관리자 권한과 활동 기록은 운영 서비스가 맡는다.
+
+| 항목 | 내용 |
+|---|---|
+| 목적 | 기능 75 운영 댓글 조회·조치 |
+| 소유 서비스 | Content(`episode_comment.hidden`), 운영(권한·활동 기록) |
+| 주요 API·큐 | 운영 `GET /api/v1/operations/comments`, `PUT·DELETE …/comments/{id}/hidden`, Content 내부 `GET /internal/v1/comments`, `PUT·DELETE /internal/v1/comments/{id}/hidden` |
+| 핵심 규칙 | 숨김은 삭제가 아니라 복구 가능. 숨긴 댓글은 자리표시로 남고 `body: ""`·`quote: null`, 수정·좋아요는 409 `COMMENT_HIDDEN`. 권한은 `operator=true` + `comments`, Content 호출 성공 뒤에만 `COMMENT_HIDE`·`COMMENT_UNHIDE` 기록 |
+| 관련 DEC | DEC-41, DEC-42(소프트 삭제) |
+| 미구현·범위 밖 | 신고 사건·이력 생성 없음. 필터·검색·정렬은 화면 계산 — 아래 [ponytail 한계](#ponytail-한계) |
+
 ## 결정 (2026-11-10 사용자 결정)
 
 - **조회 범위**: 소프트 삭제(DEC-42)되지 않은 전체 댓글(공개·숨김 모두). 비공개·운영 제한 작품의 댓글도 포함하고, 소프트 삭제된 작품의 댓글은 뺀다.

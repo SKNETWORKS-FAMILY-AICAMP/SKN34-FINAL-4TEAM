@@ -4,6 +4,21 @@
 피드백 정책은 [UC-14](../usecase-spec/UC-14.md)·[UC-16](../usecase-spec/UC-16.md), 책임은 [DEC-41](service-boundaries.md) 기준 Content다.
 AI 분석·응대·수정안 생성(기능 29)·유해 필터·보상은 이 계약 밖이며, 나중에 29가 만든 수정안도 24의 같은 저장·승인 경로를 쓴다.
 
+## 한눈에 보기
+
+독자가 발행 회차에 제보·수정 제안을 남기고 작가가 확인·답변·승인한다. 승인한 수정은 기준 발행본이 그대로인지 확인한 뒤 새 초안 버전에 반영하고, 발행은 작가가 따로 한다.
+
+| 항목 | 내용 |
+|---|---|
+| 목적 | 기능 23 제보 관리, 24 수정 제안·승인 관리 |
+| 소유 서비스 | Content(제보·제안·반영), Core(닉네임) |
+| 주요 API·큐 | `POST /api/v1/works/{id}/episodes/{number}/feedback-reports`, `GET /api/v1/works/feedback-reports/mine`·`…/inbox`, `PUT …/feedback-reports/{reportId}/visibility`, `POST …/corrections`·`…/withdrawal`·`…/check`, 운영 열람 `GET /internal/v1/feedback-reports` |
+| 핵심 규칙 | 제보 `unchecked → checked → answered → resolved`/`closed`, 정정·철회는 표시만. 제안 `pending → approved`/`rejected`/`held`, 반영 결과 `applied`/`failed`. 쓰기는 로그인 회원, 대상은 공개 작품의 발행 회차만 |
+| 관련 DEC | DEC-41, DEC-42 |
+| 미구현·범위 밖 | AI 분석·응대·수정안 생성(기능 29), 유해 필터, 보상, 알림·이력 테이블·페이지네이션(목록 최대 200개) |
+
+![피드백 흐름: 독자 제보·수정 제안과 작가 확인·승인](../deliverables/plan/assets/fig13-feedback.png)
+
 ## 결정 (2026-11-10 사용자 결정)
 
 - AI 없이 사람이 등록·판단하는 흐름만 만든다. 23과 24는 서로 독립된 슬라이스로 병렬 구현하고(각각 워크스페이스·PR), 둘을 잇는 연결은 두 PR 병합 뒤 3절로 붙인다.

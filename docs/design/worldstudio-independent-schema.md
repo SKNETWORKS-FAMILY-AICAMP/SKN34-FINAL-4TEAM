@@ -1,14 +1,35 @@
 [메인 README](../../README.md) · [문서 목록](../README.md)
 
-> PR #98 리뷰 반영: 독립성은 worldstudio 스키마·Flyway 이력·업무 경계에 적용한다. 실행 시 기존 Core PostgreSQL DataSource와 기본 JPA/트랜잭션 인프라를 공유한다. 조건부 등록으로 비활성 시작 계약을 유지한다. 독립 SQL에는 Auth/Content migration 선행 조건이 없으며 기존 Content 테이블·코드에 대한 업무 의존을 추가하지 않는다. 아래의 과거 전용 연결/JPA 검증 설명은 [현재 실행 계약](../../backend/content-service/src/main/resources/db/migration/worldstudio/README.md)으로 대체한다.
+> 독립성은 worldstudio 스키마·Flyway 이력·업무 경계에 적용한다. 실행 시 기존 Core PostgreSQL DataSource와 기본 JPA/트랜잭션 인프라를 공유한다. 조건부 등록으로 비활성 시작 계약을 유지한다. 독립 SQL에는 Auth/Content migration 선행 조건이 없으며 기존 Content 테이블·코드에 대한 업무 의존을 추가하지 않는다. 아래의 과거 전용 연결/JPA 검증 설명은 [현재 실행 계약](../../backend/content-service/src/main/resources/db/migration/worldstudio/README.md)으로 대체한다.
 
 # WorldStudio 독립 초기 스키마 재설계안
 
-작성일: 2026-11-04. 상태: 독립 V1 및 JPA Repository·Service 구현. 공용 DB 적용·HTTP API/기존 UI 전환 완료를 뜻하지 않는다. 최신 실행 결과는 [JPA 검증 기록](https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/blob/develop/docs/design/worldstudio-jpa-verification.md)을 따른다.
+## 한눈에 보기
+
+WorldStudio는 작품·회차 없이도 세계관을 만들고, 초안·카드 버전·불변 확정 버전을 PostgreSQL `worldstudio` 스키마(독립 Flyway 이력)에, 관계를 Neo4j에 **회차별 연결**로 저장한다(DEC-51).
+두 저장소 쓰기는 PG 준비 → Neo4j CAS → PG 확정 순서와 요청 key/hash 멱등으로 부분 실패를 복구한다. 카드 본문 링크·「동일 인물」·`semanticMetadata` 허용 키·장르 템플릿도 이 문서가 정한다.
+
+| 항목 | 내용 |
+|---|---|
+| 목적 | 독립 WorldStudio 저장 구조·관계 정본·편집/확정 API 계약 |
+| 소유 서비스 | Content(`world`·`world/studio`) |
+| 주요 API/저장소 | `/api/v1/world-studios/{id}`(`GET ?episode=N`, `PUT …/draft`, `POST`·`GET …/revisions`, `GET …/revisions/{revisionId}`, `POST …/restore`, `DELETE`) · MCP `world_studio_read`·`world_studio_edit_draft` · PG `worldstudio`(세계관·초안·카드 초안/버전·확정 버전·관계 상태) · Neo4j `(:StudioCard)-[:RELATED {relationId, worldId, fromEpisode, ended, payload}]->(:StudioCard)` |
+| 핵심 규칙 | 관계 정본은 Neo4j 하나 · 회차는 `episode.sequence`(미연결 세계관은 1화) · 같은 회차 값만 덮어쓰고 종료는 `ended=true` 연결 · 요청당 카드 1,000개·2 MB, 활성 카드·관계 각 최대 1,000,000개 · 부분 실패는 503 미확인으로 두고 같은 key로 재시도 · 확정 버전 복원은 카드만 |
+| 관련 DEC | DEC-36, DEC-47, DEC-51, DEC-53, DEC-54 |
+| 미구현/범위 밖 | 관계 이력 복원 API, 관계를 포함한 전체 restore, 같은 회차 정정 이력, 회차 재배치, 템플릿 통째 복사·Fork 연계 |
+
+```mermaid
+flowchart LR
+  S["WorldStudioService<br/>편집·확정"] -->|"1 준비·잠금"| PG[("PostgreSQL worldstudio<br/>초안·카드 버전·확정 버전·관계 상태")]
+  S -->|"2 key/hash·CAS"| N[("Neo4j<br/>StudioCard · RELATED 회차별")]
+  S -->|"3 확정·draftRevision"| PG
+```
+
+최신 실행 결과는 [JPA 검증 기록](https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/blob/develop/docs/design/worldstudio-jpa-verification.md)을 따른다.
 
 ## 회차별 관계 — DEC-51
 
-**상태: 소스 구현, hosted CI 대기(2026-11-13 설계 확정).** 서버(`episode` 조회·저장)·MCP·독자 설정 위키(`upto`)와 관리 화면의 회차 선택(아래 '화면')은 소스에 구현했다(브라우저 육안 미확인). 기존 데이터 이전은 하지 않는다(개발 단계라 옛 `StudioRelationship` 데이터는 지우고 샘플을 다시 적재한다, 사용자 결정 2026-11-18).
+서버(`episode` 조회·저장)·MCP·독자 설정 위키(`upto`)와 관리 화면의 회차 선택(아래 '화면')이 이 모델을 쓴다. 기존 데이터 이전은 하지 않는다(개발 단계라 옛 `StudioRelationship` 데이터는 지우고 샘플을 다시 적재한다).
 
 ### 저장 모델
 
@@ -60,7 +81,7 @@ RETURN id, startNode(e).id AS source, endNode(e).id AS target, e.payload
 
 ### 대규모 세계관 관계 지연 로딩 (#1038)
 
-관계도만 나눈다(2026-11-30 사용자 결정). 이어서 같은 날, summary 응답의 카드는 목록용으로 가볍게 하고 카드 본문은 열 때 한 장씩 받는다. 쿼리 없는 기본 `GET /api/v1/world-studios/{id}`와 `PUT …/draft`의 카드는 그대로다. 인가·`episode` 해석은 소유자 GET과 같다.
+관계도만 나눈다. summary 응답의 카드는 목록용으로 가볍게 하고 카드 본문은 열 때 한 장씩 받는다. 쿼리 없는 기본 `GET /api/v1/world-studios/{id}`와 `PUT …/draft`의 카드는 그대로다. 인가·`episode` 해석은 소유자 GET과 같다.
 
 - `GET …/{id}?view=summary`(회차는 기존 `episode`)는 `relationships=[]`, `relationshipEpisodes={}`, `relationshipCount`는 그 시점 활성 관계 수, `cardsLite=true`다. `relationshipDegrees`는 같은 조회의 카드별 끝점 등장 수(0인 카드는 없음. summary가 아니거나 미완료면 null)다. 카드는 `liteCard` 한 함수다: `body`는 `""`, `summary`는 본문 앞 80자(코드포인트. `\r\n`·`\n`·`\r`은 공백 하나), `semanticMetadata`에서 `characterDocs`와 `studio`가 객체일 때의 `item`만 뺀다. 그 밖 키(`revealFromEpisode`·`studio.userCategory`·`tags`·`aliases`·이미지 id 등)와 최상위 필드는 그대로다. `studio`에 `item`만 있으면 `studio`는 빈 객체로 남는다. 기본 GET의 `summary`·`cardsLite`는 null이라 JSON에서 빠진다. `view`가 없거나 빈 값이면 기본 GET이다. 그 밖의 값은 422 `WORLD_INPUT_INVALID`. 관계 저장 미완료면 기존처럼 200 `relationshipStatus=incomplete`, `relationshipCount=null`이며 Neo4j를 읽지 않고, 카드만 같이 가볍게 한다.
 - `GET …/{id}/cards/{cardId}?episode=N`은 `{ "card": CardPayload }`로 기본 GET의 그 카드와 같은 값(body·characterDocs·studio.item 포함)을 준다. 인가·`episode` 값·404·미완료는 바로 아래 카드 관계 조회와 같다. 카드 본문은 회차별로 저장되지 않아 회차는 그 값을 고르지 않는다.
@@ -71,7 +92,7 @@ RETURN id, startNode(e).id AS source, endNode(e).id AS target, e.payload
 
 한계: 관계 조회는 읽기만 하지만 POST다. 운영자 열람은 GET·HEAD일 때만 소유자 확인을 통과하므로(`operatorReading`) 이 POST는 운영자에게 열리지 않고 소유자만 한다. 본문이 깨졌거나 필드 타입이 달라 변환되지 않으면 422 `WORLD_INPUT_INVALID`가 아니라 400이다.
 
-집필실 회차 목록(2026-12-01): `GET /api/v1/works/{id}/episodes?view=summary`는 응답 모양을 유지하고 회차마다 `draft.body`와 `versions[].body`를 `""`로, `lite: true`를 단다. `authorNote`와 그 밖 필드는 그대로다. `GET /api/v1/works/{id}?view=summary`는 발행 회차 `episodes[].body`만 `""`로 두고 최상위 `episodesLite: true`다. `view`가 `summary`가 아니면 두 GET 모두 기존 응답이며 `lite`·`episodesLite`는 null이라 JSON에서 빠진다. `GET /public/works/{id}`와 `GET …/episodes/{n}`은 본문을 그대로 준다. 인가·404는 각 기본 GET과 같다. 작품 상세의 최상위 `draft`(다음 집필 회차 초안)는 비우지 않는다.
+집필실 회차 목록: `GET /api/v1/works/{id}/episodes?view=summary`는 응답 모양을 유지하고 회차마다 `draft.body`와 `versions[].body`를 `""`로, `lite: true`를 단다. `authorNote`와 그 밖 필드는 그대로다. `GET /api/v1/works/{id}?view=summary`는 발행 회차 `episodes[].body`만 `""`로 두고 최상위 `episodesLite: true`다. `view`가 `summary`가 아니면 두 GET 모두 기존 응답이며 `lite`·`episodesLite`는 null이라 JSON에서 빠진다. `GET /public/works/{id}`와 `GET …/episodes/{n}`은 본문을 그대로 준다. 인가·404는 각 기본 GET과 같다. 작품 상세의 최상위 `draft`(다음 집필 회차 초안)는 비우지 않는다.
 
 미완료를 푸는 정리는 [미완료 정리](#미완료-정리-1025)다.
 
@@ -98,7 +119,7 @@ RETURN id, startNode(e).id AS source, endNode(e).id AS target, e.payload
 
 ### 관계별 회차 — DEC-54 2단계
 
-**상태: 설계 확정(2026-11-18 사용자 결정, [#519](https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/issues/519)). 서버·MCP는 소스 구현·로컬 단위 테스트 통과(아래 '구현'), 실제 Neo4j를 거치는 hosted CI 통합 테스트는 미확인이다. 관계 편집 행의 'N화부터' 입력(작가 화면 `/worldstudio/:id`)은 이 계약을 쓰며 소스 구현·로컬 단위 테스트(화면 렌더 포함) 통과이고 hosted CI·브라우저 육안 확인은 미확인이다.** 한 저장 요청 안에서 관계마다 다른 회차에 기록하고, 공개 응답에 회차까지의 변화를 싣는다. 저장 모델(`RELATED` 연결)은 그대로다.
+근거: [#519](https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/issues/519). 관계 편집 행의 'N화부터' 입력(작가 화면 `/worldstudio/:id`)이 이 계약을 쓴다. 한 저장 요청 안에서 관계마다 다른 회차에 기록하고, 공개 응답에 회차까지의 변화를 싣는다. 저장 모델(`RELATED` 연결)은 그대로다.
 
 - **요청**: `PUT /api/v1/world-studios/{id}/draft` 본문과 MCP `world_studio_edit_draft`에 선택 필드 `relationshipEpisodes`(관계 id → 1 이상의 정수 회차 순번)를 더한다. 값은 그 관계의 'N화부터'이며 그 관계의 보낸 내용을 `fromEpisode=N` 연결로 쓴다. 같은 요청의 `relationships`에 있는 활성 관계의 id여야 하고, 모르는 id·삭제(`lifecycle=removed`)하는 관계·1 미만이거나 정수가 아닌 값은 422 `WORLD_INPUT_INVALID`다(값은 정수 JSON 값만 정수로 읽는다: Jackson 기본의 `2.7`→2·`"3"`→3 같은 조용한 변환 없이 소수·문자열·불리언·배열·객체는 1 미만과 같이 거절하고, `null`은 본문 형식 오류 400이다. 요청 단위 `episode`는 기존 변환 그대로다). 요청 단위 `episode`(없으면 마지막 연결 회차, 기존 규칙 그대로)는 항목에 회차가 없는 관계와 삭제·종료(`replace=true`에서 생략 포함)의 회차로 쓴다. 필드를 보내지 않으면 지금과 같다(비어 있으면 직렬화하지 않아 요청 hash도 그대로다).
 - **저장 규칙**: 관계마다 그 관계의 회차(N) 시점 값과 비교한다. 같으면 쓰지 않고 다르면(새 관계 포함) N화 연결로 쓴다. 같은 관계·같은 회차는 덮어쓰고(정정 이력 없음) N화보다 뒤의 연결은 건드리지 않는다. 회차를 준 관계는 '새로 쓰는 관계'로 보아 양 끝이 활성 카드여야 한다(N화 시점 값과 같아도 마찬가지이며 화면은 바뀐 행에만 회차를 보낸다). 다른 세계관 id 차단·CAS·재시도 규칙은 그대로다.
@@ -122,7 +143,7 @@ RETURN id, startNode(e).id AS source, endNode(e).id AS target, e.payload
 
 ### 기존 데이터
 
-옛 `StudioRelationship` 관계는 옮기지 않는다. 개발 단계라 보존할 사용자 데이터가 없고 샘플은 다시 적재할 수 있으므로, 옛 데이터가 남은 DB는 Neo4j·PostgreSQL 볼륨을 지우고 다시 적재한다(사용자 결정 2026-11-18). 이전 스크립트(`dec51-relationship-edges.cypher`)는 지웠다.
+옛 `StudioRelationship` 관계는 옮기지 않는다. 개발 단계라 보존할 사용자 데이터가 없고 샘플은 다시 적재할 수 있으므로, 옛 데이터가 남은 DB는 Neo4j·PostgreSQL 볼륨을 지우고 다시 적재한다. 이전 스크립트(`dec51-relationship-edges.cypher`)는 지웠다.
 
 ### 범위 밖
 
@@ -130,7 +151,7 @@ RETURN id, startNode(e).id AS source, endNode(e).id AS target, e.payload
 
 ## 카드 본문 링크 — DEC-53
 
-**상태: 설계 확정(2026-11-18 사용자 결정, [#485](https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/issues/485)), 3단계 소스 구현·로컬 단위 테스트와 링크 관련 렌더 테스트 5개 파일(MarkdownEditor·CardMarkdown·PublicWiki·WorldCardPage·WorldStudioPage, jsdom 273건) 통과, hosted CI 통합 테스트·전체 렌더 레인·브라우저 육안 확인 미확인.** 카드 본문에서 같은 세계관의 다른 카드를 가리킨다. 링크는 본문이 그 카드를 말했다는 **언급**이고, 정의된 연결은 관계(Neo4j, 회차별)가 맡는다. 링크를 관계로 올리는 후보는 발표 뒤에 AI가 내고 작가가 승인한다(DEC-36).
+근거: [#485](https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/issues/485). 카드 본문에서 같은 세계관의 다른 카드를 가리킨다. 링크는 본문이 그 카드를 말했다는 **언급**이고, 정의된 연결은 관계(Neo4j, 회차별)가 맡는다. 링크를 관계로 올리는 후보는 발표 뒤에 AI가 내고 작가가 승인한다(DEC-36).
 
 ### 저장 표기
 
@@ -212,7 +233,7 @@ RETURN id, startNode(e).id AS source, endNode(e).id AS target, e.payload
 
 ## 「동일 인물」 관계 — DEC-53
 
-**상태: 설계 확정(2026-11-18 사용자 결정, [#485](https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/issues/485)), 소스 구현(4단계: Content·AI·화면, 로컬 단위 테스트 통과, 병합·hosted CI 통합·브라우저 육안 확인 전). DEC-51 기존 관계 이전의 승인·실행이 선행한다(이전 전의 세계관은 관계 조회가 409라 저장도 시뮬레이션도 막힌다).** 나중에 밝혀지는 이름·가면(예: '검은 옷의 사내'가 사실은 '아무개')은 한 카드의 부분 공개가 아니라 카드를 둘로 나누고 이 관계로 잇는다(DEC-36 유지). 기록하지 않은 두 카드는 두 사람이다: 이름·내용이 비슷해도 서버·화면·AI가 합쳐 읽지 않는다.
+근거: [#485](https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/issues/485). DEC-51로 옮기지 않은 옛 관계가 남은 세계관은 관계 조회가 409라 저장도 시뮬레이션도 막힌다. 나중에 밝혀지는 이름·가면(예: '검은 옷의 사내'가 사실은 '아무개')은 한 카드의 부분 공개가 아니라 카드를 둘로 나누고 이 관계로 잇는다(DEC-36 유지). 기록하지 않은 두 카드는 두 사람이다: 이름·내용이 비슷해도 서버·화면·AI가 합쳐 읽지 않는다.
 
 | 항목 | 규칙 |
 |---|---|
@@ -231,19 +252,19 @@ RETURN id, startNode(e).id AS source, endNode(e).id AS target, e.payload
 
 ## 현재 관계 MVP 계약 — #132
 
-> **DEC-51로 대체됨(소스 구현, hosted CI 대기).** 관계 저장 모델·시점 조회·미완성 관계 거절은 위 절을 따르고, 저장 순서·인가·부분 실패 계약은 계속 유효하다. 이 절의 '현재 상태 하나' 서술은 DEC-51 이전 설명이다.
+> **DEC-51로 대체됨.** 관계 저장 모델·시점 조회·미완성 관계 거절은 위 절을 따르고, 저장 순서·인가·부분 실패 계약은 계속 유효하다. 이 절의 '현재 상태 하나' 서술은 DEC-51 이전 설명이다.
 
-2026-11-05 사용자 변경 결정: **관계 내용은 Neo4j의 현재 상태 하나만 정본으로 저장한다. 관계 변경 이력·과거 snapshot·버전 조회·복원은 만들지 않는다.** DEC-27·33의 관계 이력 보존에 대한 이번 MVP만의 예외이며, 인물·설정·원고의 기존 버전 기능과 기존 SQL·데이터를 폐기하는 결정은 아니다. 아래 V1 설계는 역사적 기록이며, 관계 저장·HTTP 연결·실행 소유권은 이 절과 Content 실행 계약을 우선한다. 소스 구현은 병합·hosted CI·실제 이관·배포 완료와 다르다.
+**관계 내용은 Neo4j의 현재 상태 하나만 정본으로 저장한다. 관계 변경 이력·과거 snapshot·버전 조회·복원은 만들지 않는다.** DEC-27·33의 관계 이력 보존에 대한 MVP만의 예외이며, 인물·설정·원고의 기존 버전 기능과 기존 SQL·데이터를 폐기하는 결정은 아니다. 아래 V1 설계는 역사적 기록이며, 관계 저장·HTTP 연결·실행 소유권은 이 절과 Content 실행 계약을 우선한다.
 
 ### 저장과 인가
 
 - Content의 `WorldStudioController → WorldStudioService → JPA / Neo4jRelationshipRepository`가 처리한다. Core의 기존 인증 확인으로 검증된 UUID Principal만 사용하며 body owner ID·체험 actor를 신뢰하지 않는다. 모든 개별 조회/변경은 소유 world를 먼저 검사한다. 변경 요청의 Bearer·쿠키·CSRF 경계를 유지한다.
 - PostgreSQL은 world/card UUID·소유권·카드 원문·기존 카드 버전/manifest와 요청 상태만 소유한다. 추가 V2의 `relationship_state`는 graph token·생성 hash·최근 key/hash·예상 draft revision·완료 여부만 저장한다. 관계 내용·관계 snapshot·outbox를 이중 저장하지 않는다.
-- 기존 V1의 12개 테이블과 SQL 바이트는 보존하고 V2로 상태 테이블 하나만 추가한다. 새 경로는 기존 PG `relationship*`/`world_revision_relationship`에 쓰지 않는다. 과거 데이터의 실제 Neo4j 이관은 승인·실행하지 않았고 자동 backfill/import도 없다. 전환 marker가 없는 기존 world는 빈 관계 성공이 아니라 `migration_required`다.
+- 기존 V1의 12개 테이블과 SQL 바이트는 보존하고 V2로 상태 테이블 하나만 추가한다. 새 경로는 기존 PG `relationship*`/`world_revision_relationship`에 쓰지 않는다. 과거 데이터의 Neo4j 이관과 자동 backfill/import는 없다. 전환 marker가 없는 기존 world는 빈 관계 성공이 아니라 `migration_required`다.
 - Neo4j는 안정적인 world/card/relation UUID, 한 쌍의 다중 관계, 방향/대칭·극성·구조/감정·자유 본문·label·semantic metadata를 현재 값으로 보존한다. 삭제는 현재 edge/payload를 제거하며 교차 world 재사용 방지용 ID 예약만 남을 수 있다(DEC-51 이후: 현재 값이 아니라 회차별 연결로 보존하고 삭제는 종료 연결을 추가한다). `relationshipVersion`/`graphVersion`은 CAS·정합성 token이지 과거 관계를 조회할 수 있는 버전이 아니다.
 - 관계 endpoint는 같은 world의 카드여야 하고, 새로 만들거나 바뀐 관계는 활성 카드만 참조한다(그 회차 시점 관계와 같게 둔 관계는 지난 회차에 이미 삭제된 카드도 허용하되 이번 요청이 삭제하는 카드는 최신 편집에서만 지울 수 있고 거기 이어진 관계는 남길 수 없다, 위 '한계 ①'). DEC-51 이후 관계는 양 endpoint가 모두 있어야 저장하며 미완성(nullable) endpoint는 422 `WORLD_INPUT_INVALID`다(위 '구현 결과'). 요청당 카드·관계 최대 1,000개, 편집 요청 직렬화 크기 2 MB, key 1~200 UTF-8 바이트를 검사한다.
-- 관계의 병합 결과는 회차 시점 활성 관계 최대 1,000,000개다(2026-11-30 사용자 결정으로 10,000개에서 올림, `world/domain/WorldLimits`). `removed`로 끝내는 관계는 활성 총량에서 제외한다. 요청당 1,000개 제한은 삭제 표시에도 적용하며, 서버 내부에서 읽은 전체 관계의 정합성 검사는 요청 건수 제한과 분리한다.
-- 2026-11-16 사용자 결정: 세계관 하나의 활성 설정 카드는 병합 결과 최대 10,000개다(2026-11-30 사용자 결정으로 1,000,000개로 올림. 고품질 평가 세계관 카드 11,135개·마지막 회차 관계 82,020개를 담기 위함이며 대량 세계관의 초안 읽기·응답 크기는 따로 최적화하지 않았다. 프런트 카드 가져오기의 10,000개 안내는 그대로다). 삭제된 카드는 이 총량에 포함하지 않으며 기존 카드 수정은 새 카드 추가로 세지 않는다. AI 초기 세계관 승인 추가도 기존 활성 카드와 새 카드의 합을 검사한다. 이 총량은 단일 요청 카드 최대 1,000개와 별개이며, 요청별 관계 한도와 2 MB 제한도 그대로다.
+- 관계의 병합 결과는 회차 시점 활성 관계 최대 1,000,000개다(`world/domain/WorldLimits`). `removed`로 끝내는 관계는 활성 총량에서 제외한다. 요청당 1,000개 제한은 삭제 표시에도 적용하며, 서버 내부에서 읽은 전체 관계의 정합성 검사는 요청 건수 제한과 분리한다.
+- 세계관 하나의 활성 설정 카드는 병합 결과 최대 1,000,000개다(`world/domain/WorldLimits`. 고품질 평가 세계관 카드 11,135개·마지막 회차 관계 82,020개를 담기 위함이며 대량 세계관의 초안 읽기·응답 크기는 따로 최적화하지 않았다. 프런트 카드 가져오기의 10,000개 안내는 그대로다). 삭제된 카드는 이 총량에 포함하지 않으며 기존 카드 수정은 새 카드 추가로 세지 않는다. AI 초기 세계관 승인 추가도 기존 활성 카드와 새 카드의 합을 검사한다. 이 총량은 단일 요청 카드 최대 1,000개와 별개이며, 요청별 관계 한도와 2 MB 제한도 그대로다.
 
 ### 두 저장소의 부분 실패
 
@@ -267,8 +288,8 @@ nginx/Vite의 `/api/v1/world-studios` exact 및 하위 경로는 Content:8081로
 | `PUT /{id}/draft` | 기본 upsert, `replace=true`면 전체 교체. 본문 `episode`(선택, 생략하면 최신 회차) 시점의 관계로 저장하고 관계 삭제도 이 요청으로 반영(종료 연결) |
 | `POST /{id}/revisions` | 기존 카드·설정의 불변 revision 저장. 관계 snapshot 없음 |
 | `GET /{id}/revisions/{revisionId}` | 기존 카드 revision 조회. `relationships=null`, `relationshipStatus=not_recorded` |
-| `POST /{id}/revisions/{revisionId}/restore` | 확정 버전의 **카드만** 초안으로 되돌린다(본문 `expectedDraftRevision`, 응답은 되돌린 초안). 관계·이름·새 확정 버전은 그대로([규칙](#확정-버전으로-카드-되돌리기와-세계관-삭제-2026-11-17), 2026-11-17) |
-| `DELETE /{id}` | 세계관 소프트 삭제(204, V9). 연결된 소설이 있으면 409 `WORLD_LINKED`([규칙](#확정-버전으로-카드-되돌리기와-세계관-삭제-2026-11-17), 2026-11-17) |
+| `POST /{id}/revisions/{revisionId}/restore` | 확정 버전의 **카드만** 초안으로 되돌린다(본문 `expectedDraftRevision`, 응답은 되돌린 초안). 관계·이름·새 확정 버전은 그대로([규칙](#확정-버전으로-카드-되돌리기와-세계관-삭제-2026-11-17)) |
+| `DELETE /{id}` | 세계관 소프트 삭제(204, V9). 연결된 소설이 있으면 409 `WORLD_LINKED`([규칙](#확정-버전으로-카드-되돌리기와-세계관-삭제-2026-11-17)) |
 | `POST /{id}/relationship-state/reset` | 소유자가 미완료 관계 저장을 마지막 완료 버전으로 되돌린다(본문 없음, 응답은 `GET /{id}`와 같은 초안, [미완료 정리](#미완료-정리-1025)) |
 | `PUT /{id}/publication` | 세계관 단위 공개 범위(`private`/`public`)·장르 설정(V6, [DEC-45](decisions.md)). 카드·관계·revision은 바꾸지 않는다 |
 | `PUT·DELETE·GET /{id}/cover` | 세계관 표지(PNG·JPEG·WebP 5MB 이하 multipart `file`) 저장·교체·삭제·소유자 읽기(V7). 바이트는 객체 저장소, DB에는 키·형식만 두며 카드·관계·revision은 바꾸지 않는다 |
@@ -291,7 +312,7 @@ nginx/Vite의 `/api/v1/world-studios` exact 및 하위 경로는 Content:8081로
 | `WORLD_LINKED` | 409 | 연결된 소설이 있어 세계관을 삭제할 수 없음 |
 | `RELATIONSHIP_ALREADY_APPLIED` | 409 | 미완료 요청이 Neo4j에 이미 반영돼 이전 연결을 되돌릴 수 없음([미완료 정리](#미완료-정리-1025)) |
 
-현재 관계를 과거 revision에 끼워 넣지 않는다. 확정 버전 복원은 **카드만 초안으로** 되돌리며(아래 절, 2026-11-17 사용자 결정) 관계는 과거 값으로 되돌리지 않는다. 회차 시점 관계 조회는 DEC-51로 지원하지만 관계를 과거 값으로 되돌리는 복원과 관계까지 포함한 체크포인트/Fork는 미지원이다(`RELATIONSHIP_HISTORY_UNSUPPORTED`는 Q&A 문맥의 과거 관계 요청에 쓴다). 원고·인물·설정의 기존 버전 데이터와 관계 없는 버전 기능은 유지한다.
+현재 관계를 과거 revision에 끼워 넣지 않는다. 확정 버전 복원은 **카드만 초안으로** 되돌리며(아래 절) 관계는 과거 값으로 되돌리지 않는다. 회차 시점 관계 조회는 DEC-51로 지원하지만 관계를 과거 값으로 되돌리는 복원과 관계까지 포함한 체크포인트/Fork는 미지원이다(`RELATIONSHIP_HISTORY_UNSUPPORTED`는 Q&A 문맥의 과거 관계 요청에 쓴다). 원고·인물·설정의 기존 버전 데이터와 관계 없는 버전 기능은 유지한다.
 
 ### 초안 semanticMetadata 계약 (#541)
 
@@ -318,7 +339,7 @@ nginx/Vite의 `/api/v1/world-studios` exact 및 하위 경로는 Content:8081로
 
 ### 확정 버전으로 카드 되돌리기와 세계관 삭제 (2026-11-17)
 
-2026-11-17 사용자 결정으로 기존에 차단하던 `restore`를 아래 의미로 구현하고 세계관 삭제를 더한다(새 DEC 번호는 아직 없다).
+`restore`는 아래 의미로 동작하고, 세계관 삭제도 이 절이 정한다(별도 DEC 번호 없음).
 
 **확정 버전으로 카드 되돌리기** — `POST /api/v1/world-studios/{id}/revisions/{revisionId}/restore`, 본문 `{ "expectedDraftRevision": n }`, 응답은 되돌린 초안(기존 초안 응답, 관계는 최신 회차).
 
@@ -355,9 +376,9 @@ WorldStudio는 기능 플래그 없이 항상 켜져 있다. Content 서버 시�
 시연을 위해 예약 콜백과 `SampleWorldSeeder`를 기본 활성으로 둔다. Content V16의 Flyway callback은 같은 `contentDataSource`의 단일 PostgreSQL 트랜잭션에서 작품과 옛 세계관 표를 잠가 둘 다 비었을 때만 새 샘플의 WorldStudio 세계관·초안·관계 요청 상태를 예약한다. Flyway 초기화의 null 컨텍스트 조회는 지원하지 않는 이벤트로 처리한다. 설정을 비활성으로 두면 예약과 자동 적재를 하지 않으며, V16 적용 때 비활성이면 이후 활성화해도 소급 예약하지 않는다. 기존 V16 SQL과 이력은 바꾸지 않고, 기존 WorldStudio ID 충돌은 건너뛴다. 이후 `SampleWorldSeeder`가 Neo4j 생성과 회차별 편집을 기존 CAS 경로로 재시도하며 리소스 hash·마지막 요청 영수증·초안 revision·소유자 공개 설정이 어긋나면 멈춘다. 저장된 시더 결과와 원본 작품·옛 설정집을 Content 트랜잭션에서 잠가 재확인한 뒤 연결하고 `worldstudio/V19` 표식을 함께 기록한다. 소유자의 수동 연결·해제도 해당 예약 세계관의 표식을 같은 트랜잭션에 남겨 이후 자동 재연결을 막는다. 단, 다른 세계관만 연결했다가 해제한 과거 선택은 이력이 없어 구별하지 못해 예약 세계관이 자동 연결될 수 있다. 표식·공개 설정 변경·운영 제한과 경합한 이미 예약된 그래프 요청은 동일 key·hash로 마무리하되 새 단계는 시작하지 않는다. 시작 시 작품이 없으면 예약된 요청만 마무리한다. 시더 실행 중 작품이 삭제되는 경합은 새 단계 전 작품을 잠그지 않아 별도 검증이 필요하다. 표식 전 공개 요청은 409이며, 수동 연결은 표식을 남겨 이후 소유자의 공개 선택을 허용한다. 편집만 한 미연결 세계관은 비공개 카드와 미래 관계가 전체 노출될 수 있으므로 별도 공개 정책 결정 없이 차단을 유지한다. 이전 기준에서 격리 PostgreSQL·Neo4j와 인증 대역 HTTP로 신규 적재·공개 필터·Fork·재시작을 확인했으며 최신 develop 반영 후에는 재검증하지 않았다. 기존 DB 소급 적재, 충돌 입력의 임의 복구, 실제 로그인·브라우저 검증은 이 계약에 포함하지 않는다. [샘플 계약](../../infrastructure/sample-data/README.md#worldstudio용-샘플-변환)
 - **v2 보완:** 기존 장르 11종의 최초 적재 입력만 `genre-templates-v1.json`으로 동결하고, 최초 저장 뒤 `GenreTemplateRepair`가 v1과 동일한 이름·설명·카드 및 관계 없는 revision 2만 갱신한다. 세계관 ID와 과거 저장 버전은 유지하며, 새 개별 카드 ID는 UUIDv5(worldId, `setting:` + key)다. 기존 카드 ID는 과거 저장 버전에 남는다. 고정 key `genre-template-<장르>-repair-v2`와 expected revision 2로 edit 후 revision 3을 save하며 미완료 작업은 같은 요청으로 재시도한다. 사용자 수정·완료된 보완은 건너뛰므로 새 카드를 자동 적용하지 않는다. 기존 미완료 v2와 변경된 입력의 hash가 다르면 서비스가 거절하고 오류를 기록한다. 창작 11종의 386장은 원본 설정에서 추출하며 첫 화 원고·집필 지침·장편 전개는 원본에 보존하고 활성 카드에서 제외한다. v2 본문·유형·메타데이터는 배포 후 동결하며 이후 임의 수정은 자동 반영 대상이 아니다. 자세한 절차는 [샘플 README](../../infrastructure/sample-data/genre-templates/README.md#v2-보완과-기존-데이터-반영)를 따른다.
 - **SOUL 보완:** 이전 26종의 최초 요청과 기존 11종의 v2 보완은 `genre-templates-v2.json` 스냅샷을 사용해 기존 key·hash를 유지한다. `genre-template-<장르>-soul-v1`은 DEC-47의 `semanticMetadata.characterDocs`에 `soul`, 빈 `goal`, 빈 `episodes`만 더한다. 기존 세계관은 카드 전체(제거 카드와 메타데이터 포함), 이름·설명·관계, 초안 및 관계 revision과 두 저장 이력(기존 11종) 또는 최초 저장 이력(15종)이 고정 기준과 일치할 때만 `replace=true`로 보완한다. 사용자 카드 수정·삭제·관계·문서 변경과 수정 후 되돌린 이력은 revision 또는 내용 불일치로 건너뛴다. 편집 후 저장 전 재시도는 같은 key·hash를 사용하고, 미완료의 다른 요청이나 Neo4j 장애는 오류로 남긴다. 머지 전 `memory` 형식의 PR 후보를 별도로 실행해 미완료 요청이 남은 환경은 새 `goal` 입력과 hash가 달라 자동 재개하지 않으므로 이전 입력으로 완료해야 한다(기존 26종 SOUL 보완에 해당하며, 역사 7종의 중단된 최초 적재는 런타임 제외 후 자동 복구하지 않는다). 공개 범위·장르·표지는 쓰지 않으며, 공개 설정의 과거 변경 후 복원 이력은 초안으로 증명할 수 없다. 보완 후 기존 확정 버전은 유지된다.
-- **역사 연구 7종:** 기존 `GenreTemplateSeeder`의 최초 시드에서 제외하고, 확장 후보 경로는 기본 켬으로 둔다(사용자 결정 2026-11-18, 시연용). 관계는 DEC-54 읽기 규칙으로 정규화하며(#531), 원전 권리·독립 감수는 #425에서 계속한다. 없는 세계관과 아래 조건을 통과한 저장 완료 원본만 처리한다. 이미 저장된 옛 카드·관계는 삭제하지 않으며 과거 중단된 역사 시드 요청은 자동 복구하지 않고 오류로 보류한다. 독립 역사 감수·원저 저작권 및 일부 인용 검토는 미완료다. 미국 자료의 CC BY-SA 4.0 저작 표시와 변경 이력, 장별 기여자는 [역사 자료 안내](../../infrastructure/sample-data/genre-templates/history/README.md)에 보존한다.
-- **역사 설정집 후보:** `history/studio/`는 검토용이며 시드 입력이 아니다. 후보 인물의 SOUL은 선택 사항이고 제공된 값은 유효해야 하며 GOAL은 필수가 아니다. 기존 창작·신화 26종의 SOUL 필수 계약은 유지한다. 후보 확인과 빈 DB 또는 기존 DB 반영은 별도의 안전성 검증 및 사용자 승인 후 진행한다. 같은 세계관 ID의 다른 create 입력은 creation hash가 충돌하고 미완료 edit도 기존 key와 다른 hash를 거절한다. 공개 설정 이력·동시 기동을 포함한 실제 이관은 검증하지 않았다.
-- **확장 후보의 최초 적재:** `sample-worlds-expanded/manifest.json`은 기본 켠 `app.worldstudio.expanded-seed-enabled`에서 새 적재를 시작한다(사용자 결정 2026-11-18, 시연용). 관계는 DEC-54 읽기 규칙으로 정규화한다(#531). 원전 권리·독립 감수는 #425에서 계속하며 이 기본값은 그 완료를 뜻하지 않는다. 플래그가 꺼진 경우에는 이미 시작해 미완료 marker가 남은 세계관만 동일 고정 입력·hash로 재개한다. 입력 리소스가 바뀌어 hash가 달라지거나 없어 원 요청을 복원할 수 없으면 실패를 기록하고 marker를 지우지 않으며 관리자 개입 전 관계를 unavailable로 유지한다. 없는 역사·전승 세계관은 새로 만들고, 기존 26종은 아래 원본 확인 조건을 통과한 경우에만 증분 적용한다. 신규 world와 적재 marker는 같은 PG 트랜잭션에서 비공개로 만들고 전체 입력 hash와 청크 진행을 보존한다. 모든 카드 청크를 먼저, 관계 청크를 다음에 고정 key·revision으로 upsert하여 양 끝점의 순서 문제를 피하고 마지막에 한 번 확정한다. 요청은 카드·관계 각 1,000건과 2 MB를 넘지 않아야 한다. PG pending → Neo4j → PG 최종화와 같은 입력 재시도를 사용하고, 입력 변경·사용자 편집·공개 선택·기존 확정 버전이 감지되면 더 진행하지 않는다. 최종 저장·최초 공개와 완료 표식은 같은 PG 트랜잭션이다. 과거 역사 미완료 요청의 원본 입력 복구는 후속이다. Neo4j의 5초 트랜잭션 제한과 전체 관계 탐색은 대량 데이터에서 성능을 측정하지 않았다.
+- **역사 연구 7종:** 기존 `GenreTemplateSeeder`의 최초 시드에서 제외하고, 확장 후보 경로는 기본 켬으로 둔다(시연용). 관계는 DEC-54 읽기 규칙으로 정규화하며(#531), 원전 권리·독립 감수는 #425에서 계속한다. 없는 세계관과 아래 조건을 통과한 저장 완료 원본만 처리한다. 이미 저장된 옛 카드·관계는 삭제하지 않으며 과거 중단된 역사 시드 요청은 자동 복구하지 않고 오류로 보류한다. 독립 역사 감수·원저 저작권 및 일부 인용 검토는 미완료다. 미국 자료의 CC BY-SA 4.0 저작 표시와 변경 이력, 장별 기여자는 [역사 자료 안내](../../infrastructure/sample-data/genre-templates/history/README.md)에 보존한다.
+- **역사 설정집 후보:** `history/studio/`는 검토용이며 시드 입력이 아니다. 후보 인물의 SOUL은 선택 사항이고 제공된 값은 유효해야 하며 GOAL은 필수가 아니다. 기존 창작·신화 26종의 SOUL 필수 계약은 유지한다. 후보 확인과 빈 DB 또는 기존 DB 반영은 별도의 안전성 검증 및 사용자 승인 후 진행한다. 같은 세계관 ID의 다른 create 입력은 creation hash가 충돌하고 미완료 edit도 기존 key와 다른 hash를 거절한다.
+- **확장 후보의 최초 적재:** `sample-worlds-expanded/manifest.json`은 기본 켠 `app.worldstudio.expanded-seed-enabled`에서 새 적재를 시작한다(시연용). 관계는 DEC-54 읽기 규칙으로 정규화한다(#531). 원전 권리·독립 감수는 #425에서 계속하며 이 기본값은 그 완료를 뜻하지 않는다. 플래그가 꺼진 경우에는 이미 시작해 미완료 marker가 남은 세계관만 동일 고정 입력·hash로 재개한다. 입력 리소스가 바뀌어 hash가 달라지거나 없어 원 요청을 복원할 수 없으면 실패를 기록하고 marker를 지우지 않으며 관리자 개입 전 관계를 unavailable로 유지한다. 없는 역사·전승 세계관은 새로 만들고, 기존 26종은 아래 원본 확인 조건을 통과한 경우에만 증분 적용한다. 신규 world와 적재 marker는 같은 PG 트랜잭션에서 비공개로 만들고 전체 입력 hash와 청크 진행을 보존한다. 모든 카드 청크를 먼저, 관계 청크를 다음에 고정 key·revision으로 upsert하여 양 끝점의 순서 문제를 피하고 마지막에 한 번 확정한다. 요청은 카드·관계 각 1,000건과 2 MB를 넘지 않아야 한다. PG pending → Neo4j → PG 최종화와 같은 입력 재시도를 사용하고, 입력 변경·사용자 편집·공개 선택·기존 확정 버전이 감지되면 더 진행하지 않는다. 최종 저장·최초 공개와 완료 표식은 같은 PG 트랜잭션이다. 과거 역사 미완료 요청의 원본 입력 복구는 후속이다. Neo4j의 5초 트랜잭션 제한과 전체 관계 탐색은 대량 데이터에서 성능을 측정하지 않았다.
 - **기동 순서:** 동일한 `ApplicationReadyEvent`에서 기존 장르 시더를 확장 시더보다 먼저 실행한다. 개별 장르의 기존 시드가 실패하면 기존 오류·확장 보류 로그를 남기고, 다른 세계관과 서버 기동은 계속하며 다음 기동에 다시 시도한다.
 - **기존 26종 증분 적용:** 공개 1회 marker가 있고 V9 이후 소유자 메타데이터 변경이 없으며 동결 create·edit·save 입력, 초안·전체 확정 이력, 현재 카드와 모든 회차의 관계 없음이 일치한 원본만 대상으로 한다. V9 이전 공개·표지 원복 이력은 구별할 수 없으나 현재 원본인 경우 1회 공개를 허용한 기존 사용자 결정을 따른다. 확장 시작 시 world 잠금 아래 미완료 marker를 먼저 커밋하고 청크의 PG pending → Neo4j → PG 확정 순서를 유지한다. 미완료 동안 공개 상세·독자 위키는 기존 확정 카드를 유지하되 관계를 `unavailable`로, 목록 관계 수는 `null`로 표시한다. Neo4j 조회 앞뒤로 marker와 PG graph token·현재 revision을 재확인해 적재 시작이나 완료와 경합한 관계를 보이지 않는다. 기존 world의 공개·표지·일반 편집·확정 저장·AI 적용은 미완료 marker가 있으면 충돌로 거절하고 원래 적재 key/hash만 재개한다. 소유자의 공개 상태는 바꾸지 않으며 최종 revision과 marker 완료는 같은 PG 트랜잭션에서 확정한다. 관계 방향과 근거 내용 감수는 권리 확인과 별도 선행조건이다. 소스·CI 검증 중이다.
 - **AI 검토 경계:** 확장 중인 초안은 AI 검토로 전송하지 않고 `WORLD_CONFLICT`로 거절한다. 검토용 초안 조회의 PG 단계 전후에 marker를 확인한다. 조회 이후 확장이 시작돼도 AI에는 조회 시점에 고정한 이전 완전 초안만 전달되며, 검토 결과는 기존대로 저장하지 않는다.
@@ -365,11 +386,11 @@ WorldStudio는 기능 플래그 없이 항상 켜져 있다. Content 서버 시�
 - **v2 교체·이력:** 관계가 없는 pristine 세계관만 `replace=true`로 편집하여 이전 카드를 `removed`로 표시하고 새 카드만 활성으로 둔다. `replace` 자체도 요청 hash에 포함되므로 이전에 미완료된 같은 key의 요청과 충돌할 수 있으며 거절을 성공으로 처리하지 않는다. v1의 확정 버전은 불변이고, 제목·본문이 있는 제거 카드는 새 버전에도 이력으로 남는다. 따라서 이전 첫 화·집필 지침이 활성 카드에서는 빠져도 버전 이력에서 삭제되지는 않는다.
 - **신화·고전 15종(카드 868장):** v1 동결본에서 제외하고 각 장르 작품과 선택적 보충 출전에 근거한 카드로 create → edit → save한다. 처음부터 `templateOrder`와 유형 메타데이터를 넣고 사건은 event/history로 적재한다. 한국어 번역 전문과 번역 문단 복제는 저장하지 않는다. 기존 검증용 DB에 다른 내용으로 동일 ID가 있으면 자동 교체하지 않고 충돌을 기록한다. 사용자 편집과 저장된 세계관은 재시작 시 보존한다. 카드마다 출처와 문헌 범위를 표시하며 Neo4j 관계선은 자동 생성하지 않는다.
 - **출처 참조:** `source/sources.md`에는 기존 편집 앵커와 원전 URL·위치가 있다. 편집 앵커는 원전의 공식 문단 번호가 아닐 수 있으며, 이집트 자료 등은 작품 단위 위치만 제공해 카드별 구절을 특정하지 못한다. 선택적 `supplementary.md`는 기존 출전·원어 발췌를 유지하며, `narrative_refs`는 문서와 앵커, 보충 출전에는 중복 문장 대신 발췌 SHA-256을 둔다. 생성기는 문서·고유 앵커·URL과 보충 발췌의 해시 및 500자 제한을 검증한다. 한국어 원고를 제거했으므로 과거 문단과의 정확한 일치나 외부 원전·카드의 사실 관계는 자동 검증하지 못하며 편집 검토가 필요하다.
-- **우선 주제·기존 카드 검사:** `infrastructure/sample-data/test_myth_sources.py`가 사용자 요구(PR #287 추가 요청)의 우선 주제를 확인한다: 그리스 트로이 전쟁·영웅·명계, 북유럽 라그나로크·묠니르·궁니르·아홉 세계, 크툴루 아컴·인스머스·르뤼에·네크로노미콘·외신, 서유기(별도 `journey_to_the_west` 세계관) 일행·여정(팔십일난)·법보. 주제마다 제목에 이름이 있고 카드 유형이 맞으며(장소 `location`·신물 `object`·사건 `event`·인물 `character`) 설명(출전 줄을 뺀 30자 이상과 주제 관련 단어)과 출전 링크가 있는 **서로 다른 카드**가 하나씩 있어야 하며, 한 카드가 여러 주제를 대신할 수 없다. 신화 15종의 기존 카드는 세계관 ID·카드 ID·순서·유형을 앞 N장의 해시로 고정하므로 새 카드는 뒤에 추가한다. 카드 공개(`public`)는 적재기가 모든 템플릿 카드에 일괄 적용하므로 데이터에 카드별 값을 두지 않는다. 이설은 모든 전승에 요구하지 않는다. 카드에 "이설"이라고 쓴 경우에만 서로 다른 근거 절 2개 이상과 서로 다른 출전 URL 2개 이상을 요구한다. 본문에는 `- [출전명](URL): 해당 출전의 설명` 줄을 출전마다 두고 각 설명은 10자 이상이면서 서로 달라야 하며, 각 출전은 실제로 참조한 절의 URL과 연결되어야 한다(`genre-templates/test_traditions.py`). 문장의 사실 관계와 차이를 정확히 설명하는지는 편집자가 확인한다.
+- **우선 주제·기존 카드 검사:** `infrastructure/sample-data/test_myth_sources.py`가 사용자 요구의 우선 주제를 확인한다: 그리스 트로이 전쟁·영웅·명계, 북유럽 라그나로크·묠니르·궁니르·아홉 세계, 크툴루 아컴·인스머스·르뤼에·네크로노미콘·외신, 서유기(별도 `journey_to_the_west` 세계관) 일행·여정(팔십일난)·법보. 주제마다 제목에 이름이 있고 카드 유형이 맞으며(장소 `location`·신물 `object`·사건 `event`·인물 `character`) 설명(출전 줄을 뺀 30자 이상과 주제 관련 단어)과 출전 링크가 있는 **서로 다른 카드**가 하나씩 있어야 하며, 한 카드가 여러 주제를 대신할 수 없다. 신화 15종의 기존 카드는 세계관 ID·카드 ID·순서·유형을 앞 N장의 해시로 고정하므로 새 카드는 뒤에 추가한다. 카드 공개(`public`)는 적재기가 모든 템플릿 카드에 일괄 적용하므로 데이터에 카드별 값을 두지 않는다. 이설은 모든 전승에 요구하지 않는다. 카드에 "이설"이라고 쓴 경우에만 서로 다른 근거 절 2개 이상과 서로 다른 출전 URL 2개 이상을 요구한다. 본문에는 `- [출전명](URL): 해당 출전의 설명` 줄을 출전마다 두고 각 설명은 10자 이상이면서 서로 달라야 하며, 각 출전은 실제로 참조한 절의 URL과 연결되어야 한다(`genre-templates/test_traditions.py`). 문장의 사실 관계와 차이를 정확히 설명하는지는 편집자가 확인한다.
 - **공개 계약:** 신규 플랫폼 템플릿은 세계관과 카드를 공개로 생성한다. 확정 저장 전에는 공개 목록에 나타나지 않으며, 저장 후에는 봉인된 현재 버전의 활성 공개 카드만 보인다. 생성 요청 hash와 edit·save 요청은 그대로 유지한다. 최초 PG 생성 직후 Neo4j 장애가 나도 공개 설정이 함께 저장되어 같은 요청으로 재시도할 수 있다.
 - **기존 DB 1회 공개:** 사용자 결정으로 고정 worldId와 임시 소유자의 기존 비공개 샘플 중 현재 원본과 일치하는 것만 최초 한 번 공개한다. 생성 hash, 관계 완료·PG/Neo4j 최종 key/hash와 graph version, 모든 회차의 관계 없음, draft/base/current revision, 동결 v1/v2/SOUL 카드 전체(삭제 포함), 봉인된 모든 저장 revision·카드 버전·정확한 save 요청과 현재 genre·표지 기본값을 검사한다. 비공개 카드 확정본·사용자 수정·원복 이력·확인된 불일치는 제외한다. 미완료 요청은 보류하고 완료 후 다시 검사한다. 과거 공개 해제와 장르·표지 변경 후 기본값으로 원복은 기록이 없어 구별할 수 없고 현재 원본이면 1회 공개하기로 사용자가 명시 결정했다.
 - **marker와 오류:** WorldStudio V9의 `owner_metadata_version`은 소유자의 공개·표지 요청마다 증가하고 표지 업로드는 객체 저장 전 증가해 그래프 조회 중 동일 값으로 되돌린 선택도 감지한다. V9 이후 이 값이 증가한 세계관은 공개 대상에서 제외한다. `template_publication_once`는 세계관당 하나이며 world 잠금 아래 공개와 같은 PG 트랜잭션에 기록한다. 이미 공개된 것, V9 이후 소유자가 공개·표지를 선택한 것 또는 판정이 달라 제외된 것에는 marker를 남겨 나중에 원복·비공개해도 자동 공개하지 않는다. 미완료 요청은 marker 없이 보류한다. 행이 없는 템플릿은 시더가 신규 생성할 때 marker를 함께 기록한다. 소유자 불일치·DB/Neo4j 장애·토큰 불일치는 오류로 기록하며 공개하지 않는다. 일시적 그래프·DB 장애나 일관성을 확인할 수 없는 조회 불일치는 marker 없이 오류로 남겨 다음 시작에 재시도한다. 같은 버전에서 확인된 최종 key/hash 불일치는 영구 제외하고 오류를 기록한다. 보류 사이 소유자가 공개·비공개나 표지를 명시했다면 다음 잠금 판정에서 marker를 기록하고 공개하지 않는다. v2 또는 최신 리소스 로딩 실패 시 기존 샘플 공개 판정을 보류하며, 해당 템플릿의 동결 리소스가 빠져도 판정을 보류한다. PG와 Neo4j는 분산 트랜잭션이 아니므로 graph 조회 후 같은 world 잠금 아래 모든 PG 판정 근거와 완료·토큰을 다시 확인한다. 기존 카드와 불변 이력은 바꾸지 않는다.
-- **후속(미구현):** 템플릿을 통째로 복사해 새 세계관으로 시작하는 흐름과 Fork 연계는 없다. 공개 템플릿의 공개 카드는 설정 가져오기(DEC-46)로 복사할 수 있다. 서버 시작 적재는 로컬 단위(저장소·서비스 대역)로만 확인했고 실제 PG·Neo4j 실행과 배포는 확인하지 않았다.
+- **후속(미구현):** 템플릿을 통째로 복사해 새 세계관으로 시작하는 흐름과 Fork 연계는 없다. 공개 템플릿의 공개 카드는 설정 가져오기(DEC-46)로 복사할 수 있다.
 
 ## 기준
 
@@ -426,7 +447,7 @@ card_type은 카드 카테고리 코드다. 기본은 character/location/organiz
 - 조립 중 revision은 커밋할 수 없게 하고 확정 뒤 manifest와 버전은 수정·삭제할 수 없게 한다. 복원은 새 version/revision이다. 구체 봉인 trigger는 새 V1 SQL에서 테스트한다.
 - 활성 관계의 양 endpoint는 같은 revision의 활성 카드여야 한다. 관계 입력은 선택적이며 미등록을 관계 없음의 확정 사실로 해석하지 않는다.
 - 카드·관계 삭제는 lifecycle tombstone을 새 버전에 기록한다. 과거 version/manifest를 삭제하지 않는다.
-- 카드 초안과 불변 버전 모두 `visibility`를 가지며 기본값은 `private`다. `public` V2에서 `private` V1을 복원하면 V3에 V1의 비공개 정책도 복사한다. 명시 저장은 발행이 아니며 카드의 public만으로 독자 접근을 허용하지 않는다. 카드의 공개는 하나의 설정으로 정한다(DEC-53): `semanticMetadata.revealFromEpisode`('N화부터 공개')가 있으면 그 값, 없고 `visibility=public`이면 1화, 그 밖은 작가 전용이다. 공개 세계관·독자 설정 위키·가져오기·Fork는 마지막 저장 버전의 활성 카드 중 그 회차가 기준 회차(연결된 소설의 발행된 마지막 회차) 이하인 것과 그 카드끼리의 기준 회차 시점 관계만 보인다([계약](public-world-contract.md#카드-공개-기준-일원화--dec-53)). 단 연결된 소설이 없는 세계관은 이 값을 읽지 않고 활성 카드가 모두 공개이며 관계도 최신 시점이다(2026-11-25, [계약](public-world-contract.md#소설이-연결되지-않은-세계관--2026-11-25)). 새 저장은 `revealFromEpisode`만 쓰고 `visibility`는 값이 있으면 `public`, 없으면 `private`로 맞춰 저장한다. 인물별 지식·상태의 회차별 공개는 이후 계약으로 연결한다.
+- 카드 초안과 불변 버전 모두 `visibility`를 가지며 기본값은 `private`다. `public` V2에서 `private` V1을 복원하면 V3에 V1의 비공개 정책도 복사한다. 명시 저장은 발행이 아니며 카드의 public만으로 독자 접근을 허용하지 않는다. 카드의 공개는 하나의 설정으로 정한다(DEC-53): `semanticMetadata.revealFromEpisode`('N화부터 공개')가 있으면 그 값, 없고 `visibility=public`이면 1화, 그 밖은 작가 전용이다. 공개 세계관·독자 설정 위키·가져오기·Fork는 마지막 저장 버전의 활성 카드 중 그 회차가 기준 회차(연결된 소설의 발행된 마지막 회차) 이하인 것과 그 카드끼리의 기준 회차 시점 관계만 보인다([계약](public-world-contract.md#카드-공개-기준-일원화--dec-53)). 단 연결된 소설이 없는 세계관은 이 값을 읽지 않고 활성 카드가 모두 공개이며 관계도 최신 시점이다([계약](public-world-contract.md#소설이-연결되지-않은-세계관--2026-11-25)). 새 저장은 `revealFromEpisode`만 쓰고 `visibility`는 값이 있으면 `public`, 없으면 `private`로 맞춰 저장한다. 인물별 지식·상태의 회차별 공개는 이후 계약으로 연결한다.
 
 ## 인증과 회차 연결
 
@@ -436,7 +457,7 @@ JWT 서명·만료 검증과 Principal→UUID 변환은 호출 계층의 책임�
 
 ### 집필 회차의 기준 세계관 (기능 87)
 
-2026-11-10 사용자 결정에 따라 작가는 소유한 WorldStudio의 봉인된 버전을 집필 회차의 기준으로 선택·조회·변경한다. Content는 회차에 세계관 UUID와 버전 UUID를 함께 기록한다. WorldStudio는 소유권과 해당 세계관의 봉인된 버전을 확인하며 작품·회차를 참조하지 않는다. 두 스키마의 검증과 기록은 각각의 트랜잭션에서 수행하고 회차 선택을 저장할 때 작품 소유권과 회차 수정 가능 여부를 다시 확인한다.
+작가는 소유한 WorldStudio의 봉인된 버전을 집필 회차의 기준으로 선택·조회·변경한다. Content는 회차에 세계관 UUID와 버전 UUID를 함께 기록한다. WorldStudio는 소유권과 해당 세계관의 봉인된 버전을 확인하며 작품·회차를 참조하지 않는다. 두 스키마의 검증과 기록은 각각의 트랜잭션에서 수행하고 회차 선택을 저장할 때 작품 소유권과 회차 수정 가능 여부를 다시 확인한다.
 
 - `GET/PUT /api/v1/works/{id}/episodes/{number}/world-basis`는 소유자의 선택과 변경을 처리한다. 선택 전 응답에는 `basis: null`과 수정 번호가 들어 있다. 수정 번호가 바뀐 상태에서 다른 버전을 선택하면 409로 응답한다. 같은 버전의 재시도는 현재 선택을 돌려준다. 원작에서 상속한 회차는 기준 세계관을 조회·선택하지 않으며 두 요청 모두 403이다.
 - `GET /api/v1/world-studios/{id}/revisions`는 소유한 세계관의 봉인된 버전 목록을 반환한다. 집필실에서 기존 확정 저장 API로 현재 저장된 인물·설정을 새 버전으로 만들 수 있고, 기준으로 선택한 버전의 설정은 기존 버전 상세 API로 읽는다.
@@ -446,13 +467,11 @@ JWT 서명·만료 검증과 Principal→UUID 변환은 호출 계층의 책임�
 
 1. 전용 schema `worldstudio` 및 독립 Flyway 이력 사용.
 2. Auth UUID subject를 보존하되 외부 테이블 FK 없이 저장. API의 소유권 검사 구현은 별도 작업.
-3. 초기 비공개 버전과 향후 회차 공개 정책의 연결 경계. 이번에는 회차 공개 정책을 구현하지 않는다.
+3. 초기 비공개 버전과 향후 회차 공개 정책의 연결 경계. 회차 공개 정책은 DEC-53의 `revealFromEpisode`로 정했다.
 
 위 설계 기준으로 새 독립 V1을 작성하고, 빈 PostgreSQL에서 Content 없이 생성/저장/revision/rollback을 먼저 검증한다. 다음으로 기존 Auth/Content가 있는 별도 일회용 DB에서 기존 이력·건수·ID·원문·버전이 변하지 않는지 확인한다. 두 경우 모두 migrate/validate/재실행 0건과 새 연결 재조회를 검증한다.
 
-공용 개발 DB 적용은 이 PR 범위에서 제외한다. 이전 배포 시도는 인증·접속 확인 실패로 중단했고 백업/migration을 수행하지 않았다. 실제 적용 상태는 미확인이며 [배포 사전 확인](../deployment/worldstudio-v1-rollout.md)에 기록했다. SQL과 독립 JPA 구현은 작업 브랜치에 커밋·일반 push하여 팀 리뷰용 일반 PR로 제출한다. #86·#76과 원본 UX worktree는 변경하지 않는다.
-
-**PR 병합만으로 자동 마이그레이션이 실행되는지는 미확정이다.** 현재 WorldStudioConfig는 validate만 수행하고 migrate를 자동 호출하지 않는다. 실제 개발 DB 적용 여부, 배포 시 Flyway의 명시 실행 주체/시점/권한과 기능 활성화 순서는 팀원 검토가 필요하다.
+WorldStudio schema는 Content 서버 시작 시 migrate·validate한다([이관 계약](content-service-migration-contract.md)).
 
 템플릿 보완의 `semanticMetadata.studio`는 `templateOrder`로 읽기 순서를 보존한다. 프런트는 정본 카드 필드를 우선하고 유효한 studio의 보조값만 읽는다. 사건 area는 `history`다.
 

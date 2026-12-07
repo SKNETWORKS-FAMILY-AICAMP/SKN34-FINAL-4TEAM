@@ -2,48 +2,116 @@
 
 [메인 README](../../../README.md) · [문서 목록](../../README.md)
 
-> [상위 설계](../design.md) · [결정 기록](../decisions.md#결정-목록)(특히 DEC-41). 이 문서는 **목표 방향**이며 설치·운영·검증 완료가 아닙니다. 이전 [KAG 기반 구성](https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/blob/develop/docs/design/archive/kag-design/services/infrastructure.md)은 현행 MVP가 아닙니다.
+STORYFORK는 Docker Compose로 앱 다섯 개(web·Core·Content·운영·AI)와 Celery 워커, 저장소(PostgreSQL·Neo4j·Elasticsearch·RabbitMQ·MinIO), Langfuse를 함께 띄웁니다. 각 서비스는 자기 저장소만 쓰며 설정은 루트 `.env` 하나로 관리합니다.
+실행 명령과 환경 변수는 [인프라 안내](../../../infrastructure/README.md), 서비스 간 통신은 [서비스 경계](../service-boundaries.md)를 봅니다.
 
-## 현재와 MVP 방향
+## 한눈에 보기
 
-현재 소스는 `web`·`core-service`·`content-service`·`ai-service`와 독립 운영 골격입니다([현재 아키텍처](../../architecture.md)). Core는 Auth·Health, Content는 이전된 콘텐츠·첨부·WorldStudio를 소유합니다. #132는 Neo4j 현재 관계 정본·Content HTTP/UI 연결과 opt-in 검증 구성을 추가합니다. 소스 구현과 hosted CI·실제 DB 이관·배포 완료를 구분하며 기존 SQL·데이터를 유지합니다.
+| 구성요소 | 역할 | 사용 서비스 | 이미지·버전(local) |
+|---|---|---|---|
+| PostgreSQL | 서비스별 정본 DB와 AI 대화 체크포인트, Langfuse DB | Core·Content·운영·AI·Langfuse | `postgres:17-alpine` |
+| Flyway | 서비스별 스키마·이력 | Core·Content·운영 | 앱 내장 |
+| Neo4j | 관계의 유일 정본(회차별 연결, DEC-51) | Content만 | `neo4j:5.26.0-community` |
+| Elasticsearch | 원고 색인·검색(항상 켬). 작품·세계관·카드 검색 색인은 선택(기본 끔) | Content | `elasticsearch:9.5.6` 단일 노드 |
+| RabbitMQ | 알림 사건(`storyfork.events`)과 Celery 브로커 | Core·Content·운영·AI | `rabbitmq:4.1.0-alpine` |
+| MinIO(S3 호환) | 설정 이미지·첨부·표지·회차 이미지, 생성 이미지, Langfuse 이벤트(`langfuse/` 접두어) | Content·image-worker·Langfuse | 소스 빌드 `storyfork-minio:RELEASE.2025-10-15T17-29-55Z` |
+| Celery 워커 | 원고 전처리·작업·이미지 생성 | AI | AI 이미지 재사용 |
+| Langfuse | LLMOps 정본(DEC-55). 웹 화면 없이 API 서버로만 씀 | AI·운영 | `langfuse:4.78.0` + ClickHouse `26.3.62.3` + Redis `7.4-alpine` |
+| SMTP | 가입 인증·비밀번호 복구·이메일 변경 메일 | Core | local·dev `mailpit:v1.27`, prod 외부 SMTP |
 
-| 대상 | MVP 역할 | 상태 |
-|---|---|---|
-| PostgreSQL | Core·콘텐츠·운영별 정본과 쓰기 범위 분리. 서버 공동 사용 출발안 | 인증·선택 콘텐츠/첨부 저장 적용. 스키마/논리 DB·계정 권한·소유 전환 미정 |
-| Flyway | 각 소유 서비스의 PostgreSQL 스키마·이력 관리 | 현행 Auth·Content·Attachment migration 적용. checksum·식별자·기존 이력 보존, writer/소유 전환은 후속 설계 |
-| 관계 그래프 DB | Neo4j 현재 관계 내용의 유일 정본. 문서·원고 전문/관계 이력은 두지 않음 | #132 Content Java Driver·HTTP/UI·격리 CI와 opt-in Compose 소스 구현. 실제 이관·hosted CI·운영 배치/백업 검증 대기 |
-| Gitea | 별도 Git 콘텐츠 저장소 | 사용하지 않음(DEC-27) |
-| `pg_git` (`seanwevans/pg_git`) | MVP 이후 PostgreSQL 확장 도입을 신중히 추진 | **MVP 미적용**. 실제 포크·설치·개발은 아직 안 함; 재사용 범위·격리 방식 검토(DEC-27·30) |
-| MinIO(S3 호환) | 설정 이미지 파일 보관. RDB에는 URL 저장 | 설정·표지·회차 첨부 선택 구현 존재. 추가 배포·접근·정리 계약은 별도 |
-| KAG·pgvector | 이전 MVP 이후 또는 범위 밖 항목 | 이번 결정으로 추가하지 않음 |
-| Langfuse | 운영 영역 LLMOps, 별도 제품 배포 | 로컬·dev·prod Compose 포함, 운영 화면 API 통합(DEC-55), Spring Boot 재구현 아님 |
-| SMTP | 현재 인증·복구·이메일 변경 | 로컬 구성 존재, 운영 제공사 미정. 옛 MVP 제외를 미구현으로 읽지 않음 |
-| Celery | AI 서비스의 회차 원고 전처리 작업 실행(DEC-50). 브로커는 기존 RabbitMQ, worker 컨테이너 하나 추가 | **결정만 기록, 미구현.** [전처리 계약](../manuscript-preprocessing-contract.md) |
+| 쓰지 않는 것 | 근거 |
+|---|---|
+| Gitea | DEC-27 |
+| `pg_git`(`seanwevans/pg_git`) | MVP 미적용. MVP 이후 신중히 검토(DEC-27·30) |
+| KAG·pgvector | 추가하지 않음. 원고 벡터는 Elasticsearch에 둠 |
+| 중앙 스케줄러·Start 서버·공통 starter | 정기 작업은 업무 소유 서비스가 실행(DEC-41) |
 
-#132에서 **Neo4j**와 Content의 Java Driver를 사용하고 world/card/relation UUID로 연결합니다. PG prepare receipt → transaction 밖 Neo4j CAS → PG finalization이며 미완료는 원래 요청으로 재시도합니다. DEC-51부터 관계는 회차별 연결로 기록해 회차 시점 조회를 지원하지만([계약](../worldstudio-independent-schema.md#회차별-관계--dec-51)), 관계 이력 복원·관계 전체 체크포인트/Fork는 지원하지 않습니다. 이는 DEC-27·33의 관계만의 MVP 예외이며 기존 인물·설정·원고 버전과 SQL·데이터는 보존합니다. 별도 graph-service·큐·worker·outbox·분산 원자 transaction은 추가하지 않습니다. 실제 이관·운영 복구/백업은 별도 계약입니다([상세](../worldstudio-independent-schema.md#현재-관계-mvp-계약--132)).
+## 구성도
+
+```mermaid
+flowchart TB
+    Browser["브라우저 · 모바일 WebView"] --> Web["web<br/>nginx :5173"]
+    Web --> Core["core-service :8080"]
+    Web --> Content["content-service :8081"]
+    Web --> Ops["operations-service :8082"]
+    Content --> AI["ai-service :8000<br/>내부 전용"]
+    Ops --> AI
+    Core --> PG[("PostgreSQL")]
+    Content --> PG
+    Ops --> PG
+    AI --> PG
+    Content --> Neo[("Neo4j")]
+    Content --> ES[("Elasticsearch")]
+    Content --> S3[("MinIO / S3")]
+    Core <--> MQ[("RabbitMQ")]
+    Content --> MQ
+    Ops --> MQ
+    AI --> MQ
+    MQ --> Workers["ai-worker · ai-jobs-worker<br/>image-worker"]
+    Workers --> S3
+    AI --> LF["Langfuse<br/>web · worker"]
+    Ops --> LF
+    LF --> PG
+    LF --> S3
+    LF --> CH[("ClickHouse · Redis")]
+    Core --> Mail["Mailpit / SMTP"]
+```
+
+## 환경별 구성
+
+| 환경 | Compose | 앱 이미지 | 저장소 | 공개 포트 |
+|---|---|---|---|---|
+| local | 루트 `compose.yaml` = base + `docker-compose.local.yaml` + `docker-compose.langfuse.yaml` | 소스 빌드 | 내부 컨테이너 전부 | loopback: web 5173, Core 8080, Content 8081, 운영 8082, PostgreSQL 5432, Neo4j 7687, Elasticsearch 9200, Mailpit 1025/8025, MinIO 9000/9001 |
+| dev(개발 서버) | base + `docker-compose.dev.yaml` + Langfuse | 게시된 `:develop` | 프로젝트 전용 PostgreSQL·Mailpit·Neo4j·RabbitMQ·MinIO·Elasticsearch | `CD_WEB_PORT` loopback만 |
+| prod | base + `docker-compose.prod.yaml` + Langfuse | `:main` | 외부 PostgreSQL(서비스별 `*_DATABASE_URL`)·SMTP·Elasticsearch(`MANUSCRIPT_INDEX_URL`). Langfuse는 `LANGFUSE_DATABASE_URL`·`LANGFUSE_S3_ENDPOINT` | `WEB_PORT` loopback, 쿠키 항상 Secure |
+| 시연 서버 | base + prod + `docker-compose.demo.yaml` | `:main` | PostgreSQL은 외부 RDS, Neo4j·RabbitMQ·Elasticsearch·MinIO는 함께 띄움. 모든 서비스 `restart: unless-stopped` | 저장소 호스트 포트 없음 |
+
+- AI(8000)와 RabbitMQ·Langfuse는 어느 환경에서도 호스트 포트를 열지 않습니다.
+- `docker-compose.yaml`(base)은 공통 환경·내부 포트만 정의하며 단독으로 실행하지 않습니다.
+- local/dev의 프로젝트와 DB volume은 서로 격리됩니다. Langfuse는 끄는 옵션 없이 항상 함께 뜨고 `LANGFUSE_*`가 필수입니다.
+- develop CI가 성공하면 개발 서버에 배포합니다. 순서와 승인은 [CI → CD](../../../infrastructure/README.md#ci--cd-publish--deploy)를 봅니다.
+
+## PostgreSQL 배치
+
+| 환경 | 배치 |
+|---|---|
+| local/dev | 인스턴스 하나에 `storyfork_core`·`storyfork_content`·`storyfork_operation`·`storyfork_ai`·`langfuse` DB(빈 volume 첫 시작에 생성) |
+| prod | 서비스별 외부 인스턴스. 서비스마다 자격 증명이 달라도 됨 |
+| 시연 서버 | 외부 RDS의 기존 `storyfork` 주소를 세 `*_DATABASE_URL`에 모두 써 기존 데이터를 유지 |
+
+- 같은 서버라도 서비스별 쓰기·DB 권한·Flyway 이력을 나눕니다. 다른 서비스 테이블을 직접 UPDATE하거나 공유 JPA 트랜잭션에 의존하지 않습니다.
+- 기존 SQL·체크섬·이력을 보존합니다. 실제 기존 데이터 이관은 범위 밖입니다.
+
+## 관계 저장(Neo4j)
+
+- Content가 Neo4j Java Driver로 world·card·relation UUID를 연결합니다. 접속 설정(`NEO4J_*`)은 Content에만 전달합니다.
+- 쓰기는 PG prepare receipt → 트랜잭션 밖 Neo4j CAS → PG finalization 순서이며, 미완료는 원래 요청으로 재시도합니다.
+- 관계는 회차별 연결로 기록해 회차 시점 조회를 지원합니다([계약](../worldstudio-independent-schema.md#회차별-관계--dec-51)).
+- 관계 이력 복원과 관계 전체 체크포인트·Fork 복원은 지원하지 않습니다. 이는 DEC-27·33의 관계 한정 예외이며 인물·설정·원고 버전은 PostgreSQL에 그대로 둡니다([상세](../worldstudio-independent-schema.md#현재-관계-mvp-계약--132)).
+- 관계를 위한 별도 graph-service·큐·outbox·분산 트랜잭션은 두지 않습니다. 운영 백업·복구는 범위 밖입니다.
+
+## Celery 워커
+
+| 컨테이너 | 큐 | 동시성 | 작업 |
+|---|---|---|---|
+| `ai-worker` | `preprocessing` | `AI_PREPROCESSING_CONCURRENCY`(기본 3), 작업당 회차 추출 최대 4개 병렬 | 회차 원고 전처리(DEC-50, [계약](../manuscript-preprocessing-contract.md)) |
+| `ai-jobs-worker` | `jobs` | `AI_JOBS_CONCURRENCY`(기본 4) | 회귀 평가·프롬프트 자동 개선·운영 정기 작업([계약](../operations-funnel-credit-contract.md)) |
+| `image-worker` | `storyfork.images` | 1 | 이미지 생성([계약](../image-generation-contract.md)) |
+| `ai-eval-seed` | — | 1회 실행 | 평가 세트를 Langfuse Dataset으로 등록 |
+
+브로커는 알림 사건과 같은 RabbitMQ이고 자격은 `CORE_RABBITMQ_*`를 공유합니다. `AI_CELERY_BROKER_URL`에 비밀번호가 들어가므로 영문·숫자를 권장합니다.
 
 ## 네트워크와 비밀값
 
-```text
-브라우저 → Frontend → 단일 공개 진입점 (기존 nginx 확장 후보)
-                        ├─ Core: 인증·크레딧·알림 → 자기 소유 PostgreSQL 범위
-                        ├─ 콘텐츠 → 자기 소유 PostgreSQL·MinIO·관계 그래프
-                        │    ├─ Core: 정산·알림 사건 등 합의된 공통 업무
-                        │    └─ AI: 콘텐츠 생성·검토
-                        └─ 운영 → 자기 소유 PostgreSQL 범위
-                             ├─ Core/콘텐츠: 회원/콘텐츠 조치 적용 요청
-                             └─ AI: 운영 검사·평가 (계약 미정)
-AI → 허용 문맥 조회 (목표 콘텐츠 경유 도구 후보, 최종 경로 미정)
-Langfuse → 별도 제품 서비스 (운영 화면 API 통합, DEC-55)
-```
+- 브라우저는 nginx 단일 주소의 `/api`만 씁니다. API 404는 SPA HTML로 바꾸지 않고 UI deep link만 `index.html`로 보냅니다.
+- 내부 API는 서비스 토큰(`CONTENT_CORE_AUTH_TOKEN`·`OPERATIONS_SERVICE_TOKEN`·`INTERNAL_TOKEN`)으로 확인합니다. 비공개 포트는 인증이 아닙니다.
+- 환경설정은 루트 `.env` 한 곳에서 관리하고 `.env.example`만 공유합니다. 실제 `.env`는 커밋하지 않습니다.
+- 각 프로세스에는 필요한 값만 전달합니다: 모델 API 키는 AI 런타임(과 image-worker)에만, Neo4j 설정은 Content에만 둡니다. Frontend·build ARG에는 키를 넣지 않습니다.
+- MinIO 버킷은 Content 시작 시 만들고 비공개 버킷에 UUID key로 저장합니다. AWS 인프라는 자동 생성하지 않습니다.
 
-위는 목표 경계입니다. 현재 works/public works와 world-studios exact·하위 경로는 Content로, 나머지 `/api`는 Core로 연결합니다. 기존 쿠키·CSRF·응답과 내부 인증 endpoint 비공개 경계를 유지합니다. Core를 중앙 프록시로 만들지 않습니다. 콘텐츠 인가는 콘텐츠, 회원 인증은 Core, 운영 권한은 운영이 검사합니다. AI의 DB 조회 여부는 미정이며 자격 증명·정본 쓰기 권한을 승인하지 않습니다. DB·내부 API의 비공개 포트는 인증이 아닙니다(DEC-19). 분리 서비스 인증·키 배포·세션 폐기 전파, TLS·백업·운영 배포는 후속 계약입니다.
+## 범위 밖·미정
 
-같은 PostgreSQL 서버라도 서비스별 쓰기·DB 권한·Flyway 이력을 분리합니다. 타 서비스 테이블 직접 UPDATE·공유 JPA 트랜잭션에 의존하지 않으며 HTTP 호출은 자동 원자적이지 않습니다. 기존 데이터·migration을 보존하고 writer 전환·호환 읽기·복구/롤백을 먼저 설계합니다. 정기 실행·중복 방지·트랜잭션·복구는 업무 소유 서비스, 감시·재실행 요청은 운영에 둡니다. 중앙 스케줄러·별도 Start 서버·공통 starter 라이브러리는 선제 도입하지 않습니다. 예외로 회차 원고 전처리는 AI 서비스의 Celery worker로 실행합니다(DEC-50).
-
-환경 설정은 루트 `.env` 한 곳에서 관리하고 `.env.example`만 공유합니다. 실제 `.env`는 수정·공개하지 않으며, 사용할 모델 API 키는 AI 런타임에만 전달합니다. Neo4j 접속 설정은 Content에만 전달합니다. 소스 빌드 검증용 prod overlay의 `worldstudio` profile은 별도 volume·loopback Bolt만 제공하고 username `neo4j`/별도 password를 사용합니다. 이미지 전용 dev CD에 그래프 배포를 강제하지 않습니다.
-
-## 검증 계획·미정
-
-현재 관계 CAS·부분 실패/원래 요청 재시도·권한 밖 참조 차단과 카드 이력 not_recorded를 선택 단위 및 CI 통합 대상으로 둡니다. 로컬은 단위·설정 검사만 수행하며 DB/컨테이너·통합·E2E·백업 복구를 실행하지 않습니다. Neo4j/Java Driver 선택은 #132 소스 계약이고 실제 이관·운영 배치/백업·hosted CI는 대기입니다. 관계 이력·시점 복원·관계 전체 체크포인트/Fork 검증은 이번 MVP 지원 범위가 아닙니다.
+- TLS·공개 ingress와 운영 배포 승인.
+- 운영 SMTP 제공사.
+- Neo4j·PostgreSQL 운영 백업·복구와 기존 데이터 이관.
+- 모든 환경의 샘플 회원 migration이 공개 비밀번호 회원을 만들므로 운영 사용 전 보안 판단이 필요합니다.

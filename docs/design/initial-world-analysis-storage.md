@@ -1,9 +1,29 @@
 # 초기 세계관 전처리 4단계 — PostgreSQL 저장 구조
 
-기준 develop `b723e8b`. 계약 의존성은 [PR #219](https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/219)
-HEAD `6c5ed7d8`이다. 확인 시점 #219는 OPEN, Required CI 성공, 사람 리뷰 없음,
-CodeRabbit은 review-ready 라벨 조건으로 생략됐다. 승인 완료로 간주하지 않는다.
-이 PR은 develop 기준이며 #219 계약 파일이나 #223 UI diff를 복사하지 않는다. 병합 순서는 계약 검토 후 #219 → 이 저장 구조 PR이다.
+## 한눈에 보기
+
+초기 세계관 분석의 입력·후보·검토 이력·반영 요청을 Content PostgreSQL `worldstudio/V3`의 다섯 테이블에 불변 감사 기록으로 보관한다.
+AI 원본 후보와 작가 수정본은 별도 행이며, 승인은 검토 기록일 뿐 초안 반영·확정이 아니다.
+
+| 항목 | 내용 |
+|---|---|
+| 목적 | 초기 세계관 분석·검토·반영의 저장 구조(4단계) |
+| 소유 서비스 | Content |
+| 주요 API/저장소 | `initial_analysis`·`initial_candidate`·`initial_decision`·`initial_application`·`initial_application_item`, `world_studio_schema_history` · 공개 API 없음 |
+| 핵심 규칙 | 원본·이력·payload 수정/삭제 금지 · world당 미완료 application 하나 · inputHash를 DB JSON 문자열로 재계산 금지 · 기존 엔터티 ID를 생성 ID로 재사용 금지 |
+| 관련 DEC | 계약 #219 |
+| 미구현/범위 밖 | 실행·검토·반영 API는 5-C·6-A·6-B 문서 · #122 회차 추출, Fork 시점 복원 |
+
+```mermaid
+erDiagram
+  initial_analysis ||--o{ initial_candidate : "후보"
+  initial_candidate ||--o{ initial_decision : "검토 이력"
+  initial_analysis ||--o{ initial_application : "반영 요청"
+  initial_application ||--o{ initial_application_item : "생성 ID 예약"
+  initial_decision ||--o{ initial_application_item : "승인 decisionSequence"
+```
+
+계약 근거는 [PR #219](https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/219)다.
 
 ## 구현한 저장 범위
 
@@ -33,37 +53,32 @@ initial_application_item은 새 정보의 ID만 예약한다. 기존 인물/장�
 
 ## 후속 실행 연결의 필수 조건
 
-현재 새 Repository를 호출하는 Controller/Service가 없다. 따라서 실행·인가·deadline 복구·정본 반영은 미구현이다.
-저장 구조 테스트 성공을 AI 기능이나 실제 서버 저장 검증 성공으로 표시하지 않는다.
+실행은 [5-C](initial-world-analysis-execution.md), 검토는 [6-A](initial-world-candidate-review.md), 반영은 [6-B](initial-world-approved-application.md)가 이 저장 구조를 쓴다.
+아래는 그 연결이 지켜야 할 조건이다.
 
-1. 분석 실행 PR: Content가 snapshot/해시 구성, 같은 world/key 중복 비교, running=202/Location,
+1. 분석 실행: Content가 snapshot/해시 구성, 같은 world/key 중복 비교, running=202/Location,
    token/deadline CAS, 조회 시 만료 unknown 복구, Output/후보 원자적 저장을 연결한다.
    freshness는 현재 draft/graph와 비교해 계산하며 영구 current 플래그를 저장하지 않는다.
-2. 검토·반영 PR: 소유자 검증, expectedDecisionSequence/최신 검토 비교, ID·근거·최신성 검증 후
+2. 검토·반영: 소유자 검증, expectedDecisionSequence/최신 검토 비교, ID·근거·최신성 검증 후
    application+item을 한 트랜잭션에 준비한다. 같은 후보의 다른 key는 활성 예약 제약으로 막는다.
    이미 성공한 receipt 조회가 stale 검사보다 먼저다.
 3. 반영 준비부터 일반 초안 쓰기도 같은 world 잠금/예약을 확인해야 한다.
    `WorldStudioService.edit()`의 replace:false 추가 저장을 재사용하되 **기존 edit 호출 뒤 별도 receipt 저장은 금지**한다.
    기존 마지막 PG tx의 카드·draftRevision·relationship_state 완료와 application 완료를 같은 tx로 연결해야 한다.
-   이 연결과 쓰기 차단은 이번 저장 구조만으로 제공되지 않으며 반영 API 공개 전 필수다.
+   이 연결과 쓰기 차단은 저장 구조만으로 제공되지 않고 반영 API가 맡는다.
 4. Neo4j 성공 후 PG 실패/응답 유실은 unknown으로 두고 payload/key/hash/생성 ID를 그대로 재사용한다.
    failed는 정본 미적용이 입증됐을 때만 기록한다. 그 후 예약 active=false를 허용해도 감사 행/생성 ID는 삭제하지 않는다.
-   판단/장애 주입/동시 요청 테스트는 후속 반영 PR에서 수행한다.
-5. UI PR: 검토 이력·관련 설정 그룹화와 metadata 왕복 보존. #223 디자인 PR과 무관하다.
+5. UI: 검토 이력·관련 설정 그룹화와 metadata 왕복 보존.
 
 ## 검증
 
-- 먼저 `InitialWorldDecisionTest`를 추가해 CI에서 클래스 부재로 Red 확인(run 42591407683).
-- 로컬 선택 단위 명령은 Gradle loopback 연결 오류로 실행되지 않았다. 기본 Java 17이며 프로젝트는 21을 요구한다.
-  로컬 전체 빌드·DB·컨테이너를 실행하지 않았다. Green 및 DB 검증은 PR의 최신 CI 결과로 기록한다.
 - 순수 단위: 수정이 pending인지, 허위 AI 근거를 붙이지 않는지, 검토 상태/순번 오류 거부.
 - CI PostgreSQL: V2→V3 업그레이드·원문 보존·재실행, world/analysis 소속, 원본/이력/payload 불변,
   key/후보 중복 예약, 잘못된 완료 revision, unknown 예약 유지, 실패 후 ID 보존.
 - CI JPA: 기존 persistence unit validate, 5개 Repository 저장/조회, 재시작 후 원문·ID·상태 보존 및 version 증가.
-- 배포 DB migration, 실제 AI, Neo4j↔PG 반영 장애 복구, 브라우저는 이번 PR 미검증/미구현이다.
 
-#122 회차 추출, Fork 시점 복원, 확정 UI, 집필 AI Context 연결은 완료 처리하지 않는다.
+범위 밖: #122 회차 추출, Fork 시점 복원.
 
 ## 2026-11-09 후속 계약 점검
 
-#219의 다중 검토 순번·출처 식별·edit provenance 보완을 대조했다. [5단계 준비](initial-world-extraction-readiness.md)에 실행 순서와 검토 API 이전 저장 보완(key/hash/comment)을 기록했다. 이 저장 구조만으로 실행/검토 API 완료를 뜻하지 않는다.
+실행 순서는 [5단계 준비](initial-world-extraction-readiness.md), 검토 요청 key/hash/comment 저장 보완은 [6-A](initial-world-candidate-review.md)의 V5를 본다.
