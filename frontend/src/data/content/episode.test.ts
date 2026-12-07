@@ -369,6 +369,14 @@ describe('회차 공개 상태와 발행 이력', () => {
     expect(result.publicationHistory).toEqual(publicationHistory)
     controller.abort();expect(fetcher.mock.calls[0][1].signal.aborted).toBe(true)
   })
+  it('history summary는 버전 본문 없는 경로를 부른다', async () => {
+    const fetcher = vi.fn().mockResolvedValue(Response.json({
+      versions: [{ id: 'v1', title: '1화', body: '', authorNote: '말', revision: 1, episode: 1, savedAt: '2026-11-01T00:00:00Z' }],
+      proposals: [], publicationHistory: [],
+    }))
+    await new EpisodeUseCase(new HttpEpisodeRepository(fetcher)).history('w', undefined, 'summary')
+    expect(fetcher.mock.calls[0][0]).toBe('/api/v1/works/w/history?view=summary')
+  })
 })
 
 

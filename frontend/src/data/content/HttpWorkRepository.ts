@@ -1,5 +1,5 @@
 import type { Draft } from '../../domain/entities/draft'
-import { epsOf, type Work } from '../../domain/entities/work'
+import { epsOf, isPub, type Work } from '../../domain/entities/work'
 import { AGGREGATE_WRITE_UNSUPPORTED, type WorkRepository } from '../../domain/repositories/WorkRepository'
 import { getAccessToken, authVersion, assertAuthVersion, authenticatedUserId } from '../api/auth'
 import { HttpEpisodeRepository } from './HttpEpisodeRepository'
@@ -18,6 +18,7 @@ export class HttpWorkRepository implements WorkRepository {
   private readonly authenticated: () => boolean
   /** 같은 로그인에서 아직 끝나지 않은 목록 요청. 결과는 저장하지 않는다. */
   private worksRequest: { version: number; task: Promise<Work[]> } | null = null
+  private readonly publicRequests = new Map<string, { version: number; task: Promise<Work | undefined> }>()
   constructor(api = new HttpEpisodeRepository(), authenticated = () => !!getAccessToken()) {
     this.api = api
     this.authenticated = authenticated
@@ -38,9 +39,33 @@ export class HttpWorkRepository implements WorkRepository {
     return [...records.values()]
   }
   async readWork(id: string) { return mapReadingWork(await this.api.readingOne(id)) }
-  async readPublicWork(id: string, signal?: AbortSignal) {
-    const row = await this.api.readingPublic(id, signal)
-    return row ? mapReadingWork(row, authenticatedUserId() === row.ownerId) : undefined
+  readPublicWork(id: string, signal?: AbortSignal, summary = true) {
+    const version = authVersion()
+    // 본문 포함 상세는 요약 인플라이트와 섞지 않는다.
+    if (!summary) {
+      return this.api.readingPublic(id, signal, false).then(row => {
+        assertAuthVersion(version)
+        return row ? mapReadingWork(row, authenticatedUserId() === row.ownerId) : undefined
+      })
+    }
+    const current = this.publicRequests.get(id)
+    if (!signal && current?.version === version) return current.task
+    const task = this.api.readingPublic(id, signal, true).then(row => {
+      assertAuthVersion(version)
+      return row ? mapReadingWork(row, authenticatedUserId() === row.ownerId) : undefined
+    }).finally(() => { if (this.publicRequests.get(id)?.task === task) this.publicRequests.delete(id) })
+    if (!signal) this.publicRequests.set(id, { version, task })
+    return task
+  }
+  async readEpisode(work: Work, number: number) {
+    if (isPub(work)) {
+      const row = await this.api.readingEpisode(work.id, number)
+      return { t: row.title, p: row.body.split('\n\n'), versionId: row.versionId, authorNote: row.authorNote ?? '' }
+    }
+    const row = await this.api.writingEpisode(work.id, number)
+    const published = row.versions.find(v => v.id === row.publishedVersionId) ?? (row.inherited || !row.hasDraft ? row.draft : undefined)
+    if (!row.publishedVersionId || !published) throw new Error('발행 회차를 찾을 수 없어요.')
+    return { t: published.title, p: published.body.split('\n\n'), versionId: row.publishedVersionId, authorNote: published.authorNote ?? '' }
   }
   async listWorlds() { return [] }
   async readWorld(work: Work, episode: number) {

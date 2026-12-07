@@ -6,7 +6,7 @@ export type Theme = 'hanji' | 'star' | 'neon'
 export type Knowledge = { text: string; knownAt: number; publicAt?: number }
 export type CastMember = { n: string; c: string; d: string; st: string; knowledge?: Knowledge[] }
 /** views: 회차 누적 회원 조회 수. 서버가 주지 않으면 없다. */
-export type Episode = { t: string; p: string[]; versionId?: string; views?: number; hidden?: boolean; note?: string; authorNote?: string; ai?: boolean }
+export type Episode = { t: string; p: string[]; versionId?: string; characterCount?: number; views?: number; hidden?: boolean; note?: string; authorNote?: string; ai?: boolean }
 /** 목업 autoOf(w): AI 자율 연재 데모 상태 */
 export type AutoSerial = { on: boolean; status: string; react: boolean; requireReview: boolean; log: string[]; failures?: number }
 /** [회차, 종류(m 주요·f 복선·s 설정), 내용, 관련 인물] */

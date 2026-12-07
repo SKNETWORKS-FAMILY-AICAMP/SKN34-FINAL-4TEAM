@@ -27,7 +27,7 @@ export class HttpWorkLikeRepository implements WorkLikeRepository {
     return parsed.data
   }
   async read(workId: string) {
-    const response = await this.send(`/api/v1/public/works/${encodeURIComponent(workId)}`, 'GET')
+    const response = await this.send(`/api/v1/public/works/${encodeURIComponent(workId)}?view=summary`, 'GET')
     return response.status === 404 ? null : this.state(response)
   }
   async like(workId: string) { return this.state(await this.send(`/api/v1/works/${encodeURIComponent(workId)}/like`, 'PUT')) }

@@ -1,7 +1,7 @@
 import type { Draft } from '../entities/draft'
 import type { PublicWorldRelationships } from '../entities/publicWorld'
 import type { ReaderWorldCards } from '../entities/wiki'
-import type { Work } from '../entities/work'
+import type { Episode, Work } from '../entities/work'
 import type { World } from '../entities/world'
 
 export const AGGREGATE_WRITE_UNSUPPORTED = '이 화면의 일괄 저장은 지원하지 않아요. 정본 집필실(/content 또는 작품의 집필실)에서 저장·발행해 주세요.'
@@ -12,8 +12,10 @@ export interface WorkRepository {
   listWorks(): Promise<Work[]>
   /** 목록(공개·내 작품)에 없는 작품 하나를 ID로 읽는다. 운영자가 남의 비공개 작품을 열 때만 쓴다. 서버 저장소만 구현한다. */
   readWork?(id: string): Promise<Work>
-  /** 공개 작품 하나. 없거나 비공개면 undefined. 그 밖 실패는 던진다. 서버 저장소만 구현하고, 없으면 목록에서 찾는다. */
-  readPublicWork?(id: string, signal?: AbortSignal): Promise<Work | undefined>
+  /** 공개 작품 하나. 없거나 비공개면 undefined. 그 밖 실패는 던진다. 기본은 summary(본문 비움). `summary=false`면 본문 포함. */
+  readPublicWork?(id: string, signal?: AbortSignal, summary?: boolean): Promise<Work | undefined>
+  /** 서버 작품의 발행된 회차 한 건만 읽는다. */
+  readEpisode?(work: Work, number: number): Promise<Episode>
   listWorlds(): Promise<World[]>
   readWorld(work: Work, episode: number): Promise<Work>
   /**

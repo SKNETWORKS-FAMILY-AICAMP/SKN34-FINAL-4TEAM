@@ -40,7 +40,7 @@ describe('작품 좋아요 HTTP 계약 (PUT·DELETE /api/v1/works/{id}/like)', (
     const fetcher = vi.fn().mockResolvedValue(Response.json(detail))
     await expect(new HttpWorkLikeRepository(fetcher).read('w1')).resolves.toEqual({ likes: 12, liked: true })
     const [url, init] = fetcher.mock.calls[0]
-    expect(url).toBe('/api/v1/public/works/w1')
+    expect(url).toBe('/api/v1/public/works/w1?view=summary')
     expect(init.method).toBe('GET')
     expect(init.headers).toEqual(expect.objectContaining({ Authorization: 'Bearer like-bearer' }))
     expect(init.headers).not.toHaveProperty('X-CSRF-TOKEN')

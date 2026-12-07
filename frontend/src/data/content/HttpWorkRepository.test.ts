@@ -37,6 +37,14 @@ describe('canonical WorkRepository', () => {
     expect(work.forkEps).toEqual([2])
     expect(work.wiki?.docs).toEqual([])
   })
+  it('본문 없는 목록에서도 회차 제목·번호와 공백 제외 글자 수를 유지한다', async () => {
+    const source = record()
+    const episodes = source.episodes.map((e, i) => ({ ...e, body: '', authorNote: '', characterCount: i + 3 }))
+    const { repository } = setup([record({ episodes })])
+    const [work] = await repository.listWorks()
+    expect(epsOf(work).map(e => [e.t, e.characterCount])).toEqual([['하나', 3], ['둘', 4]])
+    expect(epsOf(work).map(e => e.p.join(''))).toEqual(['', ''])
+  })
   it('carries only whether a world is linked (worldLinked) so the Fork button can be locked; a missing value stays unknown', async () => {
     const { repository } = setup([record({ id: 'linked', worldLinked: true }), record({ id: 'unlinked', worldLinked: false }), record({ id: 'unknown' })])
     expect((await repository.listWorks()).map((w) => [w.id, w.worldLinked])).toEqual([['linked', true], ['unlinked', false], ['unknown', undefined]])
@@ -301,7 +309,7 @@ describe('작품 목록 진행 중 요청과 공개 1건', () => {
     const fetcher = vi.fn(async () => Response.json(record()))
     const repository = new HttpWorkRepository(new HttpEpisodeRepository(fetcher), () => false)
     const work = await repository.readPublicWork('work-uuid')
-    expect(fetcher).toHaveBeenCalledWith('/api/v1/public/works/work-uuid', expect.objectContaining({ method: 'GET' }))
+    expect(fetcher).toHaveBeenCalledWith('/api/v1/public/works/work-uuid?view=summary', expect.objectContaining({ method: 'GET' }))
     expect(work?.id).toBe('work-uuid')
     expect(isMine(work!)).toBe(false)
     vi.spyOn(auth, 'authenticatedUserId').mockReturnValue('member-1')
@@ -314,5 +322,19 @@ describe('작품 목록 진행 중 요청과 공개 1건', () => {
     fetcher.mockResolvedValueOnce(Response.json({ detail: '서버 오류' }, { status: 500 }))
     await expect(repository.readPublicWork('work-uuid')).rejects.toThrow('서버 오류')
     vi.restoreAllMocks()
+  })
+
+  it('동시에 같은 공개 상세를 읽는 화면 구획은 요청 한 번을 공유한다', async () => {
+    let release!: (row: ReadingWorkRecord) => void
+    const pending = new Promise<ReadingWorkRecord>((resolve) => { release = resolve })
+    const readingPublic = vi.fn(() => pending)
+    const repository = new HttpWorkRepository({ readingPublic } as unknown as HttpEpisodeRepository, () => false)
+    const first = repository.readPublicWork('w')
+    const second = repository.readPublicWork('w')
+    expect(readingPublic).toHaveBeenCalledTimes(1)
+    release(record({ id: 'w' }))
+    expect(await Promise.all([first, second])).toHaveLength(2)
+    await repository.readPublicWork('w')
+    expect(readingPublic).toHaveBeenCalledTimes(2)
   })
 })
