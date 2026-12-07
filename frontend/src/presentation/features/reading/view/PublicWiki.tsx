@@ -1,6 +1,5 @@
 import { Fragment, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 
-import { appContainer } from '../../../../app/appContainer'
 import { LINE, searchWiki, type Doc, type ReaderWorldCards, type WikiCat } from '../../../../domain/entities/wiki'
 import type { Work } from '../../../../domain/entities/work'
 import { CardMarkdown, type CardLinkRender } from '../../../shared/CardMarkdown'
@@ -10,7 +9,7 @@ import { Go } from '../../../shared/Go'
 import { Jump } from '../../../shared/Jump'
 import { jumpTo } from '../../../shared/jumpTo'
 import { relationAnchor, relationHistoryLine, relationNote } from '../../../shared/relationParagraph'
-import { useAsyncData } from '../../../shared/useAsyncData'
+import { useWikiCardRelationsViewModel } from '../viewmodel/useWikiCardRelationsViewModel'
 import { worldCardWiki } from '../viewmodel/worldCardWiki'
 import './publicWiki.css'
 
@@ -114,14 +113,11 @@ export function PublicWikiArticle({ work, upto, worldCards }: { work: Work; upto
     return hash.startsWith('#doc-') ? hash.slice(5) : undefined
   })
   const pendingJump = useRef<Parameters<typeof jumpTo>>(undefined)
-  const active = !!worldCards?.worldId && !!focused && worldCards.cards.some((card) => card.id === focused)
-  const relations = useAsyncData((signal) => (active && worldCards && focused
-    ? appContainer.resolve('readingUseCase').linkedWorldCardRelationships(worldCards.workId, focused, worldCards.upto, signal)
-    : Promise.resolve(undefined)), [worldCards?.workId, worldCards?.upto, focused, active])
+  const { relationships, relationsLoading, relationsFailed, retry } = useWikiCardRelationsViewModel(worldCards, focused)
   const wiki = useMemo(() => {
     if (!worldCards) return work.wiki
-    return worldCardWiki({ ...worldCards, relationships: relations.data?.relationships ?? [] })
-  }, [worldCards, relations.data, work.wiki])
+    return worldCardWiki({ ...worldCards, relationships })
+  }, [worldCards, relationships, work.wiki])
   const docs = wiki?.docs ?? []
   const { groups, searching, hasDocuments, count } = searchWiki(wiki, query)
   useLayoutEffect(() => {
@@ -137,8 +133,6 @@ export function PublicWikiArticle({ work, upto, worldCards }: { work: Work; upto
       setQuery('')
     } else jumpTo(to, flash)
   }
-  const relationsLoading = active && (relations.isLoading || (!relations.data && !relations.isError))
-  const relationsFailed = active && (relations.isError || relations.data?.relationshipStatus === 'unavailable')
   return (
     <article className="tcard nw" aria-labelledby={heading}>
       <p className="nw-cat"><b>분류</b><Go to={`/work/${work.id}`}>{work.title}</Go></p>
@@ -175,7 +169,7 @@ export function PublicWikiArticle({ work, upto, worldCards }: { work: Work; upto
                     onShowLinks={worldCards ? () => setFocused(d.id) : undefined}
                     linksLoading={on ? relationsLoading : undefined}
                     linksFailed={on ? relationsFailed : undefined}
-                    onRetryLinks={on ? relations.retry : undefined} />
+                    onRetryLinks={on ? retry : undefined} />
                 )
               })}
             </details>
