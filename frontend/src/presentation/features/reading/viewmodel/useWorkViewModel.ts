@@ -65,19 +65,31 @@ export function useWorkViewModel(id: string, readingUseCase: ReadingUseCase = ap
   const needsSearchBody = !!data?.work.canonical && WORK_UUID.test(data.work.id)
     && !(data.visible ?? []).some(([e]) => e.p.some((p) => p.trim()))
 
+  const hasQuery = query.trim() !== ''
   useEffect(() => {
-    if (!query.trim() || !needsSearchBody || !data || searchFetched.current) return
+    if (!hasQuery || !needsSearchBody || !data || searchFetched.current) return
     searchFetched.current = true
     let cancelled = false
+    let settled = false
+    const ac = new AbortController()
     setSearchLoad('loading')
-    readingUseCase.publicWorkWithBodies(data.work.id).then((work: Work | undefined) => {
+    readingUseCase.publicWorkWithBodies(data.work.id, ac.signal).then((work: Work | undefined) => {
       if (cancelled) return
+      settled = true
       if (!work) { setSearchLoad('error'); return }
       setSearchRows(indexEpisodes(epsOf(work).map((e, i) => [e, i] as const)))
       setSearchLoad('ready')
-    }).catch(() => { if (!cancelled) setSearchLoad('error') })
-    return () => { cancelled = true }
-  }, [query, needsSearchBody, data, readingUseCase, searchTick])
+    }).catch(() => {
+      if (cancelled) return
+      settled = true
+      setSearchLoad('error')
+    })
+    return () => {
+      cancelled = true
+      ac.abort()
+      if (!settled) searchFetched.current = false
+    }
+  }, [hasQuery, needsSearchBody, data, readingUseCase, searchTick])
 
   // 회차 본문을 이어 붙여 만드는 값(공백을 뺀 글자 수·검색 대상 글)은 작품을 읽었을 때 한 번만 만든다. 렌더나 검색 입력마다 전 회차 본문을 다시 훑지 않는다.
   const indexed = useMemo(() => indexEpisodes(data?.visible ?? []), [data])
