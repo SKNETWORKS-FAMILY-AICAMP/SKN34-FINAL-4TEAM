@@ -67,6 +67,29 @@ describe('useWorkViewModel · 회차 목록', () => {
     expect(result.current.noMatch).toBe(true)
   })
 
+  it('검색 본문 조회가 undefined면 검색 영역이 실패 상태(다시 시도 가능)', async () => {
+    const id = '11111111-2222-4333-8444-555555555555'
+    const reading = appContainer.resolve('readingUseCase')
+    const body = await reading.workBody('postman', 'user')
+    expect(body).toBeTruthy()
+    const summaryEp = { ...body!.work.eps[0], p: [''], characterCount: 4 }
+    const fullWork = { ...body!.work, id, canonical: true as const, eps: [{ ...body!.work.eps[0], p: [''] }] }
+    vi.spyOn(reading, 'workBody').mockResolvedValue({
+      ...body!, work: { ...fullWork, eps: [summaryEp] }, visible: [[summaryEp, 0]], forks: null, topForks: null,
+    })
+    vi.spyOn(reading, 'publicWorkWithBodies').mockResolvedValue(undefined)
+    vi.spyOn(reading, 'workLike').mockResolvedValue({ likes: 0, liked: false })
+    vi.spyOn(reading, 'workReads').mockResolvedValue({ last: undefined, read: [] })
+    vi.spyOn(reading, 'workForks').mockResolvedValue({ forkList: [] })
+    vi.spyOn(reading, 'episodeViews').mockResolvedValue({})
+    const { result } = renderHook(() => useWorkViewModel(id, reading), { wrapper: wrap() })
+    await waitFor(() => expect(result.current.detail).toBeTruthy())
+    await act(async () => { result.current.setQuery('검색어') })
+    await waitFor(() => expect(result.current.searchFailed).toBe(true))
+    expect(result.current.noMatch).toBe(false)
+    expect(typeof result.current.retrySearch).toBe('function')
+  })
+
   it('검색어를 처음 넣을 때만 본문 포함 공개 상세를 받고 본문 일치 회차가 나온다', async () => {
     const id = '11111111-2222-4333-8444-555555555555'
     const reading = appContainer.resolve('readingUseCase')

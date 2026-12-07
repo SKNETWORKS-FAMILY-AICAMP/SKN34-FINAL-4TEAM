@@ -65,7 +65,8 @@ export function useWorkViewModel(id: string, readingUseCase: ReadingUseCase = ap
   const search = useAsyncData(async (signal) => {
     if (!searchWorkId) return null
     const work = await readingUseCase.publicWorkWithBodies(searchWorkId, signal)
-    return work ? indexEpisodes(epsOf(work).map((e, i) => [e, i] as const)) : null
+    if (!work) throw new Error('검색 본문을 불러오지 못했어요.')
+    return indexEpisodes(epsOf(work).map((e, i) => [e, i] as const))
   }, [readingUseCase, searchWorkId])
 
   // 회차 본문을 이어 붙여 만드는 값(공백을 뺀 글자 수·검색 대상 글)은 작품을 읽었을 때 한 번만 만든다. 렌더나 검색 입력마다 전 회차 본문을 다시 훑지 않는다.
