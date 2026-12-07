@@ -17,7 +17,7 @@ export function useWorldCoverImage(useCase: Pick<WorldStudioUseCase, 'cover'>, w
     const controller = new AbortController()
     let url = ''
     setState({ url: '', error: '' })
-    const request = thumb ? useCase.cover(worldId, controller.signal, true) : useCase.cover(worldId, controller.signal)
+    const request = useCase.cover(worldId, controller.signal, thumb)
     request.then((blob) => {
       if (controller.signal.aborted) return
       if (!(WORLD_COVER_TYPES as readonly string[]).includes(blob.type)) throw new Error('안전한 이미지 응답을 확인할 수 없어요.')

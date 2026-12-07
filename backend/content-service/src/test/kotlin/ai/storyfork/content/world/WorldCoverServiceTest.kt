@@ -152,4 +152,13 @@ class WorldCoverServiceTest {
         `when`(storage.read("world-covers/a")).thenThrow(storageDown)
         assertEquals(503, assertThrows(ContentFailure::class.java) { service.read(id, owner) }.status)
     }
+
+    @Test fun `webp cover thumb returns the original bytes as image_webp instead of 422`() {
+        world("world-covers/a", "image/webp")
+        `when`(storage.read("world-covers/a")).thenReturn(AttachmentObjectResult(byteArrayOf(9, 8, 7)))
+        val image = service.read(id, owner, "thumb")
+        assertEquals("image/webp", image.contentType)
+        assertArrayEquals(byteArrayOf(9, 8, 7), image.bytes)
+        verify(storage, never()).readOptional(anyString())
+    }
 }

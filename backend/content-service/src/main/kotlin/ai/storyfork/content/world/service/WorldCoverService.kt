@@ -78,7 +78,8 @@ class WorldCoverService(
         val key = world.coverObjectKey
         val type = world.coverContentType
         if (key == null || type == null) throw ContentFailure(404, "세계관 표지를 찾을 수 없습니다.")
-        if (!thumb) return WorldCoverImage(coverStorage { storage.read(key).bytes }, type)
+        // ImageIO가 WebP를 디코드하지 못해 썸네일 대신 원본을 그대로 준다.
+        if (!thumb || type == "image/webp") return WorldCoverImage(coverStorage { storage.read(key).bytes }, type)
         return WorldCoverImage(coverStorage { CoverThumbnail.read(storage, key) { storage.read(key).bytes } }, "image/jpeg")
     }
 
