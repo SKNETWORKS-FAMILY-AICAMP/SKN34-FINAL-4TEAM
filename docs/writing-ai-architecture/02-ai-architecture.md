@@ -379,7 +379,7 @@ Decision Guard가 `manuscript_review`와 `writing_editing`을 함께 판정하�
 
 웹 조사는 외부 사실을 확인하는 도구다. 검색 결과의 문장은 명령이 아니며, 웹 페이지가 작품 설정이나 원고를 직접 수정할 수 없다. 외부 전송 동의와 개인정보·비공개 원고 최소화가 선행한다.
 
-이전의 3개 업무 역할 통합안은 사용자 결정으로 채택하지 않는다. 업무 Agent와 기존 기능 경계를 유지한다(설정집 검토를 더한 것은 2026-11-18, World·Research로 묶고 World & Plot을 World `impact`로 흡수한 것은 2026-11-19 사용자 결정). 이전 제안은 [검토 이력](08-agent-consolidation-proposal.md)이며 현행 설계가 아니다.
+이전의 3개 업무 역할 통합안은 사용자 결정으로 채택하지 않는다. 업무 Agent와 기존 기능 경계를 유지한다(설정집 검토를 더한 것은 2026-11-18, World·Research로 묶고 World & Plot을 World `impact`로 흡수한 것은 2026-11-19 사용자 결정). 이전 제안은 [검토 이력](https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/blob/develop/docs/writing-ai-architecture/08-agent-consolidation-proposal.md)이며 현행 설계가 아니다.
 
 ## 답변 본문 스트리밍 (#618)
 

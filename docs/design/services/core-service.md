@@ -4,7 +4,7 @@
 
 > **DEC-41 목표 경계 · 분리 구현 전.** [Core·콘텐츠·운영·AI 책임](../service-boundaries.md)에 맞춰 아래 본문을 구분합니다. 현재 `core-service`의 인증·콘텐츠·첨부 공존과 기존 URL·데이터·Flyway 이력은 유지하며 별도 콘텐츠·운영 앱과 DB 이전은 아직 실행하지 않았습니다.
 
-> **상태: 일부 업무 구현 · Core 재사용 및 콘텐츠 이전 목표.** [상위 설계](../design.md)·[결정 기록](../decisions.md#결정-목록)(특히 DEC-41)을 따릅니다. 실행 모듈과 컨테이너 이름은 `core-service`이며 Kotlin 패키지 `ai.storyfork.core`와 공개 API 경로는 유지합니다. 이전 [KAG 설계](../archive/kag-design/services/core-api.md)는 현행 MVP가 아닙니다.
+> **상태: 일부 업무 구현 · Core 재사용 및 콘텐츠 이전 목표.** [상위 설계](../design.md)·[결정 기록](../decisions.md#결정-목록)(특히 DEC-41)을 따릅니다. 실행 모듈과 컨테이너 이름은 `core-service`이며 Kotlin 패키지 `ai.storyfork.core`와 공개 API 경로는 유지합니다. 이전 [KAG 설계](https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/blob/develop/docs/design/archive/kag-design/services/core-api.md)는 현행 MVP가 아닙니다.
 
 ## 목적과 책임
 

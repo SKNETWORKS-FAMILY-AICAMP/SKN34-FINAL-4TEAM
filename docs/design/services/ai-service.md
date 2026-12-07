@@ -4,7 +4,7 @@
 
 > **DEC-41 서비스 경계.** 현재 Content는 콘텐츠 권한·기준 버전과 제안 저장·채택을 담당하고 내부 HTTP로 AI Service에 생성을 요청합니다. Core는 AI Health를 확인합니다. [서비스 책임](../service-boundaries.md)과 [AI 구현 경계](../../../backend/ai-service/docs/agent-structure.md)를 따릅니다.
 
-> **상태: 선택적 원고 생성 구현 · 전체 AI 업무는 목표 설계.** [상위 설계](../design.md)와 [결정 기록](../decisions.md#결정-목록), 특히 DEC-41을 따릅니다. 이전 [KAG 설계](../archive/kag-design/services/ai-service.md)는 현행 MVP가 아닙니다.
+> **상태: 선택적 원고 생성 구현 · 전체 AI 업무는 목표 설계.** [상위 설계](../design.md)와 [결정 기록](../decisions.md#결정-목록), 특히 DEC-41을 따릅니다. 이전 [KAG 설계](https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/blob/develop/docs/design/archive/kag-design/services/ai-service.md)는 현행 MVP가 아닙니다.
 
 ## 목적과 현재 상태
 

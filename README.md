@@ -4,9 +4,9 @@
 
 ## 1. 팀 소개
 
-| <a href="https://github.com/Seongho-haru"><img src="https://github.com/Seongho-haru.png" width="100" alt="Seongho-haru GitHub 프로필"></a> | <a href="https://github.com/moonsungho"><img src="https://github.com/moonsungho.png" width="100" alt="moonsungho GitHub 프로필"></a> | <a href="https://github.com/masquerade0425-hash"><img src="https://github.com/masquerade0425-hash.png" width="100" alt="masquerade0425-hash GitHub 프로필"></a> | <a href="https://github.com/kyo-135"><img src="https://github.com/kyo-135.png" width="100" alt="kyo-135 GitHub 프로필"></a> | <a href="https://github.com/yerin816"><img src="https://github.com/yerin816.png" width="100" alt="yerin816 GitHub 프로필"></a> |
+| <a href="https://github.com/Seongho-haru"><img src="https://github.com/Seongho-haru.png" width="100" alt="Seongho-haru GitHub 프로필"></a> | <a href="https://github.com/anstjdghdyd-maker"><img src="https://github.com/anstjdghdyd-maker.png" width="100" alt="anstjdghdyd-maker GitHub 프로필"></a> | <a href="https://github.com/masquerade0425-hash"><img src="https://github.com/masquerade0425-hash.png" width="100" alt="masquerade0425-hash GitHub 프로필"></a> | <a href="https://github.com/kyo-135"><img src="https://github.com/kyo-135.png" width="100" alt="kyo-135 GitHub 프로필"></a> | <a href="https://github.com/yerin816"><img src="https://github.com/yerin816.png" width="100" alt="yerin816 GitHub 프로필"></a> |
 |:---:|:---:|:---:|:---:|:---:|
-| [@Seongho-haru](https://github.com/Seongho-haru) | [@moonsungho](https://github.com/moonsungho) | [@masquerade0425-hash](https://github.com/masquerade0425-hash) | [@kyo-135](https://github.com/kyo-135) | [@yerin816](https://github.com/yerin816) |
+| [@Seongho-haru](https://github.com/Seongho-haru) | [@anstjdghdyd-maker](https://github.com/anstjdghdyd-maker) | [@masquerade0425-hash](https://github.com/masquerade0425-hash) | [@kyo-135](https://github.com/kyo-135) | [@yerin816](https://github.com/yerin816) |
 
 ## 2. 프로젝트 개요
 

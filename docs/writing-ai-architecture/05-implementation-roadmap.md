@@ -1,6 +1,6 @@
 # Claude 구현 순서와 완료 기준
 
-이 문서는 Claude에게 넘길 실행 지침이다. 새 작업은 최신 develop에서 **한 번에 한 수직 기능**만 구현한다. 닫힌 스택 PR과 [보존 브랜치](https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/tree/chore/writing-ai-archive)는 참고하되 그대로 완료로 표시하지 않는다. [출발점 이력](01-current-system-analysis.md)과 루트·서비스 AGENTS.md, [설계](../design/design.md), [결정](../design/decisions.md), [서비스 경계](../design/service-boundaries.md), [유스케이스](../usecase.md)를 먼저 읽는다.
+이 문서는 Claude에게 넘길 실행 지침이다. 새 작업은 최신 develop에서 **한 번에 한 수직 기능**만 구현한다. 닫힌 스택 PR과 [보존 브랜치](https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/tree/chore/writing-ai-archive)는 참고하되 그대로 완료로 표시하지 않는다. [출발점 이력](https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/blob/develop/docs/writing-ai-architecture/01-current-system-analysis.md)과 루트·서비스 AGENTS.md, [설계](../design/design.md), [결정](../design/decisions.md), [서비스 경계](../design/service-boundaries.md), [유스케이스](../usecase.md)를 먼저 읽는다.
 
 ## 모든 단계의 작업 루프
 

@@ -167,7 +167,7 @@ Core의 기능 필터는 auth/health이며 공통·설정·의존성·미등록 
 통합은 임시 PostgreSQL·Mailpit의 Auth Flyway/내부 보안을 확인하고 `AUTH_INTEGRATION_TEST=true`·`AUTH_MAILPIT_API`를 설정합니다. Content의 fresh DB/JPA/HTTP 검사는 별도 Content job 책임입니다.
 그 뒤 관련 HTTP 시스템 시나리오가 CI Compose에서 실행됩니다. [공통 검증](../../docs/development.md#검증)을 따르며 실제 hosted `Required CI` 결과 확인 전에는 검증 대기입니다.
 
-회차별 초안·수동 버전·복원 API와 저장 실패 경계는 [이슈 #50 대응](../../docs/issue-50-alignment.md)을 참고하세요.
+회차별 초안·수동 버전·복원 API와 저장 실패 경계는 [이슈 #50 대응](https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/blob/develop/docs/issue-50-alignment.md)을 참고하세요.
 
 ## 설정 이미지·일반 파일 (#87)
 
