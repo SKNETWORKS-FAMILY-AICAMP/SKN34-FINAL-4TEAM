@@ -13,7 +13,7 @@
 | `SKN34-final-4Team_서비스테스트계획및결과보고서.pdf` | 서비스 테스트 계획 및 결과 보고서 | v2.2 (2026-12-05, 19쪽, 그림 1개). 팀 v1.1(시연 환경 점검·집필실 QA 포함)을 유지하고 UC-29~31 추적을 더함 |
 | `SKN34-final-4Team_WBS.xlsx` | 일정·작업 분해 | 2026-12-05 최신화(진행률, 8장 실제 진행 작업 날짜, 개발현황 시트 갱신) |
 | `SKN34-final-4Team_화면설계서.pdf` | 화면 구성·흐름 | |
-| `SKN34-final-4Team_시스템 구성도` (.pdf / .hwpx) | 시스템 구성도 | PDF는 v2.4 (2026-12-07, 15쪽, 그림 5개). .hwpx는 v1.1(2026-11-05) |
+| `SKN34-final-4Team_시스템 구성도` (.pdf / .hwpx) | 시스템 구성도 | PDF는 v2.4 (2026-12-07, 14쪽, 그림 4개). .hwpx는 v1.1(2026-11-05) |
 | `SKN34-final-4Team_AI 시스템 아키텍처` (.pdf / .hwpx) | AI 시스템 아키텍처 | PDF는 v2.2 (2026-12-05, 16쪽, 그림 5개). .hwpx는 v1.0 초안. 설계 세부는 [writing-ai-architecture](../writing-ai-architecture/02-ai-architecture.md) |
 | `SKN34-final-4Team_DB설계문서.pdf` | 데이터베이스·저장소 설계서 | v2.3 (2026-12-07, 52쪽) |
 | `SKN34-final-4Team_머신러닝딥러닝학습결과서.pdf` | 머신러닝/딥러닝 학습결과서(댓글 피드백 분류 모델) | 2026-11-13, 14쪽 |
