@@ -4,6 +4,19 @@
 인증·관리자 권한은 [운영 회원·관리자·신고 계약](operations-member-report-contract.md)의 회원 Bearer·`admin_permission`을 그대로 쓴다.
 구조는 [운영 공지 계약](operations-notice-contract.md)과 같다.
 
+## 한눈에 보기
+
+운영 서비스가 이벤트를 소유하며 관리자는 등록·수정·삭제를, 독자는 인증 없이 목록·상세를 본다. 진행 상태는 저장하지 않고 화면이 시작·종료 시각으로 계산한다.
+
+| 항목 | 내용 |
+|---|---|
+| 목적 | 기능 69 이벤트 안내·운영 |
+| 소유 서비스 | 운영(`operations.event`) |
+| 주요 API·큐 | 관리 `/api/v1/operations/admin/events`(목록·상세·등록·수정·삭제), 공개 `/api/v1/operations/public/events` |
+| 핵심 규칙 | 제목 1~200자·본문 1~20,000자, 종료가 시작보다 빠르면 400. 상태 `상시`·`예정`·`진행 중`·`종료`는 프런트 계산. 등록 즉시 공개, 알림 없음. `linkPath`는 사이트 안 경로만(위반 422). 권한 `operator=true` + `events` |
+| 관련 DEC | DEC-57(이벤트 이동) |
+| 미구현·범위 밖 | 발행·예약 상태, 별도 종료 버튼 — 아래 [ponytail 한계](#ponytail-한계) |
+
 ## 결정
 
 - **저장**: 기존 `operations.event`(V2)와 `EventService`의 검증(제목 1~200자·본문 1~20,000자·공백만/U+0000 거절·

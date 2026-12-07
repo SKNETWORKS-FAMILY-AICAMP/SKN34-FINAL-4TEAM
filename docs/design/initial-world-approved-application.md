@@ -1,8 +1,20 @@
 # 초기 세계관 승인 후보 반영 6-B — PR #284
 
-## 의존성과 범위
+## 한눈에 보기
 
-#270 HEAD `0192047b1b91e6f70e2cb5c397d00ba6da67cd0b` 기준 별도 Draft다. #219 → #225, #235, #262, #266, #270은 미병합 선행 의존성이다. 본 PR은 6-B 준비와 실제 저장·복구를 함께 포함한다. 선행 PR의 팀 리뷰/병합 후 develop 기준 diff·CI를 다시 확인해야 한다. 어떤 PR도 자동 병합하지 않는다.
+작가가 승인한 초기 세계관 후보를 현재 초안에 카드·관계로 부분 추가(`replace:false`)하는 API다.
+준비 단계에서 생성 ID·payload를 PG에 예약하고, Neo4j 반영 뒤 카드 초안·draftRevision·관계 완료·receipt를 한 PG 트랜잭션으로 확정한다. 확정 버전은 만들지 않는다.
+
+| 항목 | 내용 |
+|---|---|
+| 목적 | 승인 후보의 초안 반영(6-B) |
+| 소유 서비스 | Content |
+| 주요 API/저장소 | `POST /api/v1/world-studios/{worldId}/analyses/{analysisId}/applications`, `GET .../applications/{applicationId}` · `initial_application`·`initial_application_item` · 기존 `WorldStudioService.edit()`·Neo4j 현재 상태 CAS |
+| 핵심 규칙 | applied 200 / applying 202 / unknown POST 503 · stale 409 `ANALYSIS_STALE` · 새 카드는 기본 private · 기존 엔터티·카드 원문 수정 금지 · 반영 뒤 같은 분석의 남은 후보는 stale |
+| 관련 DEC | 계약 #219, [후보 검토 6-A](initial-world-candidate-review.md), [저장 구조](initial-world-analysis-storage.md) |
+| 미구현/범위 밖 | 관계 이력·회차별 버전·Fork·확정 버전, failed 전환·예약 해제 관리 API |
+
+## 의존성과 범위
 
 기존 initial_application/initial_application_item을 그대로 재사용한다. 새 migration·DB·큐·워커가 없다. WorldStudioService.edit()의 기존 단계와 Neo4j 현재 상태 CAS를 유지한다. 관계 이력·회차별 버전·Fork·확정 버전·UI·모델 호출은 범위 밖이다.
 
@@ -58,4 +70,4 @@ TDD 매핑/공유 Fixture 단위 검사, 격리 PostgreSQL+실제 Neo4j 통합�
 
 HTTP 시스템은 실제 Core 로그인 → 검토 → 별도 application → 초안 재조회와 receipt 재전송을 격리 CI에서 검증한다. AI 완료 후보는 해당 CI DB fixture로 준비하며 유료 모델/개발 DB/기존 사용자 데이터는 접근하지 않는다.
 
-작가 UI와 프런트 metadata 왕복은 미구현·미검증이다. 기존 UI가 새 semanticMetadata를 보존하는지는 별도 UI 연결 PR에서 검증해야 한다. 관계 이력과 과거 시점 복원은 팀 후속 범위이며 이번 성공은 현재 초안 반영까지만 의미한다.
+작가 UI와 프런트 metadata 왕복 보존은 [7단계 UI](initial-world-review-ui.md)가 맡는다. 관계 이력과 과거 시점 복원은 범위 밖이며 이 반영은 현재 초안까지만 바꾼다.

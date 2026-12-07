@@ -5,6 +5,34 @@
 Content가 AI 작업에 크레딧을 쓸 때 부르는 Core 내부 API다. 백엔드 정본은 `InternalCreditController.kt`다.
 첫 호출 기능은 AI 자율 연재다([계약](ai-serial-contract.md#크레딧-사용자-결정-langchain-미들웨어로-금액-확정-후-차감): 1 크레딧 = 1,000 토큰, AI 미들웨어가 확정한 금액으로 정산). 그 밖의 AI 작업 가격, 화면의 비용 안내·동의 기록은 정해지지 않았다(F-CRD-01, DEC-22).
 
+## 한눈에 보기
+
+Content가 AI 작업에 크레딧을 쓸 때 부르는 Core 내부 API다. 예약 → 정산 또는 해제의 3단계이며 사용자 Bearer는 받지 않는다.
+
+| 항목 | 내용 |
+|---|---|
+| 목적 | 크레딧 예약·정산·해제와 AI 요청 속도 제한(F-CRD-01·03·05) |
+| 소유 서비스 | Core(`InternalCreditController.kt`), 호출자는 Content |
+| 주요 API·큐 | `POST /internal/v1/ai-rate-limit/acquire`, `POST /internal/v1/credits/reservations`, `…/reservations/settle`, `…/reservations/release` |
+| 핵심 규칙 | `X-Content-Service-Token`(또는 운영 서비스 토큰)만, 정확한 경로만 허용. 잔액 부족 409 `INSUFFICIENT_CREDIT`, 닫힌 예약 409 `RESERVATION_CLOSED`. AI 자율 연재는 1 크레딧 = 1,000 토큰 |
+| 관련 DEC | DEC-22 |
+| 미구현·범위 밖 | 그 밖의 AI 작업 가격, 화면 비용 안내·동의 기록(미정) |
+
+~~~mermaid
+sequenceDiagram
+  participant C as Content
+  participant K as Core
+  C->>K: POST reservations (memberId, operationKey, amount)
+  K-->>C: reserved
+  alt AI 작업 성공
+    C->>K: POST reservations/settle (actual)
+    K-->>C: settled
+  else 실패·취소
+    C->>K: POST reservations/release
+    K-->>C: released
+  end
+~~~
+
 ## 인증
 
 - `X-Content-Service-Token`(또는 운영 서비스 토큰)만 받는다. 사용자 Bearer는 받지 않으며 대신하지도 않는다.

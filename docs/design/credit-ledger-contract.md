@@ -4,6 +4,19 @@
 
 계정 > 결제 내역(`/me/pay`, U33)이 Core 크레딧 원장 API를 읽는 범위와 응답 형태를 정한다. 백엔드 정본은 `CreditResponses.kt`다.
 
+## 한눈에 보기
+
+계정 > 결제 내역(`/me/pay`)이 Core 크레딧 원장을 읽어 잔액·지급분별 소멸 예정·내역을 보여 주는 범위다.
+
+| 항목 | 내용 |
+|---|---|
+| 목적 | 기능 32 일부, 크레딧 원장 화면 연결 |
+| 소유 서비스 | Core(`CreditResponses.kt`), 화면은 Frontend |
+| 주요 API·큐 | `GET /api/v1/me/credits`, `GET /api/v1/me/credits/history` |
+| 핵심 규칙 | items는 소멸이 빠른 순, 내역은 최신순. 종류 `signup-trial`·`reward`·`event`·`operator`. 로딩·실패·빈 내역 구분. `--mode mockup`은 서버를 부르지 않는다 |
+| 관련 DEC | — |
+| 미구현·범위 밖 | 결제·충전·구독, 소멸 예정 알림, 스튜디오 데모 AI 차감 |
+
 ## 범위
 
 | 구분 | 내용 |

@@ -2,12 +2,34 @@
 
 [결정 목록](decisions.md#결정-목록) DEC-49 · [서비스 경계](service-boundaries.md)
 
+## 한눈에 보기
+
+Content 안의 `/mcp` 창구가 사용자가 프론트에서 할 수 있는 세계관·작품·회차 작업을 같은 Service 함수로 AI에 도구로 제공한다.
+사용자 도구는 호출한 사용자의 Bearer 토큰으로 기존 인가를 그대로 거치며, 집필 AI는 작가 승인 뒤에만 쓰기 도구를 부른다(읽기 도구 예외는 DEC-59).
+
+| 항목 | 내용 |
+|---|---|
+| 목적 | AI가 사용자와 같은 권한으로 Content 작업을 하는 MCP 창구 |
+| 소유 서비스 | Content(`ai.storyfork.content.mcp`, 어댑터) · 호출자 AI(`app/content_mcp/`) |
+| 주요 API/저장소 | Stateless Streamable HTTP `/mcp`(내부 전용, 공개 진입점 미노출) · 도구 `<영역>_<동작>` = 기존 API의 Service·DTO · `CONTENT_SERVICE_BASE_URL` |
+| 핵심 규칙 | 새 비즈니스 로직·인가·저장소 없음 · 회원 ID는 검증된 토큰에서만 · 오류는 `isError`, 첫 줄 `HTTP <상태>[ <코드>]` · CSRF는 `/mcp` 체인에서만 끔 · 쓰기 성공 뒤 변경 알림 사건 |
+| 관련 DEC | DEC-49, DEC-53, DEC-59 |
+| 미구현/범위 밖 | 독자 피드백 계열 도구, 파일 업로드·다운로드, `Internal*` API, 화면 확인 단계, 전처리 `jobId` 인증 도구 |
+
+```mermaid
+flowchart LR
+  W["작가<br/>집필 AI 채팅"] --> C1["Content<br/>WritingAiService"]
+  C1 -->|"X-User-Authorization"| AI["ai-service<br/>app/content_mcp"]
+  AI -->|"Bearer, 승인 뒤 쓰기"| M["Content /mcp<br/>도구 어댑터"]
+  M --> S["기존 Service<br/>소유권·인가 검사"]
+```
+
 ## 목적과 범위
 
 AI가 사용자가 프론트에서 할 수 있는 세계관·작품·회차 작업을 똑같이 하도록, Content 서비스 안에 MCP(Model Context Protocol) 서버 창구를 둔다.
 창구는 `ai.storyfork.content.mcp` 패키지 하나이며 기존 기능 패키지의 Service 함수를 그대로 호출하는 어댑터다. 새 비즈니스 로직·인가 규칙·저장소는 두지 않는다.
 
-- 이번 범위: Content MCP 서버와 도구. ai-service 연결은 아래 [집필 AI 연결](#집필-ai-연결)만 있다.
+- 범위: Content MCP 서버와 도구. ai-service 연결은 아래 [집필 AI 연결](#집필-ai-연결)만 있다.
 - 제외: 댓글·좋아요·관심·독서 기록·조회수·피드백 신고·문장 수정 제안(독자 피드백 계열), 파일 업로드·다운로드(작품·세계관 표지, 회차 이미지, 설정 첨부, 원고 가져오기·내보내기), `Internal*` 내부 API.
 
 ## 전송·인증
@@ -140,7 +162,7 @@ ai-service는 `world_studio_edit_draft`의 요청 `key`를 세계관 id와 요�
 
 ## 집필 AI 연결
 
-ai-service `app/content_mcp/`가 `openai-agents`의 `MCPServerStreamableHttp`로 `{CONTENT_SERVICE_BASE_URL}/mcp`를 호출한다(2026-11-13 사용자 결정).
+ai-service `app/content_mcp/`가 `openai-agents`의 `MCPServerStreamableHttp`로 `{CONTENT_SERVICE_BASE_URL}/mcp`를 호출한다.
 
 | 항목 | 계약 |
 |---|---|

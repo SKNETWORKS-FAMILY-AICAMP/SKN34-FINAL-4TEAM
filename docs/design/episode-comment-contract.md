@@ -4,6 +4,19 @@
 댓글은 [DEC-41](service-boundaries.md) 기준 Content 책임이고, 작성자 표시명의 정본은 Core 닉네임이다.
 피드백 정책은 [UC-14](../usecase-spec/UC-14.md)를 따른다.
 
+## 한눈에 보기
+
+회차 댓글 작성·조회·수정·삭제·스포일러·좋아요를 Content 공개 API와 회차 화면에 연결한다. 작성자 표시명은 저장하지 않고 응답마다 Core 닉네임으로 채운다.
+
+| 항목 | 내용 |
+|---|---|
+| 목적 | 기능 22 회차 댓글 CRUD |
+| 소유 서비스 | Content(댓글), Core(닉네임 정본) |
+| 주요 API·큐 | `GET /api/v1/public/works/{id}/episodes/{number}/comments?sort=latest\|likes`, `GET /api/v1/public/works/{id}/comments`, `POST·PUT·DELETE /api/v1/works/{id}/episodes/{number}/comments…`, `PUT·DELETE …/like`, Core `POST /internal/v1/members/nicknames` |
+| 핵심 규칙 | 작성자 표시는 API composition(없으면 `탈퇴한 회원`). 삭제는 소프트 삭제 |
+| 관련 DEC | DEC-41, DEC-42 |
+| 미구현·범위 밖 | 아래 [ponytail 한계](#ponytail-한계) |
+
 ## 결정 (2026-11-09 사용자 결정)
 
 - 작성·수정·삭제·좋아요는 로그인 회원만, 목록·상세는 익명도 볼 수 있다.
@@ -13,8 +26,8 @@
 - 수정·삭제는 작성자만(타인 403). 작품 소유자도 남의 댓글을 지울 수 없다. 수정 가능 필드는 본문·스포일러 여부다.
 - 삭제는 소프트 삭제(DEC-42): `deleted_at`만 기록하고 목록·상세·수정·좋아요에서 404로 제외한다.
 - 정렬: `latest`(기본, 작성 최신순)·`likes`(좋아요 수 내림차순, 동점은 최신순).
-- 작성자 표시명: Content에 저장하지 않는다. 응답 때마다 Core에서 작성자 ID 묶음으로 **최신 닉네임**을 조회해 DTO에 채운다(API composition, 2026-11-09 사용자 결정). Content와 Core 테이블을 JOIN하지 않는다.
-- 작품 전체 댓글(2026-11-11 사용자 결정): 작품 상세 하단 '전체 댓글'을 위해 작품의 **현재 발행된 회차**(`episode_current.published_version_id`가 있는 회차) 댓글을
+- 작성자 표시명: Content에 저장하지 않는다. 응답 때마다 Core에서 작성자 ID 묶음으로 **최신 닉네임**을 조회해 DTO에 채운다(API composition). Content와 Core 테이블을 JOIN하지 않는다.
+- 작품 전체 댓글: 작품 상세 하단 '전체 댓글'을 위해 작품의 **현재 발행된 회차**(`episode_current.published_version_id`가 있는 회차) 댓글을
   한 번에 읽는 읽기 전용 목록을 둔다. 공개가 중단됐거나 삭제된 회차와 소프트 삭제 댓글은 제외한다. 정렬·운영 숨김 자리표시·작성자 닉네임·스포일러 필드는 회차 목록과 완전히 같고 쓰기 경로는 없다.
 - 범위 밖: 1차 유해 필터·신고(UC-14 A6·A7, DEC-22), 답글, 페이지네이션, 메모리 데모 댓글의 서버 이관.
 

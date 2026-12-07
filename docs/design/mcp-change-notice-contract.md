@@ -2,7 +2,35 @@
 
 [서비스 경계](service-boundaries.md) · [알림 사건 계약](../notification-event-contract.md) · [Content MCP 계약](content-mcp-contract.md)
 
-원칙: **회원 자신이 화면에서 직접 바꾼 것은 알리지 않고, 다른 주체(AI·운영자)가 그 회원의 콘텐츠를 바꾸면 알린다**(2026-11-19 사용자).
+## 한눈에 보기
+
+회원 자신이 화면에서 바꾼 것은 알리지 않고, 다른 주체(AI의 Content MCP 쓰기, 운영자 조치)가 그 회원의 콘텐츠를 바꾸면 알림함에 남긴다.
+`ai-tool` 알림은 그 대상을 열어 둔 화면을 자동으로 다시 불러오며, 저장하지 않은 수정이 있으면 덮지 않고 배너를 띄운다.
+
+| 항목 | 내용 |
+|---|---|
+| 목적 | 남이 바꾼 변경 알림과 열린 화면 자동 새로고침 |
+| 소유 서비스 | Content(사건 기록) · Core(알림 저장·묶음·신호) · Frontend(새로고침) |
+| 주요 API/저장소 | `content_event_outbox`(기존, 새 테이블 없음) · 사건 `content.mcp.world-changed`·`content.mcp.work-changed`·`content.operator.*` · 알림 분류 `ai-tool`(끌 수 있음)·`result` |
+| 핵심 규칙 | 정본이 실제로 바뀌는 MCP 쓰기 성공 뒤에만 기록 · 같은 대상의 읽지 않은 `ai-tool` 알림은 새로 만들지 않고 `createdAt`만 올림 · 운영자 알림은 묶지 않고 자동 새로고침 없음 · 세계관 제한 알림은 제한 변경과 같은 트랜잭션 |
+| 관련 DEC | [서비스 경계](service-boundaries.md)(DEC-41), [알림 사건 계약](../notification-event-contract.md) |
+| 미구현/범위 밖 | 모델이 부르는 새로고침 도구, 운영자 알림 사유(`detail.reason`), 집필실 플롯 패널 자동 새로고침 |
+
+```mermaid
+sequenceDiagram
+  participant AI as AI·외부 MCP 클라이언트
+  participant C as Content
+  participant Core as Core
+  participant F as 열린 화면
+  AI->>C: MCP 쓰기 도구
+  C->>C: 성공 후 content_event_outbox 기록
+  C-->>Core: 사건 발행
+  Core->>Core: 알림 저장 또는 묶음
+  Core-->>F: noticeVersion 신호
+  F->>F: 같은 대상이면 다시 불러오기, 미저장 수정이면 배너
+```
+
+원칙: **회원 자신이 화면에서 직접 바꾼 것은 알리지 않고, 다른 주체(AI·운영자)가 그 회원의 콘텐츠를 바꾸면 알린다**.
 지금 다른 주체의 쓰기 경로는 AI의 Content MCP 쓰기와 운영자 조치(작품 제한·해제, 댓글 숨김·해제) 두 가지다.
 
 AI 에이전트(집필 AI 채팅 밖의 외부 MCP 클라이언트 포함)가 Content MCP로 내용·설정을 바꾸면 그 회원의 알림함에 "AI가 MCP로 수정했어요"가 남고,
@@ -42,7 +70,7 @@ AI 에이전트(집필 AI 채팅 밖의 외부 MCP 클라이언트 포함)가 Co
 | `content.operator.comment-hidden` | `result` | `work` | 댓글이 달린 작품 id | 댓글 작성자 | 운영자가 「작품명」 3화에 남긴 내 댓글을 숨겼어요 |
 | `content.operator.comment-restored` | `result` | `work` | 댓글이 달린 작품 id | 댓글 작성자 | 운영자가 숨긴 「작품명」 3화의 내 댓글을 다시 게시했어요 |
 
-- 문구 예시는 `detail`이 있을 때다(#941). 회차 단위 제한·댓글은 `detail.episodeNumber`, 작품 전체 제한은 회차 없이 "운영자가 「작품명」을 제한했어요"다. 사유는 있을 때만 붙인다(결정 2026-11-26: 운영자가 바로 제한하는 API에는 사유 입력이 없고, 신고 처리로 제한한 경우에만 신고 사유가 있다). `detail`이 없으면 이전 고정 문구다.
+- 문구 예시는 `detail`이 있을 때다(#941). 회차 단위 제한·댓글은 `detail.episodeNumber`, 작품 전체 제한은 회차 없이 "운영자가 「작품명」을 제한했어요"다. 사유는 있을 때만 붙인다(운영자가 바로 제한하는 API에는 사유 입력이 없고, 신고 처리로 제한한 경우에만 신고 사유가 있다). `detail`이 없으면 이전 고정 문구다.
 
 - Content 내부 API(`InternalWorkService.restrict`, `InternalEpisodeService.restrict`(회차 제한, #941), `InternalCommentService.hide`·`restore`)가 **상태가 실제로 바뀔 때만**(멱등 재요청은 제외) 같은 트랜잭션에서 `content_event_outbox`에 쓴다. `detail`은 작품 제목(`title`)과, 회차 제한·댓글이면 회차 번호(`episodeNumber`)다.
 - 세계관 제한·해제(`InternalWorldStudioService.restrict`, #941·#980)는 상태가 실제로 바뀔 때 제한 변경과 같은 Content 트랜잭션에서 세계관 소유자 알림을 `content_event_outbox`에 기록한다. `detail.title`은 운영 목록과 같은 세계관 이름이다. 사건 저장이 실패하면 제한도 롤백되고 요청은 실패한다. 대기 표와 재전달은 없다.

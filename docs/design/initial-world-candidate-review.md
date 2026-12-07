@@ -1,8 +1,35 @@
 # 초기 세계관 후보 검토 6-A — PR #270
 
+## 한눈에 보기
+
+분석 후보마다 approve·edit·hold·reject 검토 이력을 순번으로 누적하는 API다.
+edit는 작가 수정본(`author_revision`, `evidence=[]`)으로 pending이 되어 다시 승인해야 하며, 최신 순번이 approved인 후보만 6-B 반영 대상이다.
+
+| 항목 | 내용 |
+|---|---|
+| 목적 | 초기 세계관 후보 검토(6-A) |
+| 소유 서비스 | Content |
+| 주요 API/저장소 | `POST /api/v1/world-studios/{worldId}/analyses/{analysisId}/candidates/{candidateId}/decisions` · `initial_decision` + V5 `request_key`·`request_hash`·`comment` |
+| 핵심 규칙 | 멱등 범위 `(candidate_id, request_key)` · 같은 key 다른 내용 409 · 미완료 분석 409 `ANALYSIS_NOT_COMPLETED` · 원문 변경 409 `ANALYSIS_STALE` · DB 오류 503 `WORLD_WRITE_UNCONFIRMED` |
+| 관련 DEC | 계약 #219, [분석 실행 5-C](initial-world-analysis-execution.md) |
+| 미구현/범위 밖 | 초안 반영(6-B), 모델 호출, Neo4j 쓰기 |
+
+```mermaid
+flowchart LR
+  A["AI 후보<br/>sequence 0 · pending"] --> R{"검토 요청"}
+  R -->|approve| AP[approved]
+  R -->|hold| H[held]
+  R -->|reject| RJ[rejected]
+  R -->|edit| P["pending<br/>author_revision"]
+  AP & H & RJ & P -.->|다음 검토| R
+  AP --> X["6-B 반영 대상<br/>최신 순번일 때만"]
+```
+
+검토는 최신 상태와 무관하게 누적되고, 후보별 최대 sequence의 상태가 현재 상태다.
+
 ## 기준과 범위
 
-#266의 검증 HEAD `3c3772924bf18c50e27e5020a723c223ac5332ee`를 base로 사용한다. #219 → #225, #235, #262, #266은 Draft·미병합 의존성이다. 이 PR의 소유 변경은 Content 검토 API·이력 조회·V5 additive migration·검증뿐이다. 선행 PR 병합 후 develop 기준 증분 diff/CI를 다시 확인해야 한다. 임의 병합이나 개발 DB 수정은 하지 않는다.
+범위는 Content 검토 API·이력 조회·V5 additive migration이다.
 
 ## API와 전이
 
@@ -32,4 +59,4 @@ V1~V4를 변경하지 않는다. V5는 nullable request_key/request_hash/comment
 
 공유 Fixture DTO 왕복·검토 전이·잘못된 근거/ID의 단위 테스트, PostgreSQL/JPA 동시 검토·동일 키·커밋 실패/응답 유실·소유권·stale·원본/관계 불변·context 재시작 후 재조회, V4 이력 보존 migration, 실제 Core 로그인/재로그인과 Content HTTP 시스템 검증을 수행한다. 통합 검증은 CI의 폐기 가능한 DB만 사용한다. 시스템 테스트의 완료 AI 결과는 해당 CI DB에 준비하며 유료 모델을 호출하지 않는다. context 재시작 검증은 OS 프로세스 강제 종료 검증과 구분한다.
 
-6-B는 최신 approved decisionSequence를 다시 확인하고 stale/예약/멱등성 계약을 적용해 초안에 부분 추가해야 한다. 이번 PR은 initial_application, 초안/확정본, 정본 카드/Neo4j, UI, 모델 호출, Fork/MCP를 구현하거나 변경하지 않는다. 승인=검토 기록이며 적용=별도 작업이다.
+6-B는 최신 approved decisionSequence를 다시 확인하고 stale/예약/멱등성 계약을 적용해 초안에 부분 추가해야 한다. 이 API는 initial_application, 초안/확정본, 정본 카드/Neo4j, UI, 모델 호출, Fork/MCP를 변경하지 않는다. 승인=검토 기록이며 적용=별도 작업이다.

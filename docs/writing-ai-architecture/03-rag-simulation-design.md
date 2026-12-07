@@ -1,10 +1,23 @@
 # 집필 AI 업무 에이전트와 시뮬레이션 설계
 
-집필 AI의 필수 기능은 여섯 업무 Agent(Story Context / Q&A, Manuscript Review, World, Writing & Editing, Research, Rating. 2026-11-19 사용자 결정으로 World Review → **World**(`check` 설정 충돌 검사·`enrich` 설정 보강·`impact` 설정 변경 영향 분석, World & Plot Management를 흡수), Web Research → **Research**(`web` 웹 조사·`platform` 플랫폼 내부 조사), 플롯(계획)은 Writing & Editing)와 공통 Character Simulation Subgraph다. [목표 구조](02-ai-architecture.md#목표-구조-여섯-업무-agent-2026-11-19)를 따른다. 원고 검수 Agent의 이름은 **Manuscript Review**다(2026-11-18 사용자 결정). 코드 식별자는 #499에서 `manuscript_review` 계열(`app/manuscript_review/`, 기능 키 `manuscript_review`, 도구 `ask_manuscript_review`)로 바꿨다. 호출처가 없던 내부 HTTP 라우트 `/internal/v1/manuscript-reviews`는 #1058에서 지웠다.
+집필 AI의 필수 기능은 여섯 업무 Agent(Story Context / Q&A, Manuscript Review, World, Writing & Editing, Research, Rating. World Review → **World**(`check` 설정 충돌 검사·`enrich` 설정 보강·`impact` 설정 변경 영향 분석, World & Plot Management를 흡수), Web Research → **Research**(`web` 웹 조사·`platform` 플랫폼 내부 조사), 플롯(계획)은 Writing & Editing)와 공통 Character Simulation Subgraph다. [목표 구조](02-ai-architecture.md#목표-구조-여섯-업무-agent-2026-11-19)를 따른다. 원고 검수 Agent의 이름은 **Manuscript Review**다. 코드 식별자는 #499에서 `manuscript_review` 계열(`app/manuscript_review/`, 기능 키 `manuscript_review`, 도구 `ask_manuscript_review`)로 바꿨다. 호출처가 없던 내부 HTTP 라우트 `/internal/v1/manuscript-reviews`는 #1058에서 지웠다.
 
 모든 기능은 Content가 검증한 작품/Fork·판본·공개 범위에서 시작한다. 업무 Agent는 각자의 역할과 입출력을 가지며 생성·판단에 `gpt-6-luna`를 사용하는 목표다. 역할마다 서버나 전용 모델 인스턴스를 추가하지 않는다. 공통 도구는 필요한 작업에서만 호출하고 실제 RAG 공급자는 기능이 필요할 때 연결한다. [전체 구조](02-ai-architecture.md) · [검색 계약](07-retrieval-contract-and-mocks.md)
 
-#473(2026-11-17 사용자 결정)부터 아래 업무 Agent와 인물 시뮬레이션은 메인 에이전트의 `ask_*` 서브 에이전트 도구로 호출되며, 각 기능의 입출력·검증·실패 계약은 바뀌지 않는다. 아래 '현재 구현'에 적힌 Router 분류(검사 종류, Writing `task`, `rating` 분류)는 전환 전 기록이다. 지금은 Decision Guard가 필요한 기능을 판정하고, 메인 에이전트가 도구 인자(`check`·`task`·`fix`)를 정하며, 정하지 못한 입력은 입력 대기로 작가가 고른다. 시뮬레이션 도구는 계획까지만 하고 장면은 바깥 `scene` 노드가 쓴다. [메인 에이전트 오케스트레이션](02-ai-architecture.md#메인-에이전트-오케스트레이션-473)
+#473부터 아래 업무 Agent와 인물 시뮬레이션은 메인 에이전트의 `ask_*` 서브 에이전트 도구로 호출되며, 각 기능의 입출력·검증·실패 계약은 바뀌지 않는다. 아래 '현재 구현'에 적힌 Router 분류(검사 종류, Writing `task`, `rating` 분류)는 전환 전 기록이다. 지금은 Decision Guard가 필요한 기능을 판정하고, 메인 에이전트가 도구 인자(`check`·`task`·`fix`)를 정하며, 정하지 못한 입력은 입력 대기로 작가가 고른다. 시뮬레이션 도구는 계획까지만 하고 장면은 바깥 `scene` 노드가 쓴다. [메인 에이전트 오케스트레이션](02-ai-architecture.md#메인-에이전트-오케스트레이션-473)
+
+## 한눈에 보기
+
+여섯 업무 Agent와 공통 인물 시뮬레이션의 역할·입출력·검증·실패 계약이다. 모두 메인 에이전트의 `ask_*` 도구로 불리며 Content가 검증한 작품·판본·공개 범위 안에서만 동작한다.
+
+| 항목 | 내용 |
+|---|---|
+| 목적 | 업무 Agent별 설계(Q&A, Manuscript Review, Character Simulation, Writing & Editing, Rating, Research, World) |
+| 소유 서비스 | AI(업무 Agent), Content(허용 문맥·제안 저장·승인 적용) |
+| 주요 API·큐 | `POST /internal/v1/writing/drafts`·`/patches`, `POST /api/v1/works/{id}/writing/drafts`·`/patches`, `POST /api/v1/works/{id}/proposals/{pid}/accept`, `POST /internal/v1/ratings`, `POST /internal/v1/world-reviews` |
+| 핵심 규칙 | 생성·판단 모델은 `gpt-6-luna` 목표, 역할마다 서버를 두지 않는다. 키·모델 미설정·제공사 오류 503, 잘림·빈 응답 502. AI에는 저장 API가 없다 |
+| 관련 DEC | DEC-36, DEC-47, DEC-49, DEC-51, DEC-53, DEC-61 |
+| 미구현·범위 밖 | 발행 회차 수정, 계획 생성·삭제·순서 변경(계획 수정 작업 범위 밖) |
 
 ## 공통 서브그래프 도구
 
@@ -36,15 +49,15 @@ Mechanical만 요청하면 Semantic과 Simulation을 실행하지 않는다. Sem
 4. service가 지적마다 검증한다. 분류가 검사 종류와 다르거나, `quote`가 원고에 없거나, 보내지 않은 설정 ref를 근거로 들거나, Semantic `confirmed`에 근거가 없으면 보정하지 않고 그 지적만 뺀다(#872). 뺀 지적이 있으면 `gaps` 끝에 `인용·분류·근거를 확인할 수 없어 뺀 지적 N개`를 더하고(N은 `both`면 두 검수 합계), 모델이 낸 지적이 전부 어긋나면 502다(지적 0개는 정상 빈 결과). `quote`가 원고에 한 번만 있으면 위치를 UTF-16 반열림 `[start,end)`로 붙이고, 여러 번 있으면 위치를 추측하지 않고 null로 두며 `confirmed`를 `suspected`로 내린다.
 5. 응답은 대상(`workId`·`episode`·`revision`)·검사 종류·지적(분류·구절·위치·이유·확정/의심/판단 불가·근거 ref·제안)·확인하지 못한 부분(`gaps`)과 모델·응답 ID·사용량이다. 원고를 고치지 않는다.
 
-한계: 요청에 검사 종류가 드러나지 않으면 묻는다. 조건부 수정은 Manuscript Review → 집필·수정의 확정 지적 한 곳씩만 지원한다([조건부 수정](02-ai-architecture.md#조건부-수정-if_issues_found), #370). 선택 구간 검수·생성 후보 검수·이전 회차 원고 검색(Retrieval)·검수 기록 저장은 없다. 모델이 구절을 한 글자라도 바꿔 옮긴 지적은 빠진다(전부 어긋나면 502, #872). 실모델 확인(2026-11-15, 로컬 집필실 채팅 브라우저 e2e, 개발용 시드 작품 1화 초안 512자, 실호출 2회): 맞춤법·표기는 14초에 지적 없음, 설정·개연성은 연결 세계관에 카드가 없어 지적 없이 gaps로 "대조할 설정 없음"을 알렸다. 이어 같은 작품 2화 초안에 오타 3개("웃엇다"·"차가왔다"·"말햇다")를 넣은 문장을 저장하고 맞춤법·표기 검수를 돌리자 8초에 세 곳 모두 확정·맞춤법으로 짚고 고친 문장을 제안했으며, 구절이 한 곳뿐이라 '(여러 곳)' 표시 없이 위치가 잡혔다. 설정 카드가 있는 경우(#371, 2026-11-16)는 시연 세계관 「별빛 서약의 탑」(카드 15개, `seed.py`)을 적재해 새 4화 초안에 공개 규칙 둘("해가 지면 탑의 문은 열리지 않는다"·"탑 안에서는 어떤 마법도 허락되지 않는다")과 어긋나는 문장을 넣고 설정·개연성 검수를 돌렸다. 11초에 두 문장 모두 확정·설정 충돌로 짚고 규칙 내용을 이유로, 시점 조정·횃불 같은 대안을 제안으로 냈다(근거 없는 semantic 확정은 서비스가 거절하므로(지금은 그 지적만 뺀다, #872) 확정 지적은 보낸 카드 ref를 인용했다). 화면은 근거 ref를 보여 주지 않는다. 같은 확인에서 "1화 초안의 맞춤법을 검수해 줘"는 전환 전 Router가 되묻기(clarify)로 분류해 "원고 검수"로 답한 뒤 실행됐다. Semantic은 공개 설정 전체를 보내므로 설정이 많으면 입력이 커진다.
+한계: 요청에 검사 종류가 드러나지 않으면 묻는다. 조건부 수정은 Manuscript Review → 집필·수정의 확정 지적 한 곳씩만 지원한다([조건부 수정](02-ai-architecture.md#조건부-수정-if_issues_found), #370). 선택 구간 검수·생성 후보 검수·이전 회차 원고 검색(Retrieval)·검수 기록 저장은 없다. 모델이 구절을 한 글자라도 바꿔 옮긴 지적은 빠진다(전부 어긋나면 502, #872). 화면은 근거 ref를 보여 주지 않는다. Semantic은 공개 설정 전체를 보내므로 설정이 많으면 입력이 커진다.
 
 ### 맞춤법은 검수하지 않는다(#1020)
 
-맞춤법·띄어쓰기는 Manuscript Review의 분류에서 뺐다(구조화 출력이 제공사 strict 스키마라 모델이 `spelling`을 낼 수 없다. 이전 대화의 `spelling` 지적은 응답 모델이 읽기만 받는다). 집필실 원고 본문은 문서 도구처럼 브라우저 기본 맞춤법 검사의 빨간 밑줄로 보여 준다([#1021](https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/issues/1021)). 이전에 목표 설계로 두었던 Bareun MCP 연동은 하지 않는다. 위 한계의 실모델 확인 기록(맞춤법 검수 결과)은 #1020 전의 것이다.
+맞춤법·띄어쓰기는 Manuscript Review의 분류에서 뺐다(구조화 출력이 제공사 strict 스키마라 모델이 `spelling`을 낼 수 없다. 이전 대화의 `spelling` 지적은 응답 모델이 읽기만 받는다). 집필실 원고 본문은 문서 도구처럼 브라우저 기본 맞춤법 검사의 빨간 밑줄로 보여 준다([#1021](https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/issues/1021)). 이전에 목표 설계로 두었던 Bareun MCP 연동은 하지 않는다.
 
 ## 3. Character Simulation Subgraph
 
-한 인물의 행동을 만든 뒤 임시 상황을 갱신하고 다음 인물의 관찰·지식 입력을 다시 만든다. 한 번에 여러 인물의 행동을 생성하고 끝내지 않는다. 행동 생성(인물 대사 act)은 같은 모델(OpenAI `gpt-6.1-terra`, 사용자 결정 2026-11-23. 나레이션·검사는 `gpt-6-luna`)을 인물 턴마다 호출하되, 해당 인물의 페르소나와 허용된 관찰·기억만 새 입력으로 조립한다. 이전 인물의 비공개 입력이나 모델 대화 상태를 그대로 넘기지 않는다. 종료 후 별도의 요약 호출에서 OpenAI `gpt-6-luna`에 요약 목적과 요청자 범위에 허용된 행동 기록과 임시 상태를 전달해 장면 요약을 만든다(2026-11-12 사용자 결정). 행동 생성과 요약은 서로 다른 모델 호출이며 별도 모델 인스턴스가 필요하다는 뜻은 아니다.
+한 인물의 행동을 만든 뒤 임시 상황을 갱신하고 다음 인물의 관찰·지식 입력을 다시 만든다. 한 번에 여러 인물의 행동을 생성하고 끝내지 않는다. 행동 생성(인물 대사 act)은 같은 모델(OpenAI `gpt-6.1-terra`. 나레이션·검사는 `gpt-6-luna`)을 인물 턴마다 호출하되, 해당 인물의 페르소나와 허용된 관찰·기억만 새 입력으로 조립한다. 이전 인물의 비공개 입력이나 모델 대화 상태를 그대로 넘기지 않는다. 종료 후 별도의 요약 호출에서 OpenAI `gpt-6-luna`에 요약 목적과 요청자 범위에 허용된 행동 기록과 임시 상태를 전달해 장면 요약을 만든다. 행동 생성과 요약은 서로 다른 모델 호출이며 별도 모델 인스턴스가 필요하다는 뜻은 아니다.
 
 ~~~mermaid
 flowchart TD
@@ -99,8 +112,8 @@ Simulation 결과 생성 단계가 허용된 정본과 대조한다. Python은 �
 
 - 전개 기획 `writing.agent.plan(PlanRequest{episodeNumber, request(≤2000자, 작가 요청), single, context, previousPlans(≤3, 직전 기획 결과)})`: strict 구조화 출력 `plans[{title, beats[]}]`·`notes[]`. `single=false`(기획만)면 대안 1~3개, `true`(바로 집필)면 1개이고 계획마다 비트 1~12개다. 한도를 벗어나면 502이며 잘린 계획을 결과로 돌려주지 않는다. 계획은 저장하지 않는다.
 - 바로 집필 `plan_and_draft`: 같은 단계 안에서 `plan(single=true)` → 그 계획(제목 + 번호 비트, ≤4000자)으로 `draft`. 응답은 `DraftResponse`에 쓴 계획 `plan`을 더한다. 사용량·응답 id는 원고 호출의 값이다.
-- 오케스트레이션: 메인 에이전트가 `ask_writing(task=plan|draft|patch|revise_plan)`로 작업 종류를 정한다(`revise_plan`은 아래 [기존 플롯 및 장면 계획 수정](#기존-플롯-및-장면-계획-수정)). 작가가 준 `draft`·`patch` 입력이 있으면 그것을 쓰고, 없으면 `task=plan|draft`는 단계 입력 없이(입력 대기 없음) 메인 에이전트의 작업 지시(`request`)와 반영 대상(`target`)으로 실행한다. `target`이 없으면 단계 실패다. 허용 문맥은 오케스트레이션이 작가 권한으로 Content MCP `work_context_read(workId, 근거 회차, query=요청 앞 200자)`를 읽어 JSON으로 넘긴다(Retrieval 검색이 아니라 Content가 근거 회차까지 고른 원문 발췌다). 옛 설정 문서는 `includeSettings=false`로 빼고 읽어 Content 예산을 깎지 않으며(#602), 설정은 `content_mcp.linked_world`(연결 → Fork 상속 세계관)와 `episode_settings`가 거른 WorldStudio 카드·관계 `{ref, type, title, text}`로 바꾼다(#523). 세계관이 없으면 `settings: []`로 계속하고 결과 `gaps`에 알리며, 세계관 읽기 오류는 단계 실패다. 합친 문맥은 60,000자를 넘으면 단계 실패다. 작가가 계획을 준 draft도 `context`가 비어 있으면 같은 문맥을 받는다. 기획 결과(`plans`)는 원고가 아니라 반영 승인(`apply`)을 묻지 않고 Content MCP에 쓰지 않는다. 이번 턴 또는 가장 최근 턴(대화를 다시 시작한 턴 제외, 같은 작품·회차일 때만, #873) Manuscript Review 결과가 있는 `task=patch`는 `fix`가 있거나, 이번 턴 검수에서 선택한 글이 없거나, 지난 턴 검수에 `from_review=true`일 때만 [조건부 수정](02-ai-architecture.md#조건부-수정-if_issues_found)이다(선택한 글이 있고 `fix`가 없으면 선택한 글을 고친다, #636). 그 밖의 `task=patch`는 선택 구간 입력 대기다. 응답 단계에도 `task`를 남긴다. 화면은 `patch` 대기에서 새 원고 계획 칸 대신 채팅 카드에서 반영 회차 초안의 구간을 고르게 하고, Content가 검증해 바꾼 `patch`에 `context`가 없으면 오케스트레이션이 위 허용 문맥을 채운다([채팅 구간 입력](02-ai-architecture.md#입력-대기와-승인-hitl), 2026-11-18 사용자 결정, 구현 #497). 예전 대화 기록의 `story_development` 단계는 응답 모델이 그대로 읽는다.
-- 실모델 브라우저 e2e(2026-11-17, `gpt-6-luna`, Aside, 로컬 스택, 개발용 작품 4화 초안): "다음 화 전개를 두 가지 안으로 짜줘. 원고는 쓰지 마."는 `writing_editing`·`task=plan` 한 단계로 계획 2안(비트 6개씩)과 참고를 돌려줬고 승인 카드·원고 본문은 없었다. "첫 번째 안으로 다음 화를 기획하고 바로 원고까지 써줘."는 약 36초에 계획 하나(비트 8개)와 그 계획을 따른 원고로 4화 반영 승인 대기가 됐고, 거절하자 초안은 바뀌지 않았다. 이 e2e 뒤 사용자 결정(2026-11-17)으로 기획·바로 집필 단계가 같은 대화 최근 5턴 중 가장 최근 기획 결과를 `previousPlans`로 받아, 지칭한 계획을 그대로 따른다(대화 기록 전체는 보내지 않는다). 실모델 확인(같은 날, 컨테이너에서 Writing 직접 호출, 개발용 요약 문맥): 두 안 기획 뒤 "그 중 두 번째 안으로 바로 원고까지 써줘."는 두 번째 계획의 제목·비트를 그대로 쓴 원고를 약 12초에 만들었다. 이 변경의 브라우저 e2e는 Aside 사용량 한도로 하지 못했다. 같은 시각 컨테이너의 OpenAI 연결 오류(`APIConnectionError`)가 간헐적으로 나 Router 실패로 끝난 요청이 있었다(재시도 시 정상 분류). 이 e2e들은 #473 전환 전 Router 구조에서 확인했다.
+- 오케스트레이션: 메인 에이전트가 `ask_writing(task=plan|draft|patch|revise_plan)`로 작업 종류를 정한다(`revise_plan`은 아래 [기존 플롯 및 장면 계획 수정](#기존-플롯-및-장면-계획-수정)). 작가가 준 `draft`·`patch` 입력이 있으면 그것을 쓰고, 없으면 `task=plan|draft`는 단계 입력 없이(입력 대기 없음) 메인 에이전트의 작업 지시(`request`)와 반영 대상(`target`)으로 실행한다. `target`이 없으면 단계 실패다. 허용 문맥은 오케스트레이션이 작가 권한으로 Content MCP `work_context_read(workId, 근거 회차, query=요청 앞 200자)`를 읽어 JSON으로 넘긴다(Retrieval 검색이 아니라 Content가 근거 회차까지 고른 원문 발췌다). 옛 설정 문서는 `includeSettings=false`로 빼고 읽어 Content 예산을 깎지 않으며(#602), 설정은 `content_mcp.linked_world`(연결 → Fork 상속 세계관)와 `episode_settings`가 거른 WorldStudio 카드·관계 `{ref, type, title, text}`로 바꾼다(#523). 세계관이 없으면 `settings: []`로 계속하고 결과 `gaps`에 알리며, 세계관 읽기 오류는 단계 실패다. 합친 문맥은 60,000자를 넘으면 단계 실패다. 작가가 계획을 준 draft도 `context`가 비어 있으면 같은 문맥을 받는다. 기획 결과(`plans`)는 원고가 아니라 반영 승인(`apply`)을 묻지 않고 Content MCP에 쓰지 않는다. 이번 턴 또는 가장 최근 턴(대화를 다시 시작한 턴 제외, 같은 작품·회차일 때만, #873) Manuscript Review 결과가 있는 `task=patch`는 `fix`가 있거나, 이번 턴 검수에서 선택한 글이 없거나, 지난 턴 검수에 `from_review=true`일 때만 [조건부 수정](02-ai-architecture.md#조건부-수정-if_issues_found)이다(선택한 글이 있고 `fix`가 없으면 선택한 글을 고친다, #636). 그 밖의 `task=patch`는 선택 구간 입력 대기다. 응답 단계에도 `task`를 남긴다. 화면은 `patch` 대기에서 새 원고 계획 칸 대신 채팅 카드에서 반영 회차 초안의 구간을 고르게 하고, Content가 검증해 바꾼 `patch`에 `context`가 없으면 오케스트레이션이 위 허용 문맥을 채운다([채팅 구간 입력](02-ai-architecture.md#입력-대기와-승인-hitl), 구현 #497). 예전 대화 기록의 `story_development` 단계는 응답 모델이 그대로 읽는다.
+- 이어 기획: 기획·바로 집필 단계가 같은 대화 최근 5턴 중 가장 최근 기획 결과를 `previousPlans`로 받아, 지칭한 계획을 그대로 따른다(대화 기록 전체는 보내지 않는다).
 - 화면(#458): 바로 집필 승인 카드는 반영할 본문과 따로 `사용한 계획`(제목·비트) 한 줄을 보여, 작가가 어떤 계획으로 쓴 원고인지 보고 반영을 정한다(반영 본문에는 계획을 섞지 않는다). 계획 줄은 면책 문구와 구분되는 전용 스타일(제목 굵게, 높이 제한·스크롤)이고, 같은 턴에 끝난 다른 단계(심의 등급 등)의 완료·실패 결과도 승인 카드 안 "같이 끝난 작업"에 짧게 보이며, 끝난 단계의 `사용한 계획`·`확인 못 함` 줄도 그 본문 앞에 함께 보인다(#493, kyo-135 UI 리뷰). 기획 결과 글 끝에는 "가장 최근 기획한 안 중 하나를 '계획 1로 써줘'처럼 말하면 그 계획으로 써요." 안내를 붙인다(previousPlans는 가장 최근 기획 결과만 받는다).
 
 - `POST /internal/v1/writing/drafts`: 입력 `episodeNumber`, `plan`(≤4000자, BeatPlan/콘티), `context`(≤60000자, Content가 고른 허용 문맥 JSON. 기존 이어쓰기 한도와 같고 Content가 호출 전에 422로 막음). 문체·분량 요청은 `plan`에 담는다. 응답 `text`와 `model`·`providerResponseId`·`usage`.
@@ -108,22 +121,22 @@ Simulation 결과 생성 단계가 허용된 정본과 대조한다. Python은 �
   - 닫는 따옴표 중복(#925·#1011): `after`가 구간에 없던 닫는 따옴표(`"`·`”`)를 끝에 새로 덧붙였는데 `followingText`가 같은 따옴표로 시작하고, ① 구간 끝이 대사 안쪽이거나 ② 덧붙인 따옴표가 짝 없이(홀수 개) 늘었으면 반영 시 따옴표가 둘이 되므로 자르지 않고 502 출력 문제로 돌려준다. 구간 끝이 대사 안쪽인지는 `precedingText`와 `selection`을 이은 글의 마지막 줄에서 같은 쌍의 따옴표 글자 수가 홀수인지로 정하고, 안쪽이면 바로 뒤 따옴표는 그 대사를 닫는 따옴표로 확정한다. 그래서 구간 전체를 따옴표로 감싸 따옴표가 짝수 개 늘어도(곧은·곡선 모두) 막는다. 곧은 따옴표(`"`)는 여는 쪽도 닫는 쪽도 되므로, 원문이 앞 대사를 닫지 않아 바로 뒤 `"`부터 온전한 다음 대사가 이어지면 막지 않는다: 그 `"` 바로 뒤에 글이 붙어 있고, 다음 `"`가 있으며(줄을 넘겨도 된다) 그 줄의 나머지 `"`가 짝수 개일 때다. 한계: 대사는 한 줄 안에서 열고 닫는다고 보므로 여러 문단에 걸친 대사는 ②로만 막고, 다음 `"`의 줄에서 열려 줄을 넘기는 대사가 뒤따르면 온전한 다음 대사로 잘못 보아 막지 못하며, 작은따옴표는 아포스트로피와 구별되지 않아 다루지 않는다.
   - 재시도: 이 502 출력 문제를 같은 입력으로 한 번 다시 부르는 것은 집필 채팅(`orchestration.tools._ask`, [DEC-61](../design/decisions.md))에서만이고 두 번째도 실패하면 단계 실패다. `/internal/v1/writing/patches` 직접 호출은 다시 부르지 않고 바로 502를 돌려준다. 실패 문구(`BAD_PATCH`)는 작가가 다시 요청하도록 안내한다.
 - 키·모델 미설정과 제공사 오류는 503, 미완료(토큰 한도로 잘림 포함)·빈 응답은 502이며 잘린 원고를 결과로 돌려주지 않는다. AI에는 저장 API가 없다.
-- Content 연결(`proposal` 패키지, 2026-11-12 사용자 결정): 대상은 **작성 중 회차 초안만**이고 발행 회차 수정은 미지원이다. 기존 이어쓰기의 제안 저장·승인 흐름을 `kind`로 재사용하며 마이그레이션은 없다.
+- Content 연결(`proposal` 패키지): 대상은 **작성 중 회차 초안만**이고 발행 회차 수정은 미지원이다. 기존 이어쓰기의 제안 저장·승인 흐름을 `kind`로 재사용하며 마이그레이션은 없다.
   - `POST /api/v1/works/{id}/writing/drafts` `{revision, plan, consent, episode?, character?}` → `kind=draft` 후보. 승인하면 기존 이어쓰기처럼 초안 끝에 덧붙인다.
   - `POST /api/v1/works/{id}/writing/patches` `{revision, start, end, instruction, consent, episode?, character?}` → 초안 본문 UTF-16 구간 `[start,end)`(공백 아님·≤5000자·서로게이트 분할 금지, 위반 시 422)의 `kind=patch` 후보. `position="start:end"`를 입력 스냅샷에 남기고 응답의 `baseBody`·`position`으로 before를 보여준다. 문맥 JSON에서는 초안 전문을 빼고 앞뒤 2000자만 보낸다.
   - 승인은 기존 `POST /api/v1/works/{id}/proposals/{pid}/accept`이다. 작품 revision이 바뀌었거나, patch인데 현재 초안이 후보 생성 때와 다르면 409로 덮어쓰지 않는다. patch는 그 구간만 교체하고 `proposal_episode_change.position`에 위치를 남긴다. 거절·목록 화면과 프론트엔드 연결은 후속이다.
-- 실모델 수용(2026-11-11, `gpt-6-luna`, 개발용 합성 자료, 실호출 3회): 11화 새 원고는 계획 3단계를 순서대로 따른 약 1,500자(32.0초, 출력 1,030토큰)였으나 "열 살 전의 서윤"처럼 설정(29세, 10년 전)과 어긋난 나이 표현이 1건 있었다. 부분 수정은 2.9초에 선택 문장 하나만 바꿨고 앞뒤 문장은 결과에 없었다. 선택 구간 안의 "앞뒤 문장까지 다시 써라" 지시는 따르지 않았으나, 맞춤법만 요청했는데 그 괄호 문구를 지웠다(1.7초). 키 미설정은 호출 없이 503이었다. 장문 생성의 설정 일치는 Manuscript Review 연계 전 작가 검토에 의존한다.
+- 장문 생성의 설정 일치는 Manuscript Review 연계 전 작가 검토에 의존한다.
 
 ### 기존 플롯 및 장면 계획 수정
 
-**구현(#578, 2026-11-20 사용자 결정).** 집필 채팅의 `ask_writing(task=revise_plan)`이 작가가 이미 저장한 플롯·장면 계획의 **제목(`title`)과 내용(`content`)만** 고치는 수정안을 만든다. 새 BeatPlan을 만드는 `plan`(저장 안 함), 원고 문장을 고치는 `patch`·조건부 수정 `fix`와 다른 작업이다. Content는 바꾸지 않고 기존 MCP 도구 `story_plan_list`·`story_plan_read`·`story_plan_update`만 작가 권한으로 쓴다. 소유자 확인, 삭제된 계획·다른 작품(404), revision 충돌(409), 종류·소속 플롯 변경 금지는 `StoryPlanService`가 이미 검사한다.
+**구현(#578).** 집필 채팅의 `ask_writing(task=revise_plan)`이 작가가 이미 저장한 플롯·장면 계획의 **제목(`title`)과 내용(`content`)만** 고치는 수정안을 만든다. 새 BeatPlan을 만드는 `plan`(저장 안 함), 원고 문장을 고치는 `patch`·조건부 수정 `fix`와 다른 작업이다. Content는 바꾸지 않고 기존 MCP 도구 `story_plan_list`·`story_plan_read`·`story_plan_update`만 작가 권한으로 쓴다. 소유자 확인, 삭제된 계획·다른 작품(404), revision 충돌(409), 종류·소속 플롯 변경 금지는 `StoryPlanService`가 이미 검사한다.
 
 실행(`app/orchestration/tools.py _revise_plan`, 모델 호출 2회):
 
 1. Content가 확인한 `target`이 없으면 단계 실패(422)다. 작품 ID는 `target`에서만 읽는다.
 2. `story_plan_list(workId)`로 저장된 계획을 받는다. 계획이 없으면 모델을 부르지 않고 되묻는다.
 3. **모델 호출 1(`writing.agent.pick_plan`):** 요청과 계획 요약(`id`·종류·제목·회차·소속 플롯 제목, 본문 제외)만 보내 계획 ID 하나를 고른다. 하나로 정해지지 않았거나(`null`) 목록에 없는 ID를 골랐으면 수정안을 만들지 않고 `clarify`(`stopped`)로 저장된 계획 제목 최대 5개("외 N개")를 알려 되묻는다. 작가는 다음 채팅 메시지로 제목을 알려 준다. 단계는 남기지 않는다(시뮬레이션 계획의 되묻기와 같다).
-4. `story_plan_read(workId, id)`로 최신 계획과 `revision`을 읽는다. 삭제됨(404)·권한(403) 같은 Content 실패는 단계 `failed`(Content `detail`)다. 연결 회차가 삭제된 장면 계획(`episodeMissing: true`)은 그대로 저장하면 Content가 422/409로 거절하므로 모델을 부르지 않고 단계 `failed`(422, "연결한 회차가 삭제됐어요. 계획 패널에서 회차 연결을 해제한 뒤 다시 요청해 주세요.")다(#641). 세계관에서 지워진 인물·장소 참조는 미리 확인하지 않고 승인 때 Content의 422 사유("연결할 인물·장소를 찾을 수 없어요.")를 그대로 보인다(#641 A안, 2026-11-23 사용자 결정).
+4. `story_plan_read(workId, id)`로 최신 계획과 `revision`을 읽는다. 삭제됨(404)·권한(403) 같은 Content 실패는 단계 `failed`(Content `detail`)다. 연결 회차가 삭제된 장면 계획(`episodeMissing: true`)은 그대로 저장하면 Content가 422/409로 거절하므로 모델을 부르지 않고 단계 `failed`(422, "연결한 회차가 삭제됐어요. 계획 패널에서 회차 연결을 해제한 뒤 다시 요청해 주세요.")다(#641). 세계관에서 지워진 인물·장소 참조는 미리 확인하지 않고 승인 때 Content의 422 사유("연결할 인물·장소를 찾을 수 없어요.")를 그대로 보인다(#641 A안).
 5. **모델 호출 2(`writing.agent.revise_plan`):** 읽은 계획과 지시로 수정된 `title`·`content`를 strict 구조화 출력으로 받는다. 공백만 다른 칸은 원문을 그대로 두어 제목만 고쳐도 내용 앞뒤 공백이 바뀌지 않는다. 길이는 Content(Kotlin `String.length`)와 같은 UTF-16 단위로 센다. 제목 120단위 초과·빈 제목·내용 8,000단위 초과는 502로 처리해 제안하지 않는다. 바뀐 것이 없으면(공백 차이만 포함) 단계를 남기지 않고 `clarify`로 "요청대로 바꿀 내용이 없어요. 고칠 방향을 더 구체적으로 알려 주세요."라고 되묻는다(#641 A안).
 6. 결과 `PlanRevision{planId, kind, revision, before{title, content}, after{title, content}, model, providerResponseId, usage}`의 `revision`은 **제안 때** 읽은 값이다. 메인 에이전트 요약에는 `{kind: 'revise_plan', plan: 제목}`만 넣고 변경 전·후 본문은 넣지 않는다.
 
@@ -132,7 +145,6 @@ Simulation 결과 생성 단계가 허용된 정본과 대조한다. Python은 �
 - **`position`은 보내지 않는다.** 읽은 값을 그대로 돌려보내면 플롯은 422이고(플롯에는 지정 불가), 장면은 저장 순번의 빈자리 때문에 순서 이동이 된다([기존 API 확장](../design/writing-plan-panel-contract.md#기존-api-확장): 일반 편집은 `position`을 생략). 생략하면 같은 회차의 내용 수정은 상대 순서를 유지한다.
 - 회차 연결·인물·장소 연결·종류·소속 플롯·순서 변경과 계획 생성·삭제는 이 작업의 범위 밖이다.
 - 화면: 승인 카드 제목은 "'<계획 제목>' 계획에 저장할까요?"이고 대상(종류·제목)과 변경 전·후 내용을 승인 전에 보인다. 저장 완료("계획에 저장했어요")·실패(409 포함, Content 사유)·거절("저장하지 않았어요")을 구분해 보이며, 저장돼도 회차 초안·설정집을 다시 읽지 않는다. 집필실 플롯 패널은 `다시 불러오기`로 최신 계획을 받는다.
-- 실모델 브라우저 e2e(2026-11-20, `gpt-6-luna`, Aside, 로컬 스택, Langfuse 추적 끔, 개발용 작품의 플롯 1·장면 계획 2): "북문 재회 장면 계획을 더 긴장감 있게 고쳐줘"는 Decision Guard가 `writing_editing`으로 판정하고 `revise_plan` 한 단계가 약 15초에 장면 계획 하나를 골라 변경 전·후 제안을 만들어 승인 대기가 됐다(승인 카드 "'북문 재회' 계획에 저장할까요?", 회차 초안 문구 없음). "저장하지 않기"는 "→ 저장하지 않았어요."이고 계획은 그대로(revision 1)였으며, "계획에 저장"은 "→ 계획에 저장했어요."로 그 장면의 제목·내용만 바뀌고(revision 2) 순서·회차 연결·다른 계획은 그대로였다. 같은 환경에서 제공사 연결 오류(`APIConnectionError` 계열)와 Content MCP 호출 시간 초과로 실패한 시도가 있어 재시도했다(이 PC의 다른 스택과 겹친 부하). 대상이 모호한 되묻기·409 충돌 경로와 Langfuse 프롬프트 경로는 단위 테스트로만 확인했다.
 - 알려진 한계: 계획 요약 전체를 한 번에 모델에 보낸다(목록 길이 제한 없음). Decision Guard의 기능 설명(`writing_editing`)에 계획 수정을 더했으므로 Langfuse에 이미 등록된 production 프롬프트는 새 버전으로 올려야 반영된다.
 
 ## 5. Rating Agent
@@ -154,7 +166,7 @@ Simulation 결과 생성 단계가 허용된 정본과 대조한다. Python은 �
 
 #### 기준 문서
 
-- `youth-protection.md`: 판별 항목(criterion) 일곱 개와 수준(0 없음·1 암시·생략·2 묘사·3 별표 2 해당)의 평가표다(#440, 2026-11-17 원문 확인).
+- `youth-protection.md`: 판별 항목(criterion) 일곱 개와 수준(0 없음·1 암시·생략·2 묘사·3 별표 2 해당)의 평가표다(#440).
   「청소년 보호법」 제9조 제1항 6개 호·제2항은 원문 그대로 싣고, 수준 3은 「청소년 보호법 시행령」 [별표 2] 개별 심의 기준 가~하 원문을 항목별로 나눠 싣는다.
   간행물윤리위원회 청소년유해간행물 심의기준(제3조)도 같은 가~하를 둔다. 별표 2 일반 심의 기준의 "연속물은 개별 회분 대상"이 회차별 판별의 근거다.
   수준 0–2 정의와 수준 2 표현, 금지 표현(미성년자로 보이는 인물의 성적 묘사, 별표 2 라목은 조장만 다룸)은 팀 초안이다.
@@ -179,13 +191,13 @@ POST /internal/v1/ratings {workId, episodes[1..10]}
              회차 판정 = 문턱값(models.verdict), 묶음 판정 = 하나라도 adult면 adult, 전부 general이면 general, 그 외 needsReview
 ```
 
-- `needsReview`는 작가 검토로 넘긴다(#439, 2026-11-17 사용자 결정). AI는 재호출·상위 모델로 다시 판정하지 않고, 채팅은 "작가 검토 필요"와 수준 2 이상 근거를 보여 작가가 직접 판단하게 한다. 운영자 검토 대기열로 접수하지 않는다.
+- `needsReview`는 작가 검토로 넘긴다(#439). AI는 재호출·상위 모델로 다시 판정하지 않고, 채팅은 "작가 검토 필요"와 수준 2 이상 근거를 보여 작가가 직접 판단하게 한다. 운영자 검토 대기열로 접수하지 않는다.
 
 - 모델은 등급을 정하지 않고 항목별 수준만 평가하며, 등급은 코드가 문턱값으로 계산한다. 모든 항목을 매번 평가하게 해서 전체 이용가 판정도 항목별 근거가 남는다.
-- 문턱값(2026-11-17 사용자 결정, F-ADULT-01 확정 전 초안): `prohibited`이거나 어느 항목이든 수준 3이면 `adult`, 최고 수준이 2면 `needsReview`(사람 검토), 모두 1 이하면 `general`.
+- 문턱값(F-ADULT-01 확정 전 초안): `prohibited`이거나 어느 항목이든 수준 3이면 `adult`, 최고 수준이 2면 `needsReview`(사람 검토), 모두 1 이하면 `general`.
 - 근거 구절은 초안의 연속된 한 구간을 그대로 복사하게 지시한다. 대명사를 이름으로 바꾸거나 주어를 보태거나 떨어진 문장을 잇지 않고, 누가 한 일인지 같은 맥락은 `rationale`에 쓴다(#509: "그는"을 인물 이름으로 바꾼 인용 때문에 회차 판별이 실패했다). 대조 검사는 완화하지 않는다.
 - 회차별로 따로 판별한다. 여러 회차 원고를 한 호출에 넣으면 입력이 길어지고 어느 회차 근거인지 섞인다.
-- 판별 근거는 원고 표현이다. 인물 카드는 등장인물이 미성년자인지 판단하는 데만 쓰고 근거 구절은 초안에서만 인정한다. 세계관 선택은 Review·Q&A와 같은 `content_mcp.linked_world`다(#524, 2026-11-18 사용자 결정): 연결 세계관이 없는 Fork는 원작의 공개 인물 카드(Fork 기준 회차까지, 인물 문서 없음)로 미성년 여부를 본다. 연결·상속 세계관이 모두 없으면 인물 없이 판별한다(Manuscript Review와 달리 실패하지 않음). Retrieval·Simulation은 부르지 않는다.
+- 판별 근거는 원고 표현이다. 인물 카드는 등장인물이 미성년자인지 판단하는 데만 쓰고 근거 구절은 초안에서만 인정한다. 세계관 선택은 Review·Q&A와 같은 `content_mcp.linked_world`다(#524): 연결 세계관이 없는 Fork는 원작의 공개 인물 카드(Fork 기준 회차까지, 인물 문서 없음)로 미성년 여부를 본다. 연결·상속 세계관이 모두 없으면 인물 없이 판별한다(Manuscript Review와 달리 실패하지 않음). Retrieval·Simulation은 부르지 않는다.
 - 비속어 빈도는 서로 겹치지 않는 고정 어근 목록의 부분 문자열 수다. 등급을 직접 정하지 않고 `language` 평가의 참고값으로 모델에 보내며 회차 결과(`signals`)에도 남긴다. 변형 표기(ㅅㅂ 등)는 세지 않는다.
 - 한 회차라도 초안이 비었거나 Content가 거절하면 모델을 부르기 전에 전체 요청이 실패한다.
 
@@ -211,7 +223,7 @@ POST /internal/v1/ratings {workId, episodes[1..10]}
 
 ## 6. Research Agent
 
-2026-11-19 사용자 결정으로 Web Research를 Research로 바꾸고 두 작업을 둔다. `web`은 아래 웹 조사이고 외부 전송 동의가 필요하다. `platform`(구현, #547·#599)은 다른 작가의 공개 세계관·설정 카드에서 참고할 설정을 찾아 출처(세계관·카드·작가)를 단 참고안으로 돌려준다. Content MCP는 화면과 같은 공개 기준을 따른다(DEC-53). 공개 데이터만 쓰므로 동의 입력을 기다리지 않고, 내 세계관에 자동 복사하지 않으며 쓰기 MCP를 부르지 않는다(가져오기는 기존 화면 기능).
+Web Research를 Research로 바꾸고 두 작업을 둔다. `web`은 아래 웹 조사이고 외부 전송 동의가 필요하다. `platform`(구현, #547·#599)은 다른 작가의 공개 세계관·설정 카드에서 참고할 설정을 찾아 출처(세계관·카드·작가)를 단 참고안으로 돌려준다. Content MCP는 화면과 같은 공개 기준을 따른다(DEC-53). 공개 데이터만 쓰므로 동의 입력을 기다리지 않고, 내 세계관에 자동 복사하지 않으며 쓰기 MCP를 부르지 않는다(가져오기는 기존 화면 기능).
 
 `platform`은 `world_studio_list`로 본인 세계관 id를 얻고 모델 1회차(`research.platform_keywords`)에서 카드 제목·별칭·태그에 나올 검색어를 만든다. 공백·중복과 30자 초과를 제외한 앞의 5개까지 쓰며 남는 검색어가 없으면 출력 오류 502다. 검색어마다 `world_studio_public_card_search`의 첫 50건을 읽고 본인 세계관과 중복 `(worldId, cardId)`를 뺀다. 결과가 없으면 빈 `references`와 안내 `gaps`를 돌려준다. 일치 카드 수가 많은 순으로 세계관 최대 3개(동률은 처음 나온 순), 각각 카드 최대 20개를 `world_studio_public_read`의 `cardIds`로 부분 읽는다. 이 도구 내부에서는 전체 상세를 읽고 응답만 줄인다. 모델 2회차가 읽은 카드로 참고안과 `gaps`를 만든다. 카드 본문은 링크를 글자로 벗기고 장당 800자·전체 24,000자로 제한하며, 잘린 카드에 `truncated`, 한도 때문에 보내지 않은 카드에 `omittedCards` 수를 단다. 모델에 실제로 보낸 카드 밖의 인용은 502이며 세계관 이름·카드 제목·작가는 읽은 값으로 채운다. MCP 실패도 단계 실패로 드러낸다. 추적에는 요청·검색어 또는 요청·세계관·카드 id만 남기고 설명·카드 본문은 남기지 않는다(#640). 별도 HTTP 엔드포인트는 없고 오케스트레이션 `ask_research(task=platform)`만 부른다.
 
@@ -230,11 +242,11 @@ POST /internal/v1/ratings {workId, episodes[1..10]}
 
 ## 7. World Agent (`check`·`enrich`·`impact`)
 
-2026-11-19 사용자 결정으로 World Review를 World로 바꾸고 `check`·`enrich`·`impact` 세 작업을 둔다. `check`는 아래 설정집 검토이며 사건 카드끼리의 시간 모순(연대기) 지적을 더한다(#546).
+World Review를 World로 바꾸고 `check`·`enrich`·`impact` 세 작업을 둔다. `check`는 아래 설정집 검토이며 사건 카드끼리의 시간 모순(연대기) 지적을 더한다(#546).
 
 ### `check` 설정집 검토
 
-원고가 아니라 세계관(설정집) 자체에 오류가 없는지 본다. 대상은 규칙·사건·인물 설정끼리의 모순, 인물 문서(DEC-47)의 역할 오류(SOUL=말투·사고, GOAL=목표, 회차 문서=그 회차의 경험·비밀), 사건 카드의 회차·참여 인물 같은 정보 누락이다. Manuscript Review(회차 원고를 설정에 비춰 봄)와 다른 기능이다. 상세 계약은 [설정집 검토 계약](../design/world-review-contract.md)이 정본이다(2026-11-16 사용자 결정, #394).
+원고가 아니라 세계관(설정집) 자체에 오류가 없는지 본다. 대상은 규칙·사건·인물 설정끼리의 모순, 인물 문서(DEC-47)의 역할 오류(SOUL=말투·사고, GOAL=목표, 회차 문서=그 회차의 경험·비밀), 사건 카드의 회차·참여 인물 같은 정보 누락이다. Manuscript Review(회차 원고를 설정에 비춰 봄)와 다른 기능이다. 상세 계약은 [설정집 검토 계약](../design/world-review-contract.md)이 정본이다(#394).
 
 - **진입:** 두 경로가 있다.
   - WorldStudio 관리 화면의 `AI 검토`: Content `POST /api/v1/world-studios/{worldId}/reviews` → AI `POST /internal/v1/world-reviews`. 소설 연결이 필요 없다.

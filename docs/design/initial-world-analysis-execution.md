@@ -1,10 +1,37 @@
 # 초기 세계관 분석 실행·저장 5-C
 
+## 한눈에 보기
+
+소유자가 저장한 세계관 초안으로 AI 추출을 동기 실행하고, 결과 후보를 Content PostgreSQL에 원자적으로 저장하는 공개 API다.
+같은 world/key는 한 번만 실행되며 failed·unknown도 같은 key로 재실행하지 않는다. 원문이 바뀌면 결과를 지우지 않고 `freshness=stale`로 보인다.
+
+| 항목 | 내용 |
+|---|---|
+| 목적 | 초기 세계관 분석 실행·후보 저장(5-C) |
+| 소유 서비스 | Content(실행·인가·저장) · AI(추출만) |
+| 주요 API/저장소 | `POST`·`GET /api/v1/world-studios/{worldId}/analyses`, `GET .../analyses/{analysisId}`, `GET .../candidates` · `initial_analysis`·`initial_candidate`(V3), V4 `failure_code` |
+| 핵심 규칙 | 준비 commit 후 AI 호출 · read timeout 75초(AI 60초 < 75초 < lease 90초) · 후보와 completed를 같은 PG tx에 저장 · completed 200 / running 202 / key 충돌 409 / failed 502 / unknown 503 |
+| 관련 DEC | 계약 #219, [입력 스냅샷 5-A](initial-world-input-snapshot.md), [AI 추출 5-B](initial-world-ai-extraction.md) |
+| 미구현/범위 밖 | 서버 내부 자동 재호출, 세계관 초안·확정본·Neo4j 수정, 한 번만 과금 보장 |
+
+```mermaid
+sequenceDiagram
+  participant B as 브라우저
+  participant C as Content
+  participant P as PostgreSQL
+  participant A as AI
+  B->>C: POST analyses {key, expectedDraftRevision}
+  C->>P: world 잠금, Input·token·deadline 준비 commit
+  C->>A: POST /internal/v1/initial-world/extractions
+  A-->>C: Output(후보)
+  C->>C: Output을 저장된 Input과 대조
+  C->>P: 후보 + completed 같은 트랜잭션 저장
+  C-->>B: 200 AnalysisResponse
+```
+
 ## 의존성과 PR 범위
 
-PR #266의 base `feat/initial-world-5c-dependencies`는 develop `0767bb57` + #219 `6c5ed7d8` + #225 `3bf93015` + #235 `0f5d4efd` + #262 `90568cfd`를 고정 통합한 `8d1663c0`이다. 기존 PR 병합이 아니며 각 원본 PR은 Draft 상태를 유지한다. base는 검증 전용이고 단독 병합 대상이 아니다. 선행 PR을 순서대로 develop에 반영한 후 #266의 base를 develop으로 변경하고 증분 diff/마이그레이션/CI를 다시 확인한다. 선행 PR이 squash/rebase되면 5-C 소유 커밋만 새 기준에 이식하여 같은 PR의 범위를 재검증한다. 강제 push나 자동 병합은 하지 않는다.
-
-5-C 소유 변경은 Content 분석 서비스·AI HTTP client·controller·Output 재검증, 추가 V4 migration과 회귀 테스트다. V1~V3 SQL은 수정하지 않는다. 기존 분석/후보 JPA와 worldStudioTransactionManager 및 현재 Neo4j 조회를 재사용한다. 새 DB·큐·워커는 없다. 5-B 제공사·UI·승인·초안 반영은 변경하지 않는다.
+5-C는 Content 분석 서비스·AI HTTP client·controller·Output 재검증, 추가 V4 migration으로 구성된다. V1~V3 SQL은 수정하지 않는다. 기존 분석/후보 JPA와 worldStudioTransactionManager 및 현재 Neo4j 조회를 재사용한다. 새 DB·큐·워커는 없다. 5-B 제공사·UI·승인·초안 반영은 변경하지 않는다.
 
 ## API
 
@@ -14,7 +41,7 @@ PR #266의 base `feat/initial-world-5c-dependencies`는 develop `0767bb57` + #21
 - `GET .../analyses`: 소유 분석의 AnalysisResponse 배열.
 - `GET .../analyses/{analysisId}`: #219 AnalysisResponse. running은 202, 나머지는 200이며 실행 상태가 성공 여부를 나타낸다. Location을 제공한다.
 - `GET .../analyses/{analysisId}/candidates`: `{candidateId, content}` 배열. 완료 전/실패는 빈 배열이며 상세 실행 상태와 함께 사용한다.
-- #219 JSON 봉투의 필드는 변경하지 않는다. 상세/POST의 `X-Analysis-Failure-Code` 헤더로 저장된 실패 사유를 전달한다. 검토는 이번 범위 밖이므로 decisions는 빈 배열이다.
+- #219 JSON 봉투의 필드는 변경하지 않는다. 상세/POST의 `X-Analysis-Failure-Code` 헤더로 저장된 실패 사유를 전달한다. decisions에는 [6-A 검토](initial-world-candidate-review.md) 이력이 담긴다.
 
 ## 트랜잭션과 멱등성
 
@@ -39,6 +66,6 @@ PR #266의 base `feat/initial-world-5c-dependencies`는 develop `0767bb57` + #21
 
 ## 검증 범위
 
-순수 Output 테스트는 #219 홍길동전 Fixture를 사용한다. PostgreSQL/Neo4j 및 loopback AI 대역 회귀는 CI에서만 실행한다. 실제 인증→Content→키 없는 AI→PG→재조회 HTTP 시스템 회귀도 포함한다. OpenAI 유료 호출·실제 모델 품질·개발 DB 변경·브라우저는 실행하지 않는다. 로컬 JVM 환경 제한이 있어 hosted CI에서 Red/Green을 확인한다.
+순수 Output 테스트는 #219 홍길동전 Fixture를 사용한다. PostgreSQL/Neo4j 및 loopback AI 대역 회귀는 CI에서만 실행한다. 실제 인증→Content→키 없는 AI→PG→재조회 HTTP 시스템 회귀도 포함한다. OpenAI 유료 호출·실제 모델 품질·개발 DB 변경·브라우저는 실행하지 않는다.
 
-작가 승인/수정/보류/거절, 승인 후보의 초안 반영, 확정 버전, 관계 이력·Fork·MCP는 후속 범위다. #225/#235/#262 의존 구현이 함께 테스트됐다는 사실은 각 PR의 팀 리뷰나 병합 완료를 의미하지 않는다.
+작가 검토는 [6-A](initial-world-candidate-review.md), 승인 후보의 초안 반영은 [6-B](initial-world-approved-application.md), 확정 버전은 [확정 버전 UI](worldstudio-revision-ui.md)가 맡는다.

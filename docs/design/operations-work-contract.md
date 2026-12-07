@@ -4,6 +4,19 @@
 Content가, 관리자 업무 권한은 운영 서비스가 소유한다. 인증·관리자 권한은 [운영 회원·관리자·신고 계약](operations-member-report-contract.md)의
 회원 Bearer·`admin_permission`을 그대로 쓴다.
 
+## 한눈에 보기
+
+관리자가 공개·비공개·운영 제한 작품을 모두 조회하고 운영 제한·해제를 한다. 회차·세계관 제한과 카드 카테고리 관리도 같은 구조로 확장했다.
+
+| 항목 | 내용 |
+|---|---|
+| 목적 | 기능 74 운영 작품 조회와 콘텐츠 운영 관리(회차·세계관·카드 카테고리) |
+| 소유 서비스 | Content(작품 정본·실제 제한), 운영(권한·활동 기록) |
+| 주요 API·큐 | 운영 `GET /api/v1/operations/works`, `PUT·DELETE …/works/{id}/restriction`, Content 내부 `GET /internal/v1/works`·`/internal/v1/works/{id}` |
+| 핵심 규칙 | 원작·Fork 모두 표시, 작성자는 Core 최신 닉네임. 제한은 신고 34의 Content 내부 제한 API 재사용, 신고 사건은 만들지 않음. 권한 `operator=true` + `works`, Content 호출 전에 확인 |
+| 관련 DEC | DEC-42, DEC-45 |
+| 미구현·범위 밖 | 필터·검색·정렬은 화면 계산 — 아래 [ponytail 한계](#ponytail-한계) |
+
 ## 결정
 
 - **조회 범위**: 공개·비공개·운영 제한 작품을 모두 보여 준다(원작·Fork 포함). 새 컬럼·마이그레이션은 없다.

@@ -2,80 +2,120 @@
 
 [메인 README](../../../README.md) · [문서 목록](../../README.md)
 
-> **DEC-41 목표 경계 · 분리 구현 전.** [Core·콘텐츠·운영·AI 책임](../service-boundaries.md)에 맞춰 아래 본문을 구분합니다. 현재 `core-service`의 인증·콘텐츠·첨부 공존과 기존 URL·데이터·Flyway 이력은 유지하며 별도 콘텐츠·운영 앱과 DB 이전은 아직 실행하지 않았습니다.
+Core는 회원·인증·세션·크레딧·회원 알림의 정본을 가진 Kotlin·Spring Boot 앱입니다(포트 8080, 패키지 `ai.storyfork.core`). 콘텐츠·운영 업무는 각각 Content·운영 서비스가 소유하며, Core는 이들에게 인증 확인·닉네임·크레딧·회원 제한 내부 API를 제공합니다.
+경계 전체는 [서비스 경계](../service-boundaries.md), 실제 요청·응답 계약은 [Core README](../../../backend/core-service/README.md)를 봅니다.
 
-> **상태: 일부 업무 구현 · Core 재사용 및 콘텐츠 이전 목표.** [상위 설계](../design.md)·[결정 기록](../decisions.md#결정-목록)(특히 DEC-41)을 따릅니다. 실행 모듈과 컨테이너 이름은 `core-service`이며 Kotlin 패키지 `ai.storyfork.core`와 공개 API 경로는 유지합니다. 이전 [KAG 설계](https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/blob/develop/docs/design/archive/kag-design/services/core-api.md)는 현행 MVP가 아닙니다.
+## 한눈에 보기
 
-## 목적과 책임
-
-Core Service는 회원·인증·세션·크레딧·정산·회원 알림 정본을 담당하며 기존 Kotlin/Spring Boot 앱을 재사용합니다. 작품·문서·회차·버전·체크포인트·Fork·발행·독서·검색·작품 피드백·첨부와 콘텐츠 인가·채택·반영은 별도 Kotlin/Spring Boot 콘텐츠 서비스의 목표 책임입니다. 아래 콘텐츠 정책은 이전 대상의 보존 계약이지 Core의 목표 소유권이 아닙니다. 운영의 문의·공지·이벤트·신고 사건·소명·판단·감사·감시는 별도 운영 앱으로 분리합니다.
-
-Frontend는 단일 공개 진입점을 통해 Core·콘텐츠·운영 API를 사용하며 Core를 중앙 프록시로 만들지 않습니다. AI는 업무 소유 서비스가 허용한 문맥에서 제안·결과·사용량을 반환합니다. 콘텐츠 조회 도구는 콘텐츠 서비스 책임의 후보이며 직접 DB 접근 여부·접근 제어 방식은 미정입니다. 어떤 경로든 콘텐츠가 정한 작품·회차/버전·인물별 인지 범위를 우회할 수 없습니다.
-
-`현재` `backend/core-service`에는 Health·AI Health 중계 외에 이메일 가입·인증·로그인·세션·복구·프로필과 선택적 콘텐츠·첨부 API 및 PostgreSQL/Flyway 저장이 있습니다. 콘텐츠 생성은 AI `/internal/v1/proposals`를 호출합니다. 그래프 DB·별도 콘텐츠/운영 앱·크레딧·정산·신고 사건 등 전체 모델이 구현된 것은 아닙니다. [현재 실행 구조](../../architecture.md)와 [콘텐츠 물리 대응](../../content-erd-migration.md)을 구분해 읽습니다.
-
-## 현행 저장과 콘텐츠 이전 경계
-
-| 항목 | 방향 | 상태 |
+| 기능 | 상태 | 비고 |
 |---|---|---|
-| PostgreSQL | Core의 회원·인증·크레딧·알림과 콘텐츠의 원문·버전·Fork·업무 기록을 소유별 분리 | 인증·선택 콘텐츠 저장은 적용. 서버 공동 사용 출발안, 스키마·계정·Flyway 소유 전환 미정(DEC-41) |
-| 그래프 DB | 인물·엔티티 간 관계 정보의 저장·조회. 문서·원고 전문은 넣지 않음 | `확정` 역할, DB 제품·관계 정본·연동 방식 `미정` |
-| MinIO | 설정 이미지 파일. RDB에는 URL을 저장하고 항목당 최대 10개 | 설정/표지/회차 첨부의 선택 구현 존재. DEC-39의 설정 과거 이미지 미보존과 원고 버전 파일 보존은 구별. 추가 접근·정리 계약 `미정` |
-| Gitea / `pg_git` | 별도 Gitea를 쓰지 않고, seanwevans/pg_git도 MVP에 적용하지 않음. MVP 이후 도입을 신중히 추진 | `확정` 방향(DEC-27·30); 포크·설치·개발은 아직 하지 않음 |
-| 모델·조회 | AI가 문서·원고와 관계를 허용된 범위에서 참고 | 목표 콘텐츠 경유 도구는 `제안`; 모델·프레임워크와 직접 DB 접근 여부는 `미정` |
-| 현재 런타임 | `backend/core-service`, `ai.storyfork.core`, `storyfork-core-service`, 기존 HTTP `/api/v1` | 실행 식별자·현행 Auth/Content/Attachment 데이터와 migration 이력 유지. 콘텐츠는 단계적 이전 대상 |
+| 이메일 가입·인증·재발송 | 구현 | 가입 인증 24시간 유효 |
+| 로그인·refresh·로그아웃·세션 목록/폐기·전체 로그아웃 | 구현 | access JWT Bearer, refresh는 HttpOnly 쿠키, 변경 요청 CSRF |
+| 비밀번호 복구·이메일 변경·프로필 | 구현 | 복구·이메일 변경 challenge 1시간 유효 |
+| 회원 탈퇴 요청·조회·취소 | 구현 | 30일 유예, refresh 세션·Android 기기 등록 폐기 |
+| 탈퇴 최종 처리(익명화) | 구현, 기본 꺼짐 | `app.withdrawal.completion.enabled=false`. Content 연동 전에는 켜지 않음 |
+| 크레딧 잔액·내역 | 구현 | 가입 체험 지급은 `CREDIT_SIGNUP_TRIAL_AMOUNT`(기본 0, 지급 안 함) |
+| 크레딧 예약·정산·해제 | 구현 | 호출자는 Content의 AI 자율 연재 |
+| 크레딧 소멸·소멸 예정 알림 | 구현 | 매일 00:00 KST 소멸, 00:10 KST 알림(3일 전) |
+| 오래된 예약 정리 | 구현, 기본 꺼짐 | `app.credit.reservation-cleanup.enabled=false` |
+| 운영자 크레딧 조회·지급·회수 | 구현 | 운영 서비스 경유(DEC-57) |
+| 알림함·수신 설정·SSE 변경 신호 | 구현 | RabbitMQ 사건을 알림으로 저장 |
+| Android 푸시 | 구현, 기본 꺼짐 | AWS SNS → FCM, `PUSH_SNS_ENABLED=false` |
+| 구독·결제 | 미구현 | — |
 
-이 표는 확정 ERD나 그래프 스키마가 아닙니다. 콘텐츠의 **확정 변경은 기존 버전을 덮어쓰지 않고 새 버전**으로 남기며, 되돌리기도 과거 내용을 반영하는 새 버전입니다. 초안·자동저장·현재 버전 포인터에 동일한 UPDATE 금지를 적용하지 않습니다. 어느 시점에 체크포인트를 생성하고 원고·설정·상태·관계·플롯 중 무엇을 묶을지 정해야 합니다. 설정 항목은 카테고리별로 작성·목록화하되, 게시판 비유가 댓글·좋아요 기능이나 특정 이력 테이블을 확정하는 것은 아닙니다.
+## 서비스 관계
 
-인물의 기본 설정과 회차에 따라 변하는 상태·지식은 세계관과 함께 이어집니다(DEC-33). 설정 항목은 카테고리 하나·태그 여러 개로 분류합니다(DEC-31). 세계관·설정·상태·관계와 그 이력은 삭제 대신 과거 이력을 보존하는 revert로 정정합니다. 플롯의 예정 사건은 확정 관계·상태로 자동 승격하지 않습니다.
-
-### 관계 버전·정합성
-
-관계에는 원본 문서와 버전을 추적할 수 있어야 합니다. 문서/버전 ID의 연결 키, 그래프 반영 시점, 관계 정본 여부, 조회 시 버전 선택, 두 저장소의 실패 복구·백업은 아직 결정하지 않았습니다. PostgreSQL 트랜잭션만으로 그래프 DB의 쓰기까지 원자적으로 완료됐다고 주장하지 않습니다. 저장·Fork·발행에서 관계 반영이 실패했다면 사용자에게 부분 성공을 완료로 알리지 않도록 상태와 복구 계약을 먼저 정해야 합니다.
-
-## 인증과 콘텐츠 인가·정보 범위
-
-- Core가 인증·세션 정본을 소유합니다. 현재 이메일 가입/인증·JWT Bearer·refresh 쿠키·CSRF 계약은 이전 전 유지하며 옛 MVP 제외 목록을 코드 부재로 해석하지 않습니다. 서비스 간 토큰 검증·키 배포·세션 폐기 전파는 미정입니다. 비밀번호는 해시만 저장합니다.
-- 콘텐츠 서비스가 검증된 주체의 작품 소유·공개·Fork·회차별 접근과 채택·발행을 판단하고 운영 서비스가 운영 권한을 검사합니다. 운영의 회원 제한 요청은 Core, 콘텐츠 제한 요청은 콘텐츠 서비스가 적용하며 결정과 실제 적용 결과를 구별합니다.
-- 설정은 항목별 공개·비공개와 회차별 공개 범위를 둡니다. 생성 시 기본은 비공개이며, 작품 발행본·미발행 초안·Fork 허용·인물별 인지 정보는 별도로 확인합니다(DEC-36).
-- 작품·세계관 등록만으로 외부 IP의 AI 처리·Fork·공개 권리가 생기지 않습니다. 모델에 전달하는 범위는 해당 작업의 허용 문맥으로 제한합니다.
-- 내부 Core↔AI 인증은 MVP 이후(DEC-19)라는 기존 시연 전제가 있지만 포트 비공개는 인증이 아닙니다. 로컬 검증 범위를 넘는 배포 전에는 다시 결정해야 합니다.
-
-## 콘텐츠 이전 시 보존할 Fork·세계관 정책 (`확정` 원칙, 세부 `미정`)
-
-독자는 허용된 원작 회차를 기준으로 작품을 Fork하고 기준 회차·버전과 그때까지 공개된 세계관·인물 정보를 이어받습니다. 세계관 수정 전에는 허용된 원본 변경을 따라가고 최초 수정 시 전체 세계관을 독자 소유로 Fork합니다. 독립 후 원본 변경은 알림과 사용자 선택으로만 반영합니다(DEC-32~34).(이번 프로젝트 범위 제외, DEC-34) 작품 Fork 없이 타인 세계관을 직접 이용하는 기능은 MVP 이후입니다(DEC-35).
-
-기준 회차에 적용·공개되는 원본 변경은 수정 전 참조에서 반영하고 독립 후에는 알림으로 안내합니다(DEC-37).(이번 프로젝트 범위 제외, DEC-34) 참조·복사·검색·알림·AI 입력에 비공개·권한 밖 정보가 노출되지 않도록 해야 합니다. 판정 구현, 복사·rebase 충돌 처리와 관계 그래프 정합성·복구는 후속 설계입니다. 체크포인트 ID만으로 누출 방지나 저장소 간 원자성을 주장하지 않습니다.
-
-Fork 창작 화면에서 원작 원고 표시, AI 채팅, 관련 설정 안내와 사용자의 자기 Fork 수정은 권한·기준 버전 범위를 공유해야 합니다(DEC-29). 안내는 저장이 아니며 사용자 확인 없이 정본을 변경하지 않습니다. 화면 진입 시점과 편집 범위는 미정입니다.
+```mermaid
+flowchart LR
+    Web["Web"] -->|"/api/v1/auth · me · notifications"| Core
+    Content["Content"] -->|"auth/verify · 닉네임 · 크레딧<br/>X-Content-Service-Token"| Core
+    Ops["운영"] -->|"회원 제한 · 관리자 · 크레딧<br/>X-Operations-Service-Token"| Core
+    Core -->|"GET /internal/v1/health"| AI["AI"]
+    MQ[("RabbitMQ<br/>storyfork.events")] -->|"core.notification.events 큐"| Core
+    Core -->|"Core outbox 사건"| MQ
+    Core -->|"푸시"| SNS["AWS SNS → FCM"]
+```
 
 ## 제공 API
 
-`현재` Health·인증/프로필·선택 콘텐츠/첨부의 실제 URL·DTO는 [현행 Core 계약](../../../backend/core-service/README.md)에 있습니다. 아래는 **목표 소유별 가칭 범주**이며 새 라우트나 이전 완료를 뜻하지 않습니다. 기존 공개 경로는 소비자와 계약 전환 전 유지합니다.
+### 공개 API (`/api/v1`)
 
-| 범주 | 목표 소유 | 목적 |
+| 범주 | 경로 |
+|---|---|
+| Health | `GET /health`, `GET /health/ai-service` |
+| 가입 | `GET /auth/csrf`, `POST /auth/signup`·`/auth/resend-verification`·`/auth/verify-email` |
+| 세션 | `POST /auth/login`·`/auth/refresh`·`/auth/logout`·`/auth/logout-all`, `GET /auth/sessions`, `DELETE /auth/sessions/{id}` |
+| 프로필·복구 | `GET·PATCH /me`, `POST /me/email-change`, `POST /auth/verify-email-change`·`/auth/forgot-password`·`/auth/reset-password` |
+| 탈퇴 | `POST·GET·DELETE /me/withdrawal` |
+| 크레딧 | `GET /me/credits`, `GET /me/credits/history` |
+| 알림 | `GET /me/notifications`(+`/groups`·`/groups/items`·`/{id}`·`/unread-count`·`/stream`), `PATCH /me/notifications/{id}/read`, `POST /me/notifications/read-all`, `DELETE /me/notifications/{id}` |
+| 알림 설정·기기 | `GET·PUT /me/notification-preferences`, `POST /me/push-devices`, `DELETE /me/push-devices/{installationId}` |
+
+### 내부 API (`/internal/v1`)
+
+`/internal/**`는 별도 보안 체인이며 CSRF를 끄고 서비스 자격 헤더를 먼저 검사합니다. 자격이 맞지 않으면 403이고, 나열하지 않은 경로는 모두 거절합니다.
+
+| 경로 | 받는 자격 | 사용자 JWT |
 |---|---|---|
-| `auth`, `me` | Core | 가입·로그인·프로필·세션. 내 작품·세계관 조회 정본은 콘텐츠 |
-| 크레딧·회원 알림 | Core | 지급·차감·정산·알림함·수신 설정·전달 |
-| `worldviews`, `works`, `episodes` | 콘텐츠 | 설정·작품·플롯·원고·버전·체크포인트·발행·독서·검색 |
-| `works/{id}/forks` | 콘텐츠 | 허용 지점 확인과 Fork 생성 |
-| `ai-tasks` | 콘텐츠 (운영 목적은 운영) | 집필·시뮬레이션·추출 요청·후보 검토·채택. AI는 실행 |
-| `episodes/{id}/feedback`, 첨부 | 콘텐츠 | 댓글·작품 제보·작가 확인·파일 참조 |
-| 문의·공지·이벤트·신고 사건·감사·감시 | 운영 | 사건·판단·조치 요청/결과. 타 서비스 정본 직접 수정 금지 |
+| `POST /auth/verify` | Content 또는 운영 토큰 | 필요 |
+| `POST /members/nicknames`, `/auth/verify-scheduled-member` | Content 또는 운영 토큰 | 불필요 |
+| `POST /credits/reservations`·`/settle`·`/release`, `/ai-rate-limit/acquire` | Content 또는 운영 토큰 | 불필요 |
+| `GET /members`·`/members/stats`, `PUT·DELETE /members/{id}/restriction`, `POST /members/admins` | 운영 토큰만 | 필요(운영자) |
+| `GET /credits/members/{id}`, `POST /credits/members/{id}/grants`·`/revocations`·`/credits/balances` | 운영 토큰만 | 필요(운영자) |
 
-AI용 `/internal/v1/ai-tasks/{taskId}/world/...` 및 `search_items`·`get_item`·`get_relations`는 기존 이름을 보존한 **제안 경로**이며 목표 콘텐츠 소유 조회입니다. 과거 DEC-21처럼 Core 경유나 DB 접근 방식이 확정됐다고 해석하지 않습니다. 클라이언트가 보낸 ID·버전은 권한 증명이 아닙니다.
+- Content 토큰은 `X-Content-Service-Token` = `CONTENT_CORE_AUTH_TOKEN`, 운영 토큰은 `X-Operations-Service-Token` = `OPERATIONS_SERVICE_TOKEN`입니다.
+- Content 토큰은 위 정확한 경로에서만 받습니다. 인코딩 변형을 포함한 나머지 내부 경로는 운영 토큰만 받습니다.
+- `verify-scheduled-member`는 사전 승인한 예약 발행을 실행하기 전에 회원 제한·존재를 서비스 자격으로 다시 확인합니다.
+- 크레딧 내부 API의 요청·응답은 [크레딧 내부 API 계약](../credit-internal-api.md)과 [크레딧 원장 계약](../credit-ledger-contract.md)을 따릅니다.
 
-## 콘텐츠 흐름과 서비스 간 실패 처리
+## 인증·세션 규칙
 
-1. 작가는 세계관 하나에 항목 문서, 스토리 설계와 원고를 작성합니다. 설정 추출은 작가가 선택한 원고 회차를 대상으로 후보를 제시하고 채택한 것만 반영합니다(DEC-24). 직접 집필·Fork에는 AI가 필수가 아닙니다.
-2. 시뮬레이션 결과·원고·상태 변화는 제안입니다. 사용자 채택 뒤 현재 권한과 기준 버전을 다시 확인하여 콘텐츠의 새 버전으로 확정합니다. 결과 생성·저장·관계 반영·발행을 별도 성공 상태로 구별합니다.
-3. 회차 체크포인트가 기준 버전과 당시 관계를 일치시켜 조회할 수 있어야 합니다. 기준이 바뀌면 덮어쓰지 않고 충돌로 처리합니다. 두 저장소의 동기화·재시도·복구 방식은 미정이며, 실패를 빈 결과나 성공으로 바꾸지 않습니다.
-4. 독자의 작품 Fork는 수정 전 원본 세계관의 허용된 변경을 따라가고, 독립 세계관 생성 후에는 알림에 따른 사용자의 선택으로만 반영합니다. 그래프 반영이 지연·실패한 상태를 성공으로 노출하지 않도록 생성·조회 상태 계약을 설계합니다.
+- 비밀번호는 BCrypt 해시만 저장합니다. refresh token은 공개 응답에 넣지 않고 HttpOnly 쿠키로만 전달합니다.
+- `X-Auth-User`는 인증 수단이 아니라 계정 혼선을 막는 사전조건입니다.
+- 로그인·비밀번호 재설정·refresh·로그아웃은 회원 행 잠금으로 경합을 막습니다. refresh 재사용을 감지하면 세션을 폐기한 뒤 401을 돌려줍니다.
+- 미인증 가입 후보는 재가입 요청으로 교체하며, 가입 인증은 최신 토큰과 가입 때 정한 비밀번호를 모두 요구합니다.
+- 이미 발급된 access JWT의 즉시 폐기는 다른 서비스로 전파되지 않습니다. Content는 요청마다 `auth/verify`로 회원 상태를 확인합니다.
+- 회원 제한 결정은 운영이 하고 실제 계정·세션 제한은 Core가 적용합니다.
 
-콘텐츠 업무 결과·사용량은 합의된 작업 ID로 Core 정산에 전달하고 알림 사건은 Core에 제공합니다. 알림 실패로 원래 성공 업무를 취소하지 않습니다. 운영 결정→제한 적용, AI 결과→정산은 부분 실패가 가능하므로 멱등성·대기/실패·재시도/복구 계약을 후속 설계합니다. 공유 PostgreSQL이나 `@Transactional`이 HTTP 상대 서비스까지 원자적으로 묶지는 않습니다. 정기 실행은 각 업무 소유 서비스, 감시·재실행 요청은 운영입니다.
+## 알림
 
-공개 응답·로그에 원고 전문·토큰·자격 증명·내부 오류를 넣지 않습니다. 현재 Core의 연결 불가 503·타임아웃 504·잘못된 응답 502와 안전한 ProblemDetail 경계를 업무 기능에 확장할지는 API 명세에서 결정합니다.
+| 단계 | 동작 |
+|---|---|
+| 수신 | `core.notification.events` 큐가 `storyfork.events` 교환기의 알려진 routing key만 받습니다. 처리하지 못한 메시지는 `<queue>.dlq`로 갑니다 |
+| 저장 | 사건 종류마다 분류·기본 문구·대상 유형을 정해 `notification`에 저장합니다. 같은 대상의 읽지 않은 MCP 변경 알림은 묶습니다 |
+| 전달 | 저장 커밋 뒤 본인에게 SSE 변경 신호를 보내고(단일 Core 인스턴스 전제) 웹은 DB에서 다시 조회합니다. Android는 SNS로 푸시합니다 |
+| Core 자체 사건 | `core.credit.expiring`·`core.member.withdrawal-requested`는 Core outbox(`notification_outbox`)에 쓰고 2초 주기 relay가 발행합니다 |
 
-## 위험·미정과 검증 기준
+사건 목록과 형식은 [알림 사건 계약](../../notification-event-contract.md)과 [서비스 경계](../service-boundaries.md#비동기-작업과-알림-사건)에 있습니다. 알림 실패로 원래 성공한 업무를 취소하지 않습니다.
 
-ERD는 [전체 업무 초안](../erd/overview.md)과 [서비스별 정본 소유와 업무 영역별 문서](../erd/README.md#업무-영역별-erd)에서 검토하되 확정·마이그레이션 전에 체크포인트 구성, 기준 회차까지 공개된 설정의 본문 판정, 참조·복사·rebase 충돌 처리, 초안/자동저장/확정 버전, 관계 정본/버전 연결·동기화·복구, AI 조회 경로와 인물 범위를 정해야 합니다. 이후 새 버전·되돌리기 이력 보존, 체크포인트/Fork 시점 격리, 관계 반영 실패, 예정 사건의 미반영, AI 제안과 채택 분리를 시험합니다. 이 문서 변경으로 구현·E2E 검증이 끝난 것은 아닙니다.
+## 정기 작업
+
+| 작업 | 주기 | 기본값 |
+|---|---|---|
+| 크레딧 소멸 | 매일 00:00 KST | 켜짐 |
+| 크레딧 소멸 예정 알림 | 매일 00:10 KST, 3일 전 | 켜짐(`app.credit.expiry-notice.enabled`) |
+| 오래된 예약 해제(차감 없음) | 10분, 예약 1시간 초과 | 꺼짐 |
+| 탈퇴 유예 만료 처리 | 1시간, 50건씩 | 꺼짐 |
+| 알림 outbox relay | 2초 | 켜짐 |
+
+## 저장
+
+- DB는 `storyfork_core`(local/dev) 또는 `CORE_DATABASE_URL`입니다. Flyway는 `db/migration/{auth,notification,credit,sample}` leaf를 하나의 `flyway_schema_history`로 적용합니다.
+- JPA는 스키마를 검증만 합니다(`ddl-auto=validate`, `open-in-view=false`). 기존 SQL 바이트와 이력은 바꾸지 않습니다.
+- Auth V4 등 샘플 회원 migration이 모든 환경에서 공개 비밀번호 샘플 회원을 만듭니다. 운영 사용 전 별도 보안 판단이 필요합니다.
+
+## 실패 처리
+
+| 상황 | 응답 |
+|---|---|
+| AI Health 연결 불가 | 503 |
+| AI Health 시간 초과(연결 1s·읽기 12s) | 504 |
+| 잘못된 응답·예상하지 않은 HTTP 상태 | 502 |
+
+- 오류는 안전한 ProblemDetail로 돌려주며 내부 URL·오류 원문을 공개하지 않습니다. AI 장애가 Core 자체 Health를 막지 않습니다.
+- 공개 응답·로그에 원고 전문·토큰·자격 증명을 넣지 않습니다.
+- AI 결과 → 크레딧 정산, 운영 결정 → 회원 제한은 서비스 사이에서 부분 실패할 수 있어 작업 키 기반 예약·정산·해제와 정리 작업으로 다룹니다. HTTP 상대 서비스까지 트랜잭션으로 묶지 않습니다.
+
+## 콘텐츠 정책
+
+작품·세계관·회차·Fork·공개 범위 정책은 Content가 소유하며 [상위 설계](../design.md)와 [결정 기록](../decisions.md#결정-목록)에 있습니다. Core는 콘텐츠 테이블·Neo4j·첨부에 접근하지 않습니다.

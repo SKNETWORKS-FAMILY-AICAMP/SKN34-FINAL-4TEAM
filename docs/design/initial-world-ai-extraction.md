@@ -1,6 +1,20 @@
 # 초기 세계관 AI 추출 5-B
 
-상태: 내부 API와 실제 Responses API 코드 경로 구현, 제공사 대역으로 검증. 유료 모델 호출·실제 추출 품질·배포 검증은 미실행이다. #219 → #225 선행 병합 순서를 유지하며 #235와의 Content 연결은 5-C다. #122 회차 추출과 별도 범위다.
+## 한눈에 보기
+
+AI 서비스의 내부 추출 API가 저장된 세계관 초안 Input을 받아 7종 후보(fact/relation/rule/event/conjecture/goal/plan)를 원문 근거와 함께 돌려준다.
+근거 좌표·해시는 모델이 아니라 프로그램이 계산하며, 검증에 실패한 후보가 하나라도 있으면 요청 전체가 오류다.
+
+| 항목 | 내용 |
+|---|---|
+| 목적 | 초기 세계관 원문에서 설정 후보 추출(5-B) |
+| 소유 서비스 | AI(`ai-service`) · 호출자는 Content |
+| 주요 API/저장소 | `POST /internal/v1/initial-world/extractions`(`X-Internal-Token`) · `OPENAI_API_KEY`·`OPENAI_MODEL` · 저장소 조회 없음 |
+| 핵심 규칙 | Responses API `store=False`, timeout 60초, 재시도 0, 최대 출력 8,000 token, strict JSON Schema · 인용은 원문에 유일하게 있어야 함 · 실패 403/422/502/503/504 |
+| 관련 DEC | 입력·출력 계약 #219, DEC-41(AI는 정본 수정 안 함) |
+| 미구현/범위 밖 | 유료 모델 품질 평가, DB·Neo4j·UI 수정, #122 회차 추출 |
+
+Content 연결은 [5-C](initial-world-analysis-execution.md)이고, #122 회차 추출과 별도 범위다.
 
 ## 호출 계약
 
@@ -34,4 +48,4 @@
 
 #219 Input/Output 및 하위 `$defs`와 생성 Schema를 비교하고 홍길동전 정상 7유형 fixture를 실제 검증 경로에 통과시킨다. 선택 단위 테스트는 제공사 대역, HTTP 테스트는 integration marker로 CI에서만 실행한다. 기존 `/internal/v1/proposals` 코드는 변경하지 않는다.
 
-5-C: Content 인증/소유권 입력 구성, #225 분석 결과 저장, 요청 멱등성·deadline·실행 상태·부분 실패/트랜잭션 연결. 작가 검토·승인·초안 반영·확정은 그 이후이며 이번 API는 DB/Neo4j/UI를 수정하지 않는다. 실제 모델 비용 발생 테스트와 품질 평가는 별도 승인/작업이다.
+5-C: Content 인증/소유권 입력 구성, #225 분석 결과 저장, 요청 멱등성·deadline·실행 상태·부분 실패/트랜잭션 연결. 작가 검토·승인·초안 반영·확정은 그 이후이며 이 API는 DB/Neo4j/UI를 수정하지 않는다. 실제 모델 비용 발생 테스트와 품질 평가는 별도 승인/작업이다.
