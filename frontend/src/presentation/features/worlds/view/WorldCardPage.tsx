@@ -54,9 +54,9 @@ function CardInfoBox({ world, page }: { world: PublicWorld; page: CardPage }) {
         {card.kind === '인물' ? (
           <>
             {affiliations.length > 0 && <InfoRow k="소속"><CardList worldId={world.id} refs={affiliations} withType={false} /></InfoRow>}
-            <InfoRow k="관계">{world.relationshipStatus === 'unavailable' ? '불러오지 못함' : `${related.filter((r) => r.relationId).length}개`}</InfoRow>
+            <InfoRow k="관계">{world.relationshipStatus === 'current' ? `${related.filter((r) => r.relationId).length}개` : world.relationshipStatus === 'unavailable' ? '불러오지 못함' : '확인 중'}</InfoRow>
           </>
-        ) : <InfoRow k="연결">{world.relationshipStatus === 'unavailable' ? '불러오지 못함' : `${related.length}개`}</InfoRow>}
+        ) : <InfoRow k="연결">{world.relationshipStatus === 'current' ? `${related.length}개` : world.relationshipStatus === 'unavailable' ? '불러오지 못함' : '확인 중'}</InfoRow>}
         {card.tags.length > 0 && <InfoRow k="태그"><ul className="worlds-tags">{card.tags.map((tag) => <li key={tag} className="chip">{tag}</li>)}</ul></InfoRow>}
         <InfoRow k="세계관"><WorldLink w={world} /></InfoRow>
     </WikiInfoBox>
@@ -115,7 +115,7 @@ function CardImport({ world, cardId, ownsWorld }: { world: PublicWorld; cardId: 
  */
 export function WorldCardPage() {
   const { id, cardId } = useParams()
-  const { world, page, ownsWorld, isLoading, isError, retry } = useWorldCardViewModel(id, cardId)
+  const { world, page, ownsWorld, isLoading, isError, retry, relations } = useWorldCardViewModel(id, cardId)
   const heading = useId()
   // 받는 쪽 링크로 들어온 주소(#관계 문단 앵커)는 카드가 그려지면 그 문단으로 이동해 강조한다(DEC-54). 같은 주소로 다시 와도 이동한다(key).
   const { hash, key } = useLocation()
@@ -147,7 +147,8 @@ export function WorldCardPage() {
         ) : (
           <>
             {world.demo && <DemoNotice />}
-            {world.relationshipStatus === 'unavailable' && <p role="status">관계를 불러오지 못했어요. 연결 정보를 확인하려면 잠시 뒤 다시 열어 주세요.</p>}
+            {(relations.isError || relations.data?.relationshipStatus === 'unavailable') && <LoadFailed what="관계 목록" onRetry={relations.retry} />}
+            {world.relationshipStatus === 'not-loaded' && !relations.isError && <p role="status">관계를 불러오고 있어요…</p>}
             <nav className="worlds-crumbs" aria-label="현재 위치">
               <ol>
                 <li><Go to={`/worlds/${world.id}`}>{world.name}</Go></li>
@@ -161,7 +162,7 @@ export function WorldCardPage() {
                 <p className="nw-cat"><b>분류</b><Go to={`/worlds/${world.id}`}>{world.name}</Go><Go to={bookPath(world.id, page.card.kind)}>{page.card.kind}</Go></p>
                 <header className="nw-head"><h1 id={heading}>{page.card.title}</h1></header>
                 <CardInfoBox world={world} page={page} />
-                {world.relationshipStatus !== 'unavailable' && <CardRelationMap center={{ id: page.card.cardId, title: page.card.title, kind: page.card.kind }} entries={publicCardEntries(page)} hrefOf={(to) => cardPath(world.id, to)} />}
+                {world.relationshipStatus === 'current' && <CardRelationMap center={{ id: page.card.cardId, title: page.card.title, kind: page.card.kind }} entries={publicCardEntries(page)} hrefOf={(to) => cardPath(world.id, to)} />}
                 <CardWikiBody lead={lead} sections={sections} fold={['nw-s-relations', 'nw-s-backlinks']} foldCount={relationTotal} cardLink={cardLink} />
               </article>
               <nav className="worlds-cardnav" aria-label="이전·다음 설정">

@@ -22,6 +22,7 @@ export type RelationChange = { episode: number; label: string; body: string }
  * `history`는 기준 회차까지의 변화(회차 오름차순, 마지막이 기준 회차 시점의 값)이고 바뀐 적이 없으면 비어 있다. 서버가 기준 회차 뒤의 변화는 담지 않으므로 화면은 거르지 않는다. 이 필드를 주기 전 응답·데모에는 없다.
  */
 export type PublicWorldRelationship = { id: string; sourceCardId: string; targetCardId: string; label: string; category?: 'structural' | 'emotional' | 'identity' | null; direction?: 'directed' | 'symmetric' | null; body?: string | null; polarity?: 'asserted' | 'denied' | null; history?: RelationChange[] }
+export type PublicWorldRelationships = { relationships: PublicWorldRelationship[]; relationshipStatus: 'current' | 'unavailable' }
 
 export type PublicWorldSummary = {
   id: string
@@ -32,7 +33,6 @@ export type PublicWorldSummary = {
   genreName?: string | null
   authorNickname: string
   cardCount: number
-  relationshipCount: number | null
   /** ISO-8601. 목록은 이 값의 최신 순이다. */
   publishedAt: string
   /** 소유자가 올린 표지가 있는지. 있으면 공개 cover 주소(`/api/v1/public/world-studios/{id}/cover`)가 이미지를 주고, 없거나 값이 없으면(데모) 기본 표지를 쓴다. */
@@ -93,7 +93,7 @@ export type PublicWorld = {
   cards: PublicWorldCard[]
   relationships: PublicWorldRelationship[]
   /** `unavailable`이면 관계를 불러오지 못한 것이다(카드는 그대로). 관계가 없는 `current`와 구분한다. */
-  relationshipStatus: 'current' | 'unavailable'
+  relationshipStatus: 'current' | 'unavailable' | 'not-loaded'
   /** 연결된 공개 소설. 연결이 없거나 소설이 공개가 아니면 서버가 null로 알려 존재를 드러내지 않는다(#329). 메모리 데모 응답에는 없다. */
   linkedWork?: PublicWorldLinkedWork | null
   /** 데모 전용: 메모리 데모 응답 표시. 이 값이 있으면 화면이 "데모" 안내를 보인다. */

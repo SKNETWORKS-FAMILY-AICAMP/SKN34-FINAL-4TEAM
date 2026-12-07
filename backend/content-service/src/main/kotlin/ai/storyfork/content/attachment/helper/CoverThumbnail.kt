@@ -8,15 +8,12 @@ import java.awt.RenderingHints
 import java.awt.image.BufferedImage
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
-import javax.imageio.IIOImage
 import javax.imageio.ImageIO
-import javax.imageio.ImageWriteParam
 import org.slf4j.LoggerFactory
 
 /** 표지 목록용 JPEG 썸네일. 파생 키는 원본 객체 키에 `.thumb.jpg`를 붙인다. */
 object CoverThumbnail {
     private const val MAX_WIDTH = 480
-    private const val QUALITY = 0.85f
     private val log = LoggerFactory.getLogger(CoverThumbnail::class.java)
 
     fun requested(size: String?): Boolean = when (size) {
@@ -49,17 +46,8 @@ object CoverThumbnail {
         graphics.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR)
         graphics.drawImage(image, 0, 0, width, height, null)
         graphics.dispose()
-        val writer = ImageIO.getImageWritersByFormatName("jpeg").next()
         val out = ByteArrayOutputStream()
-        ImageIO.createImageOutputStream(out).use { stream ->
-            writer.output = stream
-            val param = writer.defaultWriteParam.apply {
-                compressionMode = ImageWriteParam.MODE_EXPLICIT
-                compressionQuality = QUALITY
-            }
-            writer.write(null, IIOImage(target, null, null), param)
-            writer.dispose()
-        }
+        ImageIO.write(target, "jpg", out)
         return out.toByteArray()
     }
 }

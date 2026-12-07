@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router'
 
 import { appContainer } from '../../../../app/appContainer'
@@ -123,11 +123,21 @@ export function useWorldDetailViewModel(id: string | undefined, useCase: PublicW
   if (shown !== id) { setShown(id); setReporting(false) }
   const tab = parseDetailTab(params.get('tab'))
   const { data: world, isLoading, isError, retry } = useAsyncData((signal) => (id ? useCase.get(id, signal) : Promise.resolve(undefined)), [useCase, id])
+  const requested = useRef<{ id: string | undefined; active: boolean }>({ id, active: false })
+  if (requested.current.id !== id) requested.current = { id, active: false }
+  if (tab === 'people' || tab === 'graph') requested.current.active = true
+  const active = requested.current.active && !!world
+  const relations = useAsyncData((signal) => active && id ? useCase.relationships(id, undefined, signal) : Promise.resolve(undefined), [useCase, id, active])
   const ownsWorld = useOwnWorld(world)
   if (reporting && ownsWorld) setReporting(false)
-  const detail = useMemo(() => (world ? { world, kinds: kindCounts(world), setting: buildSettingGraph(world), people: buildCharacterGraph(world) } : undefined), [world])
+  const detail = useMemo(() => {
+    if (!world) return undefined
+    const graphWorld = relations.data ? { ...world, ...relations.data } : world
+    return { world, kinds: kindCounts(world), setting: buildSettingGraph(graphWorld), people: buildCharacterGraph(graphWorld) }
+  }, [world, relations.data])
   return {
     detail, ownsWorld, isLoading, isError: isError && !world, retry, tab,
+    relations, relationsUnavailable: relations.data?.relationshipStatus === 'unavailable',
     setTab: (next: DetailTab) => setParams({ tab: next }, { replace: true }),
     openNode: (node: DetailNode) => navigate(node.to),
     reporting,
@@ -169,8 +179,17 @@ export function useWorldBookViewModel(world: PublicWorld) {
 
 /** `/worlds/:id/cards/:cardId`의 세계관과 카드 한 장의 페이지 내용. 없는 세계관은 `world`가, 그 세계관에 없는 카드는 `page`가 undefined다(`isLoading`·`isError`가 아닐 때). */
 export function useWorldCardViewModel(id: string | undefined, cardId: string | undefined, useCase: PublicWorldUseCase = appContainer.resolve('publicWorldUseCase')) {
-  const { data: world, isLoading, isError, retry } = useAsyncData((signal) => (id ? useCase.get(id, signal) : Promise.resolve(undefined)), [useCase, id])
+  const { data: base, isLoading, isError, retry } = useAsyncData((signal) => (id ? useCase.get(id, signal) : Promise.resolve(undefined)), [useCase, id])
+  const active = !!base && !!cardId && base.cards.some((card) => card.id === cardId)
+  const relations = useAsyncData((signal) => active && id && cardId ? useCase.relationships(id, cardId, signal) : Promise.resolve(undefined), [useCase, id, cardId, active])
+  // HTTP 상세는 관계 없이 not-loaded로 오고, 데모 get은 관계를 같이 줄 수 있다. 지연 조회가 오기 전에는 데모 값을 지우지 않는다.
+  const world = useMemo(() => {
+    if (!base) return base
+    if (relations.data) return { ...base, ...relations.data }
+    if (relations.isError) return { ...base, relationships: [], relationshipStatus: 'unavailable' as const }
+    return base
+  }, [base, relations.data, relations.isError])
   const page = useMemo(() => (world && cardId !== undefined ? cardPage(world, cardId) : undefined), [world, cardId])
   const ownsWorld = useOwnWorld(page ? world : undefined)
-  return { world, page, ownsWorld, isLoading, isError: isError && !world, retry }
+  return { world, page, ownsWorld, isLoading, isError: isError && !base, retry, relations }
 }

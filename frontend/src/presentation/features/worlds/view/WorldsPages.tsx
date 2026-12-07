@@ -381,11 +381,11 @@ function ConnectedWorlds({ lineage }: { lineage?: PublicWorldLineage }) {
  */
 export function WorldDetailPage() {
   const { id } = useParams()
-  const { detail, ownsWorld, isLoading, isError, retry, tab, setTab, openNode, reporting, closeReport, startReport } = useWorldDetailViewModel(id)
+  const { detail, ownsWorld, isLoading, isError, retry, tab, setTab, openNode, reporting, closeReport, startReport, relations, relationsUnavailable } = useWorldDetailViewModel(id)
   useScreenId('W03')
   useDocumentTitle(detail ? detail.world.name : isLoading || isError ? '세계관' : '찾을 수 없는 세계관')
   const world = detail?.world
-  const unavailable = world?.relationshipStatus === 'unavailable'
+  const unavailable = relationsUnavailable
   return (
     <>
       <Gnb on="worlds" />
@@ -408,6 +408,8 @@ export function WorldDetailPage() {
             <div role="tabpanel" id="world-panel" aria-labelledby={`world-tab-${tab}`} key={world.id}>
               {tab === 'book' ? <WorldBook world={world} />
                 : tab === 'overview' ? <WorldOverview world={world} />
+                : relations.isLoading || (!relations.data && !relations.isError) ? <WorldLoading what="관계" />
+                : relations.isError ? <LoadFailed what="관계 목록" onRetry={relations.retry} />
                 : tab === 'people' ? (
                   <>
                     {world.demo && <p className="muted small worlds-people-notice">데모 · 공개 범위 확정 전</p>}

@@ -29,7 +29,7 @@ export class InMemoryPublicWorldRepository implements PublicWorldRepository {
 
   private summary(w: DemoWorld, index: number): PublicWorldSummary {
     return {
-      id: w.id, name: w.name, description: w.description, genre: w.genre, authorNickname: w.author, cardCount: w.cards.length, relationshipCount: relationshipsOf(w).length,
+      id: w.id, name: w.name, description: w.description, genre: w.genre, authorNickname: w.author, cardCount: w.cards.length,
       publishedAt: publishedAt(index), cards: w.cards.map((c, i) => ({ id: String(i), title: c.title, cardType: c.type })),
       ...(w.derivedFrom ? { derivedFrom: w.derivedFrom } : {}), ...(w.combinedFrom ? { combinedFrom: w.combinedFrom } : {}),
     }
@@ -74,5 +74,11 @@ export class InMemoryPublicWorldRepository implements PublicWorldRepository {
       relationships: relationshipsOf(w), relationshipStatus: 'current',
       demo: true, hook: w.hook, lineage: this.lineage(w), works: w.works ?? [],
     }
+  }
+
+  async relationships(id: string, card?: string) {
+    const world = this.worlds.find((w) => w.id === id)
+    if (!world) throw new Error('세계관을 찾을 수 없습니다.')
+    return { relationships: relationshipsOf(world).filter((r) => !card || r.sourceCardId === card || r.targetCardId === card), relationshipStatus: 'current' as const }
   }
 }

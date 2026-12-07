@@ -3,11 +3,11 @@ package ai.storyfork.content.world.service
 import ai.storyfork.content._common.exception.ContentFailure
 import ai.storyfork.content.attachment.client.AttachmentStorageClient
 import ai.storyfork.content.attachment.client.dto.AttachmentObjectPayload
-import ai.storyfork.content.attachment.helper.CoverThumbnail
 import ai.storyfork.content.imagegeneration.client.CoverModerationClient
 import ai.storyfork.content.world.domain.WorldCoverFile
 import ai.storyfork.content.world.domain.WorldNotFound
 import ai.storyfork.content.world.domain.WorldConflict
+import ai.storyfork.content.world.domain.coverImageBytes
 import ai.storyfork.content.world.domain.coverStorage
 import ai.storyfork.content.world.service.dto.WorldCoverImage
 import ai.storyfork.content.world.service.dto.WorldCoverResponse
@@ -73,14 +73,11 @@ class WorldCoverService(
 
     /** 소유자에게 저장된 표지를 돌려준다. 남의·지운 세계관은 404(WorldNotFound), 표지가 없으면 404(ContentFailure)다. `size=thumb`이면 JPEG 썸네일이다. */
     fun read(worldId: UUID, subject: UUID, size: String? = null): WorldCoverImage {
-        val thumb = CoverThumbnail.requested(size)
         val world = tx { worlds.findById(worldId).orElse(null)?.takeIf { (it.ownerSubject == subject || ai.storyfork.content.auth.config.operatorReading()) && it.deletedAt == null } ?: throw WorldNotFound() }
         val key = world.coverObjectKey
         val type = world.coverContentType
         if (key == null || type == null) throw ContentFailure(404, "세계관 표지를 찾을 수 없습니다.")
-        // ImageIO가 WebP를 디코드하지 못해 썸네일 대신 원본을 그대로 준다.
-        if (!thumb || type == "image/webp") return WorldCoverImage(coverStorage { storage.read(key).bytes }, type)
-        return WorldCoverImage(coverStorage { CoverThumbnail.read(storage, key) { storage.read(key).bytes } }, "image/jpeg")
+        return coverImageBytes(storage, key, type, size).let { (bytes, contentType) -> WorldCoverImage(bytes, contentType) }
     }
 
     private fun discard(key: String) {

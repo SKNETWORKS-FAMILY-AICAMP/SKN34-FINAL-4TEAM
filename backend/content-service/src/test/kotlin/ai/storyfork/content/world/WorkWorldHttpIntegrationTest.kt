@@ -133,31 +133,38 @@ class WorkWorldHttpIntegrationTest {
                 val draftOnly=json(anonymous(wiki))
                 assertEquals(world.toString(),draftOnly.path("worldId").asString());assertEquals(0,draftOnly.path("cards").size());assertEquals(1,draftOnly.path("upto").asInt())
 
-                // 확정 버전이 생기면 발행된 1화까지의 카드만 보인다. 비공개 카드라도 독자 공개 회차가 있으면 보이고, upto는 발행된 회차를 넘지 못한다.
+                // 확정 버전이 생기면 발행된 1화까지의 카드만 보인다. 비공개 카드라도 독자 공개 회차가 있으면 보이고, upto는 발행된 회차를 넘지 못한다. 관계는 카드별 지연 API다.
                 assertEquals(200,send("$studios/$world/revisions",method="POST",body=SaveWorldRequest(1,"link-save")).statusCode())
+                fun cardRelations(card:UUID,upto:String?=null)=anonymous("$wiki/$card/relationships"+(upto?.let { "?upto=$it" } ?: ""))
                 val one=json(anonymous(wiki))
-                assertEquals(mine,one.path("workId").asString());assertEquals(1,one.path("upto").asInt());assertEquals("current",one.path("relationshipStatus").asString())
+                assertEquals(mine,one.path("workId").asString());assertEquals(1,one.path("upto").asInt())
+                assertFalse(one.has("relationshipStatus"));assertFalse(one.has("relationships"))
                 assertEquals(listOf(first.id.toString()),one.path("cards").values().map { it.path("id").asString() })
                 val shown=one.path("cards").get(0)
                 assertEquals("1화 인물",shown.path("title").asString());assertEquals("1화 인물 원문",shown.path("text").asString())
                 assertEquals("character",shown.path("cardType").asString());assertEquals(1,shown.path("revealFromEpisode").asInt())
-                assertEquals(0,one.path("relationships").size())
+                val oneRelations=json(cardRelations(first.id))
+                assertEquals("current",oneRelations.path("relationshipStatus").asString());assertEquals(0,oneRelations.path("relationships").size())
                 val beyond=json(anonymous("$wiki?upto=5"))
                 assertEquals(1,beyond.path("upto").asInt());assertEquals(1,beyond.path("cards").size())
 
-                // 2화를 발행하면 2화 카드와 두 카드 사이의 관계 및 그 근거가 보인다. 보이지 않는 카드와 그쪽 관계는 나오지 않는다.
+                // 2화를 발행하면 2화 카드가 보이고, 카드 관계 API에 두 카드 사이 관계·근거가 있다. 보이지 않는 카드와 그쪽 관계는 나오지 않는다.
                 publishNext(mine,2)
                 val two=anonymous(wiki);val twoView=json(two)
                 assertEquals(2,twoView.path("upto").asInt())
                 assertEquals(setOf(first.id.toString(),second.id.toString()),twoView.path("cards").values().map { it.path("id").asString() }.toSet())
-                assertEquals(1,twoView.path("relationships").size())
-                val edge=twoView.path("relationships").get(0)
+                assertFalse(twoView.has("relationships"))
+                val twoRelations=cardRelations(first.id);val twoRelationView=json(twoRelations)
+                assertEquals("current",twoRelationView.path("relationshipStatus").asString());assertEquals(1,twoRelationView.path("relationships").size())
+                val edge=twoRelationView.path("relationships").get(0)
                 assertEquals(together.id.toString(),edge.path("id").asString());assertEquals(first.id.toString(),edge.path("sourceCardId").asString())
                 assertEquals(second.id.toString(),edge.path("targetCardId").asString());assertEquals("동료",edge.path("label").asString())
                 assertEquals("관계 설명 원문",edge.path("body").asString());assertTrue(edge.path("direction").isNull)
-                for(leak in listOf(third.id.toString(),never.id.toString(),"나중에 만나는 사이","숨은 사이")) assertFalse(two.body().contains(leak),leak)
-                // 회차 화면에서 온 요청(1화 기준)에는 2화 카드가 없다.
+                for(leak in listOf(third.id.toString(),never.id.toString())) assertFalse(two.body().contains(leak),leak)
+                for(leak in listOf("나중에 만나는 사이","숨은 사이",third.id.toString(),never.id.toString())) assertFalse(twoRelations.body().contains(leak),leak)
+                // 회차 화면에서 온 요청(1화 기준)에는 2화 카드가 없고, 그 기준의 관계도 비어 있다.
                 assertEquals(listOf(first.id.toString()),json(anonymous("$wiki?upto=1")).path("cards").values().map { it.path("id").asString() })
+                assertEquals(0,json(cardRelations(first.id,"1")).path("relationships").size())
                 for(bad in listOf("0","-1","x")) assertEquals(422,anonymous("$wiki?upto=$bad").statusCode())
                 assertEquals(404,anonymous("/api/v1/public/works/${UUID.randomUUID()}/world-cards").statusCode())
                 assertTrue(listOf(401,403).contains(send(wiki,actor=null,method="POST",body=emptyMap<String,String>()).statusCode()))
@@ -175,13 +182,15 @@ class WorkWorldHttpIntegrationTest {
                 assertEquals(200,edited.statusCode());assertEquals(mine,json(edited).path("linkedWorkId").asString())
                 assertEquals(2,json(anonymous(wiki)).path("cards").size())
 
-                // 관계 저장소가 현재 상태를 보증하지 못하면 카드는 그대로 두고 unavailable로 알린다(500이 아니다).
+                // 관계 저장소가 현재 상태를 보증하지 못하면 카드 목록은 그대로 두고 관계 API만 unavailable이다(500이 아니다).
                 db.connect().use { c -> WorldStudioPostgresFixture.sql(c,"UPDATE worldstudio.relationship_state SET completed=false WHERE world_id='$world'") }
                 val pending=anonymous(wiki);assertEquals(200,pending.statusCode())
-                assertEquals("unavailable",json(pending).path("relationshipStatus").asString());assertEquals(0,json(pending).path("relationships").size())
+                assertFalse(json(pending).has("relationshipStatus"));assertFalse(json(pending).has("relationships"))
                 assertEquals(2,json(pending).path("cards").size())
+                val pendingRelations=json(cardRelations(first.id))
+                assertEquals("unavailable",pendingRelations.path("relationshipStatus").asString());assertEquals(0,pendingRelations.path("relationships").size())
                 db.connect().use { c -> WorldStudioPostgresFixture.sql(c,"UPDATE worldstudio.relationship_state SET completed=true WHERE world_id='$world'") }
-                assertEquals("current",json(anonymous(wiki)).path("relationshipStatus").asString())
+                assertEquals("current",json(cardRelations(first.id)).path("relationshipStatus").asString())
 
                 // 해제하면 독자 위키가 비고, 그 세계관을 다른 작품에 연결할 수 있다.
                 val unlinked=link(mine,null);assertEquals(200,unlinked.statusCode());assertTrue(json(unlinked).path("worldId").isNull)

@@ -1,4 +1,5 @@
 import type { Draft } from '../entities/draft'
+import type { PublicWorldRelationships } from '../entities/publicWorld'
 import type { ReaderWorldCards } from '../entities/wiki'
 import type { Episode, Work } from '../entities/work'
 import type { World } from '../entities/world'
@@ -13,15 +14,17 @@ export interface WorkRepository {
   readWork?(id: string): Promise<Work>
   /** 공개 작품 하나. 없거나 비공개면 undefined. 그 밖 실패는 던진다. 기본은 summary(본문 비움). `summary=false`면 본문 포함. */
   readPublicWork?(id: string, signal?: AbortSignal, summary?: boolean): Promise<Work | undefined>
-  /** 서버 작품의 발행된 회차 한 건만 읽는다. */
-  readEpisode?(work: Work, number: number): Promise<Episode>
+  /** 서버 작품의 발행된 회차 한 건만 읽는다. 소유자 미리보기는 소유자 단건 경로를 쓴다. */
+  readEpisode?(work: Work, number: number, signal?: AbortSignal): Promise<Episode>
   listWorlds(): Promise<World[]>
   readWorld(work: Work, episode: number): Promise<Work>
   /**
    * 작품에 연결된 세계관(DEC-46)의 독자 공개 카드. `upto`를 생략하면 발행된 최대 회차 기준이다.
-   * 서버 작품 저장소만 구현한다(메모리 데모 작품에는 연결된 세계관이 없다).
+   * 서버 작품 저장소만 구현한다(메모리 데모 작품에는 연결된 세계관이 없다). 공개 HTTP는 카드만 주고 관계는 [readWorldCardRelationships]다.
    */
   readWorldCards?(workId: string, upto?: number): Promise<ReaderWorldCards>
+  /** 독자 위키에서 연 문서(카드)가 끝점인 관계만. 서버 작품 저장소만 구현한다. */
+  readWorldCardRelationships?(workId: string, cardId: string, upto?: number, signal?: AbortSignal): Promise<PublicWorldRelationships>
   createFork(id: string, episode: number, title: string, direction: string): Promise<{ id: string }>
   /** 같은 id가 있으면 바꾸고 없으면 추가합니다. */
   saveWork(work: Work): Promise<void>

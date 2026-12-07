@@ -18,7 +18,7 @@ import ai.storyfork.content.world.service.dto.CardPayload
 import ai.storyfork.content.world.service.dto.CreateWorldRequest
 import ai.storyfork.content.world.service.dto.EditWorldDraftRequest
 import ai.storyfork.content.world.service.dto.InheritedWorldResponse
-import ai.storyfork.content.world.service.dto.ReaderWorldCardsResponse
+import ai.storyfork.content.world.service.dto.ReaderWorldCardListResponse
 import ai.storyfork.content.world.service.dto.WorldDraftResponse
 import ai.storyfork.content.world.service.dto.WorldStudioSummaryResponse
 import java.security.Principal
@@ -51,8 +51,8 @@ class WorkWorldControllerTest {
     @Test fun `link and unlink hand the signed-in member and the body's world to the service, and reader cards pass upto as sent`() {
         `when`(links.link("work", owner.toString(), world)).thenReturn(WorkWorldLinkResponse("work", world))
         `when`(links.link("work", owner.toString(), null)).thenReturn(WorkWorldLinkResponse("work", null))
-        val cards = ReaderWorldCardsResponse("work", world, 3)
-        `when`(links.readerCards("work", "3")).thenReturn(cards)
+        val cards = ReaderWorldCardListResponse("work", world, 3)
+        `when`(links.readerCardList("work", "3")).thenReturn(cards)
 
         assertEquals(WorkWorldLinkResponse("work", world), works.link("work", principal, WorkWorldLinkRequest(world)))
         assertEquals(WorkWorldLinkResponse("work", null), works.link("work", principal, WorkWorldLinkRequest()))

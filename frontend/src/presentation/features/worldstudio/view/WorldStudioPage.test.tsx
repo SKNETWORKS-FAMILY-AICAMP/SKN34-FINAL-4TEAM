@@ -2758,7 +2758,7 @@ it('데모(목업)에는 소설 연결이 없어 연결 줄을 그리지 않고 
 
 // ── 다른 세계관에서 가져오기(공개 세계관의 공개 설정을 초안에 복사) ──────────────────────────────────
 const publicApi = () => appContainer.resolve('publicWorldUseCase')
-const summary = (id: string, name: string, cardCount = 3): PublicWorldSummary => ({ id, name, description: '', genre: null, authorNickname: '원작자', cardCount, relationshipCount: 1, publishedAt: '2026-11-12T00:00:00Z' })
+const summary = (id: string, name: string, cardCount = 3): PublicWorldSummary => ({ id, name, description: '', genre: null, authorNickname: '원작자', cardCount, publishedAt: '2026-11-12T00:00:00Z' })
 const sourceWorld = (over: Partial<PublicWorld> = {}): PublicWorld => ({
   id: 'src', name: '원본 세계', description: '', genre: null, authorNickname: '원작자', publishedAt: '2026-11-12T00:00:00Z', revisionNo: 4,
   cards: [

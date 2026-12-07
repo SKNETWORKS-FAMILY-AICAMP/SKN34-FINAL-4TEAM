@@ -3,7 +3,7 @@ package ai.storyfork.content.world
 import ai.storyfork.content.world.controller.PublicWorldController
 import ai.storyfork.content.world.service.PublicWorldService
 import ai.storyfork.content.world.service.dto.PublicWorldCardSearchResponse
-import ai.storyfork.content.world.service.dto.PublicWorldPageResponse
+import ai.storyfork.content.world.service.dto.PublicWorldListResponse
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 import org.mockito.Mockito.*
@@ -20,10 +20,10 @@ class PublicWorldControllerSearchTest {
     private val controller = PublicWorldController(service)
 
     @Test fun `list and card search hand q, genre and paging to the service as plain strings`() {
-        val page = PublicWorldPageResponse(emptyList(), 0, 24, 0)
-        `when`(service.list("genre-01", "달빛", "1", "10")).thenReturn(page)
+        val page = PublicWorldListResponse(emptyList(), 0, 24, 0)
+        `when`(service.publicList("genre-01", "달빛", "1", "10")).thenReturn(page)
         assertSame(page, controller.list("genre-01", "달빛", "1", "10"))
-        verify(service).list("genre-01", "달빛", "1", "10")
+        verify(service).publicList("genre-01", "달빛", "1", "10")
 
         val cards = PublicWorldCardSearchResponse(emptyList(), 0, 24, 0)
         `when`(service.cards("인물", "2", "5")).thenReturn(cards)

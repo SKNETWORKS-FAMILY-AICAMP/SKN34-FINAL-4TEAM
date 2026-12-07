@@ -88,7 +88,7 @@ describe('ForkUseCase (목업 fork()·startFork·forked())', () => {
 const card = (id: string, title: string, cardType: ReaderWorldCard['cardType'], revealFromEpisode = 1): ReaderWorldCard =>
   ({ id, title, text: title + ' 본문', cardType, aliases: [], tags: [], revealFromEpisode, imageId: null })
 const served = (cards: ReaderWorldCard[], upto = 2, worldId: string | null = 'world-uuid'): ReaderWorldCards =>
-  ({ workId: 'guunmong', worldId, upto, cards, relationships: [], relationshipStatus: 'current' })
+  ({ workId: 'guunmong', worldId, upto, cards })
 
 describe('Fork 생성 미리보기: 원작에 연결된 세계관은 Fork가 이어받는 카드로 센다 (#559)', () => {
   const canonical = () => {

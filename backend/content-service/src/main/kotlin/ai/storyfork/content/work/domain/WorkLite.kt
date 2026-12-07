@@ -10,9 +10,7 @@ fun WorkResponse.opened(summary: Boolean): WorkResponse =
     }, episodesLite = true)
 
 /** HTTP 목록·독자 요약은 작가의 말도 빼고 기존 회차 글자 수 표시를 보존한다. */
-fun WorkResponse.readerSummary(): WorkResponse = copy(episodes = episodes.map {
-    it.copy(body = "", authorNote = "", characterCount = it.body.count { ch -> !ch.isWhitespace() })
-}, episodesLite = true)
+fun WorkResponse.readerSummary(): WorkResponse = opened(true).run { copy(episodes = episodes.map { it.copy(authorNote = "") }) }
 
 /** 이력 탭 개요용 summary. 저장 버전 본문만 비운다(#1141). */
 fun HistoryResponse.summarized(summary: Boolean): HistoryResponse =

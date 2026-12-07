@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router'
 
 import { appContainer } from '../../../../app/appContainer'
 import { useAppDispatch, useAppSelector } from '../../../../app/store'
-import { canReport, epsOf, isPub, type Episode, type Work } from '../../../../domain/entities/work'
+import { canReport, epsOf, isPub, type Episode } from '../../../../domain/entities/work'
 import { SessionExpired } from '../../../../domain/repositories/ProfileRepository'
 import type { ReadingUseCase } from '../../../../domain/usecases/ReadingUseCase'
 import type { WorkInterestUseCase } from '../../../../domain/usecases/WorkInterestUseCase'
@@ -44,16 +44,11 @@ export function useWorkViewModel(id: string, readingUseCase: ReadingUseCase = ap
   const views = useAsyncData((signal) => (data ? readingUseCase.episodeViews(data.work, signal) : Promise.resolve(undefined)), [readingUseCase, workId])
   /** 좋아요 요청이 진행 중인 동안 다시 누르지 못하게 합니다. */
   const [liking, setLiking] = useState(false)
-  // 검색용 본문 포함 상세(요약 화면은 번호·제목만). 검색어가 처음 생길 때 한 번만 받는다.
-  const [searchRows, setSearchRows] = useState<ReturnType<typeof indexEpisodes> | null>(null)
-  const [searchLoad, setSearchLoad] = useState<'idle' | 'loading' | 'error' | 'ready'>('idle')
-  const searchFetched = useRef(false)
-  const [searchTick, setSearchTick] = useState(0)
   // 목업 render(): 다른 작품으로 옮기면 회차 검색어(#epq)를 비우고, 열린 신고 시트도 닫습니다(이전 작품용 신고가 새 작품에 접수되지 않게).
   const [shown, setShown] = useState(id)
+  const [searchArmed, setSearchArmed] = useState(false)
   if (shown !== id) {
-    setShown(id); setQuery(''); setReporting(false)
-    setSearchRows(null); setSearchLoad('idle'); searchFetched.current = false
+    setShown(id); setQuery(''); setReporting(false); setSearchArmed(false)
   }
   useScreenId(data ? 'U04' : null)
   /** 비회원을 로그인으로 보내고, 로그인하면 이 작품으로 돌아오게 합니다(좋아요·신고 공통). */
@@ -64,41 +59,24 @@ export function useWorkViewModel(id: string, readingUseCase: ReadingUseCase = ap
 
   const needsSearchBody = !!data?.work.canonical && WORK_UUID.test(data.work.id)
     && !(data.visible ?? []).some(([e]) => e.p.some((p) => p.trim()))
-
   const hasQuery = query.trim() !== ''
-  useEffect(() => {
-    if (!hasQuery || !needsSearchBody || !data || searchFetched.current) return
-    searchFetched.current = true
-    let cancelled = false
-    let settled = false
-    const ac = new AbortController()
-    setSearchLoad('loading')
-    readingUseCase.publicWorkWithBodies(data.work.id, ac.signal).then((work: Work | undefined) => {
-      if (cancelled) return
-      settled = true
-      if (!work) { setSearchLoad('error'); return }
-      setSearchRows(indexEpisodes(epsOf(work).map((e, i) => [e, i] as const)))
-      setSearchLoad('ready')
-    }).catch(() => {
-      if (cancelled) return
-      settled = true
-      setSearchLoad('error')
-    })
-    return () => {
-      cancelled = true
-      ac.abort()
-      if (!settled) searchFetched.current = false
-    }
-  }, [hasQuery, needsSearchBody, data, readingUseCase, searchTick])
+  if (hasQuery && needsSearchBody && !searchArmed) setSearchArmed(true)
+  const searchWorkId = searchArmed && data ? data.work.id : ''
+  const search = useAsyncData(async (signal) => {
+    if (!searchWorkId) return null
+    const work = await readingUseCase.publicWorkWithBodies(searchWorkId, signal)
+    if (!work) throw new Error('검색 본문을 불러오지 못했어요.')
+    return indexEpisodes(epsOf(work).map((e, i) => [e, i] as const))
+  }, [readingUseCase, searchWorkId])
 
   // 회차 본문을 이어 붙여 만드는 값(공백을 뺀 글자 수·검색 대상 글)은 작품을 읽었을 때 한 번만 만든다. 렌더나 검색 입력마다 전 회차 본문을 다시 훑지 않는다.
   const indexed = useMemo(() => indexEpisodes(data?.visible ?? []), [data])
-  const searchIndexed = searchRows ?? indexed
+  const searchIndexed = search.data ?? indexed
   const v = query.trim().toLowerCase()
   const ordered = epSort === 'new' ? searchIndexed.slice().reverse() : searchIndexed
   const searching = !!v
-  const searchPending = searching && needsSearchBody && (searchLoad === 'loading' || searchLoad === 'idle')
-  const searchFailed = searching && needsSearchBody && searchLoad === 'error'
+  const searchPending = searching && needsSearchBody && (search.isLoading || (searchArmed && search.data === undefined && !search.isError))
+  const searchFailed = searching && needsSearchBody && search.isError
   // 서버 작품의 조회 수는 자체 회차에만 기록된다(Fork의 상속 회차는 원작 몫이라 수를 보이지 않음). 데모 작품은 시드의 e.views를 그대로 씁니다.
   const inherited = data?.work.snap?.eps.length ?? 0
   const episodes = ordered.map(({ e, n, chars, text }) => ({
@@ -140,7 +118,7 @@ export function useWorkViewModel(id: string, readingUseCase: ReadingUseCase = ap
     noMatch: !searchPending && !searchFailed && episodes.length > 0 && !episodes.some((x) => x.match),
     searchPending,
     searchFailed,
-    retrySearch: () => { searchFetched.current = false; setSearchLoad('idle'); setSearchRows(null); setSearchTick((n) => n + 1) },
+    retrySearch: search.retry,
     query,
     setQuery,
     epSort,

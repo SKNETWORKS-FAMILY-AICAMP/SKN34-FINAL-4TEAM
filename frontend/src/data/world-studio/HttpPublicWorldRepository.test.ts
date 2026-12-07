@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { HttpPublicWorldRepository } from './HttpPublicWorldRepository'
 
 const summary = (extra: Record<string, unknown> = {}) => ({
-  id: 'w-1', name: '달무리 군도', description: '달이 질 때마다 섬이 흐르는 바다', genre: 'genre-01', authorNickname: '달무리', cardCount: 7, relationshipCount: 4,
+  id: 'w-1', name: '달무리 군도', description: '달이 질 때마다 섬이 흐르는 바다', genre: 'genre-01', authorNickname: '달무리', cardCount: 7,
   publishedAt: '2026-11-11T09:30:00Z', hasCover: false, importedFrom: [] as { worldId: string; cards: number }[], ...extra,
 })
 const page = (extra: Record<string, unknown> = {}) => ({ items: [summary()], page: 0, size: 24, total: 1, ...extra })
@@ -20,12 +20,13 @@ const respond = (body: unknown, status = 200) => vi.fn(async (_url: RequestInfo 
 const FORMAT = '서버 응답 형식을 확인할 수 없어요.'
 
 describe('공개 세계관 목록 읽기 (공개 API, 인증 없음)', () => {
-  it('관계 수 확인 실패(null)는 0으로 바꾸지 않는다', async () => {
-    const result = await new HttpPublicWorldRepository(respond(page({ items: [summary({ relationshipCount: null }), summary({ id: 'w-2', relationshipCount: 0 })] }))).list({ page: 0, size: 24 })
-    expect(result.items.map((item) => item.relationshipCount)).toEqual([null, 0])
+  it('목록 응답에 관계 수가 없어도 카드 수만으로 읽는다', async () => {
+    const result = await new HttpPublicWorldRepository(respond(page({ items: [summary(), summary({ id: 'w-2', cardCount: 0 })] }))).list({ page: 0, size: 24 })
+    expect(result.items.map((item) => item.cardCount)).toEqual([7, 0])
+    expect(result.items.every((item) => !('relationshipCount' in item))).toBe(true)
   })
   it('장르·쪽·크기를 쿼리로 보내고 응답을 목록으로 바꾼다', async () => {
-    const fetcher = respond(page({ items: [summary(), summary({ id: 'w-2', genre: null, cardCount: 0, relationshipCount: 0 })], total: 2 }))
+    const fetcher = respond(page({ items: [summary(), summary({ id: 'w-2', genre: null, cardCount: 0 })], total: 2 }))
     const result = await new HttpPublicWorldRepository(fetcher).list({ genre: 'genre-01', page: 0, size: 24 })
     expect(fetcher).toHaveBeenCalledWith('/api/v1/public/world-studios?genre=genre-01&page=0&size=24', expect.objectContaining({ method: 'GET', credentials: 'same-origin' }))
     expect(result).toMatchObject({ page: 0, size: 24, total: 2 })
@@ -92,6 +93,19 @@ describe('공개 세계관 목록 읽기 (공개 API, 인증 없음)', () => {
 })
 
 describe('공개 세계관 상세 읽기', () => {
+  it('관계 없는 상세를 별도 관계 요청 없이 읽는다', async () => {
+    const { relationships: _relations, relationshipStatus: _status, ...cardsOnly } = world()
+    const fetcher = respond(cardsOnly)
+    const result = await new HttpPublicWorldRepository(fetcher).get('w-1')
+    expect(result?.cards).toHaveLength(2)
+    expect(fetcher).toHaveBeenCalledTimes(1)
+  })
+  it('관계는 카드 필터를 포함한 별도 경로에서 읽는다', async () => {
+    const fetcher = respond({ relationships: world().relationships, relationshipStatus: 'current' })
+    const result = await new HttpPublicWorldRepository(fetcher).relationships('w-1', 'c-1')
+    expect(result.relationships).toHaveLength(1)
+    expect(fetcher.mock.calls[0][0]).toBe('/api/v1/public/world-studios/w-1/relationships?card=c-1')
+  })
   it('관계 분류를 보존하고 이전 응답·null을 허용하며 잘못된 값은 거절한다', async () => {
     const relation = world().relationships[0]
     for (const category of ['structural', 'emotional', 'identity', null] as const) {

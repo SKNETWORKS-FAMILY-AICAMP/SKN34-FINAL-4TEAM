@@ -148,7 +148,7 @@ describe('작품 본문과 목록 구획', () => {
     expect(readPublicWork).not.toHaveBeenCalled()
   })
 
-  it('로그인 회원의 공개 자기 작품도 공개 상세 한 건으로 열고 목록을 다시 묻지 않는다', async () => {
+  it('로그인 회원의 공개 자기 작품은 소유자 목록 경로로 연다(미발행·제한 회차 미리보기)', async () => {
     const id = '11111111-2222-4333-8444-555555555555'
     const owned = serverWork(id, { canonical: true, mine: true, title: '내 작품' })
     const { useCase, listWorks } = setup({}, [owned])
@@ -156,10 +156,10 @@ describe('작품 본문과 목록 구획', () => {
     useCase['workRepository'].readPublicWork = readPublicWork
     const body = await useCase.workBody(id, 'user')
     expect(readPublicWork).toHaveBeenCalledWith(id)
-    expect(listWorks).not.toHaveBeenCalled()
-    expect(body?.work.title).toBe('공개 제목')
+    expect(listWorks).toHaveBeenCalledTimes(1)
+    expect(body?.work.title).toBe('내 작품')
     expect(body?.work.mine).toBe(true)
-    expect(body?.forks).toBeNull()
+    expect(body?.forks).toEqual([])
   })
 
   it('원작이 삭제된 Fork 소유자는 공개 상세 대신 소유자 목록 경로로 연다', async () => {
@@ -179,6 +179,25 @@ describe('작품 본문과 목록 구획', () => {
     expect(listWorks).toHaveBeenCalledTimes(1)
     expect(body?.work.title).toBe('내 포크')
     expect(body?.visible[0][0].p).toEqual(['소유자만 보는 상속 본문'])
+  })
+
+  it('공개 작품 소유자가 공개 목록에 없는 회차(예: 제한·미노출 3화)를 열면 소유자 메타로 연다', async () => {
+    const id = '11111111-2222-4333-8444-555555555555'
+    const owned = serverWork(id, {
+      canonical: true, mine: true, title: '내 공개',
+      eps: [{ t: '1화', p: [''] }, { t: '2화', p: [''] }, { t: '3화', p: [''] }],
+    })
+    const { useCase, listWorks } = setup({}, [owned])
+    useCase['workRepository'].readPublicWork = vi.fn(async () => serverWork(id, {
+      canonical: true, mine: true, title: '공개 요약',
+      eps: [{ t: '1화', p: [''] }, { t: '2화', p: [''] }],
+    }))
+    const readEpisode = vi.fn(async (_work: Work, n: number) => ({ t: `${n}화`, p: [`${n}화 본문`] }))
+    useCase['workRepository'].readEpisode = readEpisode
+    const episode = await useCase.episodeBody(id, 3, 'user')
+    expect(listWorks).toHaveBeenCalled()
+    expect(episode).toMatchObject({ n: 3, ep: { p: ['3화 본문'] } })
+    expect(readEpisode).toHaveBeenCalledWith(expect.objectContaining({ mine: true, title: '내 공개' }), 3)
   })
 
   it('서버 요약을 열면 선택한 회차만 읽고 다음 회차 이동도 해당 회차만 읽는다', async () => {

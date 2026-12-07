@@ -33,7 +33,7 @@ export function PublicWikiPage() {
               ? <Go to={`/read/${id}/${vm.upto}`} className="back" aria-label={`${w.title} ${vm.upto}화로 돌아가기`}><BackChev /><span>{vm.upto}화</span></Go>
               : <Go to={`/work/${id}`} className="back" aria-label={`${w.title} 소설 상세로 돌아가기`}><BackChev /><span>{w.title}</span></Go>}
           </div>
-          <PublicWikiArticle work={w} upto={vm.upto} relationsUnavailable={vm.relationsUnavailable} />
+          <PublicWikiArticle work={w} upto={vm.upto} worldCards={vm.worldCards} />
         </main>
       </div>
       <Footer />

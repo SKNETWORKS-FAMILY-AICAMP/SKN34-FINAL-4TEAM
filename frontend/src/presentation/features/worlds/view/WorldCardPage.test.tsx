@@ -135,7 +135,15 @@ it('목차 링크는 기본 이동을 막고 그 문단으로 스크롤·포커�
 })
 
 // ── 서버 응답: 불러오는 중·실패·서버 카드 id(위치 번호가 아니다) ──
-const useCase = () => appContainer.resolve('publicWorldUseCase')
+const stubUseCase = () => appContainer.resolve('publicWorldUseCase')
+const stubWorld = (world: PublicWorld) => {
+  const get = vi.spyOn(stubUseCase(), 'get').mockResolvedValue({ ...world, relationships: [], relationshipStatus: 'not-loaded' })
+  vi.spyOn(stubUseCase(), 'relationships').mockResolvedValue({
+    relationships: world.relationships,
+    relationshipStatus: world.relationshipStatus === 'not-loaded' ? 'current' : world.relationshipStatus,
+  })
+  return get
+}
 const serverWorld = (extra: Partial<PublicWorld> = {}): PublicWorld => ({
   id: 'sw', name: '서버 세계', description: '서버 설명', genre: 'sf', authorNickname: '서버 작가', publishedAt: '2026-11-01T00:00:00Z', revisionNo: 1,
   cards: [
@@ -147,18 +155,20 @@ const serverWorld = (extra: Partial<PublicWorld> = {}): PublicWorld => ({
 
 it('세계관을 읽는 동안 불러오는 중 안내를 보이고 끝나면 카드 페이지를 보인다', async () => {
   let done!: (world: PublicWorld) => void
-  vi.spyOn(useCase(), 'get').mockReturnValue(new Promise((resolve) => { done = resolve }))
+  vi.spyOn(stubUseCase(), 'get').mockReturnValue(new Promise((resolve) => { done = resolve }))
+  vi.spyOn(stubUseCase(), 'relationships').mockResolvedValue({ relationships: [], relationshipStatus: 'current' })
   mount(cardPath('sw', 'c-uuid-1'))
   screen.getByText('세계관을 불러오고 있어요.')
   expect(screen.queryByRole('heading', { level: 1 })).toBeNull()
-  await act(async () => done(serverWorld()))
+  await act(async () => done({ ...serverWorld(), relationships: [], relationshipStatus: 'not-loaded' }))
   expect((await screen.findByRole('heading', { level: 1, name: '하린' })).textContent).toBe('하린')
   expect(screen.queryByText('세계관을 불러오고 있어요.')).toBeNull()
 })
 
 it('서버 카드는 카드 id로 찾고 데모 안내 없이 연결·이전·다음 링크가 카드 id를 쓰며 다른 카드로 옮겨도 세계관을 다시 읽지 않는다', async () => {
-  const get = vi.spyOn(useCase(), 'get').mockResolvedValue(serverWorld())
+  const get = stubWorld(serverWorld())
   await renderAt(cardPath('sw', 'c-uuid-1'))
+  await waitFor(() => expect(document.querySelector('details.nw-sec')).toBeTruthy())
   expect(screen.queryByText(/데모/)).toBeNull()
   expect(heads()).toEqual(['1. 관계', '1.1. 온실 — 거점 방향 미상'])
   expect(within(sections()[0] as HTMLElement).getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual([cardPath('sw', 'c-uuid-2')])
@@ -170,7 +180,7 @@ it('서버 카드는 카드 id로 찾고 데모 안내 없이 연결·이전·�
 })
 
 it('그 세계관의 카드 id가 아닌 값(위치 번호·모르는 id)은 찾을 수 없는 설정이고 비공개·없는 세계관은 찾을 수 없는 세계관이다', async () => {
-  const get = vi.spyOn(useCase(), 'get').mockResolvedValue(serverWorld())
+  const get = stubWorld(serverWorld())
   await renderAt(cardPath('sw', 1))
   expect(screen.getByRole('heading', { level: 1, name: '찾을 수 없는 설정' })).toBeTruthy()
   cleanup()
@@ -181,14 +191,24 @@ it('그 세계관의 카드 id가 아닌 값(위치 번호·모르는 id)은 찾
 })
 
 it('세계관 조회가 실패하면 찾을 수 없음으로 바꾸지 않고 실패 안내와 다시 시도를 보이며 누르면 다시 읽는다', async () => {
-  const get = vi.spyOn(useCase(), 'get').mockRejectedValue(new Error('offline'))
+  const get = vi.spyOn(stubUseCase(), 'get').mockRejectedValue(new Error('offline'))
+  vi.spyOn(stubUseCase(), 'relationships').mockResolvedValue({ relationships: [], relationshipStatus: 'current' })
   mount(cardPath('sw', 'c-uuid-1'))
   expect((await screen.findByRole('alert')).textContent).toContain('세계관을 불러오지 못했어요.')
   expect(screen.queryByRole('heading', { level: 1 })).toBeNull()
-  get.mockResolvedValue(serverWorld())
+  get.mockResolvedValue({ ...serverWorld(), relationships: [], relationshipStatus: 'not-loaded' })
   fireEvent.click(screen.getByRole('button', { name: '다시 시도' }))
   await screen.findByRole('heading', { level: 1, name: '하린' })
   expect(screen.queryByRole('alert')).toBeNull()
+})
+
+it('관계 조회가 실패하거나 unavailable이면 정보 상자에 확인 중 대신 불러오지 못함을 보인다', async () => {
+  vi.spyOn(stubUseCase(), 'get').mockResolvedValue({ ...serverWorld(), relationships: [], relationshipStatus: 'not-loaded' })
+  vi.spyOn(stubUseCase(), 'relationships').mockResolvedValue({ relationships: [], relationshipStatus: 'unavailable' })
+  await renderAt(cardPath('sw', 'c-uuid-1'))
+  const box = (await screen.findByRole('heading', { level: 1, name: '하린' })).closest('.nw') as HTMLElement
+  await waitFor(() => expect(within(box).getByText('불러오지 못함')).toBeTruthy())
+  expect(within(box).queryByText('확인 중')).toBeNull()
 })
 
 // ── 관계 문단과 받는 쪽 링크(DEC-54) ──
@@ -203,8 +223,9 @@ const duo = (relation: Partial<PublicWorld['relationships'][number]>) => serverW
 const anchor = 'rel-c1-r-9'
 
 it('단방향 관계는 보내는 쪽 카드 페이지에 소제목과 설명(마크다운) 문단으로, 받는 쪽 카드 페이지에는 이 설정을 가리키는 관계의 한 줄 링크로만 보인다', async () => {
-  vi.spyOn(useCase(), 'get').mockResolvedValue(duo({ direction: 'directed', body: '**검술**을 가르쳤다' }))
+  stubWorld(duo({ direction: 'directed', body: '**검술**을 가르쳤다' }))
   await renderAt(cardPath('sw', 'c1'))
+  await waitFor(() => expect(document.querySelector('details.nw-sec')).toBeTruthy())
   expect(heads()).toEqual(['1. 관계', '1.1. 세나 — 스승', '2. 같은 유형의 다른 설정']) // 단방향·확인 표시는 적지 않는다
   const paragraph = sections()[1]
   expect(within(paragraph).getByRole('link', { name: '세나' }).getAttribute('href')).toBe(cardPath('sw', 'c2'))
@@ -212,6 +233,7 @@ it('단방향 관계는 보내는 쪽 카드 페이지에 소제목과 설명(�
   expect(paragraph.querySelector('.nw-doc strong')?.textContent).toBe('검술')
   cleanup()
   await renderAt(cardPath('sw', 'c2'))
+  await waitFor(() => expect(screen.getByRole('link', { name: '하린(스승)' })).toBeTruthy())
   expect(heads()).toEqual(['1. 이 설정을 가리키는 관계', '2. 같은 유형의 다른 설정'])
   expect(items(sections()[0])).toEqual(['인물 하린(스승)'])
   expect(screen.getByRole('link', { name: '하린(스승)' }).getAttribute('href')).toBe(cardPath('sw', 'c1') + '#' + anchor)
@@ -219,10 +241,11 @@ it('단방향 관계는 보내는 쪽 카드 페이지에 소제목과 설명(�
 })
 
 it('받는 쪽 링크를 누르면 보내는 쪽 카드 페이지의 그 관계 문단으로 이동해 초점을 옮기고 짧게 강조한다', async () => {
-  vi.spyOn(useCase(), 'get').mockResolvedValue(duo({ direction: 'directed', body: '검술을 가르쳤다' }))
+  stubWorld(duo({ direction: 'directed', body: '검술을 가르쳤다' }))
   scrollIntoView.mockClear()
   animate.mockClear()
   await renderAt(cardPath('sw', 'c2'))
+  await waitFor(() => expect(screen.getByRole('link', { name: '하린(스승)' })).toBeTruthy())
   fireEvent.click(screen.getByRole('link', { name: '하린(스승)' }))
   await screen.findByRole('heading', { level: 1, name: '하린' })
   const target = document.getElementById(anchor)!
@@ -232,7 +255,7 @@ it('받는 쪽 링크를 누르면 보내는 쪽 카드 페이지의 그 관계 
 })
 
 it('관계 문단 앵커가 붙은 주소로 처음 열어도 카드가 그려지면 그 문단으로 이동해 강조한다', async () => {
-  vi.spyOn(useCase(), 'get').mockResolvedValue(duo({ direction: 'directed' }))
+  stubWorld(duo({ direction: 'directed' }))
   animate.mockClear()
   await renderAt(cardPath('sw', 'c1') + '#' + anchor)
   await waitFor(() => expect(document.activeElement).toBe(document.getElementById(anchor)))
@@ -241,8 +264,9 @@ it('관계 문단 앵커가 붙은 주소로 처음 열어도 카드가 그려�
 
 it('관계가 회차에 따라 바뀌었으면 그 관계 문단의 소제목 아래에 변화를 한 줄로 보이고 바뀐 적이 없으면 한 줄도 두지 않는다', async () => {
   const history = [{ episode: 1, label: '경계', body: '' }, { episode: 3, label: '스승', body: '검술을 가르쳤다' }]
-  const get = vi.spyOn(useCase(), 'get').mockResolvedValue(duo({ direction: 'directed', body: '검술을 가르쳤다', history }))
+  stubWorld(duo({ direction: 'directed', body: '검술을 가르쳤다', history }))
   await renderAt(cardPath('sw', 'c1'))
+  await waitFor(() => expect(document.querySelector('.nw-relhist')).toBeTruthy())
   const paragraph = sections()[1]
   expect(paragraph.querySelector('.nw-relhist')?.textContent).toBe('경계(1화) → 스승(3화)')
   expect(paragraph.querySelector('.nw-doc')?.firstElementChild).toBe(paragraph.querySelector('.nw-relhist')) // 설명(마지막 값) 위
@@ -250,21 +274,24 @@ it('관계가 회차에 따라 바뀌었으면 그 관계 문단의 소제목 �
   cleanup()
   // 받는 쪽 카드 페이지의 링크 줄에는 이력이 없다.
   await renderAt(cardPath('sw', 'c2'))
+  await waitFor(() => expect(screen.getByRole('link', { name: '하린(스승)' })).toBeTruthy())
   expect(document.querySelector('.nw-relhist')).toBeNull()
   cleanup()
-  get.mockResolvedValue(duo({ direction: 'directed', body: '검술을 가르쳤다', history: [] }))
+  stubWorld(duo({ direction: 'directed', body: '검술을 가르쳤다', history: [] }))
   await renderAt(cardPath('sw', 'c1'))
+  await waitFor(() => expect(screen.getByRole('heading', { name: /세나 — 스승/ })).toBeTruthy())
   expect(document.querySelector('.nw-relhist')).toBeNull()
 })
 
 
 it('「동일 인물」은 다른 이름 카드에 본체 카드 문단(관계명은 동일 인물)으로, 본체 카드에 받는 쪽 링크로 보이고 종류·방향 부가 표시는 없다', async () => {
-  vi.spyOn(useCase(), 'get').mockResolvedValue(duo({ label: '하린 · 동일 인물 · 세나', category: 'identity', direction: 'directed', polarity: 'asserted' }))
+  stubWorld(duo({ label: '하린 · 동일 인물 · 세나', category: 'identity', direction: 'directed', polarity: 'asserted' }))
   await renderAt(cardPath('sw', 'c1'))
+  await waitFor(() => expect(document.querySelector('details.nw-sec')).toBeTruthy())
   expect(heads()).toEqual(['1. 관계', '1.1. 세나 — 동일 인물', '2. 같은 유형의 다른 설정'])
   cleanup()
   await renderAt(cardPath('sw', 'c2'))
-  expect(items(sections()[0])).toEqual(['인물 하린(동일 인물)'])
+  await waitFor(() => expect(items(sections()[0])).toEqual(['인물 하린(동일 인물)']))
 })
 
 // ── 카드 본문 마크다운: ## 제목 문단·정보 상자의 별칭·태그·원시 HTML ──
@@ -277,7 +304,7 @@ const marked = (text: string, extra: Partial<PublicWorld['cards'][number]> = {})
 
 it('본문의 설정 링크(DEC-53)는 응답에 있는 카드의 페이지로 가는 링크가 되고 응답에 없는 카드는 글자만 보이며, 가리킨 카드의 페이지에는 본문 링크로 가리킨 카드가 들어간다', async () => {
   const [a, b, gone] = ['aaaaaaaa-2222-3333-4444-555555555555', 'bbbbbbbb-2222-3333-4444-555555555555', 'cccccccc-2222-3333-4444-555555555555']
-  vi.spyOn(useCase(), 'get').mockResolvedValue(serverWorld({
+  stubWorld(serverWorld({
     cards: [
       { id: a, title: '하린', text: `[온실](card:${b})에서 [사라진 곳](card:${gone})을 본다.`, cardType: 'character', aliases: [], tags: [] },
       { id: b, title: '온실', text: '식물 구역', cardType: 'location', aliases: [], tags: [] },
@@ -296,8 +323,9 @@ it('본문의 설정 링크(DEC-53)는 응답에 있는 카드의 페이지로 �
 })
 
 it('목차는 본문 마크다운의 ## 제목이고 그 뒤에 관계 문단이 이어지며 첫머리 글은 제목 없이 그린다', async () => {
-  vi.spyOn(useCase(), 'get').mockResolvedValue(marked('교신사다.\n\n## 성격\n- **차분함**\n- 끈질김\n\n## 과거\n#### 어린 시절\n온실에서 자랐다.'))
+  stubWorld(marked('교신사다.\n\n## 성격\n- **차분함**\n- 끈질김\n\n## 과거\n#### 어린 시절\n온실에서 자랐다.'))
   await renderAt(cardPath('sw', 'c-uuid-1'))
+  await waitFor(() => expect(heads()).toContain('3.1. 온실 — 거점 방향 미상'))
   const toc = within(screen.getByRole('navigation', { name: '목차' })).getAllByRole('link').map((a) => a.textContent)
   expect(toc).toEqual(['1. 성격', '2. 과거', '3. 관계', '3.1. 온실 — 거점'])
   expect(heads()).toEqual(['1. 성격', '2. 과거', '3. 관계', '3.1. 온실 — 거점 방향 미상'])
@@ -311,8 +339,9 @@ it('목차는 본문 마크다운의 ## 제목이고 그 뒤에 관계 문단이
 })
 
 it('#·##·### 제목은 겹친 번호의 목차와 안에 든 접이식 문단이 되고 상위를 접으면 하위도 함께 접힌다', async () => {
-  vi.spyOn(useCase(), 'get').mockResolvedValue(marked('교신사다.\n\n# 인물\n## 성격\n차분하다.\n### 말버릇\n음…\n## 과거\n#### 어린 시절\n자랐다.'))
+  stubWorld(marked('교신사다.\n\n# 인물\n## 성격\n차분하다.\n### 말버릇\n음…\n## 과거\n#### 어린 시절\n자랐다.'))
   await renderAt(cardPath('sw', 'c-uuid-1'))
+  await waitFor(() => expect(heads()).toContain('2.1. 온실 — 거점 방향 미상'))
   const toc = screen.getByRole('navigation', { name: '목차' })
   expect(within(toc).getAllByRole('link').map((a) => a.textContent)).toEqual(['1. 인물', '1.1. 성격', '1.1.1. 말버릇', '1.2. 과거', '2. 관계', '2.1. 온실 — 거점'])
   expect(toc.querySelectorAll('ol ol ol li')).toHaveLength(1) // 말버릇이 세 번째 단계 목록에 든다
@@ -325,8 +354,9 @@ it('#·##·### 제목은 겹친 번호의 목차와 안에 든 접이식 문단�
 })
 
 it('## 줄이 없는 본문은 개요 문단 없이 첫머리 글로 마크다운을 그리고 목차에 넣지 않는다', async () => {
-  vi.spyOn(useCase(), 'get').mockResolvedValue(marked('**성격**: 차분함\n\n- 항해사'))
+  stubWorld(marked('**성격**: 차분함\n\n- 항해사'))
   await renderAt(cardPath('sw', 'c-uuid-1'))
+  await waitFor(() => expect(document.querySelector('details.nw-sec')).toBeTruthy())
   expect(heads()).toEqual(['1. 관계', '1.1. 온실 — 거점 방향 미상'])
   expect(within(screen.getByRole('navigation', { name: '목차' })).getAllByRole('link').map((a) => a.textContent)).toEqual(['1. 관계', '1.1. 온실 — 거점'])
   expect(lead()!.querySelector('p strong')?.textContent).toBe('성격')
@@ -334,20 +364,22 @@ it('## 줄이 없는 본문은 개요 문단 없이 첫머리 글로 마크다�
 })
 
 it('정보 상자에 별칭은 쉼표로, 태그는 칩으로 보이고 값이 없으면 그 행이 없다', async () => {
-  const get = vi.spyOn(useCase(), 'get').mockResolvedValue(marked('교신사', { aliases: ['린', '교신사'], tags: ['주인공', '우주'] }))
+  stubWorld(marked('교신사', { aliases: ['린', '교신사'], tags: ['주인공', '우주'] }))
   await renderAt(cardPath('sw', 'c-uuid-1'))
+  await waitFor(() => expect(rows(screen.getByRole('table', { name: '하린' })).values).toContain('1개'))
   const table = screen.getByRole('table', { name: '하린' })
   // 하린의 관계는 장소(온실) 하나라 인물 관계만 세면 0개로 보였다(본문에는 관계 문단이 하나)
   expect(rows(table)).toEqual({ keys: ['유형', '별칭', '관계', '태그', '세계관'], values: ['인물', '린, 교신사', '1개', '주인공우주', '서버 세계'] })
   expect(within(table).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['주인공', '우주'])
   cleanup()
-  get.mockResolvedValue(marked('교신사'))
+  stubWorld(marked('교신사'))
   await renderAt(cardPath('sw', 'c-uuid-1'))
+  await waitFor(() => expect(rows(screen.getByRole('table', { name: '하린' })).values).toContain('1개'))
   expect(rows(screen.getByRole('table', { name: '하린' })).keys).toEqual(['유형', '관계', '세계관'])
 })
 
 it('본문의 원시 HTML은 요소로 그리지 않고 글자로 보인다', async () => {
-  vi.spyOn(useCase(), 'get').mockResolvedValue(marked('<script>window.x = 1</script>\n\n<img src="https://example.test/x.png" onerror="window.x = 2">'))
+  stubWorld(marked('<script>window.x = 1</script>\n\n<img src="https://example.test/x.png" onerror="window.x = 2">'))
   await renderAt(cardPath('sw', 'c-uuid-1'))
   const article = document.querySelector('article.nw')!
   expect(article.querySelector('script, img')).toBeNull()
@@ -356,7 +388,7 @@ it('본문의 원시 HTML은 요소로 그리지 않고 글자로 보인다', as
 
 // ── 카드 대표 이미지(#401): 공개 이미지 주소를 <img>로 직접 읽고, 읽지 못하면 감춘다 ──
 it('이미지가 있는 카드는 정보 상자 맨 위에 공개 카드 이미지 주소의 이미지를 보이고(대체 글은 카드 제목 이미지) 읽지 못하면 감춘다', async () => {
-  vi.spyOn(useCase(), 'get').mockResolvedValue(marked('교신사', { imageId: 'img 1' }))
+  stubWorld(marked('교신사', { imageId: 'img 1' }))
   await renderAt(cardPath('sw', 'c-uuid-1'))
   const info = screen.getByRole('table', { name: '하린' })
   const image = within(info).getByRole('img', { name: '하린 이미지' })
@@ -368,12 +400,14 @@ it('이미지가 있는 카드는 정보 상자 맨 위에 공개 카드 이미�
 })
 
 it('이미지가 없는 카드(imageId가 null이거나 없음)의 정보 상자에는 이미지가 없다', async () => {
-  vi.spyOn(useCase(), 'get').mockResolvedValue(marked('교신사', { imageId: null }))
+  stubWorld(marked('교신사', { imageId: null }))
   await renderAt(cardPath('sw', 'c-uuid-1'))
+  await waitFor(() => expect(document.querySelector('details.nw-sec')).toBeTruthy())
   expect(screen.queryByRole('img')).toBeNull()
   cleanup()
-  vi.spyOn(useCase(), 'get').mockResolvedValue(serverWorld())
+  stubWorld(serverWorld())
   await renderAt(cardPath('sw', 'c-uuid-2'))
+  await waitFor(() => expect(document.querySelector('details.nw-sec')).toBeTruthy())
   expect(screen.queryByRole('img')).toBeNull()
 })
 

@@ -2,8 +2,9 @@ package ai.storyfork.content.world.controller
 
 import ai.storyfork.content.world.service.PublicWorldService
 import ai.storyfork.content.world.service.dto.PublicWorldCardSearchResponse
-import ai.storyfork.content.world.service.dto.PublicWorldPageResponse
-import ai.storyfork.content.world.service.dto.PublicWorldResponse
+import ai.storyfork.content.world.service.dto.PublicWorldListResponse
+import ai.storyfork.content.world.service.dto.PublicWorldDetailResponse
+import ai.storyfork.content.world.service.dto.PublicWorldRelationshipsResponse
 import java.util.UUID
 import org.springframework.web.bind.annotation.*
 
@@ -17,8 +18,8 @@ class PublicWorldController(private val service: PublicWorldService) {
      * q(선택, 앞뒤 공백을 자르며 공백뿐이면 없는 것과 같다)가 있으면 확정 버전의 이름·설명과 작가 닉네임에 대소문자 무시로 들어 있는 세계관만 거른 뒤 페이지를 자르고 total도 거른 수다(#505).
      */
     @GetMapping
-    fun list(@RequestParam(required = false) genre: String?, @RequestParam(required = false) q: String?, @RequestParam(required = false) page: String?, @RequestParam(required = false) size: String?): PublicWorldPageResponse =
-        service.list(genre, q, page, size)
+    fun list(@RequestParam(required = false) genre: String?, @RequestParam(required = false) q: String?, @RequestParam(required = false) page: String?, @RequestParam(required = false) size: String?): PublicWorldListResponse =
+        service.publicList(genre, q, page, size)
 
     /**
      * 공개 세계관의 설정 카드를 검색한다(#505). 상세와 같은 기준 회차로 독자에게 보이는 카드의 제목·별칭·태그(본문 제외)에서 q를 대소문자 무시로 찾고, 세계관 최근 공개순 → 카드 제목순으로 page(0부터)·size(1~100, 기본 24)만큼 반환한다.
@@ -30,7 +31,10 @@ class PublicWorldController(private val service: PublicWorldService) {
 
     /** 마지막 저장 버전에서 기준 회차 이하로 공개된 카드와 그 카드끼리의 기준 회차 시점 관계를 반환한다(DEC-53). 비공개·저장 버전 없음·없는 세계관은 404이고 관계 저장소가 불확실하면 `relationshipStatus=unavailable`로 카드만 준다. */
     @GetMapping("/{id}")
-    fun read(@PathVariable id: UUID): PublicWorldResponse = service.detail(id)
+    fun read(@PathVariable id: UUID): PublicWorldDetailResponse = service.publicDetail(id)
+
+    @GetMapping("/{id}/relationships")
+    fun relationships(@PathVariable id: UUID, @RequestParam(required = false) card: UUID?): PublicWorldRelationshipsResponse = service.relationships(id, card)
 
     /** 공개 세계관의 표지 이미지를 캐시 없이 반환한다. 상세와 같은 기준(공개·확정 버전)이며 비공개·확정 버전 없음·표지 없음·없는 세계관은 404다. `size=thumb`이면 JPEG 썸네일이다. */
     @GetMapping("/{id}/cover")

@@ -339,7 +339,7 @@ it('주소의 검색 조건이 바뀌면(뒤로 가기 등) 열려 있던 소설
 
 // ── 전체 탭·번호 쪽 (#505) ────────────────────────────────────────────────────
 const publicWorlds = () => appContainer.resolve('publicWorldRepository')
-const summary = (n: number): PublicWorldSummary => ({ id: `w${n}`, name: `세계 ${n}`, description: '', genre: null, authorNickname: '작가', cardCount: 0, relationshipCount: null, publishedAt: '2026-11-18T00:00:00Z' })
+const summary = (n: number): PublicWorldSummary => ({ id: `w${n}`, name: `세계 ${n}`, description: '', genre: null, authorNickname: '작가', cardCount: 0, publishedAt: '2026-11-18T00:00:00Z' })
 const cardHit = (n: number): PublicWorldCardHit => ({ worldId: 'w', worldName: '세계', cardId: `c${n}`, title: `카드 ${String(n).padStart(2, '0')}`, cardType: 'other', aliases: [], tags: [], imageId: null })
 const region = (name: string) => within(screen.getByRole('region', { name }))
 const moon = encodeURIComponent('달무리')

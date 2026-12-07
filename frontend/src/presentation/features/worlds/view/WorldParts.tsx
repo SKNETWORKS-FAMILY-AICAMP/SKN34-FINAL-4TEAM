@@ -44,5 +44,5 @@ const meta = (w: Pick<PublicWorldRef, 'authorNickname' | 'cardCount'>) => `${w.a
 
 /** 홈 `BookCard`와 같은 책 카드. `badge`는 표지 오른쪽 아래 알약이다. */
 export const WorldCard = ({ w, badge }: { w: PublicWorldRef; badge?: string }) => (
-  <Go to={`/worlds/${w.id}`} className="bk prox"><WorldCover w={w} badge={badge} thumb /><h3 className="hk">{w.name}</h3><small>{meta(w)}</small>{'relationshipCount' in w && w.relationshipCount === null && <small>관계 수 확인 불가</small>}</Go>
+  <Go to={`/worlds/${w.id}`} className="bk prox"><WorldCover w={w} badge={badge} thumb /><h3 className="hk">{w.name}</h3><small>{meta(w)}</small></Go>
 )
