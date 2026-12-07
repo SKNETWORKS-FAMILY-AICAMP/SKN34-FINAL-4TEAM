@@ -125,7 +125,7 @@
     <tr><td>1.1</td><td>제출 양식 적용, 구성도·화면 이미지 추가</td><td>윤성호</td><td></td><td>2026.12.04</td></tr>
     <tr><td>1.2</td><td>자율 연재·독자 피드백 구현 현황, 모델 호출 한도와 재시도, 인물 회상 검색, 기능표 행 수 갱신. 그림 1·2에 이미지 생성 큐 추가</td><td>윤성호</td><td></td><td>2026.12.05</td></tr>
     <tr><td>1.3</td><td>배포 구성·서비스 지표·평가 그래프·댓글 분류 단계별 결과 추가, 편집기·백엔드 언어·업무 도구 수·내부 호출 서비스 정정, 서비스 이름 core-service 변경</td><td>윤성호</td><td></td><td>2026.12.05</td></tr>
-    <tr><td></td><td></td><td></td><td></td><td></td></tr><tr><td></td><td></td><td></td><td></td><td></td></tr>
+    <tr><td>1.4</td><td>시연 서버 AWS 구성과 배포 전 댓글 모델 검사 반영</td><td>윤성호</td><td></td><td>2026.12.07</td></tr><tr><td></td><td></td><td></td><td></td><td></td></tr>
     <tr><td></td><td></td><td></td><td></td><td></td></tr><tr><td></td><td></td><td></td><td></td><td></td></tr>
     <tr><td></td><td></td><td></td><td></td><td></td></tr><tr><td></td><td></td><td></td><td></td><td></td></tr>
     <tr><td></td><td></td><td></td><td></td><td></td></tr><tr><td></td><td></td><td></td><td></td><td></td></tr>
@@ -319,49 +319,113 @@
 <section class="page">
   <div class="hd">FINAL PROJECT &nbsp;/ 개발된 LLM 연동 웹 애플리케이션</div>
   <h2>4. 배포 구성</h2>
-  <p>로컬과 개발 서버는 같은 Compose 정의로 전체 서비스를 올린다. 시연 서버는 EC2 한 대에 prod 설정과 demo 오버레이를 함께 적용해 앱과 내부 저장소를 실행하고, 프런트 정적 파일은 S3와 CloudFront로 제공한다.</p>
+  <p>로컬과 개발 서버는 같은 Compose 정의로 전체 서비스를 올린다. 시연 서버는 AWS 서울 리전에 WAF·ALB와 서비스별 Auto Scaling 그룹, 두 가용 영역으로 구성하고, 프런트 정적 파일은 S3와 CloudFront로 제공한다.</p>
   <figure>
-    <svg viewBox="0 0 760 420" xmlns="http://www.w3.org/2000/svg" font-family="Noto Sans KR, Apple SD Gothic Neo, sans-serif">
-      <defs><marker id="d" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3a6fb0"/></marker></defs>
-      <rect x="1" y="1" width="758" height="418" rx="10" fill="#fff" stroke="#c9d3e3"/>
-      <text x="20" y="26" font-size="13" font-weight="700" fill="#1d2b4f">시연 서버</text>
-      <g font-size="12" text-anchor="middle">
-        <rect x="20" y="40" width="120" height="44" rx="8" fill="#f2f5fa" stroke="#9fb0cc"/><text x="80" y="67" font-weight="700" fill="#1d2b4f">사용자 브라우저</text>
-        <line x1="140" y1="62" x2="186" y2="62" stroke="#3a6fb0" stroke-width="2" marker-end="url(#d)"/>
-        <rect x="188" y="40" width="130" height="44" rx="8" fill="#eef4fb" stroke="#9fb0cc"/><text x="253" y="60" font-weight="700" fill="#1d2b4f">CloudFront</text><text x="253" y="76" font-size="10.5" fill="#4a5873">딥링크는 index.html로</text>
-        <line x1="318" y1="52" x2="398" y2="52" stroke="#3a6fb0" stroke-width="2" marker-end="url(#d)"/><text x="358" y="46" font-size="10.5" fill="#4a5873">정적 파일</text>
-        <rect x="400" y="34" width="130" height="34" rx="8" fill="#fff" stroke="#9fb0cc"/><text x="465" y="56" font-weight="700" fill="#1d2b4f">S3 프런트 빌드</text>
-        <line x1="253" y1="84" x2="253" y2="116" stroke="#3a6fb0" stroke-width="2" marker-end="url(#d)"/><text x="262" y="104" text-anchor="start" font-size="10.5" fill="#4a5873">/api/* 만</text>
-      </g>
-      <rect x="20" y="118" width="720" height="150" rx="10" fill="#f8fafc" stroke="#c9d3e3"/>
-      <text x="34" y="138" font-size="12" font-weight="700" fill="#4a5873">EC2 1대 · Docker Compose (공통 + prod + demo)</text>
-      <g font-size="12" text-anchor="middle">
-        <rect x="40" y="150" width="130" height="44" rx="8" fill="#fff" stroke="#9fb0cc"/><text x="105" y="170" font-weight="700" fill="#1d2b4f">호스트 nginx</text><text x="105" y="186" font-size="10.5" fill="#4a5873">80 포트</text>
-        <line x1="170" y1="172" x2="206" y2="172" stroke="#3a6fb0" stroke-width="2" marker-end="url(#d)"/>
-        <rect x="208" y="150" width="120" height="44" rx="8" fill="#fff" stroke="#9fb0cc"/><text x="268" y="170" font-weight="700" fill="#1d2b4f">web 컨테이너</text><text x="268" y="186" font-size="10.5" fill="#4a5873">nginx /api</text>
-        <line x1="328" y1="172" x2="364" y2="172" stroke="#3a6fb0" stroke-width="2" marker-end="url(#d)"/>
-        <rect x="366" y="150" width="358" height="44" rx="8" fill="#fff" stroke="#1d2b4f" stroke-width="1.4"/><text x="545" y="170" font-weight="700" fill="#1d2b4f">Core · Content · Operations · AI · 워커</text><text x="545" y="186" font-size="10.5" fill="#4a5873">GHCR 이미지</text>
-        <rect x="366" y="208" width="358" height="44" rx="8" fill="#eef7f2" stroke="#86b39b"/><text x="545" y="228" font-weight="700" fill="#1d2b4f">Neo4j · RabbitMQ · Elasticsearch · MinIO</text><text x="545" y="244" font-size="10.5" fill="#4a5873">demo 오버레이가 추가, 호스트 포트 미개방</text>
-        <rect x="40" y="208" width="288" height="44" rx="8" fill="#fff" stroke="#9fb0cc" stroke-dasharray="4 3"/><text x="184" y="228" font-weight="700" fill="#1d2b4f">외부 PostgreSQL · SMTP</text><text x="184" y="244" font-size="10.5" fill="#4a5873">prod 설정으로 연결</text>
-      </g>
-      <text x="20" y="298" font-size="13" font-weight="700" fill="#1d2b4f">갱신 경로</text>
-      <g font-size="11.5" text-anchor="middle">
-        <rect x="20" y="310" width="140" height="40" rx="8" fill="#f2f5fa" stroke="#9fb0cc"/><text x="90" y="328" font-weight="700" fill="#1d2b4f">develop CI 성공</text><text x="90" y="343" font-size="10.5" fill="#4a5873">또는 수동 실행</text>
-        <line x1="160" y1="330" x2="196" y2="330" stroke="#3a6fb0" stroke-width="2" marker-end="url(#d)"/>
-        <rect x="198" y="310" width="150" height="40" rx="8" fill="#fff" stroke="#9fb0cc"/><text x="273" y="328" font-weight="700" fill="#1d2b4f">CD: GHCR 이미지 게시</text><text x="273" y="343" font-size="10.5" fill="#4a5873">GitHub Actions</text>
-        <line x1="348" y1="330" x2="384" y2="330" stroke="#3a6fb0" stroke-width="2" marker-end="url(#d)"/>
-        <rect x="386" y="310" width="150" height="40" rx="8" fill="#fff" stroke="#9fb0cc"/><text x="461" y="328" font-weight="700" fill="#1d2b4f">Tailscale · SSH</text><text x="461" y="343" font-size="10.5" fill="#4a5873">개발 서버 Compose 갱신</text>
-        <text x="560" y="335" text-anchor="start" font-size="11" fill="#2f6b4c">자동 · 개발 서버</text>
-        <rect x="20" y="364" width="516" height="40" rx="8" fill="#fff" stroke="#9fb0cc" stroke-dasharray="4 3"/><text x="278" y="382" font-weight="700" fill="#1d2b4f">main CI 성공 → :main 이미지 게시 → EC2 Compose 갱신 → S3 업로드 → CloudFront 무효화</text><text x="278" y="397" font-size="10.5" fill="#4a5873">CD가 실패하면 담당자가 같은 절차를 SSH와 콘솔로 실행</text>
-        <text x="560" y="389" text-anchor="start" font-size="11" fill="#9a4b1e">자동 · 시연 서버</text>
-      </g>
-    </svg>
-    <figcaption>그림 3. 시연 서버 구성과 갱신 경로</figcaption>
+    <svg viewBox="0 0 760 560" xmlns="http://www.w3.org/2000/svg" font-family="Noto Sans KR, Apple SD Gothic Neo, sans-serif">
+<defs><marker id="d" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3a6fb0"/></marker></defs>
+<rect x="1" y="1" width="758" height="558" rx="10" fill="#fff" stroke="#c9d3e3"/>
+<text x="20" y="24" font-size="13" font-weight="700" fill="#1d2b4f">시연 서버 · AWS</text>
+<g text-anchor="middle">
+<rect x="20" y="36" width="110" height="42" rx="7" fill="#f2f5fa" stroke="#9fb0cc"/>
+<text x="75.0" y="54.0" font-size="12" font-weight="700" fill="#1d2b4f">사용자</text>
+<text x="75.0" y="68.0" font-size="10" fill="#4a5873">웹 · 모바일 앱</text>
+<line x1="130" y1="57" x2="166" y2="57" stroke="#3a6fb0" stroke-width="1.8" marker-end="url(#d)"/>
+<rect x="168" y="36" width="120" height="42" rx="7" fill="#fdf2f2" stroke="#d9a3a3"/>
+<text x="228.0" y="54.0" font-size="12" font-weight="700" fill="#1d2b4f">AWS WAF</text>
+<text x="228.0" y="68.0" font-size="10" fill="#4a5873">요청 필터링 · 제한</text>
+<line x1="288" y1="57" x2="324" y2="57" stroke="#3a6fb0" stroke-width="1.8" marker-end="url(#d)"/>
+<rect x="326" y="36" width="130" height="42" rx="7" fill="#eef4fb" stroke="#9fb0cc"/>
+<text x="391.0" y="54.0" font-size="12" font-weight="700" fill="#1d2b4f">CloudFront</text>
+<text x="391.0" y="68.0" font-size="10" fill="#4a5873">CDN · HTTPS</text>
+<line x1="456" y1="57" x2="520" y2="57" stroke="#3a6fb0" stroke-width="1.8" marker-end="url(#d)"/>
+<text x="488" y="50" font-size="10" fill="#4a5873">정적 파일</text>
+<rect x="522" y="36" width="130" height="42" rx="7" fill="#fff" stroke="#9fb0cc"/>
+<text x="587.0" y="54.0" font-size="12" font-weight="700" fill="#1d2b4f">S3 프런트</text>
+<text x="587.0" y="68.0" font-size="10" fill="#4a5873">React · Vite 빌드</text>
+<rect x="20" y="92" width="720" height="350" rx="9" fill="#f7f9fc" stroke="#9fb0cc"/>
+<line x1="391" y1="78" x2="391" y2="124" stroke="#3a6fb0" stroke-width="1.8" marker-end="url(#d)"/>
+<text x="410" y="88" font-size="10" fill="#4a5873">/api</text>
+<text x="34" y="110" text-anchor="start" font-size="11.5" font-weight="700" fill="#1d2b4f">서울 리전 ap-northeast-2 · VPC · 두 가용 영역</text>
+<rect x="250" y="126" width="280" height="38" rx="7" fill="#eef4fb" stroke="#9fb0cc"/>
+<text x="390.0" y="142.0" font-size="12" font-weight="700" fill="#1d2b4f">ALB</text>
+<text x="390.0" y="156.0" font-size="10" fill="#4a5873">퍼블릭 · 경로별 라우팅</text>
+<rect x="550" y="126" width="176" height="38" rx="7" fill="#fff" stroke="#9fb0cc"/>
+<text x="638.0" y="142.0" font-size="12" font-weight="700" fill="#1d2b4f">내부 라우팅</text>
+<text x="638.0" y="156.0" font-size="10" fill="#4a5873">서비스 간 호출</text>
+<line x1="390" y1="164" x2="116.0" y2="186" stroke="#3a6fb0" stroke-width="1.8" marker-end="url(#d)"/>
+<rect x="34" y="186" width="164" height="118" rx="8" fill="#fff" stroke="#9fb0cc"/>
+<text x="116.0" y="203" font-size="11.5" font-weight="700" fill="#1d2b4f">Core ASG</text>
+<rect x="44" y="212" width="144" height="30" rx="6" fill="#fff6ec" stroke="#e0b07a"/>
+<text x="116.0" y="231" font-size="11" fill="#1d2b4f"><tspan font-weight="700">EC2 × N</tspan> · AZ A 프라이빗</text>
+<rect x="44" y="250" width="144" height="30" rx="6" fill="#fff6ec" stroke="#e0b07a"/>
+<text x="116.0" y="269" font-size="11" fill="#1d2b4f"><tspan font-weight="700">EC2 × N</tspan> · AZ B 프라이빗</text>
+<text x="116.0" y="298" font-size="10" fill="#4a5873">회원 · 인증 · 크레딧</text>
+<line x1="390" y1="164" x2="292.0" y2="186" stroke="#3a6fb0" stroke-width="1.8" marker-end="url(#d)"/>
+<rect x="210" y="186" width="164" height="118" rx="8" fill="#fff" stroke="#9fb0cc"/>
+<text x="292.0" y="203" font-size="11.5" font-weight="700" fill="#1d2b4f">Operations ASG</text>
+<rect x="220" y="212" width="144" height="30" rx="6" fill="#fff6ec" stroke="#e0b07a"/>
+<text x="292.0" y="231" font-size="11" fill="#1d2b4f"><tspan font-weight="700">EC2 × N</tspan> · AZ A 프라이빗</text>
+<rect x="220" y="250" width="144" height="30" rx="6" fill="#fff6ec" stroke="#e0b07a"/>
+<text x="292.0" y="269" font-size="11" fill="#1d2b4f"><tspan font-weight="700">EC2 × N</tspan> · AZ B 프라이빗</text>
+<text x="292.0" y="298" font-size="10" fill="#4a5873">운영 · 신고 · 지원</text>
+<line x1="390" y1="164" x2="468.0" y2="186" stroke="#3a6fb0" stroke-width="1.8" marker-end="url(#d)"/>
+<rect x="386" y="186" width="164" height="118" rx="8" fill="#fff" stroke="#9fb0cc"/>
+<text x="468.0" y="203" font-size="11.5" font-weight="700" fill="#1d2b4f">Content ASG</text>
+<rect x="396" y="212" width="144" height="30" rx="6" fill="#fff6ec" stroke="#e0b07a"/>
+<text x="468.0" y="231" font-size="11" fill="#1d2b4f"><tspan font-weight="700">EC2 × N</tspan> · AZ A 프라이빗</text>
+<rect x="396" y="250" width="144" height="30" rx="6" fill="#fff6ec" stroke="#e0b07a"/>
+<text x="468.0" y="269" font-size="11" fill="#1d2b4f"><tspan font-weight="700">EC2 × N</tspan> · AZ B 프라이빗</text>
+<text x="468.0" y="298" font-size="10" fill="#4a5873">작품 · 원고 · Fork</text>
+<line x1="638" y1="164" x2="644.0" y2="186" stroke="#3a6fb0" stroke-width="1.8" marker-end="url(#d)"/>
+<rect x="562" y="186" width="164" height="118" rx="8" fill="#fff" stroke="#9fb0cc"/>
+<text x="644.0" y="203" font-size="11.5" font-weight="700" fill="#1d2b4f">AI ASG</text>
+<rect x="572" y="212" width="144" height="30" rx="6" fill="#fff6ec" stroke="#e0b07a"/>
+<text x="644.0" y="231" font-size="11" fill="#1d2b4f"><tspan font-weight="700">EC2 × N</tspan> · AZ A 프라이빗</text>
+<rect x="572" y="250" width="144" height="30" rx="6" fill="#fff6ec" stroke="#e0b07a"/>
+<text x="644.0" y="269" font-size="11" fill="#1d2b4f"><tspan font-weight="700">EC2 × N</tspan> · AZ B 프라이빗</text>
+<text x="644.0" y="298" font-size="10" fill="#4a5873">FastAPI · LangGraph</text>
+<rect x="34" y="312" width="340" height="26" rx="7" fill="#fff" stroke="#9fb0cc"/>
+<text x="204.0" y="329.0" font-size="10.5" font-weight="700" fill="#1d2b4f">CloudWatch 지표 → ASG 확장 정책</text>
+<rect x="386" y="312" width="340" height="26" rx="7" fill="#eef4fb" stroke="#9fb0cc"/>
+<text x="556.0" y="329.0" font-size="10.5" font-weight="700" fill="#1d2b4f">Content ↔ AI · MCP 연결</text>
+<rect x="34" y="348" width="131" height="40" rx="7" fill="#f2f5fa" stroke="#9fb0cc"/>
+<text x="99.5" y="365.0" font-size="12" font-weight="700" fill="#1d2b4f">RDS</text>
+<text x="99.5" y="379.0" font-size="10" fill="#4a5873">PostgreSQL</text>
+<rect x="173" y="348" width="131" height="40" rx="7" fill="#f2f5fa" stroke="#9fb0cc"/>
+<text x="238.5" y="365.0" font-size="12" font-weight="700" fill="#1d2b4f">Graph DB</text>
+<text x="238.5" y="379.0" font-size="10" fill="#4a5873">Neo4j</text>
+<rect x="312" y="348" width="131" height="40" rx="7" fill="#f2f5fa" stroke="#9fb0cc"/>
+<text x="377.5" y="365.0" font-size="12" font-weight="700" fill="#1d2b4f">검색 · 벡터</text>
+<text x="377.5" y="379.0" font-size="10" fill="#4a5873">Elasticsearch</text>
+<rect x="451" y="348" width="131" height="40" rx="7" fill="#f2f5fa" stroke="#9fb0cc"/>
+<text x="516.5" y="365.0" font-size="12" font-weight="700" fill="#1d2b4f">비동기 작업</text>
+<text x="516.5" y="379.0" font-size="10" fill="#4a5873">RabbitMQ · Celery</text>
+<rect x="590" y="348" width="131" height="40" rx="7" fill="#f2f5fa" stroke="#9fb0cc"/>
+<text x="655.5" y="365.0" font-size="12" font-weight="700" fill="#1d2b4f">LLMOps</text>
+<text x="655.5" y="379.0" font-size="10" fill="#4a5873">Langfuse</text>
+<rect x="34" y="396" width="214" height="36" rx="7" fill="#fff" stroke="#9fb0cc"/>
+<text x="141.0" y="411.0" font-size="12" font-weight="700" fill="#1d2b4f">파일 저장소</text>
+<text x="141.0" y="425.0" font-size="10" fill="#4a5873">S3 · 파일 API</text>
+<rect x="258" y="396" width="214" height="36" rx="7" fill="#fff" stroke="#9fb0cc"/>
+<text x="365.0" y="411.0" font-size="12" font-weight="700" fill="#1d2b4f">메일 발송</text>
+<text x="365.0" y="425.0" font-size="10" fill="#4a5873">SES · SMTP</text>
+<rect x="482" y="396" width="244" height="36" rx="7" fill="#fff" stroke="#9fb0cc" stroke-dasharray="4 3"/>
+<text x="604.0" y="411.0" font-size="12" font-weight="700" fill="#1d2b4f">LLM API</text>
+<text x="604.0" y="425.0" font-size="10" fill="#4a5873">OpenAI · 외부 호출</text>
+<text x="20" y="466" text-anchor="start" font-size="13" font-weight="700" fill="#1d2b4f">갱신 경로</text>
+<rect x="20" y="478" width="560" height="30" rx="7" fill="#fff" stroke="#9fb0cc"/>
+<text x="300.0" y="497.0" font-size="10.5" font-weight="700" fill="#1d2b4f">develop CI 성공 또는 수동 실행 → GHCR 이미지 게시 → Tailscale · SSH로 개발 서버 Compose 갱신</text>
+<text x="590" y="497" text-anchor="start" font-size="10.5" fill="#b05a1a">자동 · 개발 서버</text>
+<rect x="20" y="516" width="560" height="30" rx="7" fill="#fff" stroke="#9fb0cc" stroke-dasharray="4 3"/>
+<text x="300.0" y="535.0" font-size="10.5" font-weight="700" fill="#1d2b4f">main CI 성공 → :main 이미지 게시 → 시연 서버 갱신 → S3 업로드 → CloudFront 무효화</text>
+<text x="590" y="535" text-anchor="start" font-size="10.5" fill="#b05a1a">자동 · 시연 서버</text>
+</g></svg>
+    <figcaption>그림 3. 시연 서버 AWS 구성과 갱신 경로</figcaption>
   </figure>
   <ul>
-    <li><b>요청 경로:</b> 브라우저는 CloudFront 주소로 접속한다. 정적 파일은 S3에서 받고, <code>/api/*</code> 요청만 EC2의 호스트 nginx와 web 컨테이너를 거쳐 업무 서비스로 간다.</li>
+    <li><b>요청 경로:</b> 사용자 요청은 AWS WAF를 거쳐 CloudFront로 들어온다. 정적 파일은 S3에서 받고, <code>/api/*</code> 요청은 퍼블릭 ALB가 경로별로 업무 서비스에 보낸다. Core·Operations·Content·AI는 서비스마다 Auto Scaling 그룹으로 두 가용 영역에 나뉘어 실행되고 CloudWatch 지표에 따라 대수를 조정한다.</li>
     <li><b>개발 서버 자동 갱신:</b> develop의 CI가 성공하거나 담당자가 수동 실행하면 CD 워크플로가 이미지를 GHCR에 게시하고, Tailscale과 SSH로 개발 서버의 Compose를 갱신한다.</li>
-    <li><b>시연 서버 자동 갱신:</b> main의 CI가 성공하면 CD가 이미지를 :main으로 게시하고 SSH로 시연 EC2의 Compose를 갱신한 뒤, 정적 파일을 S3에 올리고 CloudFront 캐시를 무효화한다. CD가 실패하면 담당자가 같은 절차를 수동으로 실행한다.</li>
+    <li><b>시연 서버 자동 갱신:</b> main의 CI가 성공하면 CD가 이미지를 :main으로 게시하고 시연 서버를 갱신한 뒤, 정적 파일을 S3에 올리고 CloudFront 캐시를 무효화한다. 서비스를 멈추기 전에 댓글 분석 모델 세 개의 파일 크기와 SHA256을 검사해, 맞지 않으면 기존 서비스를 그대로 둔 채 배포를 멈춘다. CD가 실패하면 담당자가 같은 절차를 수동으로 실행한다.</li>
     <li><b>알려진 제약:</b> CloudFront 오리진 응답 시간 제한이 120초라 이보다 오래 걸리는 AI 요청은 504가 날 수 있다.</li>
   </ul>
   <div class="ft"><div class="team">SKN34 4Team</div>- <span class="pn"></span> -</div>
