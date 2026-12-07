@@ -499,10 +499,10 @@ export class HttpWorldStudioRepository implements WorldStudioRepository {
     uuid.parse(id)
     await this.request('/' + id + '/cover', z.undefined(), 'DELETE', undefined, signal)
   }
-  async readCover(id: string, signal?: AbortSignal): Promise<Blob> {
+  async readCover(id: string, signal?: AbortSignal, thumb = false): Promise<Blob> {
     this.checkSession()
     uuid.parse(id)
-    const response = await this.send('/' + id + '/cover', 'GET', undefined, signal)
+    const response = await this.send('/' + id + '/cover' + (thumb ? '?size=thumb' : ''), 'GET', undefined, signal)
     if (!response.ok) throw new Error(response.status === 404 ? '표지를 찾을 수 없어요.' : '표지를 불러오지 못했어요.')
     const blob = await response.blob()
     if (!blob.size) throw new Error('표지 이미지 응답을 확인할 수 없어요.')

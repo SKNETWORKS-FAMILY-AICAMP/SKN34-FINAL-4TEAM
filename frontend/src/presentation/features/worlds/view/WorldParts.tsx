@@ -28,10 +28,10 @@ export { InfoRow } from '../../../shared/cardWiki'
  * 홈 `Cov`와 같은 표지: 소유자가 올린 표지(`hasCover`, 공개 cover 주소를 `<img>`로 직접)이거나 기본 표지, 그리고 왼쪽 위 장르 태그.
  * `badge`가 있으면 홈 표지의 오른쪽 아래 알약(`.lk`)으로 보인다(연결된 세계관의 '원본'·'파생'·'조합', 작품의 '데모 작품').
  */
-export function WorldCover({ w, badge }: { w: { id: string; hasCover?: boolean; genreName?: string | null }; badge?: string }) {
+export function WorldCover({ w, badge, thumb = false }: { w: { id: string; hasCover?: boolean; genreName?: string | null }; badge?: string; thumb?: boolean }) {
   return (
     <div className="cov">
-      <img src={coverSrc(w.hasCover ? `/api/v1/public/world-studios/${w.id}/cover` : null)} alt="" loading="lazy" />
+      <img src={coverSrc(w.hasCover ? `/api/v1/public/world-studios/${w.id}/cover${thumb ? '?size=thumb' : ''}` : null)} alt="" loading="lazy" />
       <div className="tg"><span className="tag dk">{genreLabel(w)}</span></div>
       {badge && <span className="lk">{badge}</span>}
     </div>
@@ -44,5 +44,5 @@ const meta = (w: Pick<PublicWorldRef, 'authorNickname' | 'cardCount'>) => `${w.a
 
 /** 홈 `BookCard`와 같은 책 카드. `badge`는 표지 오른쪽 아래 알약이다. */
 export const WorldCard = ({ w, badge }: { w: PublicWorldRef; badge?: string }) => (
-  <Go to={`/worlds/${w.id}`} className="bk prox"><WorldCover w={w} badge={badge} /><h3 className="hk">{w.name}</h3><small>{meta(w)}</small>{'relationshipCount' in w && w.relationshipCount === null && <small>관계 수 확인 불가</small>}</Go>
+  <Go to={`/worlds/${w.id}`} className="bk prox"><WorldCover w={w} badge={badge} thumb /><h3 className="hk">{w.name}</h3><small>{meta(w)}</small>{'relationshipCount' in w && w.relationshipCount === null && <small>관계 수 확인 불가</small>}</Go>
 )

@@ -510,6 +510,12 @@ it('reads the owner cover bytes with Bearer, and reports a missing or empty cove
  await expect(repo.readCover(id)).rejects.toThrow('표지를 찾을 수 없어요.')
  await expect(repo.readCover(id)).rejects.toThrow('확인할 수 없어요')
 })
+it('reads owner cover thumbnails with the size parameter',async()=>{
+ const fetcher=vi.fn().mockResolvedValue(new Response(new Blob(['jpeg'],{type:'image/jpeg'}),{status:200}))
+ const repo=new HttpWorldStudioRepository(fetcher)
+ await repo.readCover(id,undefined,true)
+ expect(fetcher.mock.calls[0][0]).toBe(`/api/v1/world-studios/${id}/cover?size=thumb`)
+})
 it('rejects a cover request for an id that is not a UUID before sending anything',async()=>{
  const fetcher=vi.fn()
  const repo=new HttpWorldStudioRepository(fetcher)

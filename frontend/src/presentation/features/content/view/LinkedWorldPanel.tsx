@@ -158,7 +158,7 @@ type ChoiceProps = { world: StudioWorld; group: string; checked: boolean; onPick
 function WorldChoice({ world: w, group, checked, onPick, api }: ChoiceProps) {
   const id = useId()
   const reads = !!w.hasCover && api.supportsCover
-  const { url, error } = useWorldCoverImage(api, w.id, reads, 0)
+  const { url, error } = useWorldCoverImage(api, w.id, reads, 0, true)
   return (
     <label className='bk ep-pick-card'>
       <input type='radio' className='sr-only' name={group} checked={checked} onChange={onPick} aria-labelledby={`${id}n`} aria-describedby={`${id}m`} />

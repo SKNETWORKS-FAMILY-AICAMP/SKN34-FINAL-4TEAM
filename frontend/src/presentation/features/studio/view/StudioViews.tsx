@@ -82,7 +82,7 @@ export function OverviewView({ vm }: { vm: VM }) {
       </p>
       <div className='ovtop'>
         <label className='ovcov'>
-          <CoverOf w={w} />
+          <CoverOf w={w} original />
           <span>표지 바꾸기</span>
           {/* hidden이면 키보드로 닿지 않는다. 시각적으로만 숨기고 초점 고리는 라벨에 그린다(writing.css). */}
           <input
