@@ -36,6 +36,13 @@
 기존 규칙(`GET /api/v1/public/works/**` 익명 허용, `/api/v1/works/**` 인증)을 그대로 쓰므로 Security·nginx·Vite 변경이 없다.
 `/api/v1/works/interests`·`/api/v1/works/reading`은 리터럴 경로라 `/works/{id}`보다 우선한다.
 
+### 회차 본문을 필요한 때에만 받기 (#1141)
+
+- HTTP 공개 작품 목록·두 랭킹과 소유자 작품 목록은 `episodes`의 `body`·`authorNote`를 빈 문자열로 보내고 `episodesLite: true`를 표시한다. 번호·제목·버전·상속·포크 가능 회차·조회 수는 유지한다. 공백을 뺀 본문 글자 수 `characterCount`를 함께 보내 상세 회차 목록에서 실제 값을 표시한다. MCP와 내부 서비스의 응답은 바꾸지 않는다.
+- 공개 상세 `GET /api/v1/public/works/{id}?view=summary`도 같은 요약을 보내며, 매개변수가 없으면 기존 본문 응답이다. 소유자 상세의 기존 `view=summary` 계약은 유지한다.
+- `GET /api/v1/public/works/{id}/episodes/{number}`는 해당 발행 회차 한 건의 본문과 작가의 말을 반환한다. 공개 상세와 같은 작품 접근 판정과 `readerVersionId`를 쓰므로 비공개·운영 제한·미발행 회차는 404다. 상속 회차와 원작 삭제 시 상속 본문 처리도 공개 상세와 같다.
+- 소설 상세의 회차 검색은 요약 응답의 번호·제목(과 `characterCount`)만으로 클라이언트에서 거른다. 본문 일치 검색은 범위 밖이다.
+
 | PR | 메서드·경로 | 응답 |
 |---|---|---|
 | 20 | `GET /api/v1/public/works`, `/ranking`, `/{id}` 와 소유자 `GET /api/v1/works`, `/{id}` | `WorkResponse.authorName` = 소유자 Core 닉네임. 응답에 없는 ID는 `탈퇴한 회원`. Core 실패는 503(임의 이름 fallback 금지). 작가 검색(`f=author`)도 조회한 닉네임으로 매칭 |

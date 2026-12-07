@@ -5,6 +5,8 @@ import java.security.Principal
 import org.springframework.web.bind.annotation.*
 import org.springframework.http.HttpStatus
 import ai.storyfork.content.work.service.dto.*
+import ai.storyfork.content.work.domain.readerSummary
+import ai.storyfork.content.publication.service.dto.PublishedEpisodeResponse
 
 /** 작품 등록·조회·수정·삭제·작품 정책과 기존 이력 조회 계약을 제공한다. */
 @RestController
@@ -16,7 +18,7 @@ class WorkController(
 
     /** 인증된 작성자 소유 작품 목록 DTO를 JSON 배열로 반환한다. */
     @GetMapping("/works")
-    fun list(principal: Principal): WorkListResponse = service.list(principal.name)
+    fun list(principal: Principal): WorkListResponse = WorkListResponse(service.list(principal.name).items.map { it.readerSummary() })
 
     /** 제목·소개 DTO로 비공개 작품을 만든다. 인증 필요, 입력 오류는 422다. */
     @PostMapping("/works") @ResponseStatus(HttpStatus.CREATED)
@@ -53,15 +55,19 @@ class WorkController(
      * 잘못된 f·sort와 음수 page·범위 밖 size·숫자 아닌 값은 422다(page·size는 문자열로 받아 Spring 타입 변환 400이 되지 않게 한다).
      */
     @GetMapping("/public/works")
-    fun publicList(@RequestParam(required=false) q: String?,@RequestParam(required=false) f: String?,@RequestParam(required=false) sort: String?,@RequestParam(required=false) page: String?,@RequestParam(required=false) size: String?): WorkListResponse = service.publicList(q,f,sort,page,size)
+    fun publicList(@RequestParam(required=false) q: String?,@RequestParam(required=false) f: String?,@RequestParam(required=false) sort: String?,@RequestParam(required=false) page: String?,@RequestParam(required=false) size: String?): WorkListResponse = WorkListResponse(service.publicList(q,f,sort,page,size).items.map { it.readerSummary() })
 
     /** 최근 24시간 조회 기준 실시간 인기(top)·급상승(rising) 공개 작품을 최대 10개 반환한다. 익명 가능, kind 누락은 400·잘못된 값은 422다. */
     @GetMapping("/public/works/ranking")
-    fun ranking(@RequestParam kind: String): WorkListResponse = service.ranking(kind)
+    fun ranking(@RequestParam kind: String): WorkListResponse = WorkListResponse(service.ranking(kind).items.map { it.readerSummary() })
 
     /** 공개 작품 DTO를 초안 없이 반환한다. 익명 가능(liked는 false)하고 Bearer가 오면 그 회원의 좋아요 여부(liked)를 채운다. 비공개·없는 작품은 404다. */
     @GetMapping("/public/works/{id}")
-    fun publicRead(@PathVariable id: String,principal: Principal?): WorkResponse = service.publicRead(id,principal?.name)
+    fun publicRead(@PathVariable id: String,principal: Principal?, @RequestParam(required=false) view: String? = null): WorkResponse =
+        service.publicRead(id,principal?.name).let { if (view == "summary") it.readerSummary() else it }
+
+    @GetMapping("/public/works/{id}/episodes/{number}")
+    fun publicEpisode(@PathVariable id: String, @PathVariable number: Int): PublishedEpisodeResponse = service.publicEpisode(id, number)
 
     /** 공개 작품의 발행 회차 열람을 회원·회차별 하루 1회 기록한다. 같은 날 중복은 무시하고 204이며, 비공개 작품·미발행 회차는 404다. */
     @PostMapping("/works/{id}/episodes/{number}/views") @ResponseStatus(HttpStatus.NO_CONTENT)

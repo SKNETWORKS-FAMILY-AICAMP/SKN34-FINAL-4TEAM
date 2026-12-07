@@ -208,8 +208,8 @@ export class ReadingUseCase {
 
   /**
    * 작품 한 건을 고른다. `fast`면 UUID이고 readPublicWork가 있을 때 공개 1건을 먼저 읽는다.
-   * 찾았고 그 작품이 내 것이 아니면 그 응답으로 본문을 그린다(목록은 포크·원작 구획이 따로 읽는다).
-   * 없거나(404) 내 작품이면 목록으로 간다. 소유 목록이 공개 응답을 덮으므로 내 작품의 mine·회차는 목록이 정본이다.
+   * 찾았으면 그 응답으로 본문을 그린다(목록은 포크·원작 구획이 따로 읽는다).
+   * 없으면(404) 비공개 소유 작품을 찾기 위해 목록으로 간다.
    * 데모·슬러그는 1건을 부르지 않는다. 운영자만 목록에 없는 UUID를 readWork로 연다.
    * fast가 아니면(묶음 getWork) 늘 목록 경로다.
    */
@@ -218,7 +218,7 @@ export class ReadingUseCase {
   private async findWork(id: string, role: Role, fast = false): Promise<{ works: Work[] | null; w: Work | undefined }> {
     if (fast && this.workRepository.readPublicWork && WORK_UUID.test(id)) {
       const one = await this.workRepository.readPublicWork(id)
-      if (one && (role === null || !isMine(one))) return { works: null, w: one }
+      if (one) return { works: null, w: one }
     }
     const works = await this.workRepository.listWorks()
     const listed = works.find((x) => x.id === id || x.slug === id)
@@ -283,12 +283,18 @@ export class ReadingUseCase {
     const eps = epsOf(loaded)
     const n = loaded.canonical ? at : Math.max(1, Math.min(+at || 1, eps.length))
     if (!eps[n - 1] || !visibleEpisode(loaded, eps[n - 1], role)) return 'hidden' as const
-    const ep = eps[n - 1]
+    const ep = loaded.canonical && this.workRepository.readEpisode
+      ? { ...eps[n - 1], ...await this.workRepository.readEpisode(loaded, n) }
+      : eps[n - 1]
+    const inherited = loaded.snap?.eps.length ?? 0
+    const work = inherited >= n && loaded.snap
+      ? { ...loaded, snap: { ...loaded.snap, eps: loaded.snap.eps.map((e, i) => i === n - 1 ? ep : e) } }
+      : { ...loaded, eps: loaded.eps.map((e, i) => i === n - inherited - 1 ? ep : e) }
     const shown = eps.map((e, i) => [e, i + 1] as const).filter(([e]) => visibleEpisode(loaded, e, role)).map(([, i]) => i)
     const recording = role && isPub(loaded) ? this.readingRecordRepository.record(loaded.id, n) : Promise.resolve()
     recording.catch(() => {})
     if (role && loaded.canonical && isPub(loaded) && n > (loaded.snap?.eps.length ?? 0)) this.workSearchRepository?.recordView(loaded.id, n).catch(() => {})
-    return { work: loaded, n, ep, ...readerBody(ep.p), previous: shown.filter((i) => i < n).at(-1) ?? null, next: shown.find((i) => i > n) ?? null, recording }
+    return { work, n, ep, ...readerBody(ep.p), previous: shown.filter((i) => i < n).at(-1) ?? null, next: shown.find((i) => i > n) ?? null, recording }
   }
 
   /** 회차 끝의 포크 카드. 세계관 목록이 필요해 본문과 따로 읽는다. */

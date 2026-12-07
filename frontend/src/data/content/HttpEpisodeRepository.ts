@@ -13,7 +13,7 @@ import type { WritingMode } from '../../domain/entities/operatingSettings'
 
 const draft = z.object({title:z.string(),body:z.string(),authorNote:z.string().optional(),revision:z.number().int().nonnegative()})
 const writing = z.object({publicationStatus:z.enum(['draft','published','suspended']).optional(),hasDraft:z.boolean().optional(),number:z.number().int().positive(),draft,versions:z.array(draft.extend({id:z.string(),episode:z.number().int(),savedAt:z.string()})),publishedVersionId:z.string().nullable(),inherited:z.boolean(),updatedAt:z.string().nullable(),checkpointStatus:z.string(),checkpoints:z.array(z.object({versionId:z.string(),publishedAt:z.string(),active:z.boolean()})),lite:z.literal(true).nullish()})
-const episode = z.object({number:z.number().int().positive(),version:z.number().int().positive(),versionId:z.string().optional(),title:z.string(),body:z.string(),authorNote:z.string().optional(),inherited:z.boolean()})
+const episode = z.object({number:z.number().int().positive(),version:z.number().int().positive(),versionId:z.string().optional(),title:z.string(),body:z.string(),authorNote:z.string().optional(),inherited:z.boolean(),characterCount:z.number().int().nonnegative().nullish()})
 const source = z.object({workId:z.string(),title:z.string(),episode:z.number().int(),version:z.number().int(),direction:z.string(),deleted:z.boolean().optional()})
 const work = z.object({revision:z.number().int().nonnegative(),creationType:z.enum(['ORIGINAL','EXTERNAL_DERIVATIVE']).optional(),genres:z.array(z.string()).optional(),hashtags:z.array(z.string()).optional(),id:z.string(),title:z.string(),summary:z.string(),visibility:z.enum(['private','public']),allowFork:z.boolean(),allowForkPublication:z.boolean().default(false),source:source.nullable(),episodes:z.array(episode),episodesLite:z.literal(true).nullish(),draft,worldStudioId:z.uuid().nullable().optional()})
 const setting = z.object({id:z.string(),versionId:z.string(),name:z.string(),content:z.string(),category:z.enum(settingCategories),tags:z.array(z.string()),visibility:z.enum(['private','public']),fromEpisode:z.number().int().positive(),toEpisode:z.number().int().positive().nullable(),knownBy:z.array(z.string()),evidence:z.string()})
@@ -161,10 +161,13 @@ export class HttpEpisodeRepository implements EpisodeRepository, WorkSearchRepos
   }
   readingList(owned = false, signal?: AbortSignal) { return this.request(owned ? '/works' : '/public/works',z.array(readingWork),'GET',undefined,signal) }
   /** 소유자 API의 작품 하나(운영자는 남의 작품도 열람). */
-  readingOne(id:string,signal?:AbortSignal) { return this.request(`/works/${encodeURIComponent(id)}`,readingWork,'GET',undefined,signal) }
+  readingOne(id:string,signal?:AbortSignal) { return this.request(`/works/${encodeURIComponent(id)}?view=summary`,readingWork,'GET',undefined,signal) }
   /** 공개 작품 하나. 없거나 비공개(404)면 undefined, 그 밖 실패는 던진다. */
   readingPublic(id: string, signal?: AbortSignal) {
-    return this.request(`/public/works/${encodeURIComponent(id)}`, readingWork, 'GET', undefined, signal, true, 80000, true)
+    return this.request(`/public/works/${encodeURIComponent(id)}?view=summary`, readingWork, 'GET', undefined, signal, true, 80000, true)
+  }
+  readingEpisode(id: string, number: number) {
+    return this.request(`/public/works/${encodeURIComponent(id)}/episodes/${number}`, episode.extend({versionId:z.string()}))
   }
   readingWorld(id:string,episode:number,signal?:AbortSignal) { return this.request(`/public/works/${encodeURIComponent(id)}/world?episode=${episode}`,readingWorld,'GET',undefined,signal) }
   /** 작품에 연결된 세계관의 독자 공개 카드. 누구나 읽는 공개 GET이라 Bearer 없이 보내고, `upto`를 생략하면 서버가 발행된 최대 회차를 기준으로 삼는다. */
@@ -187,9 +190,9 @@ export class HttpEpisodeRepository implements EpisodeRepository, WorkSearchRepos
     const minutesSince = (updatedAt: string) => Math.max(0, Math.floor((at.getTime() - Date.parse(updatedAt)) / 60000))
     return { computedAt: at, items: items.map((w) => ({ ...mapReadingWork(w), ...(w.updatedAt ? { upd: minutesSince(w.updatedAt) } : {}) })) }
   }
-  /** 회차별 누적 조회 수(episodeViews)는 공개 상세(GET /public/works/{id})에만 오므로 목록 대신 이 읽기로 받는다. 익명 요청이며 기록 없는 회차는 키가 없다. */
+  /** 회차별 누적 조회 수(episodeViews)는 공개 상세에만 오므로 목록 대신 이 읽기로 받는다. 본문은 필요 없어 summary로 받는다. */
   async episodeViews(id: string, signal?: AbortSignal) {
-    const { episodeViews } = await this.request(`/public/works/${encodeURIComponent(id)}`, z.object({ episodeViews: z.record(z.string(), z.number().int().nonnegative()).nullish() }), 'GET', undefined, signal)
+    const { episodeViews } = await this.request(`/public/works/${encodeURIComponent(id)}?view=summary`, z.object({ episodeViews: z.record(z.string(), z.number().int().nonnegative()).nullish() }), 'GET', undefined, signal)
     return episodeViews ?? {}
   }
   async recordView(id: string, number: number, signal?: AbortSignal) {

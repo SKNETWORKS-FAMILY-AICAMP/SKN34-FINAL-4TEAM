@@ -121,4 +121,20 @@ class PublicationPolicyServiceTest {
         assertEquals("발행 후기", service.publishedEpisodes("w").items.single().authorNote)
         verifyNoInteractions(drafts)
     }
+
+    @Test fun `single reader episode uses only the published reader version and allows inherited episodes`() {
+        val row = EpisodeCurrentEntity("e", "w", 2, "v1", inherited = true)
+        `when`(current.findByWorkIdAndSequence("w", 2)).thenReturn(row)
+        `when`(versions.findById("v1")).thenReturn(Optional.of(EpisodeVersionEntity(id="v1", episodeId="source", contentVersionId="content-v1", revisionNo=3, title="이어받은 화", content="본문", authorNote="후기")))
+        val result = service.readerEpisode("w", 2)
+        assertEquals("본문", result.body)
+        assertEquals("후기", result.authorNote)
+        assertTrue(result.inherited)
+        row.restricted = true
+        assertEquals(404, assertThrows(ai.storyfork.content._common.exception.ContentFailure::class.java) { service.readerEpisode("w", 2) }.status)
+        row.restricted = false
+        row.publishedVersionId = null
+        assertEquals(404, assertThrows(ai.storyfork.content._common.exception.ContentFailure::class.java) { service.readerEpisode("w", 2) }.status)
+        verify(current, never()).findAllByWorkIdOrderBySequence("w")
+    }
 }

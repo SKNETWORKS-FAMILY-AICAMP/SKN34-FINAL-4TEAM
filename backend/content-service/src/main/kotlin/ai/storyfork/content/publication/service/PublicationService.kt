@@ -53,6 +53,14 @@ class PublicationService(
         val byId=versions.findAllById(rows.mapNotNull {it.publishedVersionId}).associateBy {it.id}
         return PublishedEpisodeListResponse(rows.mapNotNull { row -> byId[row.publishedVersionId]?.let {v -> episode(row,v)}})
     }
+    /** 독자가 열 수 있는 발행 버전 한 건만 읽는다. 상속 회차도 현재 발행 버전을 따른다. */
+    fun readerEpisode(id: String, number: Int): PublishedEpisodeResponse {
+        em.flush()
+        val row = current.findByWorkIdAndSequence(id, number) ?: throw ContentFailure(404,"공개 회차를 찾을 수 없어요.")
+        em.refresh(row)
+        val version = row.readerVersionId?.let { versions.findById(it).orElse(null) } ?: throw ContentFailure(404,"공개 회차를 찾을 수 없어요.")
+        return episode(row, version)
+    }
     /**
      * [publishedEpisodes]를 작품 id 묶음으로 한 번에 읽는다(공개 목록용, NV-09). 작품마다 읽지 않아 작품 수가 늘어도 SQL 문 수가 같다.
      * 발행 회차가 없는 작품은 빈 목록이다. 읽기만 하는 요청 경로라 행을 하나씩 새로고침하지 않는다.

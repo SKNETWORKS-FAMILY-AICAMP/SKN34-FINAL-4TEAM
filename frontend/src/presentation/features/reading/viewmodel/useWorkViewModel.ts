@@ -50,7 +50,7 @@ export function useWorkViewModel(id: string, readingUseCase: ReadingUseCase = ap
 
   // 회차 본문을 이어 붙여 만드는 값(공백을 뺀 글자 수·검색 대상 글)은 작품을 읽었을 때 한 번만 만든다. 렌더나 검색 입력마다 전 회차 본문을 다시 훑지 않는다.
   const indexed = useMemo(() => (data?.visible ?? []).map(([e, i]) => ({
-    e, n: i + 1, chars: e.p.join('').replace(/\s/g, '').length, text: (i + 1 + '화 ' + e.t + ' ' + e.p.join(' ')).toLowerCase(),
+    e, n: i + 1, chars: e.characterCount ?? e.p.join('').replace(/\s/g, '').length, text: (i + 1 + '화 ' + e.t + ' ' + e.p.join(' ')).toLowerCase(),
   })), [data])
   const v = query.trim().toLowerCase()
   const ordered = epSort === 'new' ? indexed.slice().reverse() : indexed

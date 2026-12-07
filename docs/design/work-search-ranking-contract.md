@@ -47,6 +47,8 @@ CREATE INDEX work_view_viewed_at ON work_view (viewed_at);
 
 ## 공개 API
 
+HTTP 목록·랭킹의 회차 본문과 작가의 말은 비우고 회차 목록에 필요한 메타데이터와 `characterCount`만 보낸다. 상세 요약·단일 회차·회차 검색의 접근과 형식은 [독서 관리 계약](reading-management-contract.md#회차-본문을-필요한-때에만-받기-1141)을 따른다. MCP와 내부 서비스 응답은 그대로다.
+
 | 메서드·경로 | 인증 | 동작 |
 |---|---|---|
 | `GET /api/v1/public/works?q=&f=all\|title\|author\|tag\|genre&sort=latest\|like\|view&page=&size=` | 익명 | 매개변수 없으면 기존 공개 목록과 같다. `q`는 trim 후 대소문자 무시 부분 일치(`author`는 소유자 Core 닉네임), `tag`는 앞 `#` 무시. `page`·`size` 중 하나라도 오면 정렬 후 `page*size`부터 `size`개(범위 밖 page는 빈 배열). 잘못된 `f`·`sort`, 음수 `page`, 1~100 밖 `size`, 숫자 아닌 값은 422 |
@@ -72,7 +74,7 @@ CREATE INDEX work_view_viewed_at ON work_view (viewed_at);
 익명이 부르는 공개 목록(`GET /public/works`)·`ranking`·`rankings`와 검색 색인 입력(`searchable`)은 작품 수(공개·비공개 모두)에 비례해 SQL을 실행하지 않는다.
 공개 작품 id와 Fork 여부는 쿼리 한 번(`WorkRepository.publicIds`: `WorkAccessResult.publiclyVisible`과 같은 판정, 생성 최신순)으로 거르므로 비공개·제한·삭제 작품은 그 뒤 어떤 읽기에도 들어가지 않는다.
 응답에 싣는 작품은 `WorkService.publicViews`가 작품 id 묶음으로 한 번씩 읽는다(`WorkAccessService.getAll`·`forkableAll`, `PublicationService.publishedEpisodes(ids)`, 장르·해시태그·표지 묶음 읽기).
-응답 형식과 값은 단건 공개 상세와 같고, `WorkAccessResult.publiclyVisible`로 한 번 더 걸러 사전 거름이 어긋나도 비공개 작품은 나가지 않는다.
+응답 메타데이터는 단건 공개 상세와 같고, HTTP 목록은 본문을 비운다. `WorkAccessResult.publiclyVisible`로 한 번 더 걸러 사전 거름이 어긋나도 비공개 작품은 나가지 않는다.
 `rankings`는 `type`도 사전 거름의 Fork 여부로 가려 `limit`개(최대 50)만 읽는다. 단건 `view`(소유자 응답·공개 상세)는 그대로 작품마다 읽는다.
 `WorkPublicListQueryCountIntegrationTest`가 작품(공개·비공개)을 더하기 전후 목록·랭킹 한 번의 SQL 문 수가 같은지와 목록 항목이 단건 공개 상세와 같은지를 실제 PostgreSQL로 센다.
 ponytail: 목록은 여전히 공개 작품 전체를 메모리로 읽어 정렬한 뒤 `page`·`size`로 자른다(`pageOf`). 공개 작품이 크게 늘면 SQL 페이지네이션으로 옮긴다.
